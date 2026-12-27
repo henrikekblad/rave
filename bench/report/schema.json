@@ -90,6 +90,7 @@
         "iterations": { "type": "integer" },
         "suites": { "type": "array", "items": { "type": "string" } },
         "max_load": { "type": "number" },
+        "reduced_motion": { "enum": ["reduce", "no-preference"], "description": "The browser's prefers-reduced-motion in the web suite; published figures use reduce (list animations off)." },
         "bench_commit": { "type": ["string", "null"] }
       }
     },

@@ -7,7 +7,13 @@
 #                [--out DIR] [--max-load 0.2] [--wait-load 0] [--throttle 1]
 #                [--pve-ssh root@NODE --pve-node NAME --pve-self-vmid ID]
 #                [--max-other-cpu 0.4] [--index-wait full|sync]
+#                [--reduced-motion reduce|no-preference]
 #                [--compare PREVIOUS.json] [--publishable]
+#
+# --reduced-motion (default reduce): the browser's prefers-reduced-motion
+# in the web suite, recorded in the result's settings. Published figures
+# are taken with `reduce`: list animations off, so the times measure the
+# work and not the animation (Rave maps it to its animation mode "off").
 #
 # --index-wait full (default): after the first sync, wait until the
 # product's own full-text index covers user01's mailbox (Rave's deep
@@ -62,6 +68,7 @@ HOST_NAME="" SNAP="" PRODUCT=rave SETUP=A SUITE=server,web RUNS=3 ITER=10
 SETTLE=1800 IDLE=600 INTERVAL=5 OUT="" MAX_LOAD=0.2 WAIT_LOAD=0 THROTTLE=1
 COMPARE="" PUBLISHABLE=false USERS=1,10,50
 PVE_SSH="" PVE_NODE="" PVE_SELF="" MAX_OTHER_CPU=0.4 INDEX_WAIT=full
+REDUCED_MOTION=reduce
 
 die() {
   echo "run.sh: $*" >&2
@@ -93,7 +100,8 @@ while [[ $# -gt 0 ]]; do
     --pve-self-vmid) PVE_SELF=$2; shift 2 ;;
     --max-other-cpu) MAX_OTHER_CPU=$2; shift 2 ;;
     --index-wait) INDEX_WAIT=$2; shift 2 ;;
-    -h | --help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --reduced-motion) REDUCED_MOTION=$2; shift 2 ;;
+    -h | --help) sed -n '2,62p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -112,6 +120,7 @@ if [[ $SETUP != A ]]; then
 fi
 [[ $INDEX_WAIT == full || $INDEX_WAIT == sync ]] || die "--index-wait is full or sync"
 [[ $INDEX_WAIT == full || $PUBLISHABLE == false ]] || die "--publishable needs --index-wait full"
+[[ $REDUCED_MOTION == reduce || $REDUCED_MOTION == no-preference ]] || die "--reduced-motion is reduce or no-preference"
 if [[ -n $PVE_SSH ]]; then
   [[ -n $PVE_NODE && -n $PVE_SELF ]] || die "--pve-ssh needs --pve-node and --pve-self-vmid"
 fi
@@ -307,7 +316,7 @@ meta = {
     "settings": {"settle_s": $SETTLE, "idle_s": $IDLE, "interval_s": $INTERVAL, "iterations": $ITER,
                  "suites": "$SUITE".split(","), "max_load": $MAX_LOAD, "throttle": $THROTTLE,
                  "users": [int(n) for n in "$USERS".split(",")] if "users" in "$SUITE".split(",") else [1],
-                 "index_wait": "$INDEX_WAIT", "pve_guard": bool("$PVE_SSH"), "max_other_cpu": $MAX_OTHER_CPU if "$PVE_SSH" else None,
+                 "index_wait": "$INDEX_WAIT", "reduced_motion": "$REDUCED_MOTION", "pve_guard": bool("$PVE_SSH"), "max_other_cpu": $MAX_OTHER_CPU if "$PVE_SSH" else None,
                  "bench_commit": sh("git", "-C", "$BENCH_DIR", "rev-parse", "--short=12", "HEAD") or None},
 }
 json.dump(meta, open(out, "w"), indent=1)
@@ -358,7 +367,7 @@ for run in $(seq 1 "$RUNS"); do
   fi
   if [[ ,$SUITE, == *,web,* ]]; then
     phase web
-    client --step web --out "$RUN_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$RUN_DIR/client.log"
+    client --step web --reduced-motion "$REDUCED_MOTION" --out "$RUN_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$RUN_DIR/client.log"
   fi
   if [[ ,$SUITE, == *,users,* ]]; then
     # Cumulative: 10 adds user02..user10, 50 adds user11..user50.

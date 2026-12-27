@@ -23,7 +23,12 @@
 //     --snapshot SNAP/snapshot.json --out RUN_DIR --run 1 --step signin|web|users
 //     [--user user01] [--users 2-10] [--index-wait full|sync] [--iterations 10] [--suites cold,warm,folder,scroll,search,open]
 //     [--queries ../corpus/queries.json] [--throttle 1] [--timeout-ms 60000]
-//     [--scroll-rows 2000] [--headed]
+//     [--scroll-rows 2000] [--reduced-motion reduce|no-preference] [--headed]
+//
+// --reduced-motion (default reduce): the browser's prefers-reduced-motion,
+// so the products show no list animations and the times are the work, not
+// the choreography. Rave maps "reduce" to its animation mode "off" (unless a
+// mode is stored for the user); no-preference shows its default animations.
 //
 // Samples go to RUN_DIR/client-samples.csv (metrics.ts, SampleWriter);
 // RUN_DIR/client-meta.json says which browser and client CPU measured them.
@@ -79,6 +84,7 @@ const { values: opt } = parseArgs({
     // run.sh's phase file: the client marks the full-index wait in it.
     "phase-file": { type: "string" },
     "large-folder": { type: "string", default: "Large" },
+    "reduced-motion": { type: "string", default: "reduce" },
     headed: { type: "boolean", default: false },
   },
 });
@@ -122,6 +128,12 @@ const firstLine = (e: unknown) =>
     .replace(/^page\.evaluate: Error: /, "")
     .slice(0, 160);
 
+const reducedMotion = opt["reduced-motion"] as "reduce" | "no-preference";
+if (reducedMotion !== "reduce" && reducedMotion !== "no-preference") {
+  console.error("run.ts: --reduced-motion is reduce or no-preference");
+  process.exit(2);
+}
+
 const samples = new SampleWriter(join(outDir, "client-samples.csv"), runId, opt.product!, opt.setup!);
 
 async function newContext(browser: Browser, withState: boolean): Promise<BrowserContext> {
@@ -131,7 +143,7 @@ async function newContext(browser: Browser, withState: boolean): Promise<Browser
     locale: "en-US",
     timezoneId: "UTC",
     colorScheme: "light",
-    reducedMotion: "no-preference",
+    reducedMotion,
     ...(adapter.contextOptions ?? {}),
   });
   await installProbes(context, adapter.probes);
@@ -426,6 +438,7 @@ try {
         ram_bytes: totalmem(),
         viewport: VIEWPORT,
         throttle: Number(opt.throttle),
+        reduced_motion: reducedMotion,
         device: "desktop",
       },
       null,
