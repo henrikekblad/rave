@@ -344,10 +344,22 @@ and animations off (`variants/rave-A-open.json`; the site takes
 `web.open_message` from there): `--suite web --web-suites open --index-wait
 sync`, one fresh start of setup A, right after its first sync (7.5 min) and
 with no settle, so the deep indexer ran meanwhile. Median 152 ms (p10–p90
-148–161 ms, n = 50), against 413 ms in the first measurement. Rave's search
-(575 ms in the first measurement) was taken the old way too and is likely too
-high; it has not been measured again, because it needs the full-text index,
-which takes about 4.5 hours on a fresh start.
+148–161 ms, n = 50), against 413 ms in the first measurement.
+
+Rave's search was measured again the same night with the fixed harness and
+animations off (`variants/rave-A-search.json`; the site takes `web.search_*`
+from there, and `web.open_message` too, since it is the later file):
+`--suite server,web --web-suites search,open --publishable`, one fresh start
+of setup A with the full-text index complete (`--index-wait full`: first
+sync 7.5 min, full index 4.6 h), then the usual 30-minute settle and
+10-minute idle; 5 h 24 min in all. Search median 541 ms to the first result
+and 541 ms to the count (p10–p90 421–588 ms, n = 100), against 575 ms in the
+first measurement: the old wait started late for the search too, but by much
+less than after a click. All 10
+queries found mail, with the same counts as the first time (q1–q10: 200, 27,
+200, 9, 200, 200, 200, 161, 192, 192; 200 is the first page). Opening a
+message on this settled start: 146 ms (p10–p90 143–157 ms, n = 50), close to
+the 152 ms taken while the indexer ran.
 
 ## Not built yet
 
