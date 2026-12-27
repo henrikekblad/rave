@@ -119,17 +119,8 @@ impl BulkPlan {
     }
 }
 
-/// What the undo of a bulk move takes back.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct UndoInfo {
-    /// It can be started now.
-    pub undoable: bool,
-    /// Messages it would move back.
-    pub count: u32,
-    /// Messages the job moved (some may have no known place to come back
-    /// from: the server did not report their new UIDs).
-    pub moved: u32,
-}
+/// What the undo of a bulk move takes back (rave-db's, with the table).
+pub use crate::db::tag_jobs::UndoInfo;
 
 /// What a `tag_jobs` row's plan (JSON) offers to undo: only a bulk move (or
 /// a filter's).

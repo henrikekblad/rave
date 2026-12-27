@@ -55,22 +55,10 @@ use crate::db::auto_empty::{FolderRun, Settings};
 use crate::folder_kind::Emptiable;
 use crate::imap::client::{ImapClient, ImapCredentials, EXPIRE_UNSAFE};
 use crate::realtime::events::{EventBus, MailEvent};
-use crate::db::{DbContext, DbResult};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Trash,
-    Junk,
-}
-
-impl Kind {
-    pub fn name(self) -> &'static str {
-        match self {
-            Kind::Trash => "trash",
-            Kind::Junk => "junk",
-        }
-    }
-}
+// Trash or Junk, and dropping what went from the cache (rave-db, which the
+// fetch tests in rave-fetch use too), at their old paths.
+pub use crate::db::auto_empty::{forget, Kind};
 
 /// Which folder is a kind's.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -306,22 +294,6 @@ async fn run_folder(ctx: &Ctx<'_>, folders: &[(String, String)], kind: Kind, day
         bus.publish(ctx.user_hash, MailEvent::FolderUpdated { folder: Some(folder) }).await;
     }
     run
-}
-
-/// Drop the messages that went from the cache, recording the deletion of
-/// fetched mail first (see the module docs for which origin).
-pub fn forget(conn: &rusqlite::Connection, kind: Kind, folder: &str, uids: &[u32], now: i64) -> DbResult<()> {
-    let tx = db::write_tx(conn).context("Transaction error")?;
-    db::snooze::cancel_for_uids(&tx, folder, uids)?;
-    match kind {
-        Kind::Trash => db::fetch_accounts::record_vanished(&tx, folder, uids, now)?,
-        Kind::Junk => db::fetch_accounts::record_deleted(&tx, folder, Some(uids), db::fetch_accounts::origin::SERVER, now)?,
-    };
-    for uid in uids {
-        db::messages::delete_message(&tx, folder, *uid)?;
-    }
-    db::folders::refresh_unread_count(&tx, folder)?;
-    tx.commit().context("Transaction commit error")
 }
 
 #[cfg(test)]

@@ -284,21 +284,8 @@ pub fn reclaim_state(user_hash: &str) -> Option<ReclaimState> {
     RECLAIM.get(user_hash).map(|s| s.clone())
 }
 
-/// Free bytes on the file system holding `path`.
-#[cfg(unix)]
-pub(crate) fn free_bytes(path: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `c` is a valid NUL-terminated path and `st` a valid out pointer.
-    let rc = unsafe { libc::statvfs(c.as_ptr(), &mut st) };
-    (rc == 0).then(|| st.f_bavail as u64 * st.f_frsize as u64)
-}
-
-#[cfg(not(unix))]
-pub(crate) fn free_bytes(_path: &Path) -> Option<u64> {
-    None
-}
+/// Free bytes on the file system holding a path (rave-core), at its old path.
+pub(crate) use rave_core::disk::free_bytes;
 
 /// What a full VACUUM of the database needs and gives back.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -2,7 +2,7 @@
 //! `crate::auto_empty`). One row per user; no row: both off.
 
 use rusqlite::{params, Connection, OptionalExtension};
-use crate::{DbContext, DbError};
+use crate::{DbContext, DbError, DbResult};
 use serde::{Deserialize, Serialize};
 
 /// The retention periods that can be chosen, in days.
@@ -117,6 +117,38 @@ pub fn record_run(conn: &Connection, at: i64, used: (Option<u32>, Option<u32>), 
     )
     .context("Database error")?;
     Ok(())
+}
+
+/// Which of the two folders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Trash,
+    Junk,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Trash => "trash",
+            Kind::Junk => "junk",
+        }
+    }
+}
+
+/// Drop the messages that went from the cache, recording the deletion of
+/// fetched mail first (see the server's `auto_empty` for which origin).
+pub fn forget(conn: &rusqlite::Connection, kind: Kind, folder: &str, uids: &[u32], now: i64) -> DbResult<()> {
+    let tx = crate::write_tx(conn).context("Transaction error")?;
+    crate::snooze::cancel_for_uids(&tx, folder, uids)?;
+    match kind {
+        Kind::Trash => crate::fetch_accounts::record_vanished(&tx, folder, uids, now)?,
+        Kind::Junk => crate::fetch_accounts::record_deleted(&tx, folder, Some(uids), crate::fetch_accounts::origin::SERVER, now)?,
+    };
+    for uid in uids {
+        crate::messages::delete_message(&tx, folder, *uid)?;
+    }
+    crate::folders::refresh_unread_count(&tx, folder)?;
+    tx.commit().context("Transaction commit error")
 }
 
 #[cfg(test)]

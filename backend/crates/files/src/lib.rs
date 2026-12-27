@@ -19,7 +19,8 @@
 //! - [`searchable`]: *Make scans searchable*, its rows.
 //! - [`docs`]: document fields (date, correspondent, type, ASN, custom
 //!   fields, notes), the rules that set them, payment details kept.
-//! - [`import`]: the import jobs (Drive, Takeout, Paperless) and their ledger.
+//! - [`import`]: the import jobs (Drive, Takeout, Paperless) and their ledger;
+//!   [`archive`]: zip archives' limits against zip bombs.
 //! - [`webdav`]: WebDAV's paths, XML, locks, ownCloud properties and
 //!   clients' scratch files.
 //!
@@ -32,6 +33,7 @@ pub mod blank;
 pub mod db;
 pub mod docs;
 pub mod external;
+pub mod archive;
 pub mod import;
 pub mod ingest;
 pub mod kinds;

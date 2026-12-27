@@ -63,7 +63,7 @@ mod routes;
 mod search;
 mod send;
 mod sender_trust;
-mod secret_box;
+use rave_core::secret_box;
 use rave_text::snippet;
 mod unsubscribe;
 mod users;
