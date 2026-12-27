@@ -40,6 +40,12 @@ pub fn install_auth_guard(guard: AuthGuard) {
     let _ = AUTH_GUARD.set(guard);
 }
 
+/// Whether the session check was installed (the server refuses to start
+/// without it, `hosts::missing`).
+pub fn auth_guard_installed() -> bool {
+    AUTH_GUARD.get().is_some()
+}
+
 async fn auth_guard(req: Request, next: Next) -> Response {
     let guard = AUTH_GUARD.get().expect("rave_core::routes::install_auth_guard before the routes");
     guard(req, next).await

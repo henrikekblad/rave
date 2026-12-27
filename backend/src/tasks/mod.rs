@@ -10,12 +10,12 @@
 //!
 //! - [`caldav`], [`google`]: the two kinds of synced lists, which the crate
 //!   writes through (`CalDavTasks`, `GoogleTasksApi`, installed by
-//!   [`install_backends`]).
+//!   [`install_backends`] from `hosts::install_all`).
 //!
 //! Tasks, boards and comments as the web and AI agents change and read them,
 //! with the API's errors ([`ops`]), and the routes are `rave-boards`
 //! (crates/boards, #241), re-exported at their old paths; [`BoardsHost`] is
-//! the server's side of it (installed by `routes::app_routes`).
+//! the server's side of it (installed by `hosts::install_all`).
 
 pub use rave_tasks::*;
 
@@ -69,7 +69,7 @@ fn backends() -> Backends<'static> {
 }
 
 /// `Backends::global` from now on finds the server's CalDAV accounts and
-/// Google (called where either is set up).
+/// Google, whichever is set up (`hosts::install_all`).
 pub fn install_backends() {
     rave_tasks::set_backends(backends);
 }
@@ -85,7 +85,7 @@ impl rave_boards::host::GoogleSwitch for google::GoogleTasks<'static> {
     }
 }
 
-/// The server's side of rave-boards (installed by `routes::app_routes`): who
+/// The server's side of rave-boards (installed by `hosts::install_all`): who
 /// may read a mail folder, Google, the event bus, the chat routes' log.
 pub(crate) struct BoardsHost;
 

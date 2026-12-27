@@ -27,7 +27,7 @@ impl rave_fetch::host::FetchHost for Host {
     }
 }
 
-/// Install [`Host`] (at start, before `init`; a second call is ignored).
+/// Install [`Host`] (`hosts::install_all`, before `init`; a second call is ignored).
 pub fn install_host() {
     rave_fetch::host::install(Arc::new(Host));
 }

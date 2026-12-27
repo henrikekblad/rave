@@ -32,9 +32,15 @@ pub trait WebHost: Send + Sync {
 
 static WEB: OnceLock<Arc<dyn WebHost>> = OnceLock::new();
 
-/// Set the server's HTTP side (with its router). A second call is ignored.
+/// Set the server's HTTP side (`hosts::install_all`). A second call is ignored.
 pub fn install(h: Arc<dyn WebHost>) {
     let _ = WEB.set(h);
+}
+
+/// Whether the server's HTTP side was installed (the server refuses to
+/// start without it, `hosts::missing`).
+pub fn installed() -> bool {
+    WEB.get().is_some()
 }
 
 fn web() -> &'static dyn WebHost {

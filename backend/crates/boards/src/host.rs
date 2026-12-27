@@ -1,5 +1,5 @@
-//! What the board code needs of the server, which installs it with its
-//! router ([`install`]): who may read a mail folder (shared mailboxes,
+//! What the board code needs of the server, which installs it at start
+//! and with its router ([`install`]): who may read a mail folder (shared mailboxes,
 //! agents' reach), Google Tasks (`tasks::google`, over the server's Google
 //! accounts), telling the user's open Rave that a board's changes were seen
 //! (the event bus), and the chat routes' slow-request log (`matrix::timing`).
@@ -71,9 +71,15 @@ pub trait BoardsHost: Send + Sync {
 
 static HOST: OnceLock<Arc<dyn BoardsHost>> = OnceLock::new();
 
-/// Set the server's side (with its router). A second call is ignored.
+/// Set the server's side (`hosts::install_all`). A second call is ignored.
 pub fn install(h: Arc<dyn BoardsHost>) {
     let _ = HOST.set(h);
+}
+
+/// Whether the server's side was installed (the server refuses to start
+/// without it, `hosts::missing`).
+pub fn installed() -> bool {
+    HOST.get().is_some()
 }
 
 pub(crate) fn host() -> &'static dyn BoardsHost {
@@ -88,12 +94,13 @@ pub async fn slow_requests(matched: Option<MatchedPath>, req: Request, next: Nex
     host().slow_requests(matched, req, next).await
 }
 
-/// No server: no shared mailboxes, no Google, no one to tell.
+/// No server: no Google, no one to tell, and no mail folder may be read
+/// (who may cannot be known without it: refused, never allowed).
 struct NoServer;
 
 impl BoardsHost for NoServer {
     fn may_read(&self, _: &SessionState, _: &str) -> Result<(), AppError> {
-        Ok(())
+        Err(AppError::NotFound("Folder not found".into()))
     }
     fn google_sync_soon(&self, _: &Arc<DbPoolManager>, _: &str) {}
     fn google(&self) -> Option<Box<dyn GoogleSwitch>> {

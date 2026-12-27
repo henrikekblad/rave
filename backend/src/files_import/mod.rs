@@ -370,6 +370,7 @@ pub fn spawn_resume(env: Env) {
     if !env.config.files_enabled {
         return;
     }
+    tracing::info!("Files: imports that were running resume shortly");
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(20)).await;
         let users_with_imports = |env: &Env| -> Vec<String> {

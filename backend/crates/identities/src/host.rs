@@ -1,5 +1,5 @@
-//! What the identities' routes need of the server, which installs it with
-//! its router ([`install`]): the identities' own outgoing servers
+//! What the identities' routes need of the server, which installs it at
+//! start and with its router ([`install`]): the identities' own outgoing servers
 //! (`smtp::identity`), the inbox's classification by account
 //! (`fetch::source`) and its backfill (`realtime::sync`).
 
@@ -31,9 +31,15 @@ pub trait IdentitiesHost: Send + Sync {
 
 static HOST: OnceLock<Arc<dyn IdentitiesHost>> = OnceLock::new();
 
-/// Set the server's side (with its router). A second call is ignored.
+/// Set the server's side (`hosts::install_all`). A second call is ignored.
 pub fn install(h: Arc<dyn IdentitiesHost>) {
     let _ = HOST.set(h);
+}
+
+/// Whether the server's side was installed (the server refuses to start
+/// without it, `hosts::missing`).
+pub fn installed() -> bool {
+    HOST.get().is_some()
 }
 
 pub(crate) fn host() -> &'static dyn IdentitiesHost {

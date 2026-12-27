@@ -234,9 +234,16 @@ pub struct Backends<'a> {
 static BACKENDS: std::sync::OnceLock<fn() -> Backends<'static>> = std::sync::OnceLock::new();
 
 /// Set where [`Backends::global`] finds the server's CalDAV accounts and
-/// Google (at start, once either is set up).
+/// Google (at start, with the server's other hosts; the function finds
+/// whichever of them is set up when it is called).
 pub fn set_backends(f: fn() -> Backends<'static>) {
     let _ = BACKENDS.set(f);
+}
+
+/// Whether [`set_backends`] was called (the server refuses to start
+/// without it, `hosts::missing`).
+pub fn backends_installed() -> bool {
+    BACKENDS.get().is_some()
 }
 
 impl Backends<'static> {

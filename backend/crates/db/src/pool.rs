@@ -260,6 +260,7 @@ impl DbPoolManager {
     /// sweep runs every minute regardless of the configured timeout, so
     /// timeouts as short as ~1 minute are still enforced promptly.
     pub fn spawn_eviction_sweep(self: Arc<Self>) {
+        tracing::info!("Database pools: idle ones are closed every minute");
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(60));
             loop {

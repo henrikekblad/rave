@@ -518,6 +518,7 @@ impl OfficePreview {
             return;
         }
         let data_dir = self.data_dir.clone();
+        tracing::info!("Office previews not viewed for 30 days are removed daily");
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(24 * 3600));
             loop {

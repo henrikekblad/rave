@@ -161,7 +161,6 @@ pub fn init(config: &crate::config::AppConfig) -> Result<(), String> {
         last_sync: Mutex::new(HashMap::new()),
         contact_syncs: Mutex::new(HashSet::new()),
     }));
-    crate::tasks::install_backends();
     Ok(())
 }
 

@@ -9553,6 +9553,8 @@ mod booking;
 
 mod route_table;
 
+mod hosts;
+
 mod shared_access;
 
 mod shared_assign;

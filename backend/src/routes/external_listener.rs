@@ -49,6 +49,10 @@ pub async fn gate(base: String, req: Request, next: Next) -> Response {
     if !ok {
         return StatusCode::NOT_FOUND.into_response();
     }
+    // The route table's probes see which requests the gate let through
+    // (`routes/tests/route_table.rs`); it checks them all the same.
+    #[cfg(test)]
+    let _ = crate::routes::probe::passes(&req, "external_gate");
     next.run(req).await
 }
 

@@ -5020,3 +5020,72 @@ async fn add_to_day_note_today_is_the_users_day() {
 
 mod catch_up;
 mod shared_mailboxes;
+
+// ---------------------------------------------------------------------------
+// The tool table
+// ---------------------------------------------------------------------------
+
+const TOOLS_SNAPSHOT: &str = include_str!("mcp_tools.txt");
+const TOOLS_SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/routes/tests/mcp_tools.txt");
+
+/// What `tools/list` gives a token with every scope (Files and Notes on),
+/// in its order, against `mcp_tools.txt`: each tool's scope, whether it
+/// needs the kept login, its hints, title, input schema and a digest of its
+/// description. A tool that is no longer registered would only vanish from
+/// the list; here it fails. Rewrite with
+/// `MCP_TOOLS_UPDATE=1 cargo test --all-features mcp_tools_snapshot`.
+#[tokio::test]
+async fn mcp_tools_snapshot() {
+    use sha2::Digest;
+    let e = env(Setup::default()).await;
+    let v = rpc(&e, "tools/list", json!({})).await;
+    let observed: Vec<String> = v["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            let name = t["name"].as_str().unwrap();
+            let scope = crate::mcp::tool_scope(name).expect("a listed tool is registered");
+            let login = if crate::mcp::tool_needs_login(name).unwrap() { "login" } else { "no-login" };
+            let a = &t["annotations"];
+            let flags = [("read-only", &a["readOnlyHint"]), ("destructive", &a["destructiveHint"]), ("open-world", &a["openWorldHint"])]
+                .iter()
+                .filter(|(_, v)| v.as_bool().unwrap())
+                .map(|(f, _)| *f)
+                .collect::<Vec<_>>()
+                .join(" ");
+            let description = t["description"].as_str().unwrap();
+            let digest: String = sha2::Sha256::digest(description.as_bytes()).iter().take(6).map(|b| format!("{b:02x}")).collect();
+            let line = format!(
+                "{name} | {scope} | {login} | {} | title {} | description {digest} | schema {}",
+                if flags.is_empty() { "-" } else { &flags },
+                t["title"].as_str().unwrap(),
+                t["inputSchema"],
+            );
+            // Chat's tools are only in builds with chat.
+            if scope.starts_with("chat.") { format!("[matrix] {line}") } else { line }
+        })
+        .collect();
+    let in_build = |l: &&str| !l.starts_with("[matrix] ") || cfg!(feature = "matrix");
+    let file: Vec<&str> = TOOLS_SNAPSHOT.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    if std::env::var("MCP_TOOLS_UPDATE").is_ok_and(|v| v == "1") {
+        if !cfg!(feature = "matrix") {
+            panic!("rewrite mcp_tools.txt with --all-features (chat's tools are in it)");
+        }
+        let header: String = TOOLS_SNAPSHOT.lines().take_while(|l| l.starts_with('#')).map(|l| format!("{l}\n")).collect();
+        std::fs::write(TOOLS_SNAPSHOT_PATH, format!("{header}{}\n", observed.join("\n"))).expect("write mcp_tools.txt");
+        return;
+    }
+    let expected: Vec<&str> = file.into_iter().filter(in_build).collect();
+    let observed: Vec<&str> = observed.iter().map(String::as_str).collect();
+    if expected != observed {
+        let missing: Vec<&&str> = expected.iter().filter(|l| !observed.contains(l)).collect();
+        let extra: Vec<&&str> = observed.iter().filter(|l| !expected.contains(l)).collect();
+        panic!(
+            "tools/list differs from mcp_tools.txt (MCP_TOOLS_UPDATE=1 to rewrite it){}\nonly in the file:\n{}\nonly in tools/list:\n{}",
+            if missing.is_empty() && extra.is_empty() { ": the same tools in another order" } else { "" },
+            missing.iter().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n"),
+            extra.iter().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n"),
+        );
+    }
+}

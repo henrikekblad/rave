@@ -151,6 +151,7 @@ pub fn spawn(config: Arc<AppConfig>, engine: Arc<SearchEngine>, pools: Arc<DbPoo
     if GLOBAL.set(ix.clone()).is_err() {
         return;
     }
+    tracing::info!("Files: the text for search is read in the background");
     tokio::spawn(async move {
         tokio::time::sleep(START_DELAY).await;
         ix.backfill().await;
