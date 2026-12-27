@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "开启时已经在回收站里的邮件，会保留在源邮箱中。",
       "flagsToSource": "将已读、星标和已回复状态同步回 {account}",
       "flagsToSourceHint": "每次收取后，你在这里标记的已读或未读、加上或取消的星标以及回复状态，也会同步到源邮箱中的邮件。在源邮箱中做的更改不会同步到这里。已导入的邮件不受影响。",
+      "flagsRefused": "该账户的服务器连续多次拒绝了 {folders} 中的这些更改（文件夹只读、缺少权限或邮箱已满），因此 Rave 不再向其同步。关闭此选项再重新开启，即可重试。",
       "mirrorPreview": "预览在源邮箱中的删除",
       "mirrorToTrash": "{count, plural, =0 {没有在这里删除、等待同步到源邮箱的邮件。} other {在这里删除的 # 封邮件将在下次运行时移到 {trash}。}}",
       "mirrorBlockedNoTrash": "删除操作暂不同步：该账户没有标记为回收站的文件夹，且 Rave 绝不会在源邮箱中直接彻底删除邮件。设置好回收站文件夹之前，这些删除操作会暂缓执行。",
@@ -4006,7 +4007,8 @@
         "unread": "已标为未读",
         "starred": "已加星标",
         "unstarred": "已取消星标",
-        "answered": "已标为已回复"
+        "answered": "已标为已回复",
+        "refused": "被服务器拒绝"
       },
       "columns": {
         "status": "结果",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "在这里已彻底删除",
         "flagsUpdated": "{count, plural, other {已更新源邮箱中的 # 封邮件}}",
         "flagsUnchanged": "{count} 封在源邮箱中已是此状态",
+        "flagsRefused": "{count} 封被服务器拒绝",
+        "flagsStopped": "不再同步到 {folders}",
         "imported": "{count, plural, other {已导入 # 封邮件}}",
         "alreadyHere": "{count} 封已在这里",
         "importFailed": "{count} 封失败",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "不允许未加密的连接，请选择 SSL/TLS 或 STARTTLS",
       "fetchStarttlsFailed": "服务器未能建立加密连接（STARTTLS）",
       "fetchProtocol": "其他账户的服务器返回了意外的响应：{detail}",
+      "fetchRefused": "其他账户的服务器拒绝了更改（文件夹只读、缺少权限或邮箱已满）",
       "fetchFolderMissing": "其他账户中缺少一个文件夹：{detail}",
       "fetchDeliveryFailed": "把收取的邮件存到此处失败：{detail}",
       "fetchNeedsLogin": "等待你登录 Rave：未配置 LMTP 时，收取的邮件需要使用你的登录凭据存入",
