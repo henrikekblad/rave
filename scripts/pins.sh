@@ -69,7 +69,8 @@ done
 
 # Image references of the pinned repositories, in every tracked text file.
 pattern=$(printf '%s\n' "${!allowed[@]}" | sed 's/[.]/\\./g' | paste -sd'|')
-pattern="($pattern):[A-Za-z0-9._-]+(@sha256:[0-9a-f]{64})?"
+# Not inside a longer name (aio-redis:… is not redis:…).
+pattern="(?<![A-Za-z0-9._/-])($pattern):[A-Za-z0-9._-]+(@sha256:[0-9a-f]{64})?"
 seen=0
 while IFS= read -r hit; do
   file=${hit%%:*} rest=${hit#*:}
@@ -88,7 +89,7 @@ while IFS= read -r hit; do
       [[ ${ref#*@} == "${digest[$key]}" ]] || warn "$file:$lineno: $image has the digest ${ref#*@}, the pin ${digest[$key]}"
     done
   fi
-done < <(git ls-files -z --cached --others --exclude-standard | xargs -0 grep -nIoE "$pattern" -- 2>/dev/null || true)
+done < <(git ls-files -z --cached --others --exclude-standard | xargs -0 grep -nIoP "$pattern" -- 2>/dev/null || true)
 ((seen)) || err "no image reference of a pinned repository found (is the pattern right?)"
 
 # The AIO image: Dovecot by tag and digest, and its version label.
