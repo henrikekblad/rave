@@ -1,7 +1,7 @@
 import { renderHook, act } from "@testing-library/react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
-const { mockUiState, mockSearchData, mockMessages, updateFlags, removeTag } = vi.hoisted(() => ({
+const { mockUiState, mockSearchData, mockMessages, mockFolders, updateFlags, removeTag } = vi.hoisted(() => ({
   mockUiState: {
     activeFolder: "INBOX",
     activeTagId: null as string | null,
@@ -45,6 +45,7 @@ const { mockUiState, mockSearchData, mockMessages, updateFlags, removeTag } = vi
     setMobilePanelView: vi.fn(),
   },
   mockMessages: [] as { uid: number; folder_name: string; flags: string }[],
+  mockFolders: [] as { name: string; attributes: string[] }[],
   updateFlags: vi.fn(),
   removeTag: vi.fn(),
   mockSearchData: {
@@ -70,6 +71,8 @@ vi.mock("@/hooks/useMessages", () => ({
   useDeleteMessage: () => ({ mutate: vi.fn() }),
   useMessages: () => ({ data: { pages: [{ messages: mockMessages }] } }),
 }));
+
+vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: mockFolders } }) }));
 
 vi.mock("@/hooks/useSearch", () => ({
   useSearch: () => mockSearchData,
@@ -614,6 +617,33 @@ describe("useKeyboardShortcuts", () => {
       press("i");
       expect(mockUiState.setViewMode).toHaveBeenCalledWith("mail");
       expect(mockUiState.setActiveFolder).toHaveBeenCalledWith("INBOX");
+    });
+
+    // Gmail as the mail server (issue #55): no folder is called Trash, Sent or Drafts.
+    it("knows Gmail's trash, Sent Mail and Drafts by their flags: no snoozing in the trash, g t and g d open them", () => {
+      const f = (name: string, ...attributes: string[]) => ({ name, attributes });
+      mockFolders.splice(0, mockFolders.length,
+        f("INBOX"), f("[Gmail]/All Mail", "\\All"), f("[Gmail]/Drafts", "\\Drafts"), f("[Gmail]/Sent Mail", "\\Sent"),
+        f("[Gmail]/Spam", "\\Junk"), f("[Gmail]/Trash", "\\Trash"));
+      try {
+        const { rerender } = renderHook(() => useKeyboardShortcuts());
+        press("b");
+        expect(mockUiState.setSnoozeMenuOpen).toHaveBeenCalledWith(true);
+        mockUiState.setSnoozeMenuOpen.mockClear();
+        mockUiState.activeFolder = "[Gmail]/Trash";
+        rerender();
+        press("b");
+        expect(mockUiState.setSnoozeMenuOpen).not.toHaveBeenCalled();
+        press("g");
+        press("t");
+        expect(mockUiState.setActiveFolder).toHaveBeenLastCalledWith("[Gmail]/Sent Mail");
+        press("g");
+        press("d");
+        expect(mockUiState.setActiveFolder).toHaveBeenLastCalledWith("[Gmail]/Drafts");
+      } finally {
+        mockFolders.splice(0);
+        mockUiState.activeFolder = "INBOX";
+      }
     });
 
     it("x selects the open message; * a selects all, * u the unread", () => {

@@ -121,12 +121,16 @@ const SPECIAL_NAMES: Record<SpecialKind, string[]> = {
 };
 
 /**
- * The account's Archive / Trash / Spam folder: the plain name the rest of the
- * app uses first ("Archive", "Trash", "Spam"), then the special-use attribute,
- * then other common names. Null when the account has none. With `from`, a
- * folder of a shared mailbox: that mailbox's own (`shared.kind`).
+ * The account's Archive / Trash / Spam folder. The trash and the spam folder
+ * by their special-use attribute first (`[Gmail]/Trash`, a localized name),
+ * then a common name, as the server picks them (`folders::special_folder`),
+ * so a leftover plain "Trash" beside the flagged trash is not it; the
+ * archive by the plain name "Archive" first, then the attribute, then a
+ * common name, as the server's `find_archive`. Null when the account has
+ * none. With `from`, a folder of a shared mailbox: that mailbox's own
+ * (`shared.kind`).
  */
-export function findSpecialFolder(all: FolderLike[], kind: SpecialKind, from?: string | null): string | null {
+export function findSpecialFolder(all: readonly FolderLike[], kind: SpecialKind, from?: string | null): string | null {
   // Mail in a shared mailbox goes to that mailbox's own folder, never across.
   const mailbox = from ? all.find((f) => f.name === from)?.shared?.mailbox_id : undefined;
   if (mailbox != null) {
@@ -134,8 +138,7 @@ export function findSpecialFolder(all: FolderLike[], kind: SpecialKind, from?: s
     return all.find((f) => f.shared?.mailbox_id === mailbox && f.shared.kind === want)?.name ?? null;
   }
   const folders = all.filter((f) => !f.shared);
-  const plain = { archive: "Archive", trash: "Trash", spam: "Spam" }[kind];
-  if (folders.some((f) => f.name === plain)) return plain;
+  if (kind === "archive" && folders.some((f) => f.name === "Archive")) return "Archive";
   const byFlag = folders.find((f) => f.attributes?.some((a) => a.toLowerCase() === SPECIAL_USE[kind]));
   if (byFlag) return byFlag.name;
   const byName = folders.find((f) => SPECIAL_NAMES[kind].includes(f.name.toLowerCase()));

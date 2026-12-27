@@ -100,7 +100,8 @@ export function FolderContextMenu({
   // shown disabled with why.
   const demo = useServerCapability("demo", false);
 
-  const isSystem = isSystemFolder(folderName);
+  // The trash and the spam folder by any name too (`[Gmail]/Trash`).
+  const isSystem = isSystemFolder(folderName) || !!emptyKind;
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
   const motionProps = useMemo(() => createScaleFadeVariants(effectiveAnimationMode), [effectiveAnimationMode]);
 

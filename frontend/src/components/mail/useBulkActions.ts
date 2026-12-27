@@ -22,6 +22,7 @@ import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hoo
 import { translate, useTranslations } from "@/lib/i18n";
 import { isCursorSelection, isSingleMessageSelection, rememberUndo, takeImplicitSelection, useShortcutHandlers } from "@/lib/shortcuts/handlers";
 import { findSpecialFolder } from "@/lib/swipe";
+import { isTrashFolder } from "@/lib/folders";
 import type { BulkMessageOpResponse } from "@/types/generated/BulkMessageOpResponse";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { formatFolderName } from "./FolderTree";
@@ -320,6 +321,9 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   // Delete moves to the trash, as the reading pane does; only mail already in
   // the trash (or an account without one) is deleted for good, after asking.
   const handleDelete = () => {
+    // Not before the folder list has loaded: every folder would read as one
+    // without a trash, deleted for good (on Gmail an expunge only archives).
+    if (!foldersData) return;
     // The trash of the folder's own mailbox (a shared mailbox has its own).
     const trashOf = (folder: string) => findSpecialFolder(folders, "trash", folder);
     const trash = trashOf(activeFolder);
@@ -476,7 +480,8 @@ export function useBulkActions(openers: BulkMenuOpeners) {
 
   // Snoozing stays with the loaded rows (each gets its own wake-up).
   const canUnsnooze = !allMatching && byFolder.size === 1 && byFolder.has(snoozedFolder);
-  const canSnooze = !allMatching && Array.from(byFolder.keys()).every((folder) => folder !== "Trash");
+  // Not in the trash (whatever the server calls it: `[Gmail]/Trash`).
+  const canSnooze = !allMatching && Array.from(byFolder.keys()).every((folder) => !isTrashFolder(folders, folder));
   const handleSnooze = (at: Date) => {
     withSelection((selection) => {
       for (const [folder, uids] of present(selection)) {

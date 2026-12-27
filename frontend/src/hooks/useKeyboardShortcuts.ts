@@ -30,6 +30,8 @@ import { focusMailSearch } from "@/lib/crossView";
 import { showFolder } from "@/lib/showFolder";
 import { isPhoneLayout } from "@/lib/layout";
 import { useConversationRowsStore } from "@/stores/useConversationRowsStore";
+import { useFolders } from "@/hooks/useFolders";
+import { goToFolderName, isTrashFolder } from "@/lib/folders";
 
 /** Focus the settings search on screen; on a phone's tab page, go to the list first. */
 function focusSettingsSearch() {
@@ -87,6 +89,8 @@ type Target = { folder: string; uid: number };
 export function useKeyboardShortcuts() {
   const bindings = useShortcutBindings();
   const activeFolder = useUiStore((s) => s.activeFolder);
+  // The trash, Sent, Drafts and Archive by what the server calls them (`[Gmail]/Trash`).
+  const folders = useFolders().data?.folders;
   const scope = useListScope();
   const activeTagId = useUiStore((s) => s.activeTagId);
   const { data: tagData } = useTagMessages(activeTagId);
@@ -221,7 +225,7 @@ export function useKeyboardShortcuts() {
   );
 
   // What the handler reads, current when the key is pressed.
-  const current = { activeFolder, activeTagId, selectedMessageUid, folderMessages, searchResults, hasActiveSearch, neighbour, goTo, moveCursor, reply, updateFlags, removeTag };
+  const current = { activeFolder, folders, activeTagId, selectedMessageUid, folderMessages, searchResults, hasActiveSearch, neighbour, goTo, moveCursor, reply, updateFlags, removeTag };
   const state = useRef(current);
   useEffect(() => {
     state.current = current;
@@ -375,7 +379,7 @@ export function useKeyboardShortcuts() {
       // selected for itself (still being acted on) does not.
       const previous = ui.selectedMessageUids.length > 0;
       if (!CURSOR_ACTIONS.has(action) || (previous && !isCursorSelection(ui.selectedMessageUids))) return null;
-      if (action === "snooze" && activeFolder === "Trash") return false;
+      if (action === "snooze" && isTrashFolder(state.current.folders, activeFolder)) return false;
       // The row leaves the list: the cursor goes on to the next one (older,
       // or newer at the end), as in Gmail.
       if (CURSOR_MOVES.has(action)) {
@@ -463,13 +467,13 @@ export function useKeyboardShortcuts() {
           goFolder("INBOX");
           return true;
         case "goSent":
-          goFolder("Sent");
+          goFolder(goToFolderName(state.current.folders, "sent"));
           return true;
         case "goDrafts":
-          goFolder("Drafts");
+          goFolder(goToFolderName(state.current.folders, "drafts"));
           return true;
         case "goArchive":
-          goFolder("Archive");
+          goFolder(goToFolderName(state.current.folders, "archive"));
           return true;
         case "goSnoozed":
           goFolder(snoozedFolderName());
@@ -636,7 +640,7 @@ export function useKeyboardShortcuts() {
           ui.setTagMenuOpen(true);
           return true;
         case "snooze":
-          if (activeFolder === "Trash") return false;
+          if (isTrashFolder(state.current.folders, activeFolder)) return false;
           ui.setSnoozeMenuOpen(true);
           return true;
         case "select":

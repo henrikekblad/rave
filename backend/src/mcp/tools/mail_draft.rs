@@ -677,7 +677,11 @@ async fn trash_user_draft(ctx: &ToolCtx, id: &str, uid: Option<u32>, subject: St
     let (drafts, trash) = user_db(ctx, |c| {
         Ok((
             db::folders::find_folder_by_attribute(c, "\\Drafts")?.unwrap_or_else(|| "Drafts".to_string()),
-            db::folders::find_folder_by_attribute(c, "\\Trash")?,
+            // The trash as Delete finds it (`[Gmail]/Trash`, "Deleted Items"), if the account has it.
+            {
+                let trash = db::folders::trash_folder(c);
+                db::folders::get_all_folders(c)?.iter().any(|f| f.name == trash).then_some(trash)
+            },
         ))
     })
     .await?;
