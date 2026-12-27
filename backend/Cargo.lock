@@ -5232,6 +5232,7 @@ dependencies = [
  "rave-mail",
  "rave-pgp",
  "rave-prefs",
+ "rave-search",
  "rave-sieve",
  "rave-smime",
  "rave-tasks",
@@ -5653,6 +5654,43 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "rave-search"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "cfb",
+ "chrono",
+ "dashmap",
+ "figment",
+ "flate2",
+ "futures",
+ "http-body-util",
+ "image",
+ "libc",
+ "lopdf",
+ "rand 0.9.4",
+ "rave-chat",
+ "rave-core",
+ "rave-db",
+ "rave-decode",
+ "rave-files",
+ "rave-mail",
+ "rave-text",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tantivy",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "zip",
 ]
 
 [[package]]

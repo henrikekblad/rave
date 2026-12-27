@@ -1,10 +1,6 @@
-pub mod attachments;
-pub mod builtin;
-pub mod chat;
-pub mod engine;
-pub mod extract;
-pub mod files;
-pub mod highlight;
+//! Search: rave-search's (`crates/search`, docs/development.md "Backend
+//! layout") at its old paths, and the mail search, which reads the mail
+//! core and stays here.
+
+pub use rave_search::{attachments, builtin, chat, engine, extract, files, highlight, mime, rebuild};
 pub mod mail;
-pub use rave_decode::search::mime;
-pub mod rebuild;

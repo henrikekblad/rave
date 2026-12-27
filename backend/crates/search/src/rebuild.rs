@@ -85,7 +85,7 @@ fn begin(conn: &rusqlite::Connection) -> DbResult<()> {
     tx.execute("DELETE FROM search_rebuild", [])?;
     tx.execute(
         "INSERT INTO search_rebuild (id, cleared, after_rowid, started_at) VALUES (1, 0, 0, ?1)",
-        [crate::body_cache::now()],
+        [rave_core::disk::now()],
     )
     .context("Failed to record the rebuild")?;
     // The extracted attachment text goes with the old index: read it again.

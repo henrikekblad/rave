@@ -299,7 +299,7 @@ impl Ocr {
 
     /// The text of an image or of a PDF's scanned pages, at most `limit`
     /// bytes of it. Waits for a free worker slot.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn extract(&self, data: &[u8], content_type: &str, limit: usize) -> Result<String, OcrError> {
         self.extract_by(data, content_type, limit, None, None).await
     }
@@ -862,7 +862,7 @@ mod tests {
         c.ocr_min_image_bytes = 1;
         let ocr = Arc::new(Ocr::new(bin, vec![], tessdata.into(), "eng+swe".into(), &c));
         let x = crate::search::extract::Extractor::new(None, Some(ocr.clone()));
-        let fixture = |name: &str| std::fs::read(format!("{}/testdata/ocr/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let fixture = |name: &str| std::fs::read(format!("{}/testdata/ocr/{name}", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))).unwrap();
         let pages = [
             ("letter.png", "image/png", ["årsmöte", "smörgås"]),
             ("receipt.jpg", "image/jpeg", ["Äpplen", "Ölglas"]),

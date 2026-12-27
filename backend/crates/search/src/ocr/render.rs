@@ -107,7 +107,7 @@ pub fn init(config: &AppConfig) {
 }
 
 /// Tests: run `program args` as the worker.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn init_for_test(program: &str, args: &[&str]) {
     let _ = SETUP.set(Setup { program: program.into(), program_args: args.iter().map(|a| a.to_string()).collect(), memory_bytes: 1024 << 20 });
 }

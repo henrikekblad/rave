@@ -1,0 +1,77 @@
+[package]
+name = "rave-search"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's search: the per-user indexes of mail, chat, Files and notes, attachment text and OCR, and the worker's renders, video transcodes and Office previews"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The configuration, the push language cache, disk space (crates/core).
+rave-core = { workspace = true }
+# The per-user databases, the users' gate, folder flags (crates/db).
+rave-db = { workspace = true }
+# The readers of untrusted files and the OCR worker's decoders (crates/decode).
+rave-decode = { workspace = true }
+# Files' live rows for the Files index (crates/files).
+rave-files = { workspace = true }
+# The chat index's documents and list thumbnails (crates/chat).
+rave-chat = { workspace = true }
+# Attachments as IMAP gives them (crates/mail).
+rave-mail = { workspace = true }
+# Snippets and plain text (crates/text).
+rave-text = { workspace = true }
+tantivy = "0.26"
+dashmap = "6"
+axum = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+libc = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+# The test helpers the server's tests use too (feature `test-support`).
+base64 = { workspace = true, optional = true }
+cfb = { workspace = true, optional = true }
+figment = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+lopdf = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+zip = { workspace = true, optional = true }
+
+[features]
+# Shared code for chat search (Matrix), as the server's `matrix`.
+matrix = []
+# Tesseract (rave-decode), as the server's `ocr`.
+ocr = ["rave-decode/ocr"]
+# HEIC/HEIF photos (rave-decode), as the server's `heic`.
+heic = ["rave-decode/heic"]
+# The test helpers (`extract::tests`, `builtin::tests`, `ocr::video::tests`,
+# `ocr::render::init_for_test`, `OfficePreview::new`, ...) for the server's tests.
+test-support = ["rave-decode/test-support", "dep:base64", "dep:cfb", "dep:figment", "dep:flate2", "dep:image", "dep:lopdf", "dep:tempfile", "dep:zip"]
+
+[dev-dependencies]
+rave-decode = { workspace = true, features = ["test-support"] }
+# The test databases (rave-db's user_data).
+rave-db = { workspace = true, features = ["test-support"] }
+base64 = { workspace = true }
+cfb = { workspace = true }
+figment = { workspace = true }
+flate2 = { workspace = true }
+http-body-util = "0.1"
+image = { workspace = true }
+lopdf = { workspace = true }
+tempfile = { workspace = true }
+zip = { workspace = true }

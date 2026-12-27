@@ -112,7 +112,7 @@ pub struct SearchEngine {
     rebuild_requests: Mutex<std::collections::HashSet<String>>,
     /// Users shut down (see `crate::users::shutdown`): a deleted user's index
     /// is not opened, so their directory is not made again.
-    gate: Arc<crate::users::gate::UserGate>,
+    gate: Arc<rave_db::user_gate::UserGate>,
     /// Chat indexes opened before, by user (see `super::chat`).
     chat_open: Mutex<std::collections::HashMap<String, super::chat::ChatIndex>>,
     /// How often each user's chat index was made new (see
@@ -120,8 +120,8 @@ pub struct SearchEngine {
     chat_epochs: Mutex<std::collections::HashMap<String, u64>>,
     /// Files indexes opened before, by user (see `super::files`).
     files_open: Mutex<std::collections::HashMap<String, super::files::FilesIndex>>,
-    /// Notebook indexes opened before, by user (see `crate::notebook::index`).
-    notebook_open: Mutex<std::collections::HashMap<String, crate::notebook::index::NotebookIndex>>,
+    /// Notebook indexes opened before, by user (see `crate::notebook_index`).
+    notebook_open: Mutex<std::collections::HashMap<String, crate::notebook_index::NotebookIndex>>,
 }
 
 /// Most user indexes kept open; beyond that the cache starts over.
@@ -265,7 +265,7 @@ impl SearchEngine {
     }
 
     /// Share the user gate of the database pools (see `DbPoolManager::gate`).
-    pub fn with_gate(mut self, gate: Arc<crate::users::gate::UserGate>) -> Self {
+    pub fn with_gate(mut self, gate: Arc<rave_db::user_gate::UserGate>) -> Self {
         self.gate = gate;
         self
     }
@@ -292,7 +292,7 @@ impl SearchEngine {
 
     /// The user's notebook index (`DATA_DIR/<user>/tantivy-notebook/`),
     /// opened (or created) on first use and then kept.
-    pub fn open_notebook_index(&self, user_hash: &str) -> Result<crate::notebook::index::NotebookIndex, String> {
+    pub fn open_notebook_index(&self, user_hash: &str) -> Result<crate::notebook_index::NotebookIndex, String> {
         if self.gate.is_deleted(user_hash) {
             return Err("This user's data is being removed".to_string());
         }
@@ -303,7 +303,7 @@ impl SearchEngine {
         if let Some(ix) = open.get(user_hash) {
             return Ok(ix.clone());
         }
-        let ix = crate::notebook::index::NotebookIndex::open(&self.notebook_dir(user_hash), write_lock(&notebook_lock_key(user_hash)))?;
+        let ix = crate::notebook_index::NotebookIndex::open(&self.notebook_dir(user_hash), write_lock(&notebook_lock_key(user_hash)))?;
         if open.len() >= MAX_OPEN_INDEXES {
             open.clear();
         }
@@ -397,7 +397,7 @@ impl SearchEngine {
     }
 
     /// Whether an index is cached for the user.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_open(&self, user_hash: &str) -> bool {
         self.open.lock().unwrap_or_else(|e| e.into_inner()).contains_key(user_hash)
     }

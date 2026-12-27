@@ -327,7 +327,7 @@ fn convert_endpoint(base: &str) -> Result<url::Url, String> {
 
 impl OfficePreview {
     /// Gotenberg at `base` (`OFFICE_CONVERTER_URL`).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn new(base: &str, data_dir: &str, max_bytes: u64, timeout: Duration, cache_bytes: u64, concurrency: usize) -> Result<Self, String> {
         let endpoint = convert_endpoint(base)?;
         Self::with_converters(Some(endpoint), None, data_dir, max_bytes, timeout, cache_bytes, concurrency)
@@ -335,7 +335,7 @@ impl OfficePreview {
 
     /// The ArtCraft CLIs at `base` (`OFFICE_CLI_URL`) take [`CLI_FORMATS`];
     /// Gotenberg (if any) the rest, and what the CLIs fail on.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_cli(mut self, base: &str) -> Result<Self, String> {
         self.cli = Some(convert_endpoint(base)?);
         Ok(self)
@@ -402,8 +402,8 @@ impl OfficePreview {
 
     /// Every slot taken and the wait queue full: the next conversion is
     /// [`ConvertError::Busy`] (tests elsewhere).
-    #[cfg(test)]
-    pub(crate) fn saturate_for_test(&self) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn saturate_for_test(&self) {
         self.slots.close();
         self.waiting.store(self.max_waiting, Ordering::SeqCst);
     }
@@ -586,7 +586,7 @@ impl OfficePreview {
 
     /// The cached PDF's path for these bytes (sent as `ext`); `None` for a
     /// user hash that is not one (it names a directory).
-    pub(crate) fn cache_path(&self, user_hash: &str, ext: &str, data: &[u8]) -> Option<PathBuf> {
+    pub fn cache_path(&self, user_hash: &str, ext: &str, data: &[u8]) -> Option<PathBuf> {
         if !crate::db::pool::valid_user_hash(user_hash) {
             return None;
         }
@@ -1264,12 +1264,12 @@ mod tests {
         assert_eq!(p.pdf(USER, "docx", b"a", || true).await, Err(ConvertError::NotCached));
 
         // DEMO_MODE: the converter URL is dropped; cache-only still serves
-        // (and is reported as the `office_preview` capability).
+        // (and is reported as the `office_preview` capability: the server's
+        // `routes::health` tests).
         let demo = config_with(data_dir, &url, true, true);
         assert!(demo.office_converter_url.is_none() && demo.office_preview_cache_only);
         let p = OfficePreview::from_config(&demo).expect("cache-only previews in the demo");
         assert!(p.is_cache_only());
-        assert!(crate::routes::health::capabilities(&demo, false, true).contains(&"office_preview"));
         let path = p.cache_path(USER, "docx", b"seeded").unwrap();
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, b"%PDF-1.7 seeded").unwrap();

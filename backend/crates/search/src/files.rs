@@ -105,7 +105,7 @@ pub struct Reconciled {
 }
 
 impl Reconciled {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub fn changed(&self) -> bool {
         self.added + self.replaced + self.renamed + self.removed > 0
     }
