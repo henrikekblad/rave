@@ -199,6 +199,7 @@ type Profiles = std::collections::HashMap<OwnedUserId, Option<(Option<String>, O
 /// What a page's rows are shown with.
 struct Shown<'a> {
     c: &'a UserClient,
+    room: &'a Room,
     profiles: &'a Profiles,
     kind: &'a RoomKind,
     power: Option<&'a matrix_sdk::ruma::events::room::power_levels::RoomPowerLevels>,
@@ -222,12 +223,20 @@ impl Shown<'_> {
                 },
             };
             let avatar = r.avatar.or_else(|| profile.and_then(|p| p.1).and_then(|u| self.c.meta.avatar_url(&u)));
+            let own = self.c.meta.is_own(uid);
+            // The user is shown as in the chat's messages: their picture on
+            // the room's network when it is bridged, else their membership's.
+            let (name, avatar) = if own {
+                (self.c.meta.sender_name(self.room, uid).await, self.c.meta.sender_avatar(self.room, uid).await.or(avatar))
+            } else {
+                (name, avatar)
+            };
             let can_kick = self.power.is_some_and(|p| p.user_can_kick_user(self.me, &r.user_id));
             v.push(json!({
                 "user_id": uid,
                 "name": name,
                 "avatar": avatar,
-                "own": self.c.meta.is_own(uid),
+                "own": own,
                 "membership": if r.invited { "invite" } else { "join" },
                 "can_revoke": r.invited && revoke_allowed(self.kind, can_kick),
             }));
@@ -305,7 +314,7 @@ pub async fn roster(ChatUser(session): ChatUser, Path(id): Path<String>, Query(r
     )
     .await;
 
-    let shown = Shown { c: &c, profiles: &profiles, kind: &kind, power: power.as_ref(), me: &me };
+    let shown = Shown { c: &c, room: &room, profiles: &profiles, kind: &kind, power: power.as_ref(), me: &me };
     let joined_json = shown.rows(joined_page).await;
     let invited_json = shown.rows(invited_page).await;
 
