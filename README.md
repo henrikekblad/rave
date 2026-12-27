@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io%2Fhenrikekblad%2Frave-blue)](https://github.com/henrikekblad/rave/pkgs/container/rave)
 
-**[▶ Try the live demo](https://demo.rave.sensnology.se)** · [Website and docs](https://rave.sensnology.se) · [Install](deploy/stack/README.md) · [Proxmox](docs/proxmox.md) · [Features](docs/features.md) · [Changelog](CHANGELOG.md)
+**[▶ Try the live demo](https://demo.rave.sensnology.se)** · [Website and docs](https://rave.sensnology.se) · [Install](https://rave.sensnology.se/docs/install) · [Proxmox](https://rave.sensnology.se/docs/proxmox) · [Features](https://rave.sensnology.se/docs/features) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -44,33 +44,33 @@ author on a 125,000-message archive; expect configuration changes between minor 
 - **Account import:** a whole account once, from Gmail (All Mail, labels as tags) or any IMAP
   server (every folder), or just the inbox's last N days; or mail from a file (a Google Takeout
   archive, any mbox, .eml or an Outlook .pst) under Settings → Import & export
-  ([moving to Rave](docs/moving-to-rave.md)).
+  ([moving to Rave](https://rave.sensnology.se/docs/moving-to-rave)).
 - **Calendar:** calendars of your own, shared with other users with free/busy, next to Google and
   Outlook calendars two-way, CalDAV servers and ICS subscriptions; recurring events and invitations;
-  and Rave as a CalDAV server, so your phone's calendar app syncs with it ([calendar](docs/calendar.md)).
+  and Rave as a CalDAV server, so your phone's calendar app syncs with it ([calendar](https://rave.sensnology.se/docs/calendar)).
 - **Contacts and tasks:** contacts synced both ways with CardDAV servers (iCloud, Fastmail,
   Nextcloud...) and Google Contacts; tasks of Rave's own, from CalDAV servers and Google Tasks,
   and *Make task* from an email; any list as a Kanban board, also shared with other users, with
-  comments and agents that can pick up cards ([tasks](docs/tasks.md)).
+  comments and agents that can pick up cards ([tasks](https://rave.sensnology.se/docs/tasks)).
 - **Shared mailboxes:** one address such as `support@` that several people read and answer from,
-  each with their own login and search ([shared mailboxes](docs/shared-mailboxes.md)).
+  each with their own login and search ([shared mailboxes](https://rave.sensnology.se/docs/shared-mailboxes)).
 - **Files:** your own files and folders next to the mail, with versions, every mail attachment
   and chat file in one place, *Save to Files* from mail and chat, search inside scans and photos
   with OCR, document fields with payment details read from invoices, and import from Google Drive
   or Paperless-ngx; optional in-browser editors for Word, Excel, PowerPoint, PDF and pictures (beta)
-  ([Files](docs/files.md)).
+  ([Files](https://rave.sensnology.se/docs/files)).
 - **Feels familiar:** keyboard shortcuts as in Gmail, Outlook or Thunderbird, with your own keys
   for any command, and a command palette that acts on what is open
-  ([shortcuts](docs/keyboard-shortcuts.md)), a [split inbox](docs/mail.md#split-inbox) with Gmail's
+  ([shortcuts](https://rave.sensnology.se/docs/keyboard-shortcuts)), a [split inbox](https://rave.sensnology.se/docs/mail#split-inbox) with Gmail's
   tabs (Primary, Promotions, Social…), the inbox by account, quick filters, sender images
   (BIMI logos, Gravatar, site icons, fetched by your server), 13 languages.
 - **AI agents (MCP):** Claude and other MCP clients can search, read, draft replies and organise
   mail, also in shared mailboxes, and work on tasks, notes and chats, with the permissions you give
   each token; sending is off unless you allow it
-  ([how it works](docs/mcp.md)).
+  ([how it works](https://rave.sensnology.se/docs/mcp)).
 - **Phone and desktop:** an installable PWA with push notifications, and an
   [Android app on Google Play](https://play.google.com/store/apps/details?id=se.sensnology.rave)
-  ([which does what](docs/apps.md)).
+  ([which does what](https://rave.sensnology.se/docs/apps)).
 - **A Docker stack:** Rave and a preconfigured Dovecot in one Compose file, or Rave
   alone in front of the IMAP server you already have.
 - **Private:** remote images through a proxy, tracking pixels dropped, PGP, passkeys and TOTP;
@@ -86,7 +86,7 @@ author on a 125,000-message archive; expect configuration changes between minor 
   <img src="docs/screenshots/global-search-desktop.webp" alt="Search everything (Ctrl+K) for Harbor, opened over Files: hits grouped under Mail, Chat and Files, the selected Word file showing the matching text from inside it" width="100%">
 </p>
 
-The full list: [docs/features.md](docs/features.md). How Rave compares with Roundcube, SnappyMail,
+The full list: [docs/features.md](https://rave.sensnology.se/docs/features). How Rave compares with Roundcube, SnappyMail,
 SOGo, Nextcloud and others: [rave.sensnology.se/compare](https://rave.sensnology.se/compare).
 
 ## Chat
@@ -113,14 +113,14 @@ Chat is in the published images and stays off until the administrator sets it up
 need an internal Matrix homeserver with the bridges: the Docker stack's `chat` profile, or
 `rave-admin chat enable` on the Proxmox LXC / Debian install; on every other install users can
 connect their own Matrix account when `MATRIX_EXTERNAL=on`. The
-[chat guide](docs/chat.md) covers turning it on, signing in to each network, what each one
+[chat guide](https://rave.sensnology.se/docs/chat) covers turning it on, signing in to each network, what each one
 supports, what the server can see and the known limits.
 
 ## Notes
 
 A notebook next to the mail (beta), inspired by Trilium: a tree of notes at any depth, tabs, a
 jump box, Mermaid diagrams and tables, day notes with the day's agenda beside them, templates,
-mail saved as a note, and an import of your Trilium export. More in [Notes](docs/notes.md).
+mail saved as a note, and an import of your Trilium export. More in [Notes](https://rave.sensnology.se/docs/notes).
 
 <p align="center">
   <img src="docs/screenshots/notes-phone.webp" alt="Notes on a phone in the dark theme: the Launch plan note with its tag, the formatting bar, a Mermaid flowchart and a checklist, and the path bar showing the note is in two places, above the bottom bar with Mail, Notes, Calendar, Tasks and Files" width="22%">
@@ -141,20 +141,20 @@ docker compose up -d
 ```
 
 Then open `http://127.0.0.1:3001`. HTTPS, users, connecting accounts, backups and moving in from
-Gmail: the [stack guide](deploy/stack/README.md). Rave alone in front of your own IMAP server:
-[docs/getting-started.md](docs/getting-started.md#rave-alone-in-front-of-your-imap-server).
+Gmail: the [stack guide](https://rave.sensnology.se/docs/install). Rave alone in front of your own IMAP server:
+[docs/getting-started.md](https://rave.sensnology.se/docs/getting-started#rave-alone-in-front-of-your-imap-server).
 
 ## Documentation
 
 Also on the web at **[rave.sensnology.se/docs](https://rave.sensnology.se/docs/)**.
 
-- [Install the stack](deploy/stack/README.md) · [Getting started and running it](docs/getting-started.md) · [Proxmox LXC / Debian without Docker](docs/proxmox.md) · [CasaOS and ZimaOS](docs/casaos.md) · [umbrelOS](docs/umbrel.md) · [Unraid](docs/unraid.md) · [TrueNAS SCALE](docs/truenas.md) · [Synology DSM](docs/synology.md)
-- [Overview](docs/features.md) · [Mail](docs/mail.md) · [Search](docs/search.md) · [Contacts](docs/contacts.md) · [Tasks and boards](docs/tasks.md) · [Privacy and security](docs/privacy-security.md) · [Keyboard shortcuts](docs/keyboard-shortcuts.md) · [Configuration](docs/configuration.md)
-- [Browser, PWA and Android app](docs/apps.md) · [Android app and push](docs/android.md)
-- [Accounts and sending](docs/other-accounts.md) · [Coming from Gmail or Outlook](docs/moving-to-rave.md) · [Single sign-on](docs/sso.md) · [Calendar](docs/calendar.md) · [Chat](docs/chat.md) · [Files](docs/files.md) · [Notes](docs/notes.md) · [Document editors](deploy/office/README.md)
-- [Reverse proxy](docs/reverse-proxy.md) · [Existing mail server](docs/mail-server.md) · [Virtualmin with Podman](docs/virtualmin.md)
-- [Search, attachments and OCR](docs/search.md) · [Message bodies on the server](docs/body-cache.md)
-- [AI agents (MCP)](docs/mcp.md) · [Webhooks](docs/webhooks.md) · [Unread badge API](docs/badge-api.md) · [Translating](docs/translating.md) · [Development](docs/development.md) · [Architecture](docs/architecture.md)
+- [Install the stack](https://rave.sensnology.se/docs/install) · [Getting started and running it](https://rave.sensnology.se/docs/getting-started) · [Proxmox LXC / Debian without Docker](https://rave.sensnology.se/docs/proxmox) · [CasaOS and ZimaOS](https://rave.sensnology.se/docs/casaos) · [umbrelOS](https://rave.sensnology.se/docs/umbrel) · [Unraid](https://rave.sensnology.se/docs/unraid) · [TrueNAS SCALE](https://rave.sensnology.se/docs/truenas) · [Synology DSM](https://rave.sensnology.se/docs/synology)
+- [Overview](https://rave.sensnology.se/docs/features) · [Mail](https://rave.sensnology.se/docs/mail) · [Search](https://rave.sensnology.se/docs/search) · [Contacts](https://rave.sensnology.se/docs/contacts) · [Tasks and boards](https://rave.sensnology.se/docs/tasks) · [Privacy and security](https://rave.sensnology.se/docs/privacy-security) · [Keyboard shortcuts](https://rave.sensnology.se/docs/keyboard-shortcuts) · [Configuration](https://rave.sensnology.se/docs/configuration)
+- [Browser, PWA and Android app](https://rave.sensnology.se/docs/apps) · [Android app and push](https://rave.sensnology.se/docs/android)
+- [Accounts and sending](https://rave.sensnology.se/docs/other-accounts) · [Coming from Gmail or Outlook](https://rave.sensnology.se/docs/moving-to-rave) · [Single sign-on](https://rave.sensnology.se/docs/sso) · [Calendar](https://rave.sensnology.se/docs/calendar) · [Chat](https://rave.sensnology.se/docs/chat) · [Files](https://rave.sensnology.se/docs/files) · [Notes](https://rave.sensnology.se/docs/notes) · [Document editors](https://rave.sensnology.se/docs/document-editors)
+- [Reverse proxy](https://rave.sensnology.se/docs/reverse-proxy) · [Existing mail server](https://rave.sensnology.se/docs/mail-server) · [Virtualmin with Podman](https://rave.sensnology.se/docs/virtualmin)
+- [Search, attachments and OCR](https://rave.sensnology.se/docs/search) · [Message bodies on the server](docs/body-cache.md)
+- [AI agents (MCP)](https://rave.sensnology.se/docs/mcp) · [Webhooks](https://rave.sensnology.se/docs/webhooks) · [Unread badge API](https://rave.sensnology.se/docs/badge-api) · [Translating](https://rave.sensnology.se/docs/translating) · [Development](docs/development.md) · [Architecture](https://rave.sensnology.se/docs/architecture)
 - [Changelog](CHANGELOG.md) · [What Rave adds to Rav](docs/changes.md) · [Roadmap](https://rave.sensnology.se/roadmap)
 
 ## Support Rave
@@ -169,7 +169,7 @@ Also on the web at **[rave.sensnology.se/docs](https://rave.sensnology.se/docs/)
 - **Tell someone who needs it.** If Rave works for you, a word to a friend or in a forum where people
   are looking for a way off Gmail's "Check mail from other accounts" (gone in January 2027) is the
   best way for it to find its next testers.
-- **Contribute.** Pull requests are welcome, for code as well as [translations](docs/translating.md); see
+- **Contribute.** Pull requests are welcome, for code as well as [translations](https://rave.sensnology.se/docs/translating); see
   [Development](docs/development.md).
 - ⭐ **Star the repository.** Stars help other people leaving Gmail find Rave.
 - 💖 **Sponsor.** [GitHub Sponsors](https://github.com/sponsors/henrikekblad) takes a one-time or monthly
