@@ -625,7 +625,7 @@ deleting at the source is not something to find out about afterwards.
   sent and the received message are one), a copy in Sent from an address Rave cannot tie to
   another account, or one in the inbox whose account is not known yet. Each message kept this way is
   logged at debug level with the folder of the copy that keeps it
-  (`RUST_LOG=info,rav_email_server::db::fetch_accounts=debug,rav_email_server::fetch::mirror=debug`).
+  (`RUST_LOG=info,rave_db::fetch_accounts=debug,rave_fetch::mirror=debug`).
 - **When**: on the account's next fetch run, which is at most about 5 minutes away
   (`FETCH_POLL_MINUTES`; with `0`, at the next new mail at the source), also *Fetch now*, whatever
   the message's age. At most 200 messages per run; the rest follow in the next runs. When the other

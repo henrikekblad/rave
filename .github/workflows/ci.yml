@@ -206,9 +206,9 @@ jobs:
 
       - name: OCR tests (real Tesseract) and the worker binary
         run: |
-          cargo test --features ocr,heic --bin rav-email-server ocr::
           cargo test --features ocr,heic -p rave-decode ocr::
           cargo test --features ocr,heic --test ocr_worker
+          cargo test --features ocr,heic -p rave-search ocr::
 
   deploy-scripts:
     name: Deploy scripts (LXC, stack)

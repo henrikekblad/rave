@@ -91,7 +91,7 @@ impl Net {
     pub fn http(&self) -> Result<reqwest::Client, String> {
         let hosts = self.hosts.clone();
         reqwest::Client::builder()
-            .user_agent(concat!("Rave/", env!("CARGO_PKG_VERSION")))
+            .user_agent(format!("Rave/{}", rave_core::version::server()))
             .min_tls_version(reqwest::tls::Version::TLS_1_2)
             .connect_timeout(Duration::from_secs(15))
             .no_proxy()
