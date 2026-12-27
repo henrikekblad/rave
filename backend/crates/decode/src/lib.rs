@@ -18,3 +18,8 @@ pub mod search {
     pub mod builtin;
     pub mod mime;
 }
+
+/// The cargo features this crate has code behind, and whether this build
+/// has them: the server's test `crate_features_match` checks they follow
+/// its own (a feature not forwarded compiles that code out silently).
+pub const FEATURES: &[(&str, bool)] = &[("ocr", cfg!(feature = "ocr")), ("heic", cfg!(feature = "heic"))];

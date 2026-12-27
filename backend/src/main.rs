@@ -88,6 +88,8 @@ mod webhooks;
 mod webdav;
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod crate_features_tests;
 
 use std::future::IntoFuture;
 use std::sync::Arc;

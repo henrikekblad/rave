@@ -95,3 +95,8 @@ pub fn write_atomic<T, E: From<DbError>>(conn: &rusqlite::Connection, f: impl Fn
 /// tests of writes that must wait for each other (`write_tx`).
 #[cfg(any(test, feature = "test-support"))]
 pub mod write_tx_tests;
+
+/// The cargo features this crate has code behind, and whether this build
+/// has them: the server's test `crate_features_match` checks they follow
+/// its own (a feature not forwarded compiles that code out silently).
+pub const FEATURES: &[(&str, bool)] = &[("matrix", cfg!(feature = "matrix")), ("stickers", cfg!(feature = "stickers"))];

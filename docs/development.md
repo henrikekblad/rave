@@ -264,6 +264,15 @@ Each test makes its own state, so the suite runs in parallel without locks:
 - **Process-wide state:** keep it out of tests. Something the server keeps per process (a cache,
   the running jobs) is keyed so that two tests' users or databases never meet; when that is not
   possible, give each env a login of its own (as the notebook tests do) rather than a lock.
+- **The tables that guard moves** (into crates, #241) fail when a route, a tool, a host or a
+  feature goes missing on the way: `routes/tests/route_table.txt` (every route's methods,
+  middleware, rate limit and demo rule), `route_table_external.txt` (what the listener of
+  people outside Rave lets through) and `route_table_base_path.txt` (with BASE_PATH; every route
+  is also checked below it as at the root), rewritten with
+  `ROUTE_TABLE_UPDATE=1 cargo test --all-features route_table`; `mcp_tools.txt` (below, "Adding
+  an MCP tool"); `hosts_are_installed` and `hosts::tests::every_host_is_listed` (every crate's
+  host is installed by `hosts::install_all`); `crate_features_match` (a crate's `matrix`, `ocr`,
+  `heic` and `stickers` follow the server's).
 - **Speed:** the dev profile builds the password hash (`argon2`, `blake2`) with optimisation, so
   a test that signs in or sets a password takes milliseconds rather than seconds. A test that
   is slow for no reason of its own shows in
