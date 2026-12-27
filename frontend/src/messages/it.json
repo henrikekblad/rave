@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "La posta già nel cestino qui quando si attiva questa opzione resta all'origine.",
       "flagsToSource": "Rimanda letto, speciale e risposto a {account}",
       "flagsToSourceHint": "Dopo ogni recupero, ciò che qui segni come letto o non letto, aggiungi o togli dagli speciali, o a cui rispondi, viene applicato anche al messaggio all'origine. Le modifiche fatte lì non vengono riportate qui. La posta importata non viene mai toccata.",
+      "flagsRefused": "Il server dell'account ha rifiutato queste modifiche in {folders} più volte di seguito (una cartella di sola lettura, permessi mancanti o una casella piena), quindi Rave non le invia più lì. Disattiva e riattiva l'opzione per riprovare.",
       "mirrorPreview": "Anteprima eliminazioni all'origine",
       "mirrorToTrash": "{count, plural, =0 {Nulla di eliminato qui attende di sparire all'origine.} one {# messaggio eliminato qui va in {trash} al prossimo giro.} other {# messaggi eliminati qui vanno in {trash} al prossimo giro.}}",
       "mirrorBlockedNoTrash": "Le eliminazioni non vengono ancora trasmesse: l'account non ha una cartella contrassegnata come cestino, e lì la posta non viene mai eliminata direttamente. Restano in attesa finché non ne ha uno.",
@@ -4006,7 +4007,8 @@
         "unread": "Segnato come non letto",
         "starred": "Aggiunto agli speciali",
         "unstarred": "Tolto dagli speciali",
-        "answered": "Segnato come risposto"
+        "answered": "Segnato come risposto",
+        "refused": "Rifiutato dal server"
       },
       "columns": {
         "status": "Esito",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "eliminato definitivamente qui",
         "flagsUpdated": "{count, plural, one {# messaggio aggiornato all'origine} other {# messaggi aggiornati all'origine}}",
         "flagsUnchanged": "{count} già così lì",
+        "flagsRefused": "{count} rifiutati dal server",
+        "flagsStopped": "non più inviato a {folders}",
         "imported": "{count, plural, one {# messaggio importato} other {# messaggi importati}}",
         "alreadyHere": "{count} già qui",
         "importFailed": "{count} non riusciti",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "Le connessioni non crittografate non sono consentite; scegli SSL/TLS o STARTTLS",
       "fetchStarttlsFailed": "Il server non ha avviato una connessione crittografata (STARTTLS)",
       "fetchProtocol": "Il server dell'altro account ha risposto in modo imprevisto: {detail}",
+      "fetchRefused": "Il server dell'altro account ha rifiutato la modifica (una cartella di sola lettura, permessi mancanti o una casella piena)",
       "fetchFolderMissing": "Manca una cartella nell'altro account: {detail}",
       "fetchDeliveryFailed": "Impossibile salvare qui la posta recuperata: {detail}",
       "fetchNeedsLogin": "In attesa che tu acceda a Rave: senza LMTP, la posta recuperata viene salvata con il tuo accesso",

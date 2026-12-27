@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "Mail die al in de prullenbak hier ligt wanneer dit wordt aangezet, blijft bij de bron.",
       "flagsToSource": "Gelezen, ster en beantwoord terugsturen naar {account}",
       "flagsToSourceHint": "Na elke ophaalronde wordt wat je hier als gelezen of ongelezen markeert, een ster geeft of de ster afhaalt, of beantwoordt, ook op het bericht bij de bron gezet. Wijzigingen die daar worden gedaan, worden niet hierheen teruggehaald. Geïmporteerde mail wordt nooit aangeraakt.",
+      "flagsRefused": "De server van het account weigerde deze wijzigingen in {folders} meerdere keren achter elkaar (een alleen-lezen map, ontbrekende rechten of een volle mailbox), dus Rave stuurt ze daar niet meer heen. Zet dit uit en weer aan om het nog eens te proberen.",
       "mirrorPreview": "Voorbeeld van verwijderen bij de bron",
       "mirrorToTrash": "{count, plural, =0 {Niets wat hier is verwijderd wacht om bij de bron te verdwijnen.} one {# hier verwijderd bericht gaat bij de volgende ronde naar {trash}.} other {# hier verwijderde berichten gaan bij de volgende ronde naar {trash}.}}",
       "mirrorBlockedNoTrash": "Verwijderingen worden nog niet doorgegeven: het account heeft geen map die als prullenbak is gemarkeerd, en mail daar wordt nooit direct verwijderd. Ze wachten tot het er een heeft.",
@@ -4006,7 +4007,8 @@
         "unread": "Als ongelezen gemarkeerd",
         "starred": "Ster gegeven",
         "unstarred": "Ster verwijderd",
-        "answered": "Als beantwoord gemarkeerd"
+        "answered": "Als beantwoord gemarkeerd",
+        "refused": "Geweigerd door de server"
       },
       "columns": {
         "status": "Resultaat",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "hier definitief verwijderd",
         "flagsUpdated": "{count, plural, one {# bericht bij de bron bijgewerkt} other {# berichten bij de bron bijgewerkt}}",
         "flagsUnchanged": "{count} daar al zo",
+        "flagsRefused": "{count} geweigerd door de server",
+        "flagsStopped": "niet meer naar {folders} gestuurd",
         "imported": "{count, plural, one {# bericht geïmporteerd} other {# berichten geïmporteerd}}",
         "alreadyHere": "{count} al hier",
         "importFailed": "{count} mislukt",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "Onversleutelde verbindingen zijn niet toegestaan; kies SSL/TLS of STARTTLS",
       "fetchStarttlsFailed": "De server heeft geen versleutelde verbinding gestart (STARTTLS)",
       "fetchProtocol": "De server van het andere account gaf een onverwacht antwoord: {detail}",
+      "fetchRefused": "De server van het andere account weigerde de wijziging (een alleen-lezen map, ontbrekende rechten of een volle mailbox)",
       "fetchFolderMissing": "Er ontbreekt een map in het andere account: {detail}",
       "fetchDeliveryFailed": "Opgehaalde e-mail hier opslaan is mislukt: {detail}",
       "fetchNeedsLogin": "Wacht tot je inlogt bij Rave: zonder LMTP wordt opgehaalde e-mail met jouw login opgeslagen",

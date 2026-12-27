@@ -112,6 +112,9 @@ pub struct FakeState {
     pub stores: Vec<(String, Vec<u32>, String, Vec<String>)>,
     /// The next this many flag STOREs fail and break the session.
     pub fail_stores: u32,
+    /// The next this many flag STOREs in a folder are refused (a tagged NO,
+    /// as for a read-only folder: the session stays usable, nothing changed).
+    pub refuse_stores: std::collections::HashMap<String, u32>,
 }
 
 /// The connection dropping, as the real session reports it.
@@ -660,6 +663,10 @@ impl RemoteSession for FakeSession {
                 drop(s);
                 self.broken = true;
                 return Err(dropped());
+            }
+            if let Some(n) = s.refuse_stores.get_mut(&folder).filter(|n| **n > 0) {
+                *n -= 1;
+                return Err(FetchError::new(codes::REFUSED, "The other server refused the change").with_detail("code: Some(Cannot), info: Some(\"Mailbox is read-only\")"));
             }
             s.stores.push((folder, uids.to_vec(), if add { "+" } else { "-" }.into(), flags.iter().map(|f| f.to_string()).collect()));
         }

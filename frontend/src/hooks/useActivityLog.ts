@@ -40,6 +40,8 @@ export interface ActivityEntry {
     folders?: { folder: string; counts: Record<string, number> }[];
     wait?: string;
     blocked?: string;
+    /** Read, starred and answered sent back (`flags`): folders given up in this run, their server refusing the changes. */
+    stopped?: string[];
     /** A `recovered` retry: the dropped connection it picked up again. */
     dropped?: { at: number; error_code: string | null; error: string | null };
     /** Calendar mail (`invitations`, `calendar_mail`): the iTIP method and, for incoming, what became of it. */

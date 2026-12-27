@@ -235,7 +235,15 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   V170: new rows, and triggers on `messages` insert, delete and changes of `flags`, `folder` or
   `message_id` while an account has the option on; `candidates` clears the rows with nothing to
   send in one statement first), and `fetch::flags` sends the net change with `UID STORE`, in All Mail
-  for Gmail mail no longer where it was fetched from.
+  for Gmail mail no longer where it was fetched from. `UID STORE` and `UID EXPUNGE` at the source
+  check their tagged answer (`RealSession::tagged`: async-imap's `uid_store`/`uid_expunge` streams
+  end quietly on a `NO` or `BAD`); a refusal is `FETCH_REFUSED` and keeps the session. A folder
+  that refuses is left unsent and the run ends as failed (the usual backoff) after the other
+  folders; `flags::GIVE_UP` (3) refusals in a row give it up (per-user V173,
+  `fetch_accounts.flags_refused`: folder → refusals in a row, cleared when the option is turned
+  off or the account repointed), its changes settled as `refused` without a STORE, and
+  `AccountView.flags_refused` lists it for the card. The own mailbox's flag and keyword STOREs
+  (`imap::client::store_uids`) check theirs the same way.
 - **Send through, per identity**: send through a connected account or any SMTP server (relay),
   chosen by the From identity on every send path including the outbox worker.
 

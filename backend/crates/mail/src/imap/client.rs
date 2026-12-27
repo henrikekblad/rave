@@ -1012,15 +1012,7 @@ impl ImapClient for RealImapClient {
 
         let uid_str = uid.to_string();
         let flags_str = format!("+FLAGS ({})", flags.join(" "));
-        {
-            let mut store_stream = session
-                .uid_store(&uid_str, &flags_str)
-                .await
-                .map_err(map_imap_error)?;
-            while let Some(result) = store_stream.next().await {
-                result.map_err(map_imap_error)?;
-            }
-        }
+        store_uids(&mut session, &uid_str, &flags_str).await.map_err(map_imap_error)?;
 
         self.cache.release(creds, session);
         Ok(())
@@ -1038,15 +1030,7 @@ impl ImapClient for RealImapClient {
 
         let uid_str = uid.to_string();
         let flags_str = format!("-FLAGS ({})", flags.join(" "));
-        {
-            let mut store_stream = session
-                .uid_store(&uid_str, &flags_str)
-                .await
-                .map_err(map_imap_error)?;
-            while let Some(result) = store_stream.next().await {
-                result.map_err(map_imap_error)?;
-            }
-        }
+        store_uids(&mut session, &uid_str, &flags_str).await.map_err(map_imap_error)?;
 
         self.cache.release(creds, session);
         Ok(())
@@ -1065,17 +1049,7 @@ impl ImapClient for RealImapClient {
 
         let uid_str = uid.to_string();
         let flags_str = format!("FLAGS ({})", flags.join(" "));
-        {
-            let mut store_stream = session
-                .uid_store(&uid_str, &flags_str)
-                .await
-                .map_err(map_imap_error)?;
-
-            // Consume the stream to completion so the command finishes.
-            while let Some(result) = store_stream.next().await {
-                result.map_err(map_imap_error)?;
-            }
-        }
+        store_uids(&mut session, &uid_str, &flags_str).await.map_err(map_imap_error)?;
 
         self.cache.release(creds, session);
         Ok(())
@@ -1220,15 +1194,7 @@ impl ImapClient for RealImapClient {
 
         let uid_set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
         let flags_str = format!("+FLAGS ({})", flags.join(" "));
-        {
-            let mut store_stream = session
-                .uid_store(&uid_set, &flags_str)
-                .await
-                .map_err(map_imap_error)?;
-            while let Some(result) = store_stream.next().await {
-                result.map_err(map_imap_error)?;
-            }
-        }
+        store_uids(&mut session, &uid_set, &flags_str).await.map_err(map_imap_error)?;
 
         self.cache.release(creds, session);
         Ok(())
@@ -1249,15 +1215,7 @@ impl ImapClient for RealImapClient {
 
         let uid_set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
         let flags_str = format!("-FLAGS ({})", flags.join(" "));
-        {
-            let mut store_stream = session
-                .uid_store(&uid_set, &flags_str)
-                .await
-                .map_err(map_imap_error)?;
-            while let Some(result) = store_stream.next().await {
-                result.map_err(map_imap_error)?;
-            }
-        }
+        store_uids(&mut session, &uid_set, &flags_str).await.map_err(map_imap_error)?;
 
         self.cache.release(creds, session);
         Ok(())
@@ -1283,15 +1241,7 @@ impl ImapClient for RealImapClient {
 
         let uid_set = uids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
         let flags_str = format!("{}FLAGS.SILENT ({})", if add { '+' } else { '-' }, keywords.join(" "));
-        {
-            let mut store_stream = session
-                .uid_store(&uid_set, &flags_str)
-                .await
-                .map_err(map_imap_error)?;
-            while let Some(result) = store_stream.next().await {
-                result.map_err(map_imap_error)?;
-            }
-        }
+        store_uids(&mut session, &uid_set, &flags_str).await.map_err(map_imap_error)?;
 
         self.cache.release(creds, session);
         Ok(true)
@@ -1811,15 +1761,7 @@ impl ImapClient for RealImapClient {
             self.cache.release(creds, session);
             return Ok(());
         }
-        {
-            let mut store_stream = session
-                .uid_store("1:*", "+FLAGS.SILENT (\\Seen)")
-                .await
-                .map_err(map_imap_error)?;
-            while let Some(result) = store_stream.next().await {
-                result.map_err(map_imap_error)?;
-            }
-        }
+        store_uids(&mut session, "1:*", "+FLAGS.SILENT (\\Seen)").await.map_err(map_imap_error)?;
         self.cache.release(creds, session);
         Ok(())
     }
@@ -2219,6 +2161,18 @@ fn find_part_content(
 /// itself is fine and can be used again.
 fn refused(err: &async_imap::error::Error) -> bool {
     matches!(err, async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_))
+}
+
+/// `UID STORE <uid_set> <query>`, with the server's tagged answer checked:
+/// async-imap's `uid_store` stream ends quietly on a `NO` or `BAD` (a
+/// read-only folder, an ACL, a full quota), so a refused change looked
+/// like one made. Untagged answers (the new flags, when not `.SILENT`) go
+/// to the session's side channel; nobody here needs them.
+async fn store_uids<T>(session: &mut async_imap::Session<T>, uid_set: &str, query: &str) -> Result<(), async_imap::error::Error>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    session.run_command_and_check_ok(format!("UID STORE {uid_set} {query}")).await
 }
 
 /// Mark `uid_set` `\Deleted`, then `UID EXPUNGE` it, or plain `EXPUNGE` when
@@ -2854,6 +2808,49 @@ mod delete_uids_tests {
         let (r, lines) = delete_against("1:523", "UID EXPUNGE").await;
         r.unwrap();
         assert_eq!(lines, ["UID STORE 1:523 +FLAGS.SILENT (\\Deleted)", "UID EXPUNGE 1:523", "EXPUNGE"]);
+    }
+
+    /// A session with a scripted server that answers `NO` to commands
+    /// starting with `refuse` and `OK` (with the new flags, as a server does
+    /// without `.SILENT`) to the rest; and the commands it got.
+    async fn scripted(refuse: &'static str) -> (async_imap::Session<tokio::io::DuplexStream>, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let (client_end, server_end) = tokio::io::duplex(4096);
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen2 = seen.clone();
+        tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server_end);
+            write.write_all(b"* OK ready\r\n").await.unwrap();
+            let mut lines = BufReader::new(read).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
+                let reply = if command.starts_with("LOGIN") {
+                    format!("{tag} OK logged in\r\n")
+                } else {
+                    seen2.lock().unwrap().push(command.to_string());
+                    if command.starts_with(refuse) {
+                        format!("{tag} NO [CANNOT] Mailbox is read-only\r\n")
+                    } else {
+                        format!("* 1 FETCH (UID 7 FLAGS (\\Seen))\r\n{tag} OK Done\r\n")
+                    }
+                };
+                write.write_all(reply.as_bytes()).await.unwrap();
+            }
+        });
+        let mut client = async_imap::Client::new(client_end);
+        client.read_response().await.unwrap();
+        (client.login("u", "p").await.map_err(|(e, _)| e).unwrap(), seen)
+    }
+
+    /// Flag and keyword changes in the user's own mailbox: a refused STORE
+    /// (read-only folder, ACL, quota) is an error, not a change made; the
+    /// session goes on in step.
+    #[tokio::test]
+    async fn a_refused_flag_store_is_an_error() {
+        let (mut session, seen) = scripted("UID STORE 7 ").await;
+        let r = super::store_uids(&mut session, "7", "+FLAGS (\\Seen)").await;
+        assert!(matches!(r, Err(async_imap::error::Error::No(ref t)) if t.contains("read-only")), "{r:?}");
+        super::store_uids(&mut session, "8:9", "-FLAGS.SILENT ($Label1)").await.unwrap();
+        assert_eq!(*seen.lock().unwrap(), ["UID STORE 7 +FLAGS (\\Seen)", "UID STORE 8:9 -FLAGS.SILENT ($Label1)"]);
     }
 
     #[tokio::test]

@@ -6657,6 +6657,7 @@
             assert_eq!(updated["mirror_deletes"], "trash");
             // Send read, starred and answered back: off for a new account, kept by a save that leaves it out (#176).
             assert_eq!(created["flags_to_source"], false);
+            assert_eq!(created["flags_refused"], serde_json::json!([]), "no folder given up (#274)");
             let (_, updated) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), auth(&s), &edit.replace('{', r#"{"flags_to_source":true,"#)).await;
             assert_eq!(updated["flags_to_source"], true);
             let (_, updated) = call_json(s.app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), auth(&s), edit).await;

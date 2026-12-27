@@ -616,6 +616,7 @@
       "mirrorTrashBefore": "E-post som allerede ligger i papirkurven her når dette slås på, blir værende hos kilden.",
       "flagsToSource": "Send lest, stjernemerket og besvart tilbake til {account}",
       "flagsToSourceHint": "Etter hver henting settes det du merker som lest eller ulest, stjernemerker eller fjerner stjernen fra, eller svarer på her, også på meldingen hos kilden. Endringer som gjøres der, hentes ikke tilbake hit. Importert e-post røres aldri.",
+      "flagsRefused": "Kontoens server avviste disse endringene i {folders} flere ganger på rad (en skrivebeskyttet mappe, manglende tillatelse eller en full postkasse), så Rave sender dem ikke dit lenger. Slå det av og på igjen for å prøve en gang til.",
       "mirrorPreview": "Forhåndsvis sletting i kilden",
       "mirrorToTrash": "{count, plural, =0 {Ingenting slettet her venter på å fjernes i kilden.} one {# melding slettet her flyttes til {trash} ved neste kjøring.} other {# meldinger slettet her flyttes til {trash} ved neste kjøring.}}",
       "mirrorBlockedNoTrash": "Slettinger føres ikke videre ennå: kontoen har ingen mappe merket som papirkurv, og e-post der slettes aldri direkte. De venter til den har en.",
@@ -4006,7 +4007,8 @@
         "unread": "Merket ulest",
         "starred": "Stjernemerket",
         "unstarred": "Stjerne fjernet",
-        "answered": "Merket besvart"
+        "answered": "Merket besvart",
+        "refused": "Avvist av serveren"
       },
       "columns": {
         "status": "Resultat",
@@ -4033,6 +4035,8 @@
         "mirrorDeleted": "slettet for godt her",
         "flagsUpdated": "{count, plural, one {# melding endret hos kilden} other {# meldinger endret hos kilden}}",
         "flagsUnchanged": "{count} allerede slik der",
+        "flagsRefused": "{count} avvist av serveren",
+        "flagsStopped": "sendes ikke lenger til {folders}",
         "imported": "{count, plural, one {# melding importert} other {# meldinger importert}}",
         "alreadyHere": "{count} allerede her",
         "importFailed": "{count} mislyktes",
@@ -5267,6 +5271,7 @@
       "fetchPlainNotAllowed": "Ukrypterte tilkoblinger er ikke tillatt; velg SSL/TLS eller STARTTLS",
       "fetchStarttlsFailed": "Serveren startet ikke en kryptert tilkobling (STARTTLS)",
       "fetchProtocol": "Serveren til den andre kontoen svarte uventet: {detail}",
+      "fetchRefused": "Den andre kontoens server avviste endringen (en skrivebeskyttet mappe, manglende tillatelse eller en full postkasse)",
       "fetchFolderMissing": "En mappe mangler i den andre kontoen: {detail}",
       "fetchDeliveryFailed": "Kunne ikke lagre hentet e-post her: {detail}",
       "fetchNeedsLogin": "Venter på at du logger på Rave: uten LMTP lagres hentet e-post med påloggingen din",
