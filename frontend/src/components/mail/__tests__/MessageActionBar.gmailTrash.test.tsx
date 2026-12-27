@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * Delete on Gmail as the mail server (issue #55): its trash is
  * `[Gmail]/Trash` (or a localized name), flagged `\\Trash`, and there is no
  * folder called "Trash". Delete is a move there (an expunge from the inbox
- * only archives on Gmail); in the trash it deletes for good.
+ * only archives on Gmail); in the trash it deletes for good. Archive (issue
+ * #287): there is no archive folder either, so All Mail (`\\All`) is it.
  */
 
 type F = { name: string; attributes: string[]; delimiter: string; shared: null };
@@ -24,7 +25,7 @@ const GMAIL: F[] = [
   f("Receipts", "\\HasNoChildren"),
 ];
 
-const { prefs, printMessage, forwardAsAttachment, forwardAttachments, unsnoozeNow, apiDownload, exportMbox, myAddresses, move, remove, confirm, env } = vi.hoisted(() => ({
+const { prefs, printMessage, forwardAsAttachment, forwardAttachments, unsnoozeNow, apiDownload, exportMbox, myAddresses, move, moveAsync, remove, confirm, env } = vi.hoisted(() => ({
   prefs: { reading_pane_buttons: undefined as "auto" | "text" | "icons" | undefined },
   printMessage: vi.fn(),
   forwardAsAttachment: vi.fn(),
@@ -34,6 +35,7 @@ const { prefs, printMessage, forwardAsAttachment, forwardAttachments, unsnoozeNo
   exportMbox: vi.fn(async () => {}),
   myAddresses: new Set(["alice@example.com"]),
   move: vi.fn(),
+  moveAsync: vi.fn(async () => ({ new_uid: 70 })),
   remove: vi.fn(),
   confirm: vi.fn(async () => true),
   env: { folders: undefined as unknown[] | undefined },
@@ -64,7 +66,7 @@ vi.mock("@/hooks/useDisplayPreferences", () => ({
 vi.mock("@/hooks/useMessages", () => ({
   useMessage: () => ({ data: message }),
   useUpdateFlags: () => ({ mutate: vi.fn() }),
-  useMoveMessage: () => ({ mutate: move, mutateAsync: vi.fn() }),
+  useMoveMessage: () => ({ mutate: move, mutateAsync: moveAsync }),
   useDeleteMessage: () => ({ mutate: remove }),
   ensureMessage: vi.fn(async () => message),
 }));
@@ -235,5 +237,61 @@ describe("Delete on Gmail (issue #55)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Delete permanently" })[0]);
     expect(remove).toHaveBeenCalledWith({ folder: "[Gmail]/Trash", uid: 7 });
     expect(move).not.toHaveBeenCalled();
+  });
+});
+
+describe("Archive on Gmail (issue #287)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    move.mockReset();
+    moveAsync.mockClear();
+    remove.mockReset();
+    env.folders = GMAIL;
+    useUiStore.setState({ activeFolder: "INBOX", selectedMessageUid: 7, effectiveAnimationMode: "off" });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("the reading pane's Archive moves the message to [Gmail]/All Mail", async () => {
+    render(<MessageActionBar />, { wrapper });
+    const archive = screen.getByRole("button", { name: "Archive" });
+    expect((archive as HTMLButtonElement).disabled).toBe(false);
+    expect(currentPaletteContext("mail")!.commands.map((c) => c.id)).toContain("archive");
+    await act(async () => {
+      fireEvent.click(archive);
+    });
+    expect(moveAsync).toHaveBeenCalledWith({ fromFolder: "INBOX", toFolder: "[Gmail]/All Mail", uid: 7 });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("finds a localized All Mail by its flag, and the keyboard's Archive goes there too", async () => {
+    env.folders = GMAIL.map((x) => (x.name === "[Gmail]/All Mail" ? f("[Gmail]/Alla mail", "\\All") : x));
+    render(<MessageActionBar />, { wrapper });
+    await act(async () => {
+      expect(runShortcutHandler("reader", "archive")).toBe(true);
+    });
+    expect(moveAsync).toHaveBeenCalledWith({ fromFolder: "INBOX", toFolder: "[Gmail]/Alla mail", uid: 7 });
+  });
+
+  it("in All Mail itself there is nothing to archive", () => {
+    useUiStore.setState({ activeFolder: "[Gmail]/All Mail" });
+    render(<MessageActionBar />, { wrapper });
+    expect((screen.getByRole("button", { name: "Archive" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(currentPaletteContext("mail")!.commands.map((c) => c.id)).not.toContain("archive");
+  });
+
+  it("the phone's Archive moves to [Gmail]/All Mail, and is off in All Mail", async () => {
+    const { unmount } = render(<MobileHeader panel="reading" />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    });
+    expect(moveAsync).toHaveBeenCalledWith({ fromFolder: "INBOX", toFolder: "[Gmail]/All Mail", uid: 7 });
+    unmount();
+    useUiStore.setState({ activeFolder: "[Gmail]/All Mail", selectedMessageUid: 7 });
+    render(<MobileHeader panel="reading" />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect((screen.getByRole("button", { name: "Archive" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
