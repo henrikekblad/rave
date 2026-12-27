@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// The catalogs, by interface language code.
-const CATALOGS: [(&str, &str); 12] = [
+const CATALOGS: [(&str, &str); 13] = [
     ("en", include_str!("en.json")),
     ("sv", include_str!("sv.json")),
     ("da", include_str!("da.json")),
@@ -25,6 +25,7 @@ const CATALOGS: [(&str, &str); 12] = [
     ("nl", include_str!("nl.json")),
     ("pt", include_str!("pt.json")),
     ("ru", include_str!("ru.json")),
+    ("zh-Hans", include_str!("zh-Hans.json")),
 ];
 
 type Catalog = HashMap<String, String>;
@@ -46,7 +47,8 @@ static PARSED: LazyLock<HashMap<&'static str, Catalog>> = LazyLock::new(|| {
 pub use rave_core::lang::{forget, lang_for, supported};
 
 /// The CLDR plural category of `n` in `lang` (whole numbers): Russian has
-/// one/few/many, French counts 0 as one, the others only 1.
+/// one/few/many, Chinese a single form, French counts 0 as one, the others
+/// only 1.
 pub fn plural_category(lang: &str, n: u64) -> &'static str {
     match lang {
         "ru" => {
@@ -59,6 +61,7 @@ pub fn plural_category(lang: &str, n: u64) -> &'static str {
                 "many"
             }
         }
+        "zh-Hans" => "other",
         "fr" => {
             if n <= 1 {
                 "one"
@@ -80,6 +83,7 @@ pub fn plural_category(lang: &str, n: u64) -> &'static str {
 pub fn categories(lang: &str) -> &'static [&'static str] {
     match lang {
         "ru" => &["one", "few", "many", "other"],
+        "zh-Hans" => &["other"],
         _ => &["one", "other"],
     }
 }

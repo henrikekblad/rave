@@ -31,7 +31,7 @@ a test on both sides.
 - **Dates and times the user types use `DateTimeField`** (`components/shared/DateTimeField`),
   never `<input type="date|time|datetime-local">`: it follows the *Date format* setting (ISO
   typed as 2026-12-03), the browser's field does not. Lint refuses the raw field.
-- **Every user-visible string is translated**, in all 11 files in `frontend/src/messages/`
+- **Every user-visible string is translated**, in all 13 files in `frontend/src/messages/`
   (`en.json` is the source). A missing key fails `tsc`. Write the other languages as well as you
   can; native speakers fix them later. See [docs/translating.md](docs/translating.md).
 - **Database changes are new migrations** in `backend/crates/db/migrations/` (`V<next>__what.sql`, refinery; the server database's in `migrations_server/` next to it).

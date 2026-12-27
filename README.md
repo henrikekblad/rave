@@ -63,7 +63,7 @@ author on a 125,000-message archive; expect configuration changes between minor 
   for any command, and a command palette that acts on what is open
   ([shortcuts](docs/keyboard-shortcuts.md)), a [split inbox](docs/mail.md#split-inbox) with Gmail's
   tabs (Primary, Promotions, Social…), the inbox by account, quick filters, sender images
-  (BIMI logos, Gravatar, site icons, fetched by your server), 12 languages.
+  (BIMI logos, Gravatar, site icons, fetched by your server), 13 languages.
 - **AI agents (MCP):** Claude and other MCP clients can search, read, draft replies and organise
   mail, also in shared mailboxes, and work on tasks, notes and chats, with the permissions you give
   each token; sending is off unless you allow it

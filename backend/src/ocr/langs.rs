@@ -42,6 +42,7 @@ const UI_TO_TESSERACT: &[(&str, &str)] = &[
     ("nl", "nld"),
     ("pt", "por"),
     ("ru", "rus"),
+    ("zh-Hans", "chi_sim"),
 ];
 
 /// The Tesseract code of an interface language (`sv` → `swe`).
@@ -51,7 +52,7 @@ pub fn tesseract_code(ui: &str) -> Option<&'static str> {
 
 /// The first interface language Rave has among an `Accept-Language`
 /// header's, by preference (`sv-SE,sv;q=0.9,en;q=0.8` → `sv`; Norwegian
-/// `no`/`nn` count as `nb`).
+/// `no`/`nn` count as `nb`, any Chinese as `zh-Hans`).
 pub fn from_accept_language(header: &str) -> Option<&'static str> {
     let mut wanted: Vec<(f32, usize, String)> = header
         .split(',')
@@ -66,7 +67,11 @@ pub fn from_accept_language(header: &str) -> Option<&'static str> {
         .collect();
     wanted.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     wanted.into_iter().find_map(|(_, _, p)| {
-        let p = if matches!(p.as_str(), "no" | "nn") { "nb".to_string() } else { p };
+        let p = match p.as_str() {
+            "no" | "nn" => "nb",
+            "zh" => "zh-Hans",
+            other => other,
+        };
         UI_TO_TESSERACT.iter().find(|(u, _)| *u == p).map(|(u, _)| *u)
     })
 }
@@ -222,7 +227,10 @@ mod tests {
         assert_eq!(from_accept_language("ja,de;q=0.5,fr;q=0.8"), Some("fr"), "by weight, unknown ones skipped");
         assert_eq!(from_accept_language("nn-NO, en;q=0.1"), Some("nb"));
         assert_eq!(from_accept_language("pt-BR"), Some("pt"));
-        assert_eq!(from_accept_language("zh-CN, ja"), None);
+        for header in ["zh", "zh-CN,zh;q=0.9,en;q=0.8", "zh-TW,zh;q=0.9,en;q=0.8", "zh-HK", "zh-Hans-CN"] {
+            assert_eq!(from_accept_language(header), Some("zh-Hans"), "{header}");
+        }
+        assert_eq!(from_accept_language("ja, ko"), None);
         assert_eq!(from_accept_language("de;q=0, en"), Some("en"));
         assert_eq!(from_accept_language(""), None);
     }

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">连接到你的 Rave 服务器</string>
+    <string name="setup_intro">输入 Rave 服务器的地址，例如 mail.example.com。下一页再登录。</string>
+    <string name="setup_connect">连接</string>
+    <string name="setup_checking">正在检查 %1$s…</string>
+    <string name="setup_empty">请输入服务器地址。</string>
+    <string name="setup_not_https">Rave 只能通过 https 连接。</string>
+    <string name="setup_invalid">地址无效。</string>
+    <string name="setup_not_rave">%1$s 有响应，但不像是 Rave 服务器（HTTP %2$d，%3$s，来自 %4$s）。Rave 前面可能有登录验证服务。仍要继续吗？</string>
+    <string name="setup_continue">仍要继续</string>
+    <string name="setup_tls">服务器的证书不受信任（%1$s）。如果服务器使用你自己的证书颁发机构，请在 Android 设置中安装其证书（安全 → 加密与凭据 → 安装证书 → CA 证书）。</string>
+    <string name="setup_network">无法连接 %1$s：%2$s</string>
+    <string name="setup_always_hint">提示：第一次点按邮件链接时，Android 会询问用哪个应用打开。选择 Rave 和“始终”，即可将它设为你的邮件应用。</string>
+
+    <string name="menu_more">更多选项</string>
+    <string name="menu_reload">重新加载</string>
+    <string name="menu_change_server">更换服务器</string>
+    <string name="back_to_rave">返回 Rave</string>
+    <string name="change_server_title">更换服务器？</string>
+    <string name="change_server_message">你将退出登录，Rave 在此设备上为 %1$s 存储的所有内容都会被移除。应用会重新启动。</string>
+    <string name="change_server_message_none">Rave 在此设备上存储的所有内容都会被移除。应用会重新启动。</string>
+    <string name="change_server_confirm">更换服务器</string>
+    <string name="cancel">取消</string>
+    <string name="ok">确定</string>
+
+    <string name="error_load_title">无法加载 Rave</string>
+    <string name="error_tls_title">连接不受信任</string>
+    <string name="error_retry">重试</string>
+    <string name="error_checking">正在检查连接…</string>
+    <string name="error_reconnecting">服务器已响应，正在重新加载 Rave…</string>
+    <string name="error_diag_network">网络：%1$s</string>
+    <string name="error_diag_probe">应用自身的请求：%1$s</string>
+    <string name="ssl_untrusted">证书并非由受信任的机构颁发</string>
+    <string name="ssl_expired">证书已过期</string>
+    <string name="ssl_not_yet_valid">证书尚未生效</string>
+    <string name="ssl_mismatch">证书与主机名不匹配</string>
+    <string name="ssl_date_invalid">证书日期无效</string>
+    <string name="ssl_invalid">证书无效</string>
+    <string name="ssl_detail">%1$s（%2$s）。连接已中止。必须先在 Android 设置中安装私有证书颁发机构的证书。</string>
+
+    <string name="webview_old_title">更新 Android System WebView</string>
+    <string name="webview_old_message">Rave 需要更新版本的 Android System WebView（已安装：%1$s）。通知、通行密钥和分享到 Rave 可能无法使用。请在 Play 商店中更新。</string>
+
+    <string name="push_unavailable_build">此版本的 Rave 不支持通知。</string>
+    <string name="push_unavailable_play">通知需要 Google Play 服务，但此设备上没有。你可以改用浏览器打开 Rave，使用浏览器的通知。</string>
+    <string name="push_unavailable_relay">你的 Rave 服务器未向应用提供通知。</string>
+    <string name="push_permission_denied">Rave 的通知已关闭。请在 Android 设置中允许通知。</string>
+    <string name="push_failed">无法开启通知：%1$s</string>
+    <string name="push_server_failed">服务器未允许此设备接收通知：%1$s</string>
+    <string name="print_failed">无法打印：%1$s</string>
+
+    <string name="channel_mail">邮件</string>
+    <string name="channel_calendar">日历</string>
+    <string name="channel_downloads">下载</string>
+    <string name="channel_chat">聊天</string>
+    <string name="channel_tasks">任务</string>
+    <string name="notification_you">你</string>
+    <string name="notification_new_mail">新邮件</string>
+    <plurals name="notification_new_messages">
+        <item quantity="other">%1$d 条新消息</item>
+    </plurals>
+    <string name="reminder_now">现在</string>
+    <string name="reminder_in_minutes">%1$d 分钟后</string>
+    <string name="reminder_in_hours">%1$s 小时后</string>
+    <string name="action_mark_read">标为已读</string>
+    <string name="action_archive">归档</string>
+    <string name="action_delete">删除</string>
+    <string name="action_reply">回复</string>
+    <string name="action_reply_hint">回复</string>
+    <string name="action_reply_sent">回复已发送</string>
+    <string name="action_snooze">%1$d 分钟后提醒</string>
+    <string name="action_done">完成</string>
+    <string name="action_failed">Rave 无法完成此操作。请在应用中重试。</string>
+    <string name="action_signed_out_title">请重新登录 Rave</string>
+    <string name="action_signed_out_text">登录已失效。点按打开 Rave。</string>
+
+    <string name="download_running">正在下载 %1$s</string>
+    <string name="download_done">已下载 %1$s</string>
+    <string name="download_tap_to_open">点按打开</string>
+    <string name="download_failed">下载失败</string>
+    <string name="download_storage_denied">Rave 需要存储权限才能保存下载的文件。</string>
+
+    <plurals name="attachments_rejected">
+        <item quantity="other">%1$d 个文件无法添加为附件（太大、太多或无法读取）。</item>
+    </plurals>
+    <string name="no_browser">未找到可打开此链接的浏览器。</string>
+    <string name="no_app">未找到可打开此链接的应用。</string>
+    <string name="file_chooser_none">未找到可选择文件的应用。</string>
+    <string name="bounce_invalid">登录未能完成。请从 Rave 重试。</string>
+    <string name="pdf_opened_in_viewer">已在 PDF 查看器中打开。</string>
+    <string name="pdf_open_again">再次打开</string>
+    <string name="pdf_close">关闭</string>
+    <string name="pdf_download">下载</string>
+    <string name="pdf_open_with">用其他应用打开</string>
+    <string name="pdf_share">分享</string>
+    <string name="pdf_page">第 %1$d 页，共 %2$d 页</string>
+    <string name="pdf_cannot_show">Rave 无法显示此 PDF（可能有密码保护或已损坏）。</string>
+    <string name="badge_tip_title">在图标上显示未读数</string>
+    <string name="badge_tip_message">要在 Rave 图标上显示未读数，请在应用的通知设置中勾选“应用图标角标”。Android 不允许应用自行开启此项。</string>
+    <string name="badge_tip_open">打开设置</string>
+    <string name="badge_tip_later">以后再说</string>
+    <string name="bridge_login_title">登录 %1$s</string>
+    <string name="bridge_login_hint">照常登录即可，其余由 Rave 完成。</string>
+    <string name="bridge_login_confirm">聊天服务器请求 Rave 打开此网站，并将从中获取你的登录信息，包括此网站上级域名的 Cookie。请仅在信任该服务器时继续。</string>
+    <string name="bridge_login_progress">已找到 %1$d 项，共 %2$d 项</string>
+    <string name="bridge_login_done">完成</string>
+    <string name="push_offer_title">接收通知？</string>
+    <string name="push_offer_message">收到新邮件或聊天消息时，Rave 可以在这部手机上通知你。之后可在设置 → 通知中更改。</string>
+    <string name="push_offer_yes">开启</string>
+    <string name="push_offer_later">以后再说</string>
+    <string name="scan_shortcut">扫描</string>
+    <string name="scan_shortcut_long">扫描文档</string>
+    <string name="scan_preset_shortcut_long">扫描到 %1$s</string>
+    <string name="scan_preset_shortcut_gone">此扫描文件夹已不存在</string>
+    <string name="scan_preset_shortcut_signed_out">登录 Rave 后才能扫描</string>
+    <string name="scan_downloading">正在下载文档扫描组件…</string>
+    <string name="scan_page_taken">已扫描页数：%1$d</string>
+    <string name="scan_page_message">拍摄下一页，或完成并保存。</string>
+    <string name="scan_next_page">下一页</string>
+    <string name="scan_finish">完成</string>
+</resources>

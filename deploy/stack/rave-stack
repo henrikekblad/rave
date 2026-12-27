@@ -1421,8 +1421,8 @@ tika_after_update() {
   return 1
 }
 
-# Rave's 12 interface languages: the language data in the image.
-BUNDLED_OCR_LANGS=" eng swe dan deu spa fin fra ita nor nld por rus "
+# Rave's 13 interface languages: the language data in the image.
+BUNDLED_OCR_LANGS=" eng swe dan deu spa fin fra ita nor nld por rus chi_sim "
 
 # tika_langs_note <.env>: TIKA_OCR_LANGS (OCR in Tika, before 0.18) set and
 # OCR_LANGS not: the built-in OCR reads English and the users' interface
