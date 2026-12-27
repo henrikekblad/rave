@@ -326,7 +326,7 @@ function ReadingHeader() {
             <button
               type="button"
               onClick={handleArchive}
-              disabled={!data || isTrash}
+              disabled={!data || isTrash || activeFolder === archiveFolder}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent active:bg-accent/70 disabled:pointer-events-none disabled:opacity-40"
             >
               <Archive className="size-3.5" />

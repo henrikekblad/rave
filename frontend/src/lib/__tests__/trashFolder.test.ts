@@ -37,7 +37,7 @@ describe("goToFolderName", () => {
   });
 
   it("falls back to the plain name", () => {
-    expect(goToFolderName(GMAIL, "archive")).toBe("Archive");
+    expect(goToFolderName([f("INBOX")], "archive")).toBe("Archive");
     expect(goToFolderName(undefined, "trash")).toBe("Trash");
   });
 });

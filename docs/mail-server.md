@@ -157,4 +157,6 @@ With the `fs` layout (`MAIL_INBOX_DIR`), the namespace also needs
   speaks JMAP, so JMAP clients can use the same mailboxes that Rave shows.
 - **Gmail / Google Workspace** and **Outlook.com** work where the account allows IMAP with a
   password (usually an app password). They have no ManageSieve and no NOTIFY, so filters stay
-  in Rave and folders other than the open one are checked every 30 seconds.
+  in Rave and folders other than the open one are checked every 30 seconds. Gmail has no
+  archive folder: Archive moves mail to `[Gmail]/All Mail` (found by its `\All` flag, in any
+  language), which only takes away the Inbox label, as Gmail's own Archive does.
