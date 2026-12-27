@@ -1,0 +1,61 @@
+# The listener of people outside Rave (routes/tests/route_table.rs,
+# `route_table_external`): each route of route_table.txt that
+# `external_listener::gate` lets through, the middleware a request passes
+# after it (outermost first) and the rate limit's burst; then what the
+# pages and files around them answer (`status`). `[feature]` lines are only
+# in builds with that feature. Rewrite with
+# `ROUTE_TABLE_UPDATE=1 cargo test --all-features route_table`
+# (route_table.txt first: the routes probed here come from it).
+GET / | - | status 303
+POST / | - | status 404
+GET /_next/static/p-chunk.js | external_gate | status 404
+POST /_next/static/p-chunk.js | - | status 404
+GET /api/auth/accounts | external_gate restore_sessions | rate -
+GET /api/auth/external/digest-off | external_gate restore_sessions | rate 4
+POST /api/auth/external/digest-off | external_gate restore_sessions | rate 4
+POST /api/auth/external/invitation | external_gate restore_sessions csrf | rate 4
+POST /api/auth/external/login | external_gate restore_sessions csrf | rate 4
+POST /api/auth/external/onboard | external_gate restore_sessions csrf | rate 4
+POST /api/auth/logout | external_gate restore_sessions csrf auth_allow_password_change | rate -
+GET /api/auth/session | external_gate restore_sessions csrf auth_allow_password_change | rate -
+GET /api/external/digest | external_gate restore_sessions csrf auth | rate -
+PUT /api/external/digest | external_gate restore_sessions csrf auth | rate -
+GET /api/external/me | external_gate restore_sessions csrf auth | rate -
+POST /api/external/password | external_gate restore_sessions csrf auth | rate 4
+GET /api/external/sessions | external_gate restore_sessions csrf auth | rate -
+POST /api/external/sessions/sign-out-others | external_gate restore_sessions csrf auth | rate -
+DELETE /api/external/sessions/{id} | external_gate restore_sessions csrf auth | rate -
+GET /api/files/shared-with-me | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share} | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/content | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/details | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/filters | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/items | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/marks | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/new | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/payment | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/preview.jpg | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/preview.pdf | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/search | external_gate restore_sessions csrf auth files | rate -
+POST /api/files/shared-with-me/{share}/seen | external_gate restore_sessions csrf auth files | rate -
+DELETE /api/files/shared-with-me/{share}/tags/{tag} | external_gate restore_sessions csrf auth files | rate -
+PUT /api/files/shared-with-me/{share}/tags/{tag} | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/text | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/thumb | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/video.mp4 | external_gate restore_sessions csrf auth files | rate -
+GET /api/files/shared-with-me/{share}/zip | external_gate restore_sessions csrf auth files | rate -
+GET /api/health | external_gate restore_sessions | rate -
+GET /api/p-unknown | - | status 404
+POST /api/p-unknown | - | status 404
+GET /favicon.ico | external_gate | status 404
+POST /favicon.ico | - | status 404
+GET /guest | external_gate public_file | rate -
+GET /guest/ | external_gate public_file | rate -
+GET /guest/p-name | - | status 404
+POST /guest/p-name | - | status 404
+GET /index.html | - | status 404
+POST /index.html | - | status 404
+GET /p-unknown | - | status 404
+POST /p-unknown | - | status 404
+GET /sw.js | - | status 404
+POST /sw.js | - | status 404

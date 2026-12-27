@@ -1,0 +1,39 @@
+# With BASE_PATH=/rave (routes/tests/route_table.rs, `route_table_base_path`):
+# what the root and the fallback answer, with the middleware a request
+# passes (outermost first). Every route of route_table.txt is checked below
+# /rave against the same route at the root without BASE_PATH (no lines here).
+# Rewrite with `ROUTE_TABLE_UPDATE=1 cargo test --all-features route_table`.
+GET / | - | status 404
+POST / | - | status 404
+GET /.well-known/assetlinks.json | - | status 404
+POST /.well-known/assetlinks.json | - | status 405
+GET /.well-known/caldav | - | status 301
+POST /.well-known/caldav | - | status 301
+GET /.well-known/carddav | - | status 301
+POST /.well-known/carddav | - | status 301
+GET /.well-known/oauth-authorization-server | - | status 404
+POST /.well-known/oauth-authorization-server | - | status 404
+GET /.well-known/oauth-authorization-server/rave | - | status 404
+POST /.well-known/oauth-authorization-server/rave | - | status 405
+GET /.well-known/oauth-protected-resource | - | status 404
+POST /.well-known/oauth-protected-resource | - | status 404
+GET /.well-known/oauth-protected-resource/rave/api/mcp | - | status 404
+POST /.well-known/oauth-protected-resource/rave/api/mcp | - | status 405
+GET /.well-known/openid-configuration | - | status 404
+POST /.well-known/openid-configuration | - | status 404
+GET /.well-known/openid-configuration/rave | - | status 404
+POST /.well-known/openid-configuration/rave | - | status 405
+GET /api/health | - | status 404
+POST /api/health | - | status 404
+GET /p-unknown | - | status 404
+POST /p-unknown | - | status 404
+GET /rave | - | status 200
+POST /rave | - | status 405
+GET /rave/ | - | status 404
+POST /rave/ | - | status 404
+GET /rave/_next/static/p-chunk.js | - | status 404
+POST /rave/_next/static/p-chunk.js | - | status 405
+GET /rave/api/p-unknown | - | status 200
+POST /rave/api/p-unknown | - | status 405
+GET /rave/p-unknown | - | status 200
+POST /rave/p-unknown | - | status 405
