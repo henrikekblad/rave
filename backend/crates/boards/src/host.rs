@@ -94,12 +94,13 @@ pub async fn slow_requests(matched: Option<MatchedPath>, req: Request, next: Nex
     host().slow_requests(matched, req, next).await
 }
 
-/// No server: no shared mailboxes, no Google, no one to tell.
+/// No server: no Google, no one to tell, and no mail folder may be read
+/// (who may cannot be known without it: refused, never allowed).
 struct NoServer;
 
 impl BoardsHost for NoServer {
     fn may_read(&self, _: &SessionState, _: &str) -> Result<(), AppError> {
-        Ok(())
+        Err(AppError::NotFound("Folder not found".into()))
     }
     fn google_sync_soon(&self, _: &Arc<DbPoolManager>, _: &str) {}
     fn google(&self) -> Option<Box<dyn GoogleSwitch>> {

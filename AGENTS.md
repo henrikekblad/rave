@@ -53,6 +53,13 @@ a test on both sides.
 - **New MCP tools** (for AI agents) follow [Adding an MCP tool](docs/development.md#adding-an-mcp-tool):
   a file per domain in `backend/src/mcp/tools/`, calling the feature module, results with
   untrusted content wrapped.
+- **Host traits** (how a crate in `backend/crates/` calls back into the server, e.g.
+  `rave_boards::host::BoardsHost`): the server installs every one in `backend/src/hosts.rs`
+  (`install_all`, which `main` and `routes::app_routes` call), and the crate has an
+  `installed()` that `hosts::missing` checks, so the server refuses to start without it. Its
+  `NoServer` fallback (used while nothing is installed) refuses whatever decides access
+  (`may_read` and the like answer "not found" or `false`, never "allowed"), and does nothing
+  for the rest.
 - **Don't add dependencies casually.** A new crate or npm package needs a reason in the PR; prefer
   what the project already uses.
 
