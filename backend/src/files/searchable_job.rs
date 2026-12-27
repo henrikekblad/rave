@@ -44,7 +44,7 @@ use crate::ocr::{Ocr, OcrError};
 use crate::search::engine::SearchEngine;
 
 /// The `tag_jobs.kind` of a *Make searchable* job.
-pub const KIND: &str = "files_searchable";
+pub const KIND: &str = crate::db::tag_jobs::FILES_SEARCHABLE;
 /// Files one job makes searchable at most.
 pub const MAX_FILES: usize = 100_000;
 /// Files one check asks about at most.

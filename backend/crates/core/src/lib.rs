@@ -16,9 +16,13 @@
 //!   (`PGP_KEYSERVERS`, and how those servers are asked).
 //! - [`folder_cipher`]: the folder ids the web sees (a folder name sealed
 //!   with the session's folder key).
+//! - [`secret_box`]: stored secrets sealed with a key per purpose, bound to
+//!   what they belong to; [`key_file`]: the server's key files they and the
+//!   link proxy derive from; [`disk`]: free space under the data.
 //!
 //! The server re-exports these at their old paths (`crate::error`,
-//! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`, `crate::auth::session`,
+//! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`, `crate::secret_box`,
+//! `crate::link_proxy`'s key files, `crate::body_cache::free_bytes`, `crate::auth::session`,
 //! `crate::auth::csrf`, `crate::routes::{Routes, Demo}`). The sessions'
 //! store, the sign-in, the session check itself (the server installs it
 //! with [`routes::install_auth_guard`]) and the services (`AppServices`)
@@ -27,10 +31,13 @@
 pub mod config;
 pub mod csrf;
 pub mod demo;
+pub mod disk;
 pub mod error;
 pub mod folder_cipher;
+pub mod key_file;
 pub mod pgp_keyserver;
 #[cfg(any(test, feature = "test-support"))]
 pub mod probe;
 pub mod routes;
+pub mod secret_box;
 pub mod session;

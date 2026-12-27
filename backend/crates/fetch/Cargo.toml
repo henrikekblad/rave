@@ -1,0 +1,81 @@
+[package]
+name = "rave-fetch"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's other accounts: fetching their mail (runs, workers, ledger, delivery), cleanup and deletions at the source, flags sent back, spam, the imports from accounts and files, OAuth sign-in, and the Activity log"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The configuration, the API's error codes, stored secrets, key files, free
+# disk space (crates/core).
+rave-core = { workspace = true }
+# The per-user databases: accounts, the ledger, imports, the Activity log,
+# the tag jobs' table, usage counters (crates/db).
+rave-db = { workspace = true }
+# Other accounts' IMAP servers, LMTP, the user's mailbox over IMAP, the
+# fetch errors, Gmail's labels, autoconfig (crates/mail).
+rave-mail = { workspace = true }
+# IMAP modified UTF-7, tag keywords (crates/sieve).
+rave-sieve = { workspace = true }
+# Files' store, names and kinds for uploaded imports, the zip archives' limits (crates/files).
+rave-files = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+rusqlite = { workspace = true }
+reqwest = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
+hmac = "0.13.0"
+uuid = { workspace = true }
+dashmap = "6"
+zip = { workspace = true }
+# Mail import from Outlook data files (mail_import/pst.rs): craft-pst reads
+# .pst files over any Read + Seek a page or block at a time (never the whole
+# file in memory), refuses hostile input with caps instead of panics, and
+# has no dependencies. Messages without stored MIME are written as RFC 5322
+# again with craft-mime's writer (encoded words, safe header values,
+# boundaries), and Outlook's compressed RTF bodies are read with craft-rtf
+# (`outlook`: decompression and encapsulated HTML). One repository and
+# commit for the three; MIT OR Apache-2.0.
+craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
+craft-mime = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621" }
+craft-rtf = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["outlook"] }
+# The in-memory remote server (`fake`, test-support).
+async-trait = { workspace = true, optional = true }
+mail-parser = { workspace = true, optional = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+async-trait = { workspace = true }
+# The mail transport of the end-to-end tests against a real Dovecot.
+async-native-tls = { workspace = true }
+mail-parser = { workspace = true }
+tempfile = { workspace = true }
+figment = { workspace = true }
+aes-gcm = "0.10"
+# The tests copy a database migrated once instead of migrating each one.
+rave-db = { workspace = true, features = ["test-support"] }
+# The mock IMAP client, LMTP's fake server.
+rave-mail = { workspace = true, features = ["test-support"] }
+# Synthetic .pst files for the PST import's tests (craft-pst's test writer;
+# never in a build that ships).
+craft-pst = { git = "https://github.com/storytold/craft-libs", rev = "267703d20b9ed3d28beecf1582fcff032810d621", features = ["test-support"] }
+
+[features]
+# TypeScript bindings of the wire types, as the server's `ts-export`.
+ts-export = ["dep:ts-rs", "rave-db/ts-export", "rave-mail/ts-export"]
+# For the server's tests: the in-memory remote server and a service on it
+# (`fake`), `cycle::run_account`, `FetchService::has_tasks`.
+test-support = ["dep:async-trait", "dep:mail-parser", "rave-mail/test-support"]

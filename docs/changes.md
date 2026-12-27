@@ -1486,6 +1486,22 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   request's event bus, the chat routes' slow-request log). The CalDAV and Google sync of task
   lists, the board worker, the MCP tools and the GitHub sync stay in the server; status codes,
   texts, the route table and the demo's rules are as before.
+  Then fetching from other accounts (`rave-fetch`): the service with its stored secrets and
+  OAuth states, the fetch runs and their workers, the ledger, delivery, the Rspamd scan,
+  cleanup and deletions at the source, flags sent back, spam reported back, "Import the whole
+  account" with the removal of its originals, the mail import from files with its uploads,
+  OAuth sign-in and the Activity log (which the calendar, Files and sign-ins write with too), re-exported at their old `crate::fetch` and
+  `crate::activity_log` paths. What it needs of the server goes through `host::FetchHost`, which
+  `main` installs before `fetch::init` (the background watch's login, waking the user's sync
+  after a delivery). Below it, the stored secrets' sealing, the key files and free disk space
+  moved to rave-core, what a Google grant holds, Trash or Junk with dropping what went from
+  the cache and the tag jobs' table to rave-db (the reads of whole rows take what a bulk plan
+  offers to undo, which the server's `db::tag_jobs` passes; the mail import's jobs have none),
+  and the zip archives' limits to rave-files. The fetch tests run in the crate
+  (`cargo test -p rave-fetch`), but the one that a delivery wakes the user's sync, which stays
+  in the server with the crate's `fake` (`test-support`). Worker startup order, status codes,
+  texts and timings are as before. The server crate is about 8 % smaller (261k → 241k lines;
+  rave-fetch 19.6k).
 - For developers: one way to write a route test (issue #154,
   [development.md](development.md#writing-a-backend-test)): `TestEnv::builder(login)` with
   options for Files, OCR, an SMTP server, the mail server mocks and a second user, on the config
