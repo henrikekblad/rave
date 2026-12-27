@@ -395,3 +395,39 @@ async fn route_table_base_path() {
     }
     check_snapshot(BASE_PATH_TABLE, BASE_PATH_TABLE_PATH, observed);
 }
+
+/// `{BASE_PATH}/` is the app's start as `{BASE_PATH}` is (the same page,
+/// headers and query), and the other listener sends it to its page.
+#[tokio::test]
+async fn base_path_start_with_a_slash() {
+    let static_dir = setup_static_dir();
+    let plain = test_services(static_dir.path().to_str().unwrap());
+    let mut config = (*plain.config).clone();
+    config.base_path = Some(BASE.to_string());
+    let based = AppServices { config: Arc::new(config), ..plain };
+
+    let get = |app: Router, uri: String| async move {
+        let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
+        let resp = app.oneshot(req).await.unwrap();
+        let (parts, body) = resp.into_parts();
+        let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        (parts.status, parts.headers, body)
+    };
+    let (status, headers, body) = get(create_router(based.clone()), BASE.to_string()).await;
+    assert_eq!(status, StatusCode::OK);
+    for uri in [format!("{BASE}/"), format!("{BASE}/?p-query=1")] {
+        let (s, h, b) = get(create_router(based.clone()), uri.clone()).await;
+        assert_eq!(s, status, "{uri}");
+        assert_eq!(b, body, "{uri}");
+        for name in [header::CONTENT_TYPE, header::CACHE_CONTROL, header::X_FRAME_OPTIONS, header::CONTENT_SECURITY_POLICY] {
+            assert_eq!(h.get(&name), headers.get(&name), "{uri}: {name}");
+        }
+    }
+    // Only BASE_PATH's own slash: the root's other paths stay unanswered.
+    let (s, _, _) = get(create_router(based.clone()), format!("{BASE}x/")).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    let (s, h, _) = get(create_external_router(based), format!("{BASE}/")).await;
+    assert_eq!(s, StatusCode::SEE_OTHER);
+    assert_eq!(h.get(header::LOCATION).unwrap(), &format!("{BASE}/guest"));
+}
