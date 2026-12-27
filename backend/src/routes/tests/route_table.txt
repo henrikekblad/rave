@@ -221,6 +221,8 @@ POST /api/calendar/subscriptions/{id}/refresh | restore_sessions csrf auth | rat
 [matrix] DELETE /api/chat/rooms/{id}/events/{event_id}/reactions | restore_sessions csrf auth slow_requests | rate - | demo write
 [matrix] POST /api/chat/rooms/{id}/events/{event_id}/reactions | restore_sessions csrf auth slow_requests | rate - | demo write
 [matrix] GET /api/chat/rooms/{id}/events/{event_id}/source | restore_sessions csrf auth slow_requests | rate - | demo read
+[matrix] POST /api/chat/rooms/{id}/invites | restore_sessions csrf auth slow_requests | rate - | demo refused
+[matrix] DELETE /api/chat/rooms/{id}/invites/{user} | restore_sessions csrf auth slow_requests | rate - | demo refused
 [matrix] POST /api/chat/rooms/{id}/join | restore_sessions csrf auth slow_requests | rate - | demo refused
 [matrix] POST /api/chat/rooms/{id}/leave | restore_sessions csrf auth slow_requests | rate - | demo refused
 [matrix] GET /api/chat/rooms/{id}/media/{event_id} | restore_sessions csrf auth slow_requests | rate - | demo read
@@ -232,6 +234,7 @@ POST /api/calendar/subscriptions/{id}/refresh | restore_sessions csrf auth | rat
 [matrix] POST /api/chat/rooms/{id}/messages | restore_sessions csrf auth slow_requests | rate - | demo chat
 [matrix] PUT /api/chat/rooms/{id}/notify | restore_sessions csrf auth slow_requests | rate - | demo write
 [matrix] POST /api/chat/rooms/{id}/read | restore_sessions csrf auth slow_requests | rate - | demo write
+[matrix] GET /api/chat/rooms/{id}/roster | restore_sessions csrf auth slow_requests | rate - | demo read
 [matrix] GET /api/chat/rooms/{id}/timeline | restore_sessions csrf auth slow_requests | rate - | demo read
 [matrix] PUT /api/chat/rooms/{id}/typing | restore_sessions csrf auth slow_requests | rate - | demo write
 [matrix] POST /api/chat/rooms/{id}/unread | restore_sessions csrf auth slow_requests | rate - | demo write

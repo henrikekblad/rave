@@ -9,6 +9,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Added
 
 - **Simplified Chinese**. Rave's interface, its push notifications and the Android app are now in Simplified Chinese (简体中文) too; choose it under Settings → Appearance, or let *Automatic* follow a browser set to Chinese. The built-in OCR ships the language data for it, so scanned pages and images in Simplified Chinese are read as well.
+- **Who is in a chat, and inviting people**. The people icon in a chat's header shows how many are in it and opens the members panel: who has joined and who is invited, with name and picture, a search, and more as you scroll in large chats; bridge bots are left out, and a click opens the person's profile. **Invite** finds people in a Matrix chat by name, linked contact or Matrix ID, and in a group of one of this server's networks among the network's people, where the bridge adds them to the group there (WhatsApp, Signal, Telegram, Messenger, Instagram, Slack channels, Google Messages RCS groups, LinkedIn and X; not Bluesky); elsewhere a note says that people are added in the network's own app. An invite can be taken back in Matrix chats and Signal groups. Both show only where your power level in the chat allows them, and the list follows the chat as people join, leave or are invited. See [Chat](docs/chat.md#what-you-can-do). (Board card #285)
 
 ### Changed
 

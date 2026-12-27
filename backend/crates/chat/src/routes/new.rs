@@ -35,7 +35,7 @@ use crate::chat::direct::{dm_lock, existing, remember_dm, wait_joined};
 const CHAT_ADDRESS_INVALID: &str = "CHAT_ADDRESS_INVALID";
 const CHAT_ADDRESS_PERSON: &str = "CHAT_ADDRESS_PERSON";
 const CHAT_ADDRESS_NOT_FOUND: &str = "CHAT_ADDRESS_NOT_FOUND";
-const CHAT_ADDRESS_REMOTE: &str = "CHAT_ADDRESS_REMOTE";
+pub(crate) const CHAT_ADDRESS_REMOTE: &str = "CHAT_ADDRESS_REMOTE";
 const CHAT_JOIN_FORBIDDEN: &str = "CHAT_JOIN_FORBIDDEN";
 const CHAT_JOIN_FAILED: &str = "CHAT_JOIN_FAILED";
 const CHAT_NEW_FAILED: &str = "CHAT_NEW_FAILED";
@@ -57,7 +57,7 @@ const CONTACTS_TTL: Duration = Duration::from_secs(300);
 /// Contact lists kept at most (users × logins).
 const CONTACTS_KEPT: usize = 64;
 
-fn refused(status: StatusCode, code: &'static str, message: impl Into<String>) -> ChatError {
+pub(crate) fn refused(status: StatusCode, code: &'static str, message: impl Into<String>) -> ChatError {
     ChatError::Status { status, code, message: message.into() }
 }
 
@@ -121,7 +121,7 @@ fn address_server(id: &RoomOrAliasId, via: &[OwnedServerName]) -> Option<String>
 
 /// Whether the main account cannot reach `server`: it lives on the
 /// internal homeserver (never federated) and `server` is another one.
-fn unreachable_from_main(own_server: Option<&str>, server: Option<&str>) -> bool {
+pub(crate) fn unreachable_from_main(own_server: Option<&str>, server: Option<&str>) -> bool {
     let internal = crate::global().is_some_and(|m| m.internal().is_some());
     remote_for_internal(internal, own_server, server)
 }
@@ -134,7 +134,7 @@ pub fn remote_for_internal(internal: bool, own_server: Option<&str>, server: Opt
     }
 }
 
-fn own_server(c: &UserClient) -> Option<String> {
+pub(crate) fn own_server(c: &UserClient) -> Option<String> {
     c.client.user_id().map(|u| u.server_name().as_str().to_string())
 }
 
@@ -473,11 +473,39 @@ pub struct PeopleBody {
     pub account: Option<Account>,
     #[serde(default)]
     pub query: String,
+    /// Also the people linked to one of the user's contacts whose contact
+    /// name or Matrix ID matches (the members panel's Invite, #285).
+    #[serde(default)]
+    pub contacts: bool,
+}
+
+/// Most linked contacts among the people found.
+const MAX_LINKED: usize = 10;
+
+/// Of `links` (Matrix ID, contact name), those whose name has every word
+/// of `query` or whose Matrix ID contains it, by name.
+pub fn match_links(links: &[(String, String)], query: &str, limit: usize) -> Vec<(String, String)> {
+    let q = fold(query.trim().trim_start_matches('@'));
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let words: Vec<&str> = q.split_whitespace().collect();
+    let mut out: Vec<(String, String)> = links
+        .iter()
+        .filter(|(id, name)| {
+            let n = fold(name);
+            words.iter().all(|w| n.contains(w)) || fold(id).contains(&q)
+        })
+        .cloned()
+        .collect();
+    out.sort_by_key(|(_, n)| fold(n));
+    out.truncate(limit);
+    out
 }
 
 /// Whether a Matrix user belongs to one of this server's bridges (a bot or
 /// a ghost): people on networks are found through the network instead.
-fn bridge_user(mxid: &str) -> bool {
+pub(crate) fn bridge_user(mxid: &str) -> bool {
     crate::global().and_then(|m| m.bridges()).is_some_and(|b| b.configs().any(|cfg| cfg.is_bridge_user(mxid)))
 }
 
@@ -504,6 +532,14 @@ pub async fn people(ChatUser(session): ChatUser, Json(b): Json<PeopleBody>) -> R
         && !bridge_user(uid.as_str())
     {
         out.push(json!({ "id": uid.as_str(), "mxid": uid.as_str(), "name": null, "avatar": null }));
+    }
+    if b.contacts {
+        for (id, name) in match_links(&c.meta.linked_people().await, query, MAX_LINKED) {
+            if c.meta.is_own(&id) || bridge_user(&id) || UserId::parse(id.as_str()).is_err() || out.iter().any(|p| p["mxid"] == id.as_str()) {
+                continue;
+            }
+            out.push(json!({ "id": id, "mxid": id, "name": name, "avatar": null, "contact": true }));
+        }
     }
     // A user name on the account's own server, typed in full: the user
     // directory only lists people who share a room with the user, so
@@ -1114,5 +1150,23 @@ mod tests {
         assert_eq!(ids(match_people(&list, "", 10)), vec!["1", "2", "3"]);
         assert_eq!(ids(match_people(&list, "", 2)), vec!["1", "2"]);
         assert!(match_people(&list, "nobody", 10).is_empty());
+    }
+
+    #[test]
+    fn linked_contacts_found_by_name_or_id() {
+        let links = vec![
+            ("@bob:example.org".to_string(), "Bob Example".to_string()),
+            ("@alice:example.org".to_string(), "Älice Example".to_string()),
+            ("@carol:example.com".to_string(), "Carol".to_string()),
+        ];
+        let ids = |v: Vec<(String, String)>| v.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        assert_eq!(ids(match_links(&links, "alice", 10)), vec!["@alice:example.org"]);
+        assert_eq!(ids(match_links(&links, "bob example", 10)), vec!["@bob:example.org"]);
+        // Every name has the word or every ID has the server: all, by name.
+        assert_eq!(ids(match_links(&links, "example", 10)), vec!["@alice:example.org", "@bob:example.org", "@carol:example.com"]);
+        assert_eq!(ids(match_links(&links, "@car", 10)), vec!["@carol:example.com"]);
+        assert_eq!(ids(match_links(&links, "example", 1)), vec!["@alice:example.org"]);
+        assert!(match_links(&links, "", 10).is_empty());
+        assert!(match_links(&links, "dave", 10).is_empty());
     }
 }

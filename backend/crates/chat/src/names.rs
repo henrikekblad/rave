@@ -140,6 +140,11 @@ impl ContactNames {
         self.book().await.links.get(who).cloned()
     }
 
+    /// Everyone linked to a contact: (Matrix ID, the contact's name).
+    pub async fn links(&self) -> Vec<(String, String)> {
+        self.book().await.links.iter().map(|(id, name)| (id.clone(), name.clone())).collect()
+    }
+
     /// `name`, or the user's contact name for it when it is a phone number.
     /// `who` is the Matrix ID the name belongs to. Only a bridge ghost named
     /// after that same number (`@whatsapp_46701234567:…` called
