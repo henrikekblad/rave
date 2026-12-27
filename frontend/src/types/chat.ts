@@ -197,6 +197,8 @@ export interface ChatRoom {
   marked_unread?: boolean;
   /** A bridge's management room (its bot's notices and commands): the bridge's id, else null. Not a chat. */
   bridge_room?: string | null;
+  /** People in the room (without the bridge bots) and invited (older servers leave it out). */
+  members?: { joined: number; invited: number };
 }
 
 /** Per message type (`m.image`, `m.file`, ...): which file types and how large. */
@@ -229,7 +231,37 @@ export interface RoomFeatures {
   delete?: number;
   delete_max_age?: number;
   delete_for_me?: boolean;
+  /** Member changes the bridge carries to the network (`invite`, `revoke_invite`, `kick`, …) → support level. */
+  member_actions?: Record<string, number> | null;
   [key: string]: unknown;
+}
+
+/** One person of the members panel (GET /chat/rooms/{room}/roster). */
+export interface ChatRosterPerson {
+  user_id: string;
+  name: string;
+  avatar: string | null;
+  own: boolean;
+  membership: "join" | "invite";
+  /** The invite can be taken back (the network carries it, and the power levels let the user). */
+  can_revoke: boolean;
+}
+
+/**
+ * How the room takes invites: by Matrix ID (`matrix`), one of the network's people through the
+ * bridge (`network`), only in the network's own app (`not_on_network`), not with the user's power
+ * level (`no_power`), or not at all (`none`).
+ */
+export type ChatInviteMode = "matrix" | "network" | "not_on_network" | "no_power" | "none";
+
+/** A page of the members panel. */
+export interface ChatRosterPage {
+  joined: ChatRosterPerson[];
+  /** All of them, with the first page only. */
+  invited: ChatRosterPerson[];
+  counts: { joined: number; invited: number };
+  next_offset: number | null;
+  invite: { mode: ChatInviteMode; network: string | null; bridge: string | null; login_id: string | null };
 }
 
 /** A media message's file (the server never sends the key of an encrypted one). */

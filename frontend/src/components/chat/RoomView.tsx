@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { AtSign, Bell, BellOff, ChevronLeft, Copy, File, Film, Image as ImageIcon, Loader2, MessageSquare, MessageSquareText, Music, UserRound, X } from "lucide-react";
+import { AtSign, Bell, BellOff, ChevronLeft, Copy, File, Film, Image as ImageIcon, Loader2, MessageSquare, MessageSquareText, Music, UserRound, Users, X } from "lucide-react";
 import { MessageStatus } from "./MessageStatus";
 import { ChatAvatar } from "./ChatAvatar";
 import { ChatMediaView, LinkPreviewCard } from "./ChatMedia";
@@ -14,6 +14,7 @@ import { TypingLine } from "@/components/chat/TypingIndicator";
 import { Composer, type ComposerHandle, type ComposerSend } from "./Composer";
 import { ChatEmailPanel, EmailPanelContext, type EmailTarget } from "./ChatEmail";
 import { ChatProfilePanel, SenderContext, copyMatrixId, type ProfileTarget, type SenderActions } from "./ChatProfilePanel";
+import { ChatMembersPanel } from "./ChatMembersPanel";
 import { toast } from "sonner";
 import { AlertDialog, alertButtonClass } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/button";
@@ -742,6 +743,28 @@ function ThreadPanel({
  * Composer). What is shown is marked read.
  */
 /** The header's bell: how the chat notifies, and its menu (also right-click / long press on the chat's row). */
+/** The room header's members count: opens (or closes) the members panel. Not in a bridge's management room. */
+function MembersButton({ room, open, onToggle }: { room: ChatRoom; open: boolean; onToggle: () => void }) {
+  const t = useTranslations("chat.members");
+  if (room.bridge_room) return null;
+  const count = room.members?.joined;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn("shrink-0 gap-1 px-2", open && "bg-accent")}
+      aria-label={count === undefined ? t("title") : t("button", { count })}
+      aria-pressed={open}
+      title={t("title")}
+      onClick={onToggle}
+      data-testid="chat-members-button"
+    >
+      <Users className="size-4" aria-hidden />
+      {count !== undefined && <span className="text-xs tabular-nums">{count}</span>}
+    </Button>
+  );
+}
+
 function RoomNotifyButton({ room }: { room: ChatRoom }) {
   const t = useTranslations("chat");
   const menu = useRoomNotifyMenu(room);
@@ -890,8 +913,11 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
   const [profile, setProfile] = useState<ProfileTarget | null>(null);
   // An email posted to the chat, open beside the room in the same place (#191).
   const [email, setEmail] = useState<EmailTarget | null>(null);
+  // The members panel, in the same place (#285): a profile opened from it comes back to it when closed.
+  const [members, setMembers] = useState(false);
   const openEmail = useCallback((target: EmailTarget) => {
     setProfile(null);
+    setMembers(false);
     setEmail(target);
   }, []);
   const composer = useRef<ComposerHandle>(null);
@@ -1046,6 +1072,7 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
     setActionsFor(null);
     setReplyTo(null);
     setProfile(null);
+    setMembers(false);
     setThreadRoot(m.event_id);
   };
   const startReply = (m: ChatMessage) => {
@@ -1137,6 +1164,15 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
             </span>
           )}
           <RoomNotifyButton room={room} />
+          <MembersButton
+            room={room}
+            open={members}
+            onToggle={() => {
+              setEmail(null);
+              setProfile(null);
+              setMembers((m) => !m);
+            }}
+          />
         </div>
         {room.account === "external" && (timeline.data?.utd ?? 0) > 0 && (
           <p className="border-b border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" data-testid="chat-utd-hint">
@@ -1249,10 +1285,20 @@ export function RoomView({ room, onBack }: { room: ChatRoom; onBack?: () => void
           actionsFor={actionsFor}
           onActions={setActionsFor}
           composer={threadComposer}
-          hidden={!!profile || !!email}
+          hidden={!!profile || !!email || members}
         />
       )}
       {email && <ChatEmailPanel target={email} onClose={() => setEmail(null)} />}
+      {members && !profile && !email && (
+        <ChatMembersPanel
+          room={room}
+          onClose={() => setMembers(false)}
+          onOpenProfile={(p) => {
+            setActionsFor(null);
+            setProfile(p);
+          }}
+        />
+      )}
       {profile && (
         <ChatProfilePanel
           key={profile.userId}

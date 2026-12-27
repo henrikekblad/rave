@@ -40,6 +40,8 @@ export interface ChatPerson {
   avatar: string | null;
   identifiers?: string[];
   dm_room?: string | null;
+  /** Linked to one of the user's contacts (the invite dialog's matches). */
+  contact?: boolean;
 }
 
 /** What a network offers for starting chats (GET /chat/bridges/{id}/capabilities). */

@@ -63,6 +63,37 @@ function setup(messages: ChatMessage[], older: ChatMessage[] = [], room: ChatRoo
 afterEach(() => vi.unstubAllGlobals());
 
 describe("RoomView", () => {
+  it("the header's members count opens the members panel, and a member's profile from it comes back to it (#285)", async () => {
+    setup([msg(1, {})], [], { ...ROOM, members: { joined: 4, invited: 0 } });
+    // The same server, with the room's members.
+    stubChatServer({
+      [`GET /chat/rooms/${enc}/timeline?back=50`]: () => json(200, { messages: [msg(1, {})], utd: 0, prev_available: false }),
+      [`POST /chat/rooms/${enc}/read`]: () => json(200, { status: "ok" }),
+      "POST /chat/viewing": () => json(200, { status: "ok" }),
+      [`GET /chat/rooms/${enc}/roster?offset=0&limit=50`]: () =>
+        json(200, {
+          joined: [{ user_id: "@bob:chat.example.com", name: "Bob", avatar: null, own: false, membership: "join", can_revoke: false }],
+          invited: [],
+          counts: { joined: 4, invited: 0 },
+          next_offset: null,
+          invite: { mode: "not_on_network", network: "whatsapp", bridge: null, login_id: null },
+        }),
+    });
+    await screen.findByText("message 1");
+    const button = screen.getByTestId("chat-members-button");
+    expect(button.textContent).toBe("4");
+    expect(button.getAttribute("aria-label")).toBe("4 members: show the members");
+    fireEvent.click(button);
+    const panel = await screen.findByTestId("chat-members");
+    fireEvent.click(await within(panel).findByRole("button", { name: "Open the profile of Bob" }));
+    expect(await screen.findByTestId("chat-profile")).toBeTruthy();
+    expect(screen.queryByTestId("chat-members")).toBeNull();
+    fireEvent.click(screen.getByTestId("chat-profile-close"));
+    expect(await screen.findByTestId("chat-members")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("chat-members-button"));
+    await waitFor(() => expect(screen.queryByTestId("chat-members")).toBeNull());
+  });
+
   it("a sender's menu (right-click on their name) offers Link to contact…", async () => {
     const { fetchMock } = setup([msg(1, {})]);
     await screen.findByText("message 1");
