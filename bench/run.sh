@@ -8,6 +8,7 @@
 #                [--pve-ssh root@NODE --pve-node NAME --pve-self-vmid ID]
 #                [--max-other-cpu 0.4] [--index-wait full|sync]
 #                [--reduced-motion reduce|no-preference] [--web-also-motion VALUE]
+#                [--web-suites cold,warm,folder,scroll,search,open]
 #                [--compare PREVIOUS.json] [--publishable]
 #
 # --reduced-motion (default reduce): the browser's prefers-reduced-motion
@@ -19,6 +20,9 @@
 # then been opened before) and writes it to OUT/motion-VALUE/ with its own
 # summary (OUT/motion-VALUE/summary.json): the same server state, so the two
 # differ only in the animations.
+# --web-suites: which parts of the web suite run (the client's --suites;
+# all by default; the cold start always runs), e.g. `folder` to re-measure
+# only the folder open; recorded as settings.web_suites.
 #
 # --index-wait full (default): after the first sync, wait until the
 # product's own full-text index covers user01's mailbox (Rave's deep
@@ -73,7 +77,7 @@ HOST_NAME="" SNAP="" PRODUCT=rave SETUP=A SUITE=server,web RUNS=3 ITER=10
 SETTLE=1800 IDLE=600 INTERVAL=5 OUT="" MAX_LOAD=0.2 WAIT_LOAD=0 THROTTLE=1
 COMPARE="" PUBLISHABLE=false USERS=1,10,50
 PVE_SSH="" PVE_NODE="" PVE_SELF="" MAX_OTHER_CPU=0.4 INDEX_WAIT=full
-REDUCED_MOTION=reduce ALSO_MOTION=""
+REDUCED_MOTION=reduce ALSO_MOTION="" WEB_SUITES=cold,warm,folder,scroll,search,open
 
 die() {
   echo "run.sh: $*" >&2
@@ -107,7 +111,8 @@ while [[ $# -gt 0 ]]; do
     --index-wait) INDEX_WAIT=$2; shift 2 ;;
     --reduced-motion) REDUCED_MOTION=$2; shift 2 ;;
     --web-also-motion) ALSO_MOTION=$2; shift 2 ;;
-    -h | --help) sed -n '2,67p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --web-suites) WEB_SUITES=$2; shift 2 ;;
+    -h | --help) sed -n '2,71p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -325,7 +330,7 @@ meta = {
     "settings": {"settle_s": $SETTLE, "idle_s": $IDLE, "interval_s": $INTERVAL, "iterations": $ITER,
                  "suites": "$SUITE".split(","), "max_load": $MAX_LOAD, "throttle": $THROTTLE,
                  "users": [int(n) for n in "$USERS".split(",")] if "users" in "$SUITE".split(",") else [1],
-                 "index_wait": "$INDEX_WAIT", "reduced_motion": "$REDUCED_MOTION", "pve_guard": bool("$PVE_SSH"), "max_other_cpu": $MAX_OTHER_CPU if "$PVE_SSH" else None,
+                 "index_wait": "$INDEX_WAIT", "reduced_motion": "$REDUCED_MOTION", "web_suites": "$WEB_SUITES".split(","), "pve_guard": bool("$PVE_SSH"), "max_other_cpu": $MAX_OTHER_CPU if "$PVE_SSH" else None,
                  "bench_commit": sh("git", "-C", "$BENCH_DIR", "rev-parse", "--short=12", "HEAD") or None},
 }
 json.dump(meta, open(out, "w"), indent=1)
@@ -376,13 +381,13 @@ for run in $(seq 1 "$RUNS"); do
   fi
   if [[ ,$SUITE, == *,web,* ]]; then
     phase web
-    client --step web --reduced-motion "$REDUCED_MOTION" --out "$RUN_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$RUN_DIR/client.log"
+    client --step web --suites "$WEB_SUITES" --reduced-motion "$REDUCED_MOTION" --out "$RUN_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$RUN_DIR/client.log"
     if [[ -n $ALSO_MOTION ]]; then
       phase "web-motion-$ALSO_MOTION"
       ALSO_DIR=$OUT/motion-$ALSO_MOTION/run-$run
       mkdir -p "$ALSO_DIR"
       cp "$RUN_DIR"/storage-run*.json "$RUN_DIR"/signin-run*.json "$ALSO_DIR/"
-      client --step web --reduced-motion "$ALSO_MOTION" --first-open-done --out "$ALSO_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$ALSO_DIR/client.log"
+      client --step web --suites "$WEB_SUITES" --reduced-motion "$ALSO_MOTION" --first-open-done --out "$ALSO_DIR" --run "$run" --iterations "$ITER" 2>&1 | tee -a "$ALSO_DIR/client.log"
       rm -f "$ALSO_DIR"/storage-run*.json
     fi
   fi
