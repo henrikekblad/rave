@@ -35,7 +35,7 @@
 //!
 //! Why an address got no image is logged at debug level, per source, with the
 //! domain only (never the address; Gravatar lookups add the first characters
-//! of the address's hash): `RUST_LOG=info,rav_email_server::avatars=debug`.
+//! of the address's hash): `RUST_LOG=info,rave_images::avatars=debug`.
 
 pub mod bimi;
 pub mod site_icon;
@@ -82,7 +82,7 @@ const FREEMAIL: &[&str] = &[
 
 /// Whether `domain` (lower-case) is a freemail domain or below one.
 pub fn is_freemail(domain: &str) -> bool {
-    let registrable = crate::smtp::identity::registrable_domain(domain);
+    let registrable = rave_mail::domain::registrable_domain(domain);
     let candidates = [Some(domain), registrable.as_deref()];
     candidates.into_iter().flatten().any(|d| {
         FREEMAIL.iter().any(|f| match f.strip_suffix('.') {
@@ -122,7 +122,7 @@ pub fn normalize_email(email: &str) -> Option<String> {
         return None;
     }
     let (local, domain) = email.rsplit_once('@')?;
-    if local.is_empty() || local.contains('@') || !crate::fetch::autoconfig::valid_domain(domain) {
+    if local.is_empty() || local.contains('@') || !rave_mail::fetch::autoconfig::valid_domain(domain) {
         return None;
     }
     Some(email)
@@ -183,14 +183,14 @@ struct LiveNet {
 #[async_trait::async_trait]
 impl Net for LiveNet {
     async fn txt(&self, name: &str) -> Result<Vec<String>, Failure> {
-        crate::fetch::autoconfig::srv::txt(name).await.map_err(|_| Failure {
+        rave_mail::fetch::autoconfig::srv::txt(name).await.map_err(|_| Failure {
             miss: Miss::Transient,
             reason: "DNS lookup failed (no answer, timeout or SERVFAIL)".into(),
         })
     }
 
     async fn srv(&self, name: &str) -> Option<(String, u16)> {
-        crate::fetch::autoconfig::srv::lookup(name).await
+        rave_mail::fetch::autoconfig::srv::lookup(name).await
     }
 
     async fn get(&self, url: &str) -> Result<(Vec<u8>, String), Failure> {
@@ -374,7 +374,7 @@ pub struct Planned {
 pub fn plan(email: &str, sources: Sources, when: When) -> Vec<Planned> {
     let Some((_, domain)) = email.rsplit_once('@') else { return Vec::new() };
     let freemail = is_freemail(domain);
-    let org = crate::smtp::identity::registrable_domain(domain).filter(|o| o != domain);
+    let org = rave_mail::domain::registrable_domain(domain).filter(|o| o != domain);
     let display = when == When::Display;
     let mut out = Vec::new();
     let mut push = |step, cached_only, or_else| out.push(Planned { step, cached_only, or_else });
@@ -467,7 +467,7 @@ async fn gravatar(net: &dyn Net, email: &str, federated: Option<&str>) -> Resolv
         None => None,
     };
     let urls = match own_server {
-        Some((host, port)) if crate::fetch::autoconfig::valid_domain(&host) => {
+        Some((host, port)) if rave_mail::fetch::autoconfig::valid_domain(&host) => {
             if port != 443 {
                 tracing::debug!(domain, source = "gravatar", port, "sender image: Libravatar server asked on 443, not its SRV port");
             }
@@ -817,7 +817,7 @@ pub struct AvatarService {
 
 static GLOBAL: OnceLock<Arc<AvatarService>> = OnceLock::new();
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     static TEST_SERVICE: std::cell::Cell<Option<&'static Arc<AvatarService>>> = const { std::cell::Cell::new(None) };
 }
@@ -828,7 +828,7 @@ pub fn install(service: Arc<AvatarService>) {
 }
 
 /// Tests: a service for the calling thread only.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn install_for_this_thread(service: Arc<AvatarService>) {
     let leaked: &'static Arc<AvatarService> = Box::leak(Box::new(service));
     TEST_SERVICE.with(|c| c.set(Some(leaked)));
@@ -836,7 +836,7 @@ pub fn install_for_this_thread(service: Arc<AvatarService>) {
 
 /// The service, when sender images are on.
 pub fn global() -> Option<&'static Arc<AvatarService>> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(s) = TEST_SERVICE.with(std::cell::Cell::get) {
         return Some(s);
     }
@@ -851,14 +851,14 @@ const MAX_PREFETCH: usize = 50;
 /// server asks. `senders`: (From address, date) of each new message; only
 /// mail from the last IMAGE_PREFETCH_DAYS counts (not old mail that was
 /// imported or first synced). The rows shown later find them in the cache.
-pub async fn prefetch_senders(db_pool_manager: &crate::db::pool::DbPoolManager, user_hash: &str, senders: Vec<(String, i64)>) -> Option<tokio::task::JoinHandle<()>> {
+pub async fn prefetch_senders(db_pool_manager: &rave_db::pool::DbPoolManager, user_hash: &str, senders: Vec<(String, i64)>) -> Option<tokio::task::JoinHandle<()>> {
     let service = global()?;
     let oldest = i64::try_from(now_secs()).unwrap_or(i64::MAX) - i64::from(service.proxy.prefetch_days) * 24 * 3600;
     let recent: Vec<String> = senders.into_iter().filter(|(_, date)| *date > 0 && *date >= oldest).map(|(a, _)| a).collect();
     if recent.is_empty() {
         return None;
     }
-    let list = crate::db::pool::with_user_db(db_pool_manager, user_hash, crate::db::display_preferences::sender_images).await.ok()?;
+    let list = rave_db::pool::with_user_db(db_pool_manager, user_hash, rave_db::display_preferences::sender_images).await.ok()?;
     Some(service.prefetch(user_hash, recent, Sources::from_list(&list)))
 }
 
@@ -1069,8 +1069,10 @@ impl AvatarService {
     }
 }
 
-#[cfg(test)]
-pub mod tests {
+/// Fakes for tests, here and in the server (`test-support`): a network of
+/// fixed answers and a service on it.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support {
     use super::*;
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -1146,6 +1148,21 @@ pub mod tests {
 
     pub const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
     pub const LOGO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#c00"/></svg>"##;
+
+    pub fn service(data_dir: &str, net: FakeNet) -> Arc<AvatarService> {
+        service_with(data_dir, Arc::new(net), Limits::default())
+    }
+
+    pub fn service_with(data_dir: &str, net: Arc<FakeNet>, limits: Limits) -> Arc<AvatarService> {
+        let proxy = Arc::new(ImageProxy::new(data_dir, 14).unwrap());
+        Arc::new(AvatarService::with_limits(proxy, net, limits))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::test_support::*;
 
     const ALL: Sources = Sources { bimi: true, gravatar: true, favicon: true };
 
@@ -1408,15 +1425,6 @@ pub mod tests {
         assert!(is_key(&bimi.key()));
         assert_ne!(bimi.key(), Step::Favicon { host: "example.com".into() }.key());
         assert!(!is_key("../../etc/passwd") && !is_key(&"A".repeat(64)));
-    }
-
-    pub fn service(data_dir: &str, net: FakeNet) -> Arc<AvatarService> {
-        service_with(data_dir, Arc::new(net), Limits::default())
-    }
-
-    pub fn service_with(data_dir: &str, net: Arc<FakeNet>, limits: Limits) -> Arc<AvatarService> {
-        let proxy = Arc::new(ImageProxy::new(data_dir, 14).unwrap());
-        Arc::new(AvatarService::with_limits(proxy, net, limits))
     }
 
     const BIMI_ONLY: Sources = Sources { bimi: true, gravatar: false, favicon: false };

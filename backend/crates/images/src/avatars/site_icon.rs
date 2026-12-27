@@ -45,7 +45,7 @@ fn allowed_hosts(host: &str) -> Vec<String> {
     let host = host.to_ascii_lowercase();
     let bare = host.strip_prefix("www.").unwrap_or(&host).to_string();
     let mut out = vec![host.clone(), bare.clone(), format!("www.{bare}")];
-    if let Some(org) = crate::smtp::identity::registrable_domain(&bare) {
+    if let Some(org) = rave_mail::domain::registrable_domain(&bare) {
         out.push(format!("www.{org}"));
         out.push(org);
     }

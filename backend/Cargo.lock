@@ -5227,6 +5227,7 @@ dependencies = [
  "rave-fetch",
  "rave-files",
  "rave-identities",
+ "rave-images",
  "rave-itinerary",
  "rave-mail",
  "rave-pgp",
@@ -5553,6 +5554,30 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rave-images"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures",
+ "rave-core",
+ "rave-db",
+ "rave-mail",
+ "regex",
+ "reqwest 0.12.28",
+ "roxmltree 0.20.0",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+ "uuid",
 ]
 
 [[package]]

@@ -1,0 +1,51 @@
+[package]
+name = "rave-images"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's images from outside the mailbox: the privacy image proxy for remote images in mail, sender images (BIMI, Gravatar/Libravatar, website icons) and the user's remote-images choice"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The link proxy's signatures and the key files (crates/core).
+rave-core = { workspace = true }
+# The per-user databases, the sender-image sources a user turned on, the
+# deleted users' gate (crates/db).
+rave-db = { workspace = true }
+# The guarded resolver and client, registrable domains, DNS TXT and SRV
+# lookups (crates/mail).
+rave-mail = { workspace = true }
+tokio = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+reqwest = { workspace = true }
+url = { workspace = true }
+regex = { workspace = true }
+# BIMI logos: the SVG parsed and rebuilt from an allow-list.
+roxmltree = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+uuid = { workspace = true }
+# The tests copy a database migrated once instead of migrating each one.
+rave-db = { workspace = true, features = ["test-support"] }
+
+[features]
+# TypeScript bindings of the wire types (`remote_images::{Mode, RemoteImages}`),
+# as the server's `ts-export`.
+ts-export = ["dep:ts-rs"]
+# For the server's tests: a proxy or a sender images' service for the calling
+# thread only (`install_for_this_thread`), `ImageProxy::seed_cache`, and the
+# fake network with a service on it (`avatars::test_support`).
+test-support = []

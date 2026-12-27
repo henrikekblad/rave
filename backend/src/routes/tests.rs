@@ -5795,7 +5795,7 @@
 
     #[tokio::test]
     async fn sender_images_need_a_session_and_follow_the_sources_chosen() {
-        use crate::avatars::tests::{FakeNet, LOGO};
+        use crate::avatars::test_support::{FakeNet, LOGO};
         let t = TagTestApp::new();
 
         // Without a session: nothing.
@@ -5816,7 +5816,7 @@
             .txt("_dmarc.shop.example", &["v=DMARC1; p=reject"])
             .txt("default._bimi.shop.example", &["v=BIMI1; l=https://cdn.shop.example/logo.svg"])
             .http("https://cdn.shop.example/logo.svg", LOGO.as_bytes(), "image/svg+xml");
-        crate::avatars::install_for_this_thread(crate::avatars::tests::service(t.data_dir.path().to_str().unwrap(), net));
+        crate::avatars::install_for_this_thread(crate::avatars::test_support::service(t.data_dir.path().to_str().unwrap(), net));
 
         let (status, body) = t.call("GET", "/api/avatars?emails=news@shop.example,not-an-address,bo@gmail.com", None).await;
         assert_eq!(status, StatusCode::OK);
