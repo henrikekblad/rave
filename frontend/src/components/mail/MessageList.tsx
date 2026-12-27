@@ -208,6 +208,11 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   const fetchNextPage = folderQuery.fetchNextPage;
   const hasNextPage = isTagView ? false : folderQuery.hasNextPage;
   const isFetchingNextPage = isTagView ? false : folderQuery.isFetchingNextPage;
+  // A next page waits while the list loads again (a folder opened with a
+  // stale list, a WebSocket refresh): fetchNextPage would cancel that load and
+  // send the same first-page request a second time, appending to the old
+  // rows (#281). The effects below run again once it has landed.
+  const canFetchNextPage = hasNextPage && !folderQuery.isFetching;
 
   // Flatten all pages into a single array of messages.
   const folderMessages = useMemo(() => data?.pages.flatMap((page) => page.messages) ?? [], [data]);
@@ -594,7 +599,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   const seekRef = useRef<{ key: string; pages: number } | null>(null);
   useEffect(() => {
     if (scrollTargetUid == null || isTagView || showingPrevious || targetIdx >= 0 || pastTarget) return;
-    if (!hasNextPage || isFetchingNextPage || scrolledToRef.current?.startsWith(`${scrollKey}|`)) return;
+    if (!canFetchNextPage || scrolledToRef.current?.startsWith(`${scrollKey}|`)) return;
     // Its date tells where to stop.
     if (openDetailQuery.isLoading) return;
     if (seekRef.current?.key !== scrollKey) seekRef.current = { key: scrollKey, pages: 0 };
@@ -609,8 +614,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     lastLoadedDate, // a page arrived: look on
     isTagView,
     showingPrevious,
-    hasNextPage,
-    isFetchingNextPage,
+    canFetchNextPage,
     openDetailQuery.isLoading,
     fetchNextPage,
   ]);
@@ -650,10 +654,10 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
 
   useEffect(() => {
     if (lastItemIndex == null) return;
-    if (lastItemIndex >= rows.length - 10 && hasNextPage && !isFetchingNextPage) {
+    if (lastItemIndex >= rows.length - 10 && canFetchNextPage) {
       fetchNextPage();
     }
-  }, [lastItemIndex, rows.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [lastItemIndex, rows.length, canFetchNextPage, fetchNextPage]);
 
   // Anchor UID for shift-click range selection.
   const anchorUidRef = useRef<MessageSelectionKey | null>(null);
