@@ -221,10 +221,31 @@ pub fn sign_with(sealer: &SecretBox, user: &str, target: &Target, now: i64) -> O
     (token.len() <= MAX_TOKEN).then(|| format!("{PATH_PREFIX}{token}"))
 }
 
-/// [`sign_with`] the server's key; None before [`init`].
+/// [`sign_with`] the server's key; None before [`init`]. For chat pictures,
+/// which are named without being made first (mail's use [`sign_made`]).
+#[cfg(feature = "matrix")]
 pub fn sign(user: &str, target: &Target) -> Option<String> {
     let state = STATE.get()?;
     sign_with(&state.sealer, user, target, chrono::Utc::now().timestamp())
+}
+
+/// The path for `target` only when its picture can be made now: it is made
+/// before the push names it (and kept in [`Cache`] for the devices' fetch),
+/// so a push never carries a path that would answer 404, such as a contact
+/// photo too large to make small. None before [`init`] or without a picture.
+pub async fn sign_made(user: &str, target: &Target) -> Option<String> {
+    sign_made_with(STATE.get()?, user, target).await
+}
+
+async fn sign_made_with(state: &State, user: &str, target: &Target) -> Option<String> {
+    let now = chrono::Utc::now().timestamp();
+    CACHE.get_or_make(cache_key(user, target), now, || make(state, user, target)).await?;
+    sign_with(&state.sealer, user, target, now)
+}
+
+/// A picture's entry in [`Cache`]: by user and picture.
+fn cache_key(user: &str, target: &Target) -> String {
+    format!("{user}\n{}", target.raw())
 }
 
 /// Open a path's token: the user and the picture it names, or why not.
@@ -280,8 +301,7 @@ pub async fn serve(Path(token): Path<String>) -> Response {
             return StatusCode::NOT_FOUND.into_response();
         }
     };
-    let key = format!("{user}\n{}", t.raw());
-    let Some((bytes, mime)) = CACHE.get_or_make(key, chrono::Utc::now().timestamp(), || make(state, &user, &t)).await else {
+    let Some((bytes, mime)) = CACHE.get_or_make(cache_key(&user, &t),chrono::Utc::now().timestamp(), || make(state, &user, &t)).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut res = Response::new(axum::body::Body::from(bytes));
@@ -507,6 +527,46 @@ mod tests {
         // Made again once kept long enough.
         cache.get_or_make("k".into(), now + TTL_SECS, make).await;
         assert_eq!(made.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    /// A contact photo the push would name is made first: one too large to
+    /// make small gets no path (the push falls back to the sender's image),
+    /// one that fits gets a path the devices' fetch then finds made.
+    #[tokio::test]
+    async fn a_photo_that_cannot_be_made_small_gets_no_path() {
+        const USER: &str = "cccccccccccccccccccccccccccccccc";
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_str().unwrap().to_string();
+        crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+        let db = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(60), 10));
+        let (fits, too_wide) = (gray_png(AVATAR_PX * 3, AVATAR_PX * 2), gray_png(AVATAR_MAX_SIDE + 1, 1));
+        assert!(too_wide.len() < crate::contacts::vcard::MAX_PHOTO_BYTES, "stored as a photo");
+        db::pool::with_user_db(&db, USER, move |c| -> Result<(), db::DbError> {
+            for (id, data) in [("fits", fits), ("too-wide", too_wide)] {
+                c.execute("INSERT INTO contacts (id, email, name, source, photo) VALUES (?1, ?1 || '@example.com', ?1, 'manual', 'v1')", [id])?;
+                c.execute(
+                    "INSERT INTO contact_photos (contact_id, mime, data, version) VALUES (?1, 'image/png', ?2, 'v1')",
+                    rusqlite::params![id, data],
+                )?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let state = State { sealer: key(), db };
+        let photo = |contact: &str| Target::ContactPhoto { contact: contact.into() };
+
+        assert_eq!(sign_made_with(&state, USER, &photo("too-wide")).await, None);
+        assert_eq!(sign_made_with(&state, USER, &photo("no-such-contact")).await, None);
+        let path = sign_made_with(&state, USER, &photo("fits")).await.expect("a path for a photo that fits");
+        let (user, target) = verify_with(&state.sealer, token(&path), chrono::Utc::now().timestamp()).unwrap();
+        assert_eq!((user.as_str(), target), (USER, photo("fits")));
+        // Made already: the fetch takes it from the cache, made small.
+        let now = chrono::Utc::now().timestamp();
+        let (bytes, mime) = CACHE.get_or_make(cache_key(USER, &photo("fits")), now, || async { None }).await.expect("kept made");
+        assert_eq!(mime, "image/jpeg");
+        let img = image::load_from_memory(&bytes).unwrap();
+        assert!(img.width() <= AVATAR_PX && img.height() <= AVATAR_PX);
     }
 
     #[tokio::test]

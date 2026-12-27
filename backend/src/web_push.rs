@@ -725,14 +725,22 @@ impl WebPush {
     }
 
     /// The signed path of the photo of the user's contact with this address,
-    /// if one has a photo (the user's own data: nothing is fetched).
+    /// if one has a photo that can be made small for the push in time (the
+    /// user's own data: nothing is fetched). None for one that cannot (too
+    /// large, not a picture): the push then names the sender's image instead
+    /// of a path its devices would get 404 for.
     async fn contact_photo(&self, user_hash: &str, email: &str) -> Option<String> {
         let email = email.to_string();
         let contact = db::pool::with_user_db(&self.db_pool_manager, user_hash, move |c| crate::contacts::lookup::sender_photo(c, &email))
             .await
             .inspect_err(|e| tracing::debug!(error = %e, "Push: could not look up the sender's contact photo"))
             .ok()??;
-        crate::push_images::sign(user_hash, &crate::push_images::Target::ContactPhoto { contact })
+        let target = crate::push_images::Target::ContactPhoto { contact };
+        let path = tokio::time::timeout(MAIL_AVATAR_WAIT, crate::push_images::sign_made(user_hash, &target)).await.ok().flatten();
+        if path.is_none() {
+            tracing::debug!("Push: the sender's contact photo could not be made small, using their mail image");
+        }
+        path
     }
 
     /// The signed path of a mail sender's picture, when sender images are on
@@ -748,7 +756,12 @@ impl WebPush {
         }
         let answer = tokio::time::timeout(MAIL_AVATAR_WAIT, service.lookup(user_hash, &email, sources, crate::avatars::When::Delivery)).await.ok()?;
         match answer {
-            crate::avatars::Answer::Image { .. } => crate::push_images::sign(user_hash, &crate::push_images::Target::MailAvatar { email }),
+            // Made first as the contact photo is, so the push names no
+            // picture that cannot be served (an image too large to make small).
+            crate::avatars::Answer::Image { .. } => {
+                let target = crate::push_images::Target::MailAvatar { email };
+                tokio::time::timeout(MAIL_AVATAR_WAIT, crate::push_images::sign_made(user_hash, &target)).await.ok().flatten()
+            }
             _ => None,
         }
     }
@@ -1483,7 +1496,8 @@ fn badge_payload(unread: u32, rooms: Option<Vec<String>>) -> Payload {
 /// more, it lists none and the app removes nothing.
 const MAX_BADGE_ROOMS: usize = 100;
 
-/// How long a mail push waits for the sender's picture to be found.
+/// How long a mail push waits for the sender's picture to be found, and
+/// again for it to be made small (`push_images::sign_made`).
 const MAIL_AVATAR_WAIT: Duration = Duration::from_secs(2);
 
 /// Longest chat message preview in a push.
