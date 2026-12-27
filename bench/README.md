@@ -198,10 +198,13 @@ node); the bench VM needs a key that may run `pvesh get` there.
 
 - **Published figures** come from a VM on an Intel N150
   mini PC running Proxmox: Debian 13 + Docker, 12 GB / 4 vCPU, started only for a
-  run, at night, and stopped afterwards. Not set up yet (phase 1c): it needs
-  Docker, Node 20 + Playwright's Chromium, the corpus (fetch, build, load as
-  above, about 6 GB of disk with the snapshot) and an ssh key for the
-  Proxmox guard; then `run.sh --host n150 --publishable --pve-ssh ...
+  run, at night, and stopped afterwards. Set up in phase 1c (December 2026)
+  with Docker, Node 22 + Playwright's Chromium, the corpus (fetch, build, load
+  as above: about 20 minutes on that VM, 6 GB of disk with the snapshot;
+  keep 30 GB more for the products' images) and access to the Proxmox
+  guard (an ssh login that may run `pvesh get`; an agent forwarded from
+  the machine that starts the run works, so no key has to be stored on the
+  VM or the node); then `run.sh --host n150 --publishable --pve-ssh ...
   --pve-node NODE --pve-self-vmid VMID` per setup. The sampler can record the node's other guests'
   CPU (`--pve-ssh root@node --pve-node NAME --pve-self-vmid ID`) so a run on
   a busy node can be thrown away. Results from it are made with
@@ -268,6 +271,15 @@ spreads it over several nights: Rave A alone, the other Rave setups
 together, and the three other products on further nights. A shorter set for
 the competitors (two fresh starts) is the fallback if nights run short.
 
+Measured on the reference VM (first measurement, December 2026, one fresh
+start each at the published settings): the corpus took about 20 minutes
+(download 8, build 2, load and index 10); Rave A with users 1/10/50 took
+6.9 hours (first sync 7.5 min, full-text index 4.5 h); Roundcube with
+users 1/10 1.4 hours; Nextcloud with users 1/10 2.1 hours; SnappyMail
+(server and web) about 50 minutes. That is about 11 hours for one fresh
+start of each, so a night holds one fresh start per product, and Rave's
+setups B to D (each with its own full-text index) need nights of their own.
+
 ## Not built yet
 
 - The OCR batch (setup C with the OCR document set) and its metrics
@@ -278,5 +290,7 @@ the competitors (two fresh starts) is the fallback if nights run short.
   are measured; disk only for the host's).
 - Nextcloud Mail's advanced search dialog (dates, attachments): the fixed
   queries are typed in its quick search field only.
-- The publishing VM set up and the first published figures: phase 1c. Android was
-  dropped (2026-12-26).
+- On the reference VM, the first measurement (phase 1c, December 2026) has
+  one fresh start per product instead of three, and leaves out Rave's setups
+  B to D (a night each) and SnappyMail's users suite (it hangs after the web
+  suite, see products/snappymail/NOTES.md). Android was dropped (2026-12-26).
