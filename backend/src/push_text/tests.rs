@@ -61,7 +61,7 @@ fn plural_rules_follow_cldr() {
     let ru: Vec<&str> = [1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111, 0].iter().map(|n| plural_category("ru", *n)).collect();
     assert_eq!(ru, ["one", "few", "few", "many", "many", "many", "many", "one", "few", "many", "one", "many", "many"]);
     assert_eq!([0, 1, 2].map(|n| plural_category("fr", n)), ["one", "one", "other"]);
-    assert_eq!([0, 1, 2].map(|n| plural_category("zh", n)), ["other"; 3]);
+    assert_eq!([0, 1, 2].map(|n| plural_category("zh-Hans", n)), ["other"; 3]);
     for lang in ["en", "sv", "da", "de", "es", "fi", "it", "nb", "nl", "pt"] {
         assert_eq!([0, 1, 2].map(|n| plural_category(lang, n)), ["other", "one", "other"], "{lang}");
     }

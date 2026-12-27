@@ -124,6 +124,9 @@ Every plural and select needs an `other` case.
    `new Date().toLocaleString("<tag>")` gives ISO-style dates for the latter).
 3. `frontend/src/lib/i18n/messages.ts`: add a loader (`de: () => import("@/messages/de.json")`).
 4. `backend/crates/db/src/display_preferences.rs`: add the code to `LANGUAGES` (the server rejects others).
+5. When the code is not the browser's plain two-letter one (`zh-Hans`: browsers ask for `zh-CN`,
+   `zh-TW`, ...), map that to it in `LOCALE_ALIASES` in `languages.ts` and in `from_accept_language`
+   in `backend/src/ocr/langs.rs`.
 
 The language then appears in Settings → Appearance → Language, and "Automatic" picks it for browsers
 that ask for it.

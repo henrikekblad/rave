@@ -9,7 +9,7 @@
  * docs/translating.md.
  */
 
-export const LOCALES = ["en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "ru", "zh"] as const;
+export const LOCALES = ["en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "ru", "zh-Hans"] as const;
 export type Locale = (typeof LOCALES)[number];
 export type LanguagePref = "auto" | Locale;
 
@@ -41,11 +41,12 @@ export const LANGUAGES: Record<Locale, LanguageInfo> = {
   ru: { name: "Русский", formatTag: "ru-RU", isoTag: "ru-SE" },
   // No Chinese locale writes ISO dates with natural month names; zh-CN is
   // year-first (2026/12/3) with a 24-hour clock.
-  zh: { name: "简体中文", formatTag: "zh-CN", isoTag: "zh-CN" },
+  "zh-Hans": { name: "简体中文", formatTag: "zh-CN", isoTag: "zh-CN" },
 };
 
-/** Browser language codes that mean one of LOCALES (Norwegian "no"/"nn" → Bokmål). */
-export const LOCALE_ALIASES: Record<string, Locale> = { no: "nb", nn: "nb" };
+/** Browser language codes that mean one of LOCALES: Norwegian "no"/"nn" → Bokmål,
+ *  any Chinese (zh-CN, zh-TW, ...) → Simplified, until there is a Traditional one. */
+export const LOCALE_ALIASES: Record<string, Locale> = { no: "nb", nn: "nb", zh: "zh-Hans" };
 
 /** localStorage copy of the setting, read before the first paint. */
 export const LANGUAGE_STORAGE_KEY = "rav-language";

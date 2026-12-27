@@ -54,7 +54,7 @@ android {
     }
 
     androidResources {
-        localeFilters += listOf("en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "zh")
+        localeFilters += listOf("en", "sv", "da", "de", "es", "fi", "fr", "it", "nb", "nl", "pt", "b+zh+Hans")
     }
 
     if (hasReleaseSigning) {

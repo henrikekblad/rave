@@ -29,7 +29,7 @@ const CATALOGS: [(&str, &str); 13] = [
     ("nl", include_str!("nl.json")),
     ("pt", include_str!("pt.json")),
     ("ru", include_str!("ru.json")),
-    ("zh", include_str!("zh.json")),
+    ("zh-Hans", include_str!("zh-Hans.json")),
 ];
 
 type Catalog = HashMap<String, String>;
@@ -65,7 +65,7 @@ pub fn plural_category(lang: &str, n: u64) -> &'static str {
                 "many"
             }
         }
-        "zh" => "other",
+        "zh-Hans" => "other",
         "fr" => {
             if n <= 1 {
                 "one"
@@ -87,7 +87,7 @@ pub fn plural_category(lang: &str, n: u64) -> &'static str {
 pub fn categories(lang: &str) -> &'static [&'static str] {
     match lang {
         "ru" => &["one", "few", "many", "other"],
-        "zh" => &["other"],
+        "zh-Hans" => &["other"],
         _ => &["one", "other"],
     }
 }

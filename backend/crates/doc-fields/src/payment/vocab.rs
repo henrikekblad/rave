@@ -347,7 +347,7 @@ const FIELD_NAMES: &[(&str, [&str; 5])] = &[
     ("nl", ["Vervaldatum", "Te betalen bedrag", "Betaalrekening", "Betalingskenmerk", "Begunstigde"]),
     ("pt", ["Data de vencimento", "Valor a pagar", "Conta de pagamento", "Referência de pagamento", "Beneficiário"]),
     ("ru", ["Срок оплаты", "Сумма к оплате", "Счёт для оплаты", "Платёжная ссылка", "Получатель платежа"]),
-    ("zh", ["付款截止日期", "应付金额", "收款账户", "付款参考号", "收款人"]),
+    ("zh-Hans", ["付款截止日期", "应付金额", "收款账户", "付款参考号", "收款人"]),
 ];
 
 /// Whether a document type of this name is a receipt.
