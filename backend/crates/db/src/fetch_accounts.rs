@@ -53,6 +53,9 @@ pub struct FetchAccount {
     pub flags_to_source: bool,
     /// When that was turned on.
     pub flags_since: Option<i64>,
+    /// Folders at the source that refused those changes: refusals in a row
+    /// by folder name (V173). Empty: none.
+    pub flags_refused: std::collections::BTreeMap<String, u32>,
     /// The colour of the account's dot in the inbox (kept in user_meta, see
     /// `colour`): one of `colour::NAMED` or `colour::NONE`; `None`: automatic.
     pub colour: Option<String>,
@@ -251,7 +254,7 @@ pub struct AccountFields {
 const COLUMNS: &str = "id, name, host, port, security, username, auth, password_enc, fetch_spam, enabled, apply_filters,
      cleanup_days, backfill_days, local_login, created_at, updated_at, last_ok_at, last_error, last_error_code,
      last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked, trash_folder,
-     flags_to_source, flags_since";
+     flags_to_source, flags_since, flags_refused";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     Ok(FetchAccount {
@@ -284,6 +287,7 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         trash_folder: row.get(26)?,
         flags_to_source: row.get::<_, i64>(27)? != 0,
         flags_since: row.get(28)?,
+        flags_refused: row.get::<_, Option<String>>(29)?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
         // Filled in from user_meta by the callers (`with_colours`).
         colour: None,
         spam_scan: true,
@@ -350,7 +354,8 @@ pub fn insert_account(conn: &Connection, f: &AccountFields, password_enc: &[u8],
 /// the source) and settles what is in the Trash here then
 /// ([`settle_trashed_before`]), as does turning its Trash level on.
 /// Turning on sending read, starred and answered back takes the state here
-/// as the starting point ([`crate::fetch_flags::start`]).
+/// as the starting point ([`crate::fetch_flags::start`]); turning it off,
+/// or a changed server or login, forgets the folders that refused it.
 /// Returns whether the account exists.
 pub fn update_account(
     conn: &Connection,
@@ -407,6 +412,9 @@ fn update_account_in(
     }
     if level == mirror::OFF || repointed {
         set_mirror_blocked(conn, id, None)?;
+    }
+    if !flags || !old.flags_to_source || repointed {
+        set_flags_refused(conn, id, &std::collections::BTreeMap::new())?;
     }
     let was_trash = old.mirror_deletes == mirror::TRASH;
     if (old.mirror_deletes == mirror::OFF && level != mirror::OFF) || (!was_trash && level == mirror::TRASH) {
@@ -515,6 +523,16 @@ pub fn set_mirror_blocked(conn: &Connection, account_id: i64, why: Option<&str>)
     conn.execute("UPDATE fetch_accounts SET mirror_blocked = ?2 WHERE id = ?1", params![account_id, why])
         .map(|_| ())
         .context("mirror status")
+}
+
+/// Note the folders at the source that refused read, starred and answered
+/// (refusals in a row by folder, see `FetchAccount::flags_refused`); empty
+/// clears it.
+pub fn set_flags_refused(conn: &Connection, account_id: i64, refused: &std::collections::BTreeMap<String, u32>) -> Result<(), DbError> {
+    let json = (!refused.is_empty()).then(|| serde_json::to_string(refused).unwrap_or_default());
+    conn.execute("UPDATE fetch_accounts SET flags_refused = ?2 WHERE id = ?1", params![account_id, json])
+        .map(|_| ())
+        .context("flags refused")
 }
 
 /// Sets the colour of an account's dot (a `colour` setting, checked by the

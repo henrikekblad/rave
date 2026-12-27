@@ -364,3 +364,110 @@ async fn a_failed_send_is_retried_after_a_wait() {
     let log = activity(&svc).await;
     assert_eq!((log.len(), log[0].outcome.as_str(), log[0].changes), (2, "ok", 1));
 }
+
+async fn refused_folders(svc: &FetchService, id: i64) -> Vec<(String, u32)> {
+    svc.load(USER, id).await.unwrap().flags_refused.into_iter().collect()
+}
+
+/// A folder whose server refuses the STORE (read-only, an ACL, a full
+/// quota: a tagged NO) keeps its changes unsent and waits like any failure,
+/// while the other folders still go; refused `GIVE_UP` times in a row it is
+/// given up: settled as refused, not asked again, noted on the account
+/// until the option is turned off and on again (#274).
+#[tokio::test]
+async fn a_refused_store_is_not_sent_retried_then_given_up() {
+    let e = env();
+    let remote = FakeRemote::new();
+    remote.folder("Shared", &[]);
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc).await;
+    let mine = remote.add("INBOX", Some("<mine@x>"), "Mine", 2, &[]);
+    let shared = remote.add("Shared", Some("<shared@x>"), "Shared", 2, &[]);
+    ledger_row(&svc, &remote, account.id, "INBOX", mine, "<mine@x>", "lmtp").await;
+    ledger_row(&svc, &remote, account.id, "Shared", shared, "<shared@x>", "lmtp").await;
+    cache(&svc, "INBOX", 1, "<mine@x>", "").await;
+    cache(&svc, "INBOX", 2, "<shared@x>", "").await;
+    let account = set_on(&svc, account.id, true).await;
+    mark(&svc, "INBOX", 1, "\\Seen").await;
+    mark(&svc, "INBOX", 2, "\\Seen").await;
+    remote.state.lock().unwrap().refuse_stores.insert("Shared".into(), flags::GIVE_UP);
+
+    // The inbox goes; the refused folder is left unsent and waits.
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(stores(&remote), vec![store("INBOX", &[mine], "+", "\\Seen")]);
+    assert!(flags_at(&remote, "Shared", shared).is_empty());
+    let log = activity(&svc).await;
+    assert_eq!((log.len(), log[0].outcome.as_str(), log[0].changes), (1, "interrupted", 1));
+    assert!(log[0].retry_at.is_some_and(|r| r > now()));
+    assert_eq!(log[0].error_code.as_deref(), Some(codes::REFUSED));
+    assert_eq!((log[0].details["counts"]["updated"].as_u64(), log[0].details["counts"]["refused"].as_u64()), (Some(1), Some(1)));
+    assert_eq!(activity_messages(&svc, log[0].id).await, vec![("read".into(), "<mine@x>".into()), ("refused".into(), "<shared@x>".into())]);
+    assert_eq!(refused_folders(&svc, account.id).await, vec![("Shared".into(), 1)]);
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(activity(&svc).await.len(), 1, "waits before trying again");
+
+    // Refused again: still unsent, tried again after the wait.
+    svc.flags_retry_now(USER, account.id);
+    run_account(&svc, USER, &account).await.unwrap();
+    let log = activity(&svc).await;
+    assert_eq!((log.len(), log[0].outcome.as_str()), (2, "failed"));
+    assert_eq!(refused_folders(&svc, account.id).await, vec![("Shared".into(), 2)]);
+
+    // The last refusal gives the folder up: settled, the run is done.
+    svc.flags_retry_now(USER, account.id);
+    run_account(&svc, USER, &account).await.unwrap();
+    let log = activity(&svc).await;
+    assert_eq!((log.len(), log[0].outcome.as_str()), (3, "ok"));
+    assert_eq!(log[0].details["stopped"], serde_json::json!(["Shared"]));
+    assert_eq!(log[0].details["counts"]["refused"], 1);
+    assert_eq!(refused_folders(&svc, account.id).await, vec![("Shared".into(), flags::GIVE_UP)]);
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(activity(&svc).await.len(), 3, "settled: nothing left to send");
+
+    // A later change there is not sent to that folder at all (the server
+    // would take it now: it is not asked).
+    mark(&svc, "INBOX", 2, "\\Seen,\\Flagged").await;
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(stores(&remote).is_empty());
+    let log = activity(&svc).await;
+    assert_eq!((log.len(), log[0].outcome.as_str()), (4, "ok"));
+    assert_eq!(activity_messages(&svc, log[0].id).await, vec![("refused".into(), "<shared@x>".into())]);
+    assert!(flags_at(&remote, "Shared", shared).is_empty());
+
+    // Off and on again: the folder is tried again.
+    set_on(&svc, account.id, false).await;
+    let account = set_on(&svc, account.id, true).await;
+    assert!(refused_folders(&svc, account.id).await.is_empty());
+    mark(&svc, "INBOX", 2, "\\Seen,\\Flagged,\\Answered").await;
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(stores(&remote), vec![store("Shared", &[shared], "+", "\\Answered")]);
+}
+
+/// A refusal followed by a run that goes through counts no more: the
+/// folder starts over, and the change is sent once.
+#[tokio::test]
+async fn a_refusal_then_a_send_that_works_starts_over() {
+    let e = env();
+    let remote = FakeRemote::new();
+    let svc = service(Arc::clone(&e.db), remote.clone(), None);
+    let account = add_account(&svc).await;
+    let uid = remote.add("INBOX", Some("<m@x>"), "M", 2, &[]);
+    ledger_row(&svc, &remote, account.id, "INBOX", uid, "<m@x>", "lmtp").await;
+    cache(&svc, "INBOX", 1, "<m@x>", "").await;
+    let account = set_on(&svc, account.id, true).await;
+    mark(&svc, "INBOX", 1, "\\Seen").await;
+    remote.state.lock().unwrap().refuse_stores.insert("INBOX".into(), 1);
+
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(stores(&remote).is_empty());
+    assert_eq!(refused_folders(&svc, account.id).await, vec![("INBOX".into(), 1)]);
+    svc.flags_retry_now(USER, account.id);
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(stores(&remote), vec![store("INBOX", &[uid], "+", "\\Seen")]);
+    assert_eq!(flags_at(&remote, "INBOX", uid), vec!["\\Seen".to_string()]);
+    assert!(refused_folders(&svc, account.id).await.is_empty());
+    let log = activity(&svc).await;
+    assert_eq!((log.len(), log[0].outcome.as_str(), log[0].changes), (2, "ok", 1));
+    run_account(&svc, USER, &account).await.unwrap();
+    assert!(stores(&remote).is_empty(), "sent once");
+}
