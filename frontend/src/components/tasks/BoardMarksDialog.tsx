@@ -10,7 +10,7 @@ import { useRelease, useSaveLabels, useSaveMilestones } from "@/hooks/useBoardMa
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Board, BoardLabelInput, BoardMilestoneInput, LabelColor, TaskList } from "@/types/task";
-import { LABEL_COLORS, MAX_LABELS, MAX_MILESTONES, MAX_NAME_CHARS, chipClass, releasedCards, sortedMilestones, swatchClass } from "./marks";
+import { LABEL_COLORS, MAX_LABELS, MAX_MILESTONES, MAX_NAME_CHARS, MAX_OPEN_MILESTONES, chipClass, releasedCards, sortedMilestones, swatchClass } from "./marks";
 
 const fieldClass =
   "h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30";
@@ -174,7 +174,7 @@ export function BoardMarksDialog({ board, list, onClose }: { board: Board; list:
             type="button"
             variant="outline"
             size="sm"
-            disabled={milestones.length >= MAX_MILESTONES}
+            disabled={milestones.length >= MAX_MILESTONES || milestones.filter((m) => m.state !== "released").length >= MAX_OPEN_MILESTONES}
             onClick={() => setMilestones((rs) => [...rs, { key: newKey(), name: "", date: "", state: "open" }])}
           >
             <Plus className="size-4" />
