@@ -299,7 +299,7 @@ entered for: change the server, port, security or username and it must be typed 
 - The other server is not trusted. The IMAP library (async-imap, vendored with a small patch, see
   `backend/vendor/async-imap/RAVE-PATCH.md`) refuses an answer that would need more buffer than
   the command allows (4 MiB, or the message limit for a message body) before reserving it, every
-  byte is also counted against the command's budget before the library reads it, metadata commands time out after 30 seconds, searches run over UID windows of 50 000 (a server answers a search on one line, which for a folder with hundreds of thousands of matches would be over the limit), and a command that fails or
+  byte is also counted against the command's budget before the library reads it, metadata commands time out after 30 seconds, searches in folders with more than 50 000 messages run over UID windows of 50 000 (a server answers a search on one line, which for a folder with hundreds of thousands of matches would be over the limit), and a command that fails or
   is cut short drops the connection (fetching reconnects). At most `FETCH_MAX_PARALLEL_DOWNLOADS`
   message bodies are in memory at once on the whole server.
 - Messages over `FETCH_MAX_MESSAGE_MB` (50) are not downloaded. They stay at the source, are

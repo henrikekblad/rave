@@ -63,7 +63,7 @@ use super::import::{
 use super::import_plan::{self, Here, PlanFolder, Role};
 use super::import_store as store;
 use super::matching::{local_copies, own_addresses, same_message};
-use super::remote::{message_key, RemoteMeta, RemoteSession, Selected};
+use super::remote::{message_key, search_span, RemoteMeta, RemoteSession, Selected};
 use super::{codes, FetchError, FetchService};
 use crate::db;
 use crate::db::fetch_accounts::{FetchAccount, LocalCopy};
@@ -558,12 +558,13 @@ impl<'a> Run<'a> {
         self.save_pos().await?;
 
         // Newest first, from where it stood down to the first message.
+        let span = search_span(sel.exists, WINDOW);
         while self.pos.cursor > 0 {
             if let Some(o) = self.pause_point(rs).await? {
                 return Ok(Some(o));
             }
             let hi = self.pos.cursor;
-            let lo = hi.saturating_sub(WINDOW - 1).max(1);
+            let lo = hi.saturating_sub(span - 1).max(1);
             let mut uids = self.s()?.search_uids(&format!("UID {lo}:{hi}")).await?;
             uids.retain(|u| (lo..=hi).contains(u));
             uids.sort_unstable_by(|a, b| b.cmp(a));
@@ -591,12 +592,13 @@ impl<'a> Run<'a> {
             return Err(self.renumbered());
         }
         let end = sel.uid_next.saturating_sub(1);
+        let span = search_span(sel.exists, WINDOW);
         while self.pos.asc_after < end {
             if let Some(o) = self.pause_point(rs).await? {
                 return Ok(Some(o));
             }
             let lo = self.pos.asc_after + 1;
-            let hi = lo.saturating_add(WINDOW - 1).min(end);
+            let hi = lo.saturating_add(span - 1).min(end);
             let mut uids = self.s()?.search_uids(&format!("UID {lo}:{hi}")).await?;
             uids.retain(|u| (lo..=hi).contains(u));
             uids.sort_unstable();

@@ -522,10 +522,21 @@ const META_TIMEOUT: Duration = Duration::from_secs(30);
 /// What a command other than a body FETCH may answer, in bytes (200 000 UIDs
 /// of SEARCH are about 1.4 MB, the header FETCH of 200 messages far less).
 const META_BUDGET: u64 = 16 << 20;
-/// UIDs one SEARCH covers. A server answers a SEARCH on one `* SEARCH` line;
+/// UIDs one SEARCH covers in a folder with more messages than this (see
+/// `search_span`). A server answers a SEARCH on one `* SEARCH` line;
 /// 50 000 UIDs of up to 10 digits stay well under `META_RESPONSE`, however many
 /// messages the folder has (Gmail's All Mail: millions of UIDs).
 const SEARCH_WINDOW: u32 = 50_000;
+
+/// How many UIDs one SEARCH covers in a folder of `exists` messages: all of
+/// them when it holds no more than `SEARCH_WINDOW`, as no answer can be longer
+/// than that, else `window`. UIDs only have to ascend: some servers number a
+/// few hundred messages up to 1 700 000 000, and going through those window by
+/// window takes tens of thousands of searches.
+pub fn search_span(exists: u32, window: u32) -> u32 {
+    if exists <= SEARCH_WINDOW { u32::MAX } else { window }
+}
+
 /// The largest single response such a command may make async-imap buffer
 /// (a SEARCH line of 200 000 UIDs fits; a header literal is far smaller).
 const META_RESPONSE: usize = 4 << 20;
@@ -671,6 +682,7 @@ impl RealConnector {
             limit,
             max_literal: self.max_literal,
             top_uid: None,
+            exists: 0,
             caps: None,
         })
     }
@@ -711,6 +723,8 @@ struct RealSession {
     max_literal: u64,
     /// The highest UID the selected folder can have (UIDNEXT - 1 from SELECT).
     top_uid: Option<u32>,
+    /// Messages in the selected folder (EXISTS from SELECT).
+    exists: u32,
     /// CAPABILITY after login, once asked.
     caps: Option<Vec<String>>,
 }
@@ -748,8 +762,8 @@ impl RealSession {
         Ok(top)
     }
 
-    /// `criteria` searched window by window over UIDs `from..=top` (see
-    /// `SEARCH_WINDOW`), keeping at most `cap` UIDs: the lowest ones, or with
+    /// `criteria` searched over UIDs `from..=top`, window by window in a big
+    /// folder (see `search_span`), keeping at most `cap` UIDs: the lowest ones, or with
     /// `latest` the highest (searching from the top down). Ascending.
     async fn search_windows(&mut self, criteria: &str, from: u32, cap: usize, latest: bool) -> Result<Vec<u32>, FetchError> {
         let top = self.top().await?;
@@ -758,14 +772,15 @@ impl RealSession {
         if top < from {
             return Ok(found);
         }
-        let windows = (top - from) / SEARCH_WINDOW + 1;
+        let span = search_span(self.exists, SEARCH_WINDOW);
+        let windows = (top - from) / span + 1;
         for i in 0..windows {
             let (start, end) = if latest {
-                let end = top - i * SEARCH_WINDOW;
-                (end.saturating_sub(SEARCH_WINDOW - 1).max(from), end)
+                let end = top - i * span;
+                (end.saturating_sub(span - 1).max(from), end)
             } else {
-                let start = from + i * SEARCH_WINDOW;
-                (start, start.saturating_add(SEARCH_WINDOW - 1).min(top))
+                let start = from + i * span;
+                (start, start.saturating_add(span - 1).min(top))
             };
             let mut uids = self.search(format!("UID {start}:{end} {criteria}").trim_end().to_string()).await?;
             uids.retain(|u| (start..=end).contains(u));
@@ -856,6 +871,7 @@ impl RemoteSession for RealSession {
             other => self.check(other)?,
         };
         self.top_uid = mb.uid_next.filter(|&n| n > 0).map(|n| n - 1);
+        self.exists = mb.exists;
         Ok(Selected {
             uid_validity: mb.uid_validity.unwrap_or(0),
             uid_next: mb.uid_next.unwrap_or(0),
@@ -1124,6 +1140,7 @@ impl RemoteSession for RealSession {
             other => self.check(other)?,
         };
         self.top_uid = mb.uid_next.filter(|&n| n > 0).map(|n| n - 1);
+        self.exists = mb.exists;
         Ok(Selected { uid_validity: mb.uid_validity.unwrap_or(0), uid_next: mb.uid_next.unwrap_or(0), exists: mb.exists })
     }
 
@@ -1546,6 +1563,38 @@ mod tests {
         assert_eq!(latest, (BIG_LAST - 1999..=BIG_LAST).collect::<Vec<_>>());
         assert!(BIG_SEARCHES.load(std::sync::atomic::Ordering::Relaxed) - searches <= 2);
         assert_eq!(s.select("INBOX").await.unwrap().uid_validity, 7, "still in step");
+    }
+
+    /// Few messages with UIDs far apart, up to 1.75 billion: one search each,
+    /// not one per window of UIDs.
+    #[tokio::test]
+    async fn sparse_uids_take_one_search() {
+        const UIDS: [u32; 3] = [3, 1_600_000_000, 1_755_226_107];
+        static SEARCHES: AtomicUsize = AtomicUsize::new(0);
+        let port = hostile(|line, tag| {
+            if line.contains(" SELECT ") {
+                return format!("*!* 3 EXISTS\r\n* OK [UIDVALIDITY 1] x\r\n* OK [UIDNEXT 1755226108] x\r\n{tag} OK [READ-WRITE] done\r\n").into_bytes();
+            }
+            let Some(rest) = line.split("UID SEARCH UID ").nth(1) else {
+                return format!("{tag} OK\r\n").into_bytes();
+            };
+            SEARCHES.fetch_add(1, Ordering::Relaxed);
+            let (a, b) = rest.split(' ').next().unwrap().split_once(':').unwrap();
+            let (a, b): (u32, u32) = (a.parse().unwrap(), b.parse().unwrap());
+            let ids: Vec<String> = UIDS.iter().filter(|u| (a..=b).contains(u)).map(u32::to_string).collect();
+            format!("* SEARCH {}\r\n{tag} OK done\r\n", ids.join(" ")).into_bytes()
+        })
+        .await;
+        let mut s = session_to(port).await;
+        s.select("INBOX").await.unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        assert_eq!(s.uids_after(0).await.unwrap(), UIDS);
+        assert_eq!(s.uids_after(3).await.unwrap(), UIDS[1..]);
+        assert_eq!(s.uids_after(UIDS[2]).await.unwrap(), Vec::<u32>::new());
+        assert_eq!(s.uids_since(day).await.unwrap(), UIDS);
+        assert_eq!(s.uids_before(day).await.unwrap(), UIDS);
+        assert_eq!(s.uids_latest(2).await.unwrap(), UIDS[1..]);
+        assert_eq!(SEARCHES.load(Ordering::Relaxed), 5, "one each, none above the top");
     }
 
     /// Gmail's FETCH with X-GM-* items: labels (quoted, atoms, modified
