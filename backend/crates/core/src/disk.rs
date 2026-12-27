@@ -1,4 +1,9 @@
-//! The disk under the server's data.
+//! The disk under the server's data, and the clock its records are stamped with.
+
+/// Seconds since the Unix epoch (0 before it).
+pub fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
 
 /// Free bytes on the file system holding `path`.
 #[cfg(unix)]

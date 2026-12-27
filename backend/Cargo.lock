@@ -5577,6 +5577,7 @@ dependencies = [
  "lettre",
  "mail-parser",
  "native-tls",
+ "psl",
  "rand 0.9.4",
  "rave-db",
  "rave-sieve",

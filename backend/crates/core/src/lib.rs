@@ -21,11 +21,12 @@
 //!   with the session's folder key).
 //! - [`secret_box`]: stored secrets sealed with a key per purpose, bound to
 //!   what they belong to; [`key_file`]: the server's key files they and the
-//!   link proxy derive from; [`disk`]: free space under the data.
+//!   link proxy ([`link_proxy`]: signed links through `/api/link/{user}`)
+//!   derive from; [`disk`]: free space under the data and the clock.
 //!
 //! The server re-exports these at their old paths (`crate::error`,
 //! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`, `crate::secret_box`,
-//! `crate::link_proxy`'s key files, `crate::body_cache::free_bytes`, `crate::auth::session`,
+//! `crate::link_proxy` with its key files, `crate::body_cache::{free_bytes, now}`, `crate::client_ip`, `crate::auth::session`,
 //! `crate::auth::csrf`, `crate::routes::{Routes, Demo}`). The sessions'
 //! store, the sign-in, the session check itself (the server installs it
 //! with [`routes::install_auth_guard`]) and the services (`AppServices`)
@@ -39,6 +40,7 @@ pub mod disk;
 pub mod error;
 pub mod folder_cipher;
 pub mod key_file;
+pub mod link_proxy;
 pub mod pgp_keyserver;
 pub mod rate_limits;
 #[cfg(any(test, feature = "test-support"))]
