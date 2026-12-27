@@ -481,6 +481,7 @@ pub async fn maintain(db_pool_manager: &db::pool::DbPoolManager, data_dir: &str,
 /// user's body cache, one user at a time.
 pub fn spawn_maintenance(db_pool_manager: Arc<db::pool::DbPoolManager>, data_dir: String) {
     let policy = policy();
+    tracing::info!("Cache upkeep runs every 10 minutes");
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(120)).await;
         let mut interval = tokio::time::interval(Duration::from_secs(600));

@@ -182,6 +182,7 @@ pub fn spawn(pool: Arc<db::pool::DbPoolManager>, server_db: Arc<db::server::Serv
         return;
     };
     let google = crate::calendar::google::global().cloned();
+    tracing::info!("Calendar reminders are pushed when due");
     tokio::spawn(async move {
         // After a restart, catch up on the last minute and a half only.
         let mut last = Utc::now().timestamp() - 90;

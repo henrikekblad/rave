@@ -528,6 +528,7 @@ pub fn spawn_prune(config: std::sync::Arc<crate::config::AppConfig>, server_db: 
     if !config.files_enabled {
         return;
     }
+    tracing::info!("Files: the sharing log is pruned every hour");
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
         loop {

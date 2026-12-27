@@ -184,6 +184,7 @@ pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolMan
     if !config.files_enabled {
         return;
     }
+    tracing::info!("Files: placements are checked and stray uploads swept");
     tokio::spawn(async move {
         if config.files_dir().is_some() || marker::data_dir_marked(std::path::Path::new(&config.data_dir)) {
             check_all_placements(&config, &pools).await;

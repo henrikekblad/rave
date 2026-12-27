@@ -108,6 +108,7 @@ async fn warn_expiring(server_db: &ServerDb, pool: &DbPoolManager, now: i64) {
 
 /// Every hour: warn of tokens ending soon, delete those long past their end.
 pub fn spawn_sweep(server_db: Arc<ServerDb>, pool: Arc<DbPoolManager>) {
+    tracing::info!("Apps & access: expiring tokens are checked every hour");
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
         loop {

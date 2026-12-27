@@ -398,6 +398,7 @@ async fn write_pending(pool: &DbPoolManager, user: &str, p: Pending) {
 
 /// Every [`FLUSH_EVERY`] write what was counted.
 pub fn spawn_flusher(pool: Arc<DbPoolManager>) {
+    tracing::info!("Usage counters are written to the user databases in the background");
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(FLUSH_EVERY);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

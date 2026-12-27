@@ -79,6 +79,7 @@ pub fn spawn_sweep(config: Arc<AppConfig>, pools: Arc<crate::db::pool::DbPoolMan
     if !config.notebook_on() {
         return;
     }
+    tracing::info!("Notes: leftovers, old revisions and the trash are swept every hour");
     tokio::spawn(async move {
         let dir = config.data_dir.clone();
         let swept = tokio::task::spawn_blocking(move || {
