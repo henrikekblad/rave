@@ -239,8 +239,8 @@ Every board has them: Rave's own lists, CalDAV and Google lists, and shared boar
   colour (gray, blue, red, green, yellow, purple, pink, orange or teal), at most 50. The open task
   picks them from a list with a search (up to 20 on a card), saved at once; cards show them as
   coloured chips.
-- **Milestones** are releases: a name, an optional date, and *Open* or *Released* (at most 50 per
-  board). The open task picks one; the card shows it as a small tag.
+- **Milestones** are releases: a name, an optional date, and *Open* or *Released* (at most 200 per
+  board, of them 50 open). The open task picks one; the card shows it as a small tag.
 - **Archive done as release…** above the *Done* column gives every card in it that has this
   milestone or none the milestone (one of the board's, or a new name) and archives them, and marks
   the milestone released on the date given (today by default). Cards in *Done* planned for another
@@ -382,7 +382,7 @@ columns and order.
   board's labels and milestones and use *Archive done as release…*. What other members' apps
   send is checked: label and milestone ids as column ids, names up to 60 characters without
   control characters, colours only from the palette (another colour shows as gray), at most 50
-  labels and 50 milestones on a board and 20 labels on a card, numbers 1 to 1 000 000 000;
+  labels and 200 milestones (50 of them open) on a board and 20 labels on a card, numbers 1 to 1 000 000 000;
   anything else is left out. A card's [links](#links-between-cards) are checked the same way:
   only the three types and card numbers 1 to 1 000 000 000, each once, at most 50; anything else
   is left out and the card is shown without it.

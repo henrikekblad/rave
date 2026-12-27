@@ -25,7 +25,7 @@
 //!   their maker's Rave the same way (cards other apps made: by a manager's).
 //! - Everything read from another member is checked: ids as column ids,
 //!   names up to [`MAX_NAME_CHARS`] without control characters, at most
-//!   [`MAX_LABELS`] / [`MAX_MILESTONES`] per board and
+//!   [`MAX_LABELS`] / [`MAX_MILESTONES`] (of them [`MAX_OPEN_MILESTONES`] open) per board and
 //!   [`MAX_CARD_LABELS`] per card, numbers 1 to [`MAX_NUMBER`]; anything else
 //!   is left out (an unknown colour reads as gray).
 
@@ -45,7 +45,11 @@ use crate::db;
 /// The colours a label can have.
 pub const LABEL_COLORS: [&str; 9] = ["gray", "blue", "red", "green", "yellow", "purple", "pink", "orange", "teal"];
 pub const MAX_LABELS: usize = 50;
-pub const MAX_MILESTONES: usize = 50;
+/// Milestones on a board, released ones included: those pile up with every
+/// release, so the cap is well above the open ones'.
+pub const MAX_MILESTONES: usize = 200;
+/// Milestones not released yet on a board.
+pub const MAX_OPEN_MILESTONES: usize = 50;
 /// A label's or milestone's name.
 pub const MAX_NAME_CHARS: usize = 60;
 /// Labels on one card.
@@ -119,7 +123,7 @@ impl Marks {
             labels.push(Label { id: id.to_string(), name, color: color.to_string(), extra: item_extra(o, &["id", "name", "color"]) });
         }
         let mut ids = HashSet::new();
-        let mut milestones = Vec::new();
+        let (mut milestones, mut open) = (Vec::new(), 0);
         for v in b.extra.get("milestones").and_then(Value::as_array).into_iter().flatten() {
             let Some(o) = v.as_object() else { continue };
             let (Some(id), Some(name)) = (o.get("id").and_then(Value::as_str).filter(|i| is_column_id(i)), clean_name(o.get("name"))) else { continue };
@@ -128,6 +132,10 @@ impl Marks {
             }
             let date = o.get("date").and_then(Value::as_str).filter(|d| is_day(d)).map(str::to_string);
             let state = if o.get("state").and_then(Value::as_str) == Some(RELEASED) { RELEASED } else { OPEN };
+            if state == OPEN && open >= MAX_OPEN_MILESTONES {
+                continue;
+            }
+            open += usize::from(state == OPEN);
             milestones.push(Milestone { id: id.to_string(), name, date, state: state.to_string(), extra: item_extra(o, &["id", "name", "date", "state"]) });
         }
         Marks { labels, milestones }
@@ -341,6 +349,9 @@ pub fn with_milestones(stored: Option<&str>, input: &[MilestoneInput]) -> Result
             Some(_) => return Err("state"),
         };
         out.push(Milestone { id, name: input_name(&m.name, &mut names)?, date, state: state.to_string(), extra: kept.map(|k| k.extra.clone()).unwrap_or_default() });
+    }
+    if out.iter().filter(|m| m.state == OPEN).count() > MAX_OPEN_MILESTONES {
+        return Err("milestones");
     }
     b.extra.insert("milestones".into(), serde_json::to_value(&out).map_err(|_| "milestones")?);
     b.format = board::FORMAT;

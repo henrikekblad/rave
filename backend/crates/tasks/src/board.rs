@@ -36,7 +36,9 @@ pub const FORMAT: u32 = 1;
 pub const MAX_COLUMNS: usize = 30;
 pub const MAX_COLUMN_NAME_CHARS: usize = 100;
 /// A layout as stored (as a shared board's state event it must stay small).
-pub const MAX_LAYOUT_BYTES: usize = 16 * 1024;
+/// Room for the most labels and milestones a board can have; a Matrix state
+/// event, as a shared board keeps it, may be 64 KiB with its envelope.
+pub const MAX_LAYOUT_BYTES: usize = 48 * 1024;
 
 /// What a column stands for in VTODO terms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
