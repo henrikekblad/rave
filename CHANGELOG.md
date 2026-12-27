@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Who is in a chat, and inviting people**. The people icon in a chat's header shows how many are in it and opens the members panel: who has joined and who is invited, with name and picture, a search, and more as you scroll in large chats; bridge bots are left out, and a click opens the person's profile. **Invite** finds people in a Matrix chat by name, linked contact or Matrix ID, and in a group of one of this server's networks among the network's people, where the bridge adds them to the group there (WhatsApp, Signal, Telegram, Messenger, Instagram, Slack channels, Google Messages RCS groups, LinkedIn and X; not Bluesky); elsewhere a note says that people are added in the network's own app. An invite can be taken back in Matrix chats and Signal groups. Both show only where your power level in the chat allows them, and the list follows the chat as people join, leave or are invited. See [Chat](docs/chat.md#what-you-can-do). (Board card #285)
+
 ### Changed
 
 - **Boards keep up to 200 milestones**. Released milestones count too, and they pile up with every release, so a board that made releases often reached the old cap of 50 and could not add the next one. A board now has up to 200 milestones, of them 50 open. On a shared board, members on Rave 0.28.0 or older see only the first 50 milestones, and cannot save the board's milestones while it has more, until they update. See [Tasks](docs/tasks.md).

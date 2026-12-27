@@ -241,6 +241,34 @@ Keyboard shortcuts for these are in [Keyboard shortcuts](keyboard-shortcuts.md#c
   thread's composer for a name in a thread), as picking them after **@** does.
 - **Right-click or press and hold** a sender's picture or name: **View profile**, **Open chat
   with…**, **Copy Matrix ID**, and **Link to contact…** (below).
+- **Members**: the people icon in the chat's header, with the number of people in the chat,
+  opens the members panel in the same place: who has joined and who is invited, with name and
+  picture, by name. Search finds a name or Matrix ID, and large chats load more as you scroll.
+  Bridge bots are left out. A click opens the person's profile (✕ there comes back to the list).
+  The list follows the chat: someone joining, leaving or taking an invite shows at once.
+  - **Invite** (only where the chat takes invites from Rave and your power level in the chat lets
+    you invite): in a Matrix chat find people by name, a linked contact or a Matrix ID
+    (`@name:server`; the internal homeserver reaches only its own server, your own Matrix account
+    any server). In a group of one of this server's networks, pick from the network's people:
+    the bridge adds them to the group there, and they show as invited until the network has. A
+    network can still refuse (privacy settings, admin-only groups); they then stay invited.
+  - **Take back** an invite (✕ on an invited person) in Matrix chats, and in network groups whose
+    bridge carries it to the network, if your power level lets you remove people.
+  - Where the network does not take members from Matrix, there is no Invite, only a note that
+    people are added in the network's own app. Rave goes by what the bridge says it supports in
+    the chat (`member_actions` in its room features), with the pinned bridges:
+
+    | Network | Invite | Take back an invite |
+    | --- | --- | --- |
+    | WhatsApp, Messenger, Instagram, Slack (channels), Google Messages (RCS groups), LinkedIn | Yes | No |
+    | Signal | Yes | Yes |
+    | Telegram | Yes | No |
+    | X (Twitter) | Yes | No |
+    | Bluesky | No | No |
+
+    One-to-one chats take no invites on any network. On your own Matrix account a chat that a
+    bridge put there (someone else's bridge) takes none from Rave either: Rave cannot tell what
+    that bridge does with them.
 
 **Typing**: "Anna is typing…" shows above the composer, and *typing…* in the chat list, while
 someone in the chat is writing, on the networks whose bridge passes it on (WhatsApp, Signal and

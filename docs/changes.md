@@ -908,6 +908,23 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   come from the loaded timeline (`ReactorAvatars`, `sender_avatar` by user ID). No server change:
   the timeline already names up to 30 people per reaction (`MAX_REACTORS` in
   `matrix/chat/render.rs`), with `count` for all.
+- **Members panel and invites** ([chat.md](chat.md#what-you-can-do), board card #285):
+  `GET /api/chat/rooms/{id}/roster` (joined page by page, all invited with the first page, bridge
+  bots left out, counts, `invite.mode`), `POST /api/chat/rooms/{id}/invites` and `DELETE
+  /api/chat/rooms/{id}/invites/{user}` (`rave_chat::routes::members`, the server's
+  `routes::chat_members`). Whether a room takes invites is `RoomKind` + power levels
+  (`user_can_invite`, `user_can_kick_user` for a revoke): a Matrix room yes (not a bridge's
+  ghost; on the internal homeserver only its own server), a portal of this server's bridge only
+  with `member_actions.invite` (revoke: `revoke_invite`) at level 1 or 2 in its trusted
+  `com.beeper.room_features` and only for that bridge's ghosts, and never a room with bridge
+  state Rave does not trust (an external account's portals) or a board or management room. The
+  bridges' handlers (`HandleMatrixMembership`) turn the ghost's invite into an add on the network
+  and the kick of an invited ghost into a revoke only where they say so. The room summary has
+  `members: {joined, invited}` (joined without the bridge bots), so a membership change sends a
+  `ChatRoomUpdate` and the open panel loads again (`useRosterFollowsRoom`). `POST
+  /api/chat/people` takes `contacts: true` for the people linked to a contact
+  (`ContactNames::links`). Frontend: `ChatMembersPanel` (with `InviteDialog`) in the profile
+  panel's place, `hooks/useChatRoster.ts`.
 - **Reply from a row's menu** ([mail.md](mail.md#reading-and-writing), issue #171): the row
   menu (`MessageRowMenu`, `lib/rowMenu.ts`) starts with *Reply*, *Reply all* and *Forward*
   (not on drafts). They load the row's message through the message cache (`ensureMessage`) and
