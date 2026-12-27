@@ -6,7 +6,11 @@
 //     keydown's (both in the same clock as performance.now());
 //   * a time ends at the first requestAnimationFrame after the adapter's
 //     "ready" probe returned true, i.e. once the element is attached AND the
-//     frame that shows it has been produced.
+//     frame that shows it has been produced. The probe is checked on every
+//     frame by a wait that runs in the page from before the input (watch) or
+//     from the new document's start (installProbes, onLoad), not from a page.evaluate
+//     sent after it: Playwright returns from a click only once the page has
+//     handled it, which on a busy page is long after the frame that counts.
 //
 // The probes are plain functions from the product's adapter. They are put
 // into every page as source text through addInitScript (CDP evaluates it, so
@@ -25,16 +29,29 @@ declare global {
       recording: boolean;
       frames: number[];
       longTasks: number[];
+      /** Start times of longTasks (same order). */
+      longTaskStarts: number[];
       lastFrame: number;
       /** Rows seen fading or moving since the last arm() (the __visible probe). */
       motionSeen: boolean;
+      /** Waits running in the page (watch()), by key: the end time, or a rejection. */
+      watches: Record<string, Promise<number>>;
+      watch: (key: string, name: string, arg: unknown, timeoutMs: number, afterInput: boolean) => void;
     };
     __benchProbes: Record<string, Probe>;
   }
 }
 
-/** Install the timing helpers and the adapter's probes in every page of the context. */
-export async function installProbes(context: BrowserContext, probes: Record<string, Probe>): Promise<void> {
+/**
+ * Install the timing helpers and the adapter's probes in every page of the
+ * context. `onLoad`: a wait every new document starts at once, as watch key
+ * "load" (cold and warm start read it with watchResult).
+ */
+export async function installProbes(
+  context: BrowserContext,
+  probes: Record<string, Probe>,
+  onLoad?: { probe: string; arg?: unknown; timeoutMs: number },
+): Promise<void> {
   const probeSrc = Object.entries(probes)
     .map(([name, fn]) => `${JSON.stringify(name)}: (${fn.toString()})`)
     .join(",\n");
@@ -43,8 +60,9 @@ export async function installProbes(context: BrowserContext, probes: Record<stri
   const content = `(() => {
   if (!globalThis.__name) globalThis.__name = (f) => f;
   if (window.__bench) return;
-  const b = { t0: null, armed: false, recording: false, frames: [], longTasks: [], lastFrame: 0, motionSeen: false };
+  const b = { t0: null, armed: false, recording: false, frames: [], longTasks: [], longTaskStarts: [], lastFrame: 0, motionSeen: false, watches: {} };
   window.__bench = b;
+  b.watch = (${startWatch.toString()});
   window.__benchProbes = {${probeSrc}, "__visible": (${fullyVisible.toString()})};
   const arm = (e) => { if (b.armed) { b.t0 = e.timeStamp; b.armed = false; } };
   addEventListener("pointerdown", arm, true);
@@ -52,7 +70,10 @@ export async function installProbes(context: BrowserContext, probes: Record<stri
   try {
     new PerformanceObserver((list) => {
       if (!b.recording) return;
-      for (const e of list.getEntries()) b.longTasks.push(e.duration);
+      for (const e of list.getEntries()) {
+        b.longTasks.push(e.duration);
+        b.longTaskStarts.push(e.startTime);
+      }
     }).observe({ type: "longtask", buffered: false });
   } catch {}
   const tick = (t) => {
@@ -61,6 +82,8 @@ export async function installProbes(context: BrowserContext, probes: Record<stri
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  const onLoad = ${JSON.stringify(onLoad ?? null)};
+  if (onLoad) b.watch("load", onLoad.probe, onLoad.arg, onLoad.timeoutMs, false);
 })();`;
   await context.addInitScript({ content });
 }
@@ -69,8 +92,8 @@ export async function installProbes(context: BrowserContext, probes: Record<stri
  * The "fully visible" end point (web.open_folder_visible), run in the page:
  * the adapter's ready probe holds AND every row of `selector` inside the
  * list's visible area is shown at full opacity (its own and its ancestors'),
- * untransformed, with no animation running on it or on an ancestor (and no
- * finite one inside it). Rows still fading or sliding in (a product's list
+ * untransformed, with no animation that fades or moves running on it or
+ * on an ancestor (and no finite one inside it). Rows still fading or sliding in (a product's list
  * animations) set __bench.motionSeen, so a run can say whether the product
  * animated its rows at all.
  */
@@ -94,11 +117,20 @@ function fullyVisible(arg: { selector: string; ready: { probe: string; arg?: unk
     const t = getComputedStyle(r).transform;
     if (t !== "none" && t !== "matrix(1, 0, 0, 1, 0, 0)") still = false;
   }
+  // Only animations that move or fade (a colour transition on a selected row
+  // shows the row all the same).
+  const moves = /^(opacity|transform|translate|scale|rotate|clip-?path|filter|visibility|top|left|height|width|all)$/i;
   for (const a of document.getAnimations()) {
     if (a.playState !== "running" && !a.pending) continue;
-    const target = (a.effect as KeyframeEffect | null)?.target as Element | null | undefined;
-    if (!target) continue;
-    const finite = a.effect?.getTiming().iterations !== Infinity;
+    const effect = a.effect as KeyframeEffect | null;
+    const target = effect?.target as Element | null | undefined;
+    if (!effect || !target) continue;
+    const props =
+      a instanceof CSSTransition
+        ? [a.transitionProperty]
+        : effect.getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !["offset", "easing", "composite", "computedOffset"].includes(p)));
+    if (!props.some((p) => moves.test(p.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())))) continue;
+    const finite = effect.getTiming().iterations !== Infinity;
     if (inView.some((r) => target.contains(r) || (finite && r.contains(target)))) still = false;
   }
   if (!still) b.motionSeen = true;
@@ -185,36 +217,84 @@ export async function probe<T = unknown>(page: Page, name: string, arg?: unknown
 }
 
 /**
- * Wait until probe `name` is truthy, then one more frame; returns that
- * frame's performance.now(). Throws on timeout, or at once when the probe
- * returns "dnf: <reason>".
+ * The in-page wait behind every timed end point: check probe `name` on
+ * every animation frame until it is truthy, then one more frame; the
+ * promise (window.__bench.watches[key]) resolves with that frame's
+ * performance.now(). Rejects on timeout, or at once when the probe returns
+ * "dnf: <reason>". With afterInput, checking starts only once the armed
+ * input (pointerdown / Enter) has been seen, so a wait started before the
+ * click cannot end on the screen before it.
  */
-export async function waitPainted(page: Page, name: string, arg: unknown, timeoutMs: number): Promise<number> {
+function startWatch(key: string, name: string, arg: unknown, timeoutMs: number, afterInput: boolean): void {
+  const b = window.__bench;
+  b.watches[key] = new Promise<number>((resolve, reject) => {
+    const started = performance.now();
+    const check = () => {
+      if (afterInput && b.t0 === null) {
+        if (performance.now() - started > timeoutMs) reject(new Error(`timeout waiting for the input before ${name}`));
+        else requestAnimationFrame(check);
+        return;
+      }
+      let ok: unknown = false;
+      try {
+        ok = window.__benchProbes[name](arg);
+      } catch {
+        ok = false;
+      }
+      if (typeof ok === "string" && ok.startsWith("dnf:")) {
+        reject(new Error(ok.slice(4).trim()));
+      } else if (ok) {
+        requestAnimationFrame(() => resolve(performance.now()));
+      } else if (performance.now() - started > timeoutMs) {
+        reject(new Error(`timeout waiting for ${name}`));
+      } else {
+        requestAnimationFrame(check);
+      }
+    };
+    check();
+  });
+  // Read by watchResult(); keep an unread rejection from being reported.
+  b.watches[key].catch(() => {});
+}
+
+/**
+ * Start a wait in the page BEFORE the input that starts the clock (see
+ * startWatch), then collect it with watchResult() after the input. Waiting
+ * in a page.evaluate issued after the input would start late: Playwright's
+ * click() and press() return only once the page has handled the event, which
+ * on a busy page can be hundreds of ms after the rows are already shown.
+ */
+export async function watch(page: Page, key: string, name: string, arg: unknown, timeoutMs: number): Promise<void> {
+  await page.evaluate(({ key, name, arg, timeoutMs }) => window.__bench.watch(key, name, arg, timeoutMs, true), { key, name, arg, timeoutMs });
+}
+
+/** The end time of a wait started by watch() or installProbes' onLoad (page clock); throws as the wait did. */
+export async function watchResult(page: Page, key: string, timeoutMs: number): Promise<number> {
   return page.evaluate(
-    ({ name, arg, timeoutMs }) =>
+    ({ key, timeoutMs }) =>
       new Promise<number>((resolve, reject) => {
         const started = performance.now();
-        const check = () => {
-          let ok: unknown = false;
-          try {
-            ok = window.__benchProbes[name](arg);
-          } catch {
-            ok = false;
-          }
-          if (typeof ok === "string" && ok.startsWith("dnf:")) {
-            reject(new Error(ok.slice(4).trim()));
-          } else if (ok) {
-            requestAnimationFrame(() => resolve(performance.now()));
-          } else if (performance.now() - started > timeoutMs) {
-            reject(new Error(`timeout waiting for ${name}`));
-          } else {
-            requestAnimationFrame(check);
-          }
+        const get = () => {
+          const w = window.__bench?.watches?.[key];
+          if (w) w.then(resolve, reject);
+          else if (performance.now() - started > timeoutMs) reject(new Error(`no wait ${key} in this page`));
+          else setTimeout(get, 5);
         };
-        check();
+        get();
       }),
-    { name, arg, timeoutMs },
+    { key, timeoutMs },
   );
+}
+
+/**
+ * Wait until probe `name` is truthy, then one more frame; returns that
+ * frame's performance.now(). Starts checking only when the evaluate gets
+ * through: for timed end points use watch() or installProbes' onLoad instead.
+ */
+export async function waitPainted(page: Page, name: string, arg: unknown, timeoutMs: number): Promise<number> {
+  const key = `w${Math.random().toString(36).slice(2)}`;
+  await page.evaluate(({ key, name, arg, timeoutMs }) => window.__bench.watch(key, name, arg, timeoutMs, false), { key, name, arg, timeoutMs });
+  return watchResult(page, key, timeoutMs);
 }
 
 /** The start time recorded by the last armed input (pointerdown / Enter). */
@@ -229,16 +309,17 @@ export async function startRecording(page: Page): Promise<void> {
     const b = window.__bench;
     b.frames = [];
     b.longTasks = [];
+    b.longTaskStarts = [];
     b.lastFrame = 0;
     b.recording = true;
   });
 }
 
-export async function stopRecording(page: Page): Promise<{ frames: number[]; longTasks: number[] }> {
+export async function stopRecording(page: Page): Promise<{ frames: number[]; longTasks: number[]; longTaskStarts: number[] }> {
   return page.evaluate(() => {
     const b = window.__bench;
     b.recording = false;
-    return { frames: b.frames.slice(), longTasks: b.longTasks.slice() };
+    return { frames: b.frames.slice(), longTasks: b.longTasks.slice(), longTaskStarts: b.longTaskStarts.slice() };
   });
 }
 

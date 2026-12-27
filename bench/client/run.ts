@@ -37,7 +37,9 @@
 // web.open_folder_api_wait (sent -> first byte, about the server's time),
 // web.open_folder_before_api (click -> request sent), web.open_folder_render
 // (response end -> ready), and web.open_folder_visible (click -> the rows in
-// view fully shown: opacity 1, not moving, no animation running on them).
+// view fully shown: opacity 1, not moving, no fade or move running on them).
+// RUN_DIR/folder-open.jsonl keeps each open's requests and long tasks, in ms
+// from the click, for reading afterwards.
 //
 // Samples go to RUN_DIR/client-samples.csv (metrics.ts, SampleWriter);
 // RUN_DIR/client-meta.json says which browser and client CPU measured them.
@@ -45,7 +47,7 @@
 // ("did not finish"), never left out.
 
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,7 +66,8 @@ import {
   startNetLog,
   startRecording,
   stopRecording,
-  waitPainted,
+  watch,
+  watchResult,
 } from "./metrics.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -159,7 +162,16 @@ async function newContext(browser: Browser, withState: boolean): Promise<Browser
     reducedMotion,
     ...(adapter.contextOptions ?? {}),
   });
-  await installProbes(context, adapter.probes);
+  // Every document starts waiting for the inbox at once (cold and warm
+  // start). Before the sign-in a product may not know the inbox yet
+  // (Nextcloud: its mailbox id): no such wait then.
+  let inbox: { probe: string; arg?: unknown } | null = null;
+  try {
+    inbox = adapter.inboxReady(ctx);
+  } catch {
+    inbox = null;
+  }
+  await installProbes(context, adapter.probes, inbox ? { probe: inbox.probe, arg: inbox.arg, timeoutMs } : undefined);
   context.setDefaultTimeout(timeoutMs);
   return context;
 }
@@ -241,19 +253,18 @@ async function stepWeb(browser: Browser): Promise<void> {
     const context = await newContext(browser, true);
     const page = await context.newPage();
     await throttle(page);
-    const inbox = adapter.inboxReady(ctx);
 
     // Cold start: navigation start -> inbox rows painted. Always run (it
     // loads the app); --suites only picks what follows.
     await timed("web.cold_start", i, "", async () => {
       await page.goto(signin.inboxUrl, { waitUntil: "commit" });
-      return waitPainted(page, inbox.probe, inbox.arg, timeoutMs);
+      return watchResult(page, "load", timeoutMs);
     });
     if (suites.has("warm")) {
       await sleep(1000);
       await timed("web.warm_start", i, "", async () => {
         await page.reload({ waitUntil: "commit" });
-        return waitPainted(page, inbox.probe, inbox.arg, timeoutMs);
+        return watchResult(page, "load", timeoutMs);
       });
     }
 
@@ -278,11 +289,13 @@ async function stepWeb(browser: Browser): Promise<void> {
           await adapter.resetView(page, "INBOX", ctx);
           await adapter.typeSearch(page, q);
           await arm(page);
-          await adapter.submitSearch(page);
           const first = adapter.searchFirstResult(q);
           const count = adapter.searchCount(q);
-          const t0p = waitPainted(page, first.probe, first.arg, timeoutMs);
-          const t1p = waitPainted(page, count.probe, count.arg, timeoutMs);
+          await watch(page, "search-first", first.probe, first.arg, timeoutMs);
+          await watch(page, "search-count", count.probe, count.arg, timeoutMs);
+          await adapter.submitSearch(page);
+          const t0p = watchResult(page, "search-first", timeoutMs);
+          const t1p = watchResult(page, "search-count", timeoutMs);
           const [t0r, t1r] = await Promise.allSettled([t0p, t1p]);
           const start = await inputStart(page);
           // What the product says it found (for checking the queries, not a
@@ -309,8 +322,9 @@ async function stepWeb(browser: Browser): Promise<void> {
           await adapter.resetView(page, target.folder, ctx);
           const ready = adapter.messageReady(target, ctx);
           await arm(page);
+          await watch(page, "message", ready.probe, ready.arg, timeoutMs);
           await adapter.clickMessage(page, target);
-          const end = await waitPainted(page, ready.probe, ready.arg, timeoutMs);
+          const end = await watchResult(page, "message", timeoutMs);
           return end - (await inputStart(page));
         });
       }
@@ -339,11 +353,13 @@ async function openFolder(page: Page, i: number, metric: string, large: string):
     await arm(page);
     await startRecording(page);
     net = await startNetLog(page);
+    // Both end points are checked in the page from the click on; "visible" needs "ready".
+    await watch(page, "folder", ready.probe, ready.arg, timeoutMs);
+    await watch(page, "folder-visible", "__visible", visibleArg, timeoutMs);
     await adapter.clickFolder(page, large);
-    // Both end points are polled from the click on; "visible" needs "ready".
-    const visibleP = waitPainted(page, "__visible", visibleArg, timeoutMs);
+    const visibleP = watchResult(page, "folder-visible", timeoutMs);
     visibleP.catch(() => {});
-    end = await waitPainted(page, ready.probe, ready.arg, timeoutMs);
+    end = await watchResult(page, "folder", timeoutMs);
     t0 = await inputStart(page);
     samples.write(metric, i, "", end - t0, "ms");
     const vis = await Promise.allSettled([visibleP]);
@@ -359,7 +375,11 @@ async function openFolder(page: Page, i: number, metric: string, large: string):
     await stopRecording(page).catch(() => null);
     return false;
   }
-  const { longTasks } = await stopRecording(page);
+  const path = (u: string) => {
+    const x = new URL(u);
+    return x.pathname + (x.search ? x.search.replace(/[?&]_?(token|xsrf|requesttoken)=[^&]*/gi, "") : "");
+  };
+  const { longTasks, longTaskStarts } = await stopRecording(page);
   const all = (await net!.stop()).filter((r) => r.start >= t0 - 1 && r.start <= end);
   const done = all.filter((r) => r.end !== null);
   const matching = adapter.isListRequest ? done.filter((r) => adapter.isListRequest!(r, large, ctx)).sort((a, b) => a.start - b.start) : [];
@@ -369,11 +389,22 @@ async function openFolder(page: Page, i: number, metric: string, large: string):
     list = done.reduce((a, b) => (b.end! - b.start > a.end! - a.start ? b : a));
     how = "longest request (no list request matched)";
   }
-  const path = (u: string) => {
-    const x = new URL(u);
-    return x.pathname + (x.search ? x.search.replace(/[?&]_?(token|xsrf|requesttoken)=[^&]*/gi, "") : "");
-  };
   const lt = `${longTasks.length} long task(s), ${Math.round(longTasks.reduce((a, b) => a + b, 0))} ms`;
+  // The whole window for reading afterwards (not a metric): every request and
+  // long task, in ms from the click.
+  const rel = (x: number | null) => (x === null ? null : Math.round((x - t0) * 10) / 10);
+  appendFileSync(
+    join(outDir, "folder-open.jsonl"),
+    JSON.stringify({
+      metric,
+      iteration: i,
+      ready: rel(end),
+      requests: all
+        .sort((a, b) => a.start - b.start)
+        .map((r) => ({ method: r.method, path: path(r.url).slice(0, 160), start: rel(r.start), first_byte: rel(r.firstByte), end: rel(r.end), bytes: r.bytes })),
+      long_tasks: longTasks.map((d, k) => ({ start: rel(longTaskStarts[k]), duration: Math.round(d) })),
+    }) + "\n",
+  );
   if (!list) {
     for (const part of ["_api", "_api_wait", "_before_api", "_render"]) samples.write(m(part), i, "", null, "ms", `no request finished between the click and ready; ${lt}`);
     return true;
