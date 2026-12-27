@@ -206,14 +206,17 @@ pub trait RemoteSession: Send {
     async fn uid_move(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError>;
     /// UID COPY.
     async fn uid_copy(&mut self, uids: &[u32], folder: &str) -> Result<(), FetchError>;
-    /// UID STORE +FLAGS.SILENT (\Deleted).
+    /// UID STORE +FLAGS.SILENT (\Deleted). Refused by the server:
+    /// [`codes::REFUSED`](super::codes::REFUSED).
     async fn mark_deleted(&mut self, uids: &[u32]) -> Result<(), FetchError>;
     /// UID STORE +FLAGS.SILENT (`add`) or -FLAGS.SILENT of these system
     /// flags (`\Seen`, `\Flagged`, `\Answered`) on messages of the
     /// selected folder; a UID gone meanwhile is skipped by the server.
+    /// Refused by the server (a read-only folder, an ACL, a full quota):
+    /// [`codes::REFUSED`](super::codes::REFUSED), nothing taken as changed.
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: &[&str]) -> Result<(), FetchError>;
     /// UID EXPUNGE (RFC 4315, UIDPLUS): removes only these UIDs. There is
-    /// deliberately no plain EXPUNGE here.
+    /// deliberately no plain EXPUNGE here. Refused: [`codes::REFUSED`](super::codes::REFUSED).
     async fn uid_expunge(&mut self, uids: &[u32]) -> Result<(), FetchError>;
     /// IDLE in the selected folder until the server reports a change (true),
     /// `check` passes or `wake` is notified (false). `None`: no time limit
@@ -574,6 +577,11 @@ async fn timed<T>(f: impl std::future::Future<Output = Result<T, async_imap::err
     timed_for(META_TIMEOUT, f).await
 }
 
+/// The other server refused a change; `text` is its answer.
+fn refused(text: &str) -> FetchError {
+    FetchError::new(super::codes::REFUSED, "The other server refused the change").with_detail(text)
+}
+
 /// A stream of answers was longer than asked for: the session is out of step.
 fn too_many() -> FetchError {
     FetchError::new(super::codes::PROTOCOL, "The other server sent more answers than asked for")
@@ -750,6 +758,23 @@ impl RealSession {
             self.session = None;
         }
         r
+    }
+
+    /// A command answered by its tagged status alone (`UID STORE ….SILENT`,
+    /// `UID EXPUNGE`), with that status checked: async-imap's `uid_store`
+    /// and `uid_expunge` streams end quietly on a `NO` or `BAD`, so a refused
+    /// change looked like one made. A refusal (a read-only folder, an ACL, a
+    /// full quota) is [`codes::REFUSED`](super::codes::REFUSED) and keeps
+    /// the session, which is still in step; anything else drops it.
+    /// Untagged answers go to the side channel, as for any other command.
+    async fn tagged(&mut self, command: String) -> Result<(), FetchError> {
+        let s = self.s(META_BUDGET)?;
+        match tokio::time::timeout(COMMAND_TIMEOUT, s.run_command_and_check_ok(command)).await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(async_imap::error::Error::No(text) | async_imap::error::Error::Bad(text))) => Err(refused(&text)),
+            Ok(Err(e)) => self.check(Err(protocol(e))),
+            Err(_) => self.check(Err(connect_failed(ConnectError::Timeout))),
+        }
     }
 
     /// The highest UID in the selected folder: UIDNEXT - 1, else asked for (`UID *`).
@@ -1012,15 +1037,7 @@ impl RemoteSession for RealSession {
         if uids.is_empty() {
             return Ok(());
         }
-        let set = uid_set(uids);
-        let s = self.s(META_BUDGET)?;
-        let r = timed_for(COMMAND_TIMEOUT, async {
-            let stream = s.uid_store(&set, "+FLAGS.SILENT (\\Deleted)").await?;
-            let _ = stream.collect::<Vec<_>>().await;
-            Ok(())
-        })
-        .await;
-        self.check(r)
+        self.tagged(format!("UID STORE {} +FLAGS.SILENT (\\Deleted)", uid_set(uids))).await
     }
 
     async fn store_flags(&mut self, uids: &[u32], add: bool, flags: &[&str]) -> Result<(), FetchError> {
@@ -1033,29 +1050,14 @@ impl RemoteSession for RealSession {
         }
         let set = uid_set(uids);
         let query = format!("{}FLAGS.SILENT ({})", if add { "+" } else { "-" }, flags.join(" "));
-        let s = self.s(META_BUDGET)?;
-        let r = timed_for(COMMAND_TIMEOUT, async {
-            let stream = s.uid_store(&set, &query).await?;
-            let _ = stream.collect::<Vec<_>>().await;
-            Ok(())
-        })
-        .await;
-        self.check(r)
+        self.tagged(format!("UID STORE {set} {query}")).await
     }
 
     async fn uid_expunge(&mut self, uids: &[u32]) -> Result<(), FetchError> {
         if uids.is_empty() {
             return Ok(());
         }
-        let set = uid_set(uids);
-        let s = self.s(META_BUDGET)?;
-        let r = timed_for(COMMAND_TIMEOUT, async {
-            let stream = s.uid_expunge(&set).await?;
-            let _ = stream.collect::<Vec<_>>().await;
-            Ok(())
-        })
-        .await;
-        self.check(r)
+        self.tagged(format!("UID EXPUNGE {}", uid_set(uids))).await
     }
 
     async fn idle(&mut self, check: Option<Duration>, wake: &Notify) -> Result<bool, FetchError> {
@@ -1483,6 +1485,59 @@ mod tests {
         let e = s.fetch_meta(&[1]).await.unwrap_err();
         assert_eq!(e.code, super::super::codes::PROTOCOL);
         assert!(s.select("INBOX").await.is_err(), "session dropped");
+    }
+
+    /// UID STORE and UID EXPUNGE answered NO or BAD (a read-only folder, an
+    /// ACL, a full quota) are refusals, not changes made (async-imap's
+    /// streams end quietly on them); the session stays in step for the next
+    /// command, and a move that cannot mark the original `\Deleted` stops
+    /// before UID EXPUNGE.
+    #[tokio::test]
+    async fn a_refused_store_or_expunge_is_an_error_and_the_session_stays() {
+        static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        let port = hostile(|line, tag| {
+            let command = line.split_once(' ').map(|(_, c)| c).unwrap_or("");
+            SEEN.lock().unwrap().push(command.to_string());
+            if command.starts_with("CAPABILITY") {
+                format!("* CAPABILITY IMAP4rev1 UIDPLUS\r\n{tag} OK done\r\n")
+            } else if command.starts_with("UID STORE 5 ") {
+                format!("{tag} NO [CANNOT] Mailbox is read-only\r\n")
+            } else if command.starts_with("UID STORE 6 ") {
+                format!("{tag} BAD [CLIENTBUG] Not here\r\n")
+            } else if command.starts_with("UID EXPUNGE") {
+                format!("{tag} NO [NOPERM] Permission denied\r\n")
+            } else if command.starts_with("UID STORE") {
+                format!("* 1 FETCH (UID 7 FLAGS (\\Seen))\r\n{tag} OK done\r\n")
+            } else {
+                format!("{tag} OK done\r\n")
+            }
+            .into_bytes()
+        })
+        .await;
+        let mut s = session_to(port).await;
+        s.select("INBOX").await.unwrap();
+        let e = s.store_flags(&[5], true, &["\\Seen"]).await.unwrap_err();
+        assert_eq!(e.code, super::super::codes::REFUSED);
+        assert!(e.detail.as_deref().is_some_and(|d| d.contains("read-only")), "{e:?}");
+        assert_eq!(s.store_flags(&[6], false, &["\\Flagged"]).await.unwrap_err().code, super::super::codes::REFUSED);
+        s.store_flags(&[7], true, &["\\Seen"]).await.unwrap();
+        assert_eq!(s.move_to(&[5], "Trash").await.unwrap_err().code, super::super::codes::REFUSED);
+        assert_eq!(s.move_to(&[7], "Trash").await.unwrap_err().code, super::super::codes::REFUSED);
+        s.select("INBOX").await.expect("the session is kept");
+        let sent: Vec<String> = SEEN.lock().unwrap().iter().filter(|c| c.starts_with("UID ")).cloned().collect();
+        assert_eq!(
+            sent,
+            [
+                "UID STORE 5 +FLAGS.SILENT (\\Seen)",
+                "UID STORE 6 -FLAGS.SILENT (\\Flagged)",
+                "UID STORE 7 +FLAGS.SILENT (\\Seen)",
+                "UID COPY 5 \"Trash\"",
+                "UID STORE 5 +FLAGS.SILENT (\\Deleted)",
+                "UID COPY 7 \"Trash\"",
+                "UID STORE 7 +FLAGS.SILENT (\\Deleted)",
+                "UID EXPUNGE 7",
+            ]
+        );
     }
 
     /// The estimate's size FETCH asks for RFC822.SIZE alone, by sequence
