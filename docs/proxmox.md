@@ -1,15 +1,24 @@
 # Rave on Proxmox VE (LXC, no Docker)
 
-One command on a Proxmox VE 8 or 9 host makes a Debian 13 container with Rave, a Dovecot mail
+A script on a Proxmox VE 8 or 9 host makes a Debian 13 container with Rave, a Dovecot mail
 store, Office previews and, if you want them, chat and Caddy: the same pieces as the
 [Docker stack](../deploy/stack/README.md), installed from Debian packages and Rave's release
 tarball, without Docker.
 
-On the Proxmox host, as root (the shell under *Datacenter → your node → Shell*):
+On the Proxmox host, as root (the shell under *Datacenter → your node → Shell*), download the
+script, read it, then run it:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/henrikekblad/rave/main/deploy/lxc/proxmox-rave.sh)"
+curl -fsSLO https://raw.githubusercontent.com/henrikekblad/rave/main/deploy/lxc/proxmox-rave.sh
+less proxmox-rave.sh
+bash proxmox-rave.sh
 ```
+
+The script runs on the host and creates the container; everything else is installed inside the
+container by [`install.sh`](../deploy/lxc/install.sh), which it downloads from the tag of the
+release it installs (the summary before it starts shows that address, so you can read it
+first too). To run exactly the copies you have read, put `install.sh` and `rave-admin` from
+[deploy/lxc](../deploy/lxc/) next to the script: it pushes those into the container instead.
 
 It asks:
 

@@ -4,7 +4,9 @@
 #
 # On the Proxmox VE 8 or 9 host, as root:
 #
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/henrikekblad/rave/main/deploy/lxc/proxmox-rave.sh)"
+#   curl -fsSLO https://raw.githubusercontent.com/henrikekblad/rave/main/deploy/lxc/proxmox-rave.sh
+#   less proxmox-rave.sh
+#   bash proxmox-rave.sh
 #
 # It asks a few questions (or takes them from the environment, see below),
 # downloads the Debian 13 template if needed, creates and starts the
