@@ -314,7 +314,9 @@ one line in the registry:
    `AUDIT_NAME_CHARS`, recipients' addresses), never a message body.
 6. **Tests and docs.** Test the tool through MCP in `backend/src/routes/tests/mcp.rs` (scope
    refused, happy path, refusals, the audit row), and add it to the scope table and the tools
-   list in [mcp.md](mcp.md).
+   list in [mcp.md](mcp.md). The tool table `routes/tests/mcp_tools.txt` (`tools/list` in its
+   order, with each tool's scope, login, hints and schema) changes with it: rewrite it with
+   `MCP_TOOLS_UPDATE=1 cargo test --all-features mcp_tools_snapshot` and check the diff.
 
 ## Built-in OCR (cargo feature `ocr`)
 

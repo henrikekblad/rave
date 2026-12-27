@@ -498,6 +498,12 @@ pub fn tool_scope(name: &str) -> Option<&'static str> {
     tools::find(name).map(|t| t.scope)
 }
 
+/// Whether a tool needs the user's kept mail login (the MCP tool table).
+#[cfg(test)]
+pub fn tool_needs_login(name: &str) -> Option<bool> {
+    tools::find(name).map(|t| t.needs_login)
+}
+
 #[cfg(test)]
 pub fn send_delay_secs() -> i64 {
     tools::SEND_DELAY_SECS
