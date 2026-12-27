@@ -87,22 +87,8 @@ const TICK: Duration = Duration::from_secs(2);
 const MAX_SUBJECT_CHARS: usize = 300;
 const MAX_NAME_FIELD_CHARS: usize = 100;
 
-pub mod reasons {
-    /// The receiver answered 410 Gone.
-    pub const GONE: &str = "gone";
-    /// No success for a day and repeated failures.
-    pub const FAILING: &str = "failing";
-    /// The user changed their password.
-    pub const PASSWORD_CHANGED: &str = "password_changed";
-    /// The agent token it belongs to was revoked or narrowed.
-    pub const TOKEN_REVOKED: &str = "token_revoked";
-    /// The agent token it belongs to reached its end date or went unused too long.
-    pub const TOKEN_EXPIRED: &str = "token_expired";
-    /// An administrator disabled or reset the account.
-    pub const ACCOUNT_RESET: &str = "account_reset";
-    /// Turned off by the user.
-    pub const USER: &str = "user";
-}
+/// Why a webhook was turned off (rave-push's, whose notices word them).
+pub use rave_push::reasons;
 
 /// The scope an event needs (`auth::app_tokens`).
 pub fn scope_of(event: &str) -> Option<&'static str> {

@@ -42,7 +42,7 @@ use tokio::sync::Mutex;
 
 use crate::db;
 use crate::db::notification_preferences::{Kind, NotificationPreferences};
-use crate::realtime::events::MailEvent;
+use rave_core::events::MailEvent;
 
 /// Whether a push of `kind` may go at `now` ([`WebPush::gate`]): its switch is
 /// on, and Do not disturb (read in the calendar's zone `tz`) does not hold it
@@ -89,9 +89,9 @@ pub async fn init(
     db_pool_manager: Arc<db::pool::DbPoolManager>,
     server_db: Arc<db::server::ServerDb>,
 ) -> Result<(), String> {
-    let secret = crate::link_proxy::load_or_create_key_file(data_dir, "vapid.key")?;
+    let secret = rave_core::key_file::load_or_create_key_file(data_dir, "vapid.key")?;
     let secret = SecretKey::from_slice(&secret).map_err(|_| "vapid.key is not a valid P-256 key".to_string())?;
-    let client = crate::net_guard::guarded_client()
+    let client = rave_mail::net_guard::guarded_client()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(15))
         .https_only(true)
@@ -665,7 +665,7 @@ impl WebPush {
             }
             _ => return,
         };
-        if count == 0 || count > MAX_PUSH_COUNT || crate::folder_kind::is_excluded(user_hash, &folder) {
+        if count == 0 || count > MAX_PUSH_COUNT || rave_db::folder_kind::is_excluded(user_hash, &folder) {
             return;
         }
         let this = Arc::clone(self);
@@ -696,7 +696,7 @@ impl WebPush {
         }
         payload.unread = self.unread(user_hash).await;
         payload.silent = !prefs.sound;
-        if prefs.pictures && let Some(email) = email.as_deref().and_then(crate::avatars::normalize_email) {
+        if prefs.pictures && let Some(email) = email.as_deref().and_then(rave_images::avatars::normalize_email) {
             match self.contact_photo(user_hash, &email).await {
                 Some(path) => {
                     payload.avatar = Some(path);
@@ -731,7 +731,7 @@ impl WebPush {
     /// of a path its devices would get 404 for.
     async fn contact_photo(&self, user_hash: &str, email: &str) -> Option<String> {
         let email = email.to_string();
-        let contact = db::pool::with_user_db(&self.db_pool_manager, user_hash, move |c| crate::contacts::lookup::sender_photo(c, &email))
+        let contact = db::pool::with_user_db(&self.db_pool_manager, user_hash, move |c| crate::host::host().sender_photo(c, &email))
             .await
             .inspect_err(|e| tracing::debug!(error = %e, "Push: could not look up the sender's contact photo"))
             .ok()??;
@@ -748,17 +748,17 @@ impl WebPush {
     /// lookup finds one in time (new mail's senders are looked up as it
     /// syncs, so it usually is cached by now).
     async fn mail_avatar(&self, user_hash: &str, email: String) -> Option<String> {
-        let service = crate::avatars::global()?;
+        let service = rave_images::avatars::global()?;
         let list = db::pool::with_user_db(&self.db_pool_manager, user_hash, db::display_preferences::sender_images).await.ok()?;
-        let sources = crate::avatars::Sources::from_list(&list);
+        let sources = rave_images::avatars::Sources::from_list(&list);
         if !sources.any() {
             return None;
         }
-        let answer = tokio::time::timeout(MAIL_AVATAR_WAIT, service.lookup(user_hash, &email, sources, crate::avatars::When::Delivery)).await.ok()?;
+        let answer = tokio::time::timeout(MAIL_AVATAR_WAIT, service.lookup(user_hash, &email, sources, rave_images::avatars::When::Delivery)).await.ok()?;
         match answer {
             // Made first as the contact photo is, so the push names no
             // picture that cannot be served (an image too large to make small).
-            crate::avatars::Answer::Image { .. } => {
+            rave_images::avatars::Answer::Image { .. } => {
                 let target = crate::push_images::Target::MailAvatar { email };
                 tokio::time::timeout(MAIL_AVATAR_WAIT, crate::push_images::sign_made(user_hash, &target)).await.ok().flatten()
             }
@@ -769,11 +769,11 @@ impl WebPush {
     /// The app badge's count: unread mail, and with chat unread chat
     /// messages too (one number, as the web app's tab title and app badge).
     async fn unread(&self, user_hash: &str) -> Option<u32> {
-        crate::unread_badge::unread(&self.db_pool_manager, user_hash)
+        crate::host::host()
+            .unread(&self.db_pool_manager, user_hash)
             .await
             .inspect_err(|e| tracing::debug!(error = %e, "Push: could not count unread mail"))
             .ok()
-            .map(crate::unread_badge::Unread::total)
     }
 
     /// The unread count may have changed: unless one is already waiting,
@@ -848,13 +848,14 @@ impl WebPush {
     /// without chat, or when there are too many to list), and whether the
     /// user has chat.
     async fn unread_and_rooms(&self, user_hash: &str) -> Option<(u32, Option<Vec<String>>, bool)> {
-        let (unread, rooms) = crate::unread_badge::unread_with_rooms(&self.db_pool_manager, user_hash)
+        let (unread, rooms) = crate::host::host()
+            .unread_with_rooms(&self.db_pool_manager, user_hash)
             .await
             .inspect_err(|e| tracing::debug!(error = %e, "Push: could not count unread mail"))
             .ok()?;
         let has_chat = rooms.is_some();
         let keys = rooms.filter(|r| r.len() <= MAX_BADGE_ROOMS).map(|r| r.iter().map(|id| short_key(id)).collect());
-        Some((unread.total(), keys, has_chat))
+        Some((unread, keys, has_chat))
     }
 
     /// The buttons the user chose for mail notifications
@@ -885,7 +886,7 @@ impl WebPush {
     async fn gate_through(&self, user_hash: &str, kind: Kind, through_dnd: bool) -> Option<NotificationPreferences> {
         let read = db::pool::with_user_db(&self.db_pool_manager, user_hash, |conn| {
             let prefs = db::notification_preferences::get_preferences(conn).map_err(String::from)?;
-            Ok((prefs, db::calendar::saved_time_zone(conn)))
+            Ok((prefs, rave_calendar::db::calendar::saved_time_zone(conn)))
         })
         .await;
         let (prefs, tz) = read.inspect_err(|e: &String| tracing::debug!(error = %e, "Push: could not read the notification settings")).unwrap_or_default();
@@ -898,7 +899,7 @@ impl WebPush {
 
     /// Push a calendar reminder to all of a user's subscriptions (when
     /// reminders notify; also during Do not disturb).
-    pub async fn push_reminder(&self, user_hash: &str, r: &crate::calendar::reminders::DueReminder) -> Result<(), String> {
+    pub async fn push_reminder(&self, user_hash: &str, r: &rave_calendar::reminder::DueReminder) -> Result<(), String> {
         let subs = self.store.list(user_hash).await;
         if subs.is_empty() {
             return Ok(());
@@ -909,7 +910,7 @@ impl WebPush {
     }
 
     /// The reminders over the per-minute cap
-    /// ([`crate::calendar::reminders::MAX_PUSHES_PER_TICK`]) as one push:
+    /// (the server's `calendar::reminders::MAX_PUSHES_PER_TICK`) as one push:
     /// "And N more reminders", opening the calendar.
     pub async fn push_more_reminders(&self, user_hash: &str, more: usize, now: i64) -> Result<(), String> {
         let subs = self.store.list(user_hash).await;
@@ -1014,9 +1015,9 @@ impl WebPush {
     }
 
     /// A shared mailbox's conversation assigned to the user by another member
-    /// (`crate::shared_mailbox::assign`): with mail notifications on, opens
+    /// (the server's `shared_mailbox::assign`): with mail notifications on, opens
     /// it (several at once: the folder).
-    pub async fn push_assigned(&self, user_hash: &str, n: &crate::realtime::events::SharedAssigned) -> Result<(), String> {
+    pub async fn push_assigned(&self, user_hash: &str, n: &rave_core::events::SharedAssigned) -> Result<(), String> {
         let subs = self.store.list(user_hash).await;
         if subs.is_empty() {
             return Ok(());
@@ -1026,7 +1027,7 @@ impl WebPush {
         self.deliver(user_hash, &subs, &payload).await
     }
 
-    /// A bundle of changes on a shared board (`crate::tasks::digest`): opens
+    /// A bundle of changes on a shared board (the server's `tasks::digest`): opens
     /// the board.
     #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
     pub async fn push_board(&self, user_hash: &str, list_id: i64, notice: &crate::push_text::BoardNotice<'_>) -> Result<(), String> {
@@ -1078,7 +1079,7 @@ impl WebPush {
         // Always sent (it is asked for), also during Do not disturb.
         let (sound, tz) = db::pool::with_user_db(&self.db_pool_manager, user_hash, |c| {
             let sound = db::notification_preferences::get_preferences(c).map(|p| p.sound).map_err(String::from)?;
-            Ok::<_, String>((sound, db::calendar::saved_time_zone(c)))
+            Ok::<_, String>((sound, rave_calendar::db::calendar::saved_time_zone(c)))
         })
         .await
         .unwrap_or((true, None));
@@ -1372,11 +1373,11 @@ fn sent_time(sent: chrono::DateTime<chrono::Utc>, tz: Option<&str>) -> String {
 
 #[cfg(test)]
 fn is_junk_or_trash(folder: &str) -> bool {
-    crate::folder_kind::is_junk_or_trash_name(folder)
+    rave_db::folder_kind::is_junk_or_trash_name(folder)
 }
 
 /// The push of [`WebPush::push_assigned`].
-fn assigned_payload(tx: &crate::push_text::Texts, n: &crate::realtime::events::SharedAssigned, sound: bool) -> Payload {
+fn assigned_payload(tx: &crate::push_text::Texts, n: &rave_core::events::SharedAssigned, sound: bool) -> Payload {
     let enc_folder = urlencoding_component(&n.folder);
     let (title, body, hash) = if n.count > 1 {
         let count = n.count.to_string();
@@ -1517,7 +1518,7 @@ fn clip_chars(s: &str, max: usize) -> String {
 
 /// A calendar reminder: the event's title, "In 10 min", its start and place.
 /// The tag names the occurrence, so a repeated push replaces the notification.
-fn reminder_payload(tx: &crate::push_text::Texts, r: &crate::calendar::reminders::DueReminder, sound: bool) -> Payload {
+fn reminder_payload(tx: &crate::push_text::Texts, r: &rave_calendar::reminder::DueReminder, sound: bool) -> Payload {
     Payload {
         title: clip_chars(&r.title, REMINDER_TEXT_CHARS),
         body: if r.minutes_before == 0 { tx.get("reminder.now", &[]) } else { tx.plural("reminder.inMinutes", u64::try_from(r.minutes_before).unwrap_or(0), &[]) },
@@ -1875,7 +1876,7 @@ mod tests {
 
     #[test]
     fn an_assignment_opens_the_conversation_or_the_folder() {
-        let n = |count| crate::realtime::events::SharedAssigned {
+        let n = |count| rave_core::events::SharedAssigned {
             by: "bob@example.com".into(),
             subject: "Order 1".into(),
             folder: "shared/team@example.com".into(),
@@ -2007,7 +2008,7 @@ mod tests {
     #[cfg(feature = "matrix")]
     fn test_sign(t: &crate::push_images::Target) -> Option<String> {
         // A real token, tagged with its kind so the tests can tell them apart.
-        let sealer = crate::secret_box::SecretBox::derive(b"test key", "push-img", false);
+        let sealer = rave_core::secret_box::SecretBox::derive(b"test key", "push-img", false);
         crate::push_images::sign_with(&sealer, "user", t, 1_800_000_000).map(|p| format!("{p}{}", t.kind()))
     }
 
@@ -2191,6 +2192,8 @@ mod tests {
     /// again for a count the devices already have.
     #[tokio::test]
     async fn badge_pushes_reach_app_devices_only() {
+        // The server's badge count (unread mail of the subscribed folders here).
+        crate::host::install_for_tests();
         let (_tmp, dir, pool) = setup();
         let (url, seen) = fake_relay().await;
         // A "push service" for the browser that records any request.
@@ -2395,7 +2398,7 @@ mod tests {
         let set = |d: db::notification_preferences::UpdateNotificationPreferences| {
             db::pool::with_user_db(&pool, USER, move |c| db::notification_preferences::update_preferences(c, &d).map(|_| ()).map_err(String::from))
         };
-        let reminder = crate::calendar::reminders::DueReminder {
+        let reminder = rave_calendar::reminder::DueReminder {
             id: "ev-1".into(),
             ical_uid: None,
             title: "Dentist".into(),
@@ -2408,7 +2411,7 @@ mod tests {
         let send_all = || async {
             push.push_reminder(USER, &reminder).await.unwrap();
             push.push_task(USER, 1, "t1", &crate::push_text::BoardNotice::Assigned { by: "Alex", card: "#4" }).await.unwrap();
-            let bundle = crate::tasks::digest::Bundle { actors: Vec::new(), task: None };
+            let bundle = rave_tasks::digest::Bundle { actors: Vec::new(), task: None };
             push.push_board(USER, 1, &crate::push_text::BoardNotice::Changes { board: "Board", bundle: &bundle }).await.unwrap();
             push.push_notice(USER, "rav-webhook-1", &crate::push_text::Notice::WebhookOff { name: "Hook", reason: "gone" }, "#/settings/webhooks").await.unwrap();
             push.push_snoozed(USER, "g1", "INBOX", Some(3), "Hi").await.unwrap();
@@ -2465,7 +2468,7 @@ mod tests {
 
     #[test]
     fn reminder_payloads_are_clipped_and_tagged_per_occurrence() {
-        let r = crate::calendar::reminders::DueReminder {
+        let r = rave_calendar::reminder::DueReminder {
             id: "ev-1".into(),
             ical_uid: None,
             title: "Å".repeat(10_000),
@@ -2532,7 +2535,7 @@ mod tests {
         assert_eq!((f.title.as_str(), f.body.as_str()), ("Inget svar: Offert", "Inget svar på 1 dag; tillbaka i Inkorg"));
         let m = more_reminders_payload(&sv, 2, 0, true);
         assert_eq!((m.title.as_str(), m.body.as_str()), ("Och 2 påminnelser till", "Öppna kalendern och uppgifterna för att se dem"));
-        let r = crate::calendar::reminders::DueReminder {
+        let r = rave_calendar::reminder::DueReminder {
             id: "e".into(),
             ical_uid: None,
             title: "Tandläkare".into(),
@@ -2621,7 +2624,7 @@ mod tests {
         assert_eq!(app["uids"].as_array().unwrap().len(), 20);
         assert!(serde_json::to_value(badge_payload(1, None)).unwrap().get("account").is_none());
         // The app and the service worker work the key out from the login the same way.
-        assert_eq!(short_key(&crate::auth::user_data::hash_email("alice@example.com")), "39b74a37f3");
+        assert_eq!(short_key(&rave_db::user_data::hash_email("alice@example.com")), "39b74a37f3");
     }
 
     #[tokio::test]
@@ -2683,7 +2686,7 @@ mod tests {
     fn setup() -> (tempfile::TempDir, String, Arc<db::pool::DbPoolManager>) {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().to_str().unwrap().to_string();
-        crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+        rave_db::user_data::provision_user_data(&dir, USER).unwrap();
         let pool = Arc::new(db::pool::DbPoolManager::new(dir.clone(), 2, Duration::from_secs(600), 50));
         (tmp, dir, pool)
     }
@@ -2741,7 +2744,7 @@ mod tests {
     #[tokio::test]
     async fn subscribed_users_follow_subscribe_and_unsubscribe() {
         let (_tmp, dir, pool) = setup();
-        crate::auth::user_data::provision_user_data(&dir, "cd34").unwrap();
+        rave_db::user_data::provision_user_data(&dir, "cd34").unwrap();
         let store = PushStore::new(&dir, pool);
         store.load_all().await;
         assert!(!store.has(USER));

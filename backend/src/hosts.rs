@@ -46,6 +46,8 @@ pub fn install_all() {
     // MCP (rave-mcp) keeps the agents' mail logins alive, checks consent
     // re-authentication and tells of new connections here, and runs the server's tools.
     crate::mcp::install_host();
+    // Pushes (rave-push) count the badge and find senders' contact photos here.
+    rave_push::host::install(Arc::new(crate::unread_badge::PushHost));
     // The chat routes' handlers (rave-chat) read the session and answer
     // errors as the routes here do.
     #[cfg(feature = "matrix")]
@@ -65,6 +67,7 @@ pub fn missing() -> Vec<&'static str> {
         ("rave-fetch FetchHost", rave_fetch::host::installed),
         ("rave-tasks backends", rave_tasks::backends_installed),
         ("rave-mcp McpHost and the server's tools", rave_mcp::host::installed),
+        ("rave-push PushHost", rave_push::host::installed),
         #[cfg(feature = "matrix")]
         ("rave-chat WebHost", rave_chat::web::installed),
     ];
@@ -82,6 +85,7 @@ mod tests {
         "crates/tasks/src/lib.rs",
         "crates/mcp/src/host.rs",
         "crates/chat/src/web.rs",
+        "crates/push/src/host.rs",
     ];
 
     /// The crates' files that keep a host installed where its handles are

@@ -1,0 +1,70 @@
+[package]
+name = "rave-push"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's push notifications: Web Push to browsers, the push relay for the Android app, pictures in notifications and the pushes' texts in the user's language"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The configuration, the event bus, the key files and sealed tokens, the
+# users' languages (crates/core).
+rave-core = { workspace = true }
+# The per-user databases: subscriptions and app devices, notification
+# settings, folders and messages (crates/db).
+rave-db = { workspace = true }
+# Reminders as the calendar gives them, the calendar's time zone (crates/calendar).
+rave-calendar = { workspace = true }
+# Sender images (crates/images).
+rave-images = { workspace = true }
+# The guarded HTTP client for push services (crates/mail).
+rave-mail = { workspace = true }
+# Folder names as IMAP spells them (crates/sieve).
+rave-sieve = { workspace = true }
+# A shared board's changes told in the user's words (crates/tasks).
+rave-tasks = { workspace = true }
+# Pictures decoded within limits (crates/decode).
+rave-decode = { workspace = true }
+# HEIC by name and type (crates/files).
+rave-files = { workspace = true }
+# Contact photos (crates/contacts).
+rave-contacts = { workspace = true }
+# Chat pushes, chat avatars and thumbnails (crates/chat, feature `matrix`).
+rave-chat = { workspace = true }
+aes-gcm = "0.10"
+axum = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+futures = { workspace = true }
+hkdf = "0.12"
+image = { workspace = true }
+p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
+rand = { workspace = true }
+reqwest = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2_10 = { package = "sha2", version = "0.10" }
+tokio = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[features]
+# Chat pushes and chat pictures (Matrix), as the server's `matrix`.
+matrix = ["rave-chat/matrix", "rave-db/matrix", "rave-core/matrix"]
+# Tesseract in rave-decode, as the server's `ocr`: nothing here uses it, but
+# this crate's test binaries link it then and need the C++ runtime (build.rs).
+ocr = ["rave-decode/ocr"]
+
+[dev-dependencies]
+# `AppConfig::test_defaults` (the relay's address from the configuration).
+rave-core = { workspace = true, features = ["test-support"] }
+# The tests copy a database migrated once instead of migrating each one.
+rave-db = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }

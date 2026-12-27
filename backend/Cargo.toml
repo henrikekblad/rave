@@ -50,6 +50,7 @@ rave-images = { path = "crates/images" }
 rave-search = { path = "crates/search" }
 rave-app = { path = "crates/app" }
 rave-mcp = { path = "crates/mcp" }
+rave-push = { path = "crates/push" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -167,6 +168,9 @@ rave-app = { workspace = true }
 # the tool registry and the tools of the domains in crates; the server's own
 # tools are in src/mcp/.
 rave-mcp = { workspace = true }
+# Push notifications (crates/push): Web Push, the Android app's relay,
+# pictures in notifications, the pushes' texts.
+rave-push = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -224,9 +228,6 @@ ipnet = "2"
 ts-rs = { workspace = true, optional = true }
 r2d2 = { workspace = true }
 r2d2_sqlite = { workspace = true }
-p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
-hkdf = "0.12"
-sha2_10 = { package = "sha2", version = "0.10" }
 psl = "2"
 # Files: a type for an uploaded file from its name (the browser's is only a
 # hint); already in the tree via tower-http.
@@ -257,11 +258,11 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export", "rave-images/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
-matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix", "rave-search/matrix", "rave-mcp/matrix"]
+matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix", "rave-search/matrix", "rave-mcp/matrix", "rave-push/matrix"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
-ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr"]
+ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr", "rave-push/ocr"]
 # HEIC/HEIF decoding (pure Rust, no system libraries). Off in a plain cargo
 # build; the Dockerfile, and so the published image and release tarballs,
 # build with it. HEVC may be covered by patents in some countries: whoever
@@ -270,6 +271,8 @@ heic = ["rave-decode/heic", "rave-search/heic"]
 
 [dev-dependencies]
 http-body-util = "0.1"
+# Passkey signatures in the second-factor tests.
+p256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
 # The decoders' test fixtures and helpers (heic, pdf, psd, image edits), used
 # by the server's tests too.
 rave-decode = { workspace = true, features = ["test-support"] }
