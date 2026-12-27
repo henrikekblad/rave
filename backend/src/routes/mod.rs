@@ -454,7 +454,27 @@ fn build_router(svc: AppServices, external: bool) -> Router {
     // /.well-known/caldav and /.well-known/carddav, which calendar and
     // contacts apps look for there.
     let router = match config.base_path.as_deref().map(|bp| bp.trim_end_matches('/')) {
-        Some(bp) if !bp.is_empty() => Router::new()
+        Some(bp) if !bp.is_empty() => {
+            // `{bp}/` is the app's start as `{bp}` is: nest() routes `{bp}`
+            // and `{bp}/<something>`, never the bare slash. It is what the
+            // proxy examples forward, the service worker's scope and where
+            // /demo and sign-ins send people, so it is answered by the same
+            // app (as `/`), not by a redirect away from the worker's scope.
+            let start = inner.clone();
+            let start_path = format!("{bp}/");
+            let start_page = tower::service_fn(move |req: axum::extract::Request| {
+                let start = start.clone();
+                let is_start = req.uri().path() == start_path;
+                async move {
+                    use axum::response::IntoResponse;
+                    use tower::ServiceExt;
+                    match is_start.then(|| at_the_start(req)).flatten() {
+                        Some(req) => start.oneshot(req).await,
+                        None => Ok(axum::http::StatusCode::NOT_FOUND.into_response()),
+                    }
+                }
+            });
+            Router::new()
             .route("/.well-known/assetlinks.json", get(asset_links::asset_links))
             // Calendar apps look at the host's root (RFC 6764), not below BASE_PATH.
             .route("/.well-known/caldav", axum::routing::any(crate::caldav_server::well_known))
@@ -462,7 +482,9 @@ fn build_router(svc: AppServices, external: bool) -> Router {
             .route(&format!("/.well-known/oauth-authorization-server{bp}"), get(crate::mcp::oauth::authorization_server))
             .route(&format!("/.well-known/openid-configuration{bp}"), get(crate::mcp::oauth::authorization_server))
             .route(&format!("/.well-known/oauth-protected-resource{bp}/api/mcp"), get(crate::mcp::oauth::protected_resource))
-            .nest(bp, inner),
+            .nest(bp, inner)
+            .fallback_service(start_page)
+        }
         _ => inner,
     };
 
@@ -571,6 +593,19 @@ async fn deny_framing(framing_allowed: bool, csp_enabled: bool, req: axum::extra
         resp.headers_mut().insert(header::REFERRER_POLICY, axum::http::HeaderValue::from_static("no-referrer"));
     }
     resp
+}
+
+/// The request with its path set to `/` (the query kept), as nest() hands
+/// `{BASE_PATH}` to the app.
+fn at_the_start(mut req: axum::extract::Request) -> Option<axum::extract::Request> {
+    let path_and_query = match req.uri().query() {
+        Some(q) => format!("/?{q}"),
+        None => "/".to_string(),
+    };
+    let mut parts = req.uri().clone().into_parts();
+    parts.path_and_query = Some(path_and_query.parse().ok()?);
+    *req.uri_mut() = axum::http::Uri::from_parts(parts).ok()?;
+    Some(req)
 }
 
 /// Whether a path (below BASE_PATH) names a build file or another asset rather

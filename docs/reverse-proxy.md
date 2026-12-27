@@ -268,7 +268,8 @@ docker build --build-arg NEXT_PUBLIC_BASE_PATH=/webmail -t rave-local .
 ```
 
 and set `BASE_PATH=/webmail` in `.env`. The proxy then forwards `/webmail/` (and `/webmail/api/ws` as a
-WebSocket) without stripping the prefix.
+WebSocket) without stripping the prefix. Rave opens at both `/webmail` and `/webmail/`, the
+same page.
 
 ## Checking it
 

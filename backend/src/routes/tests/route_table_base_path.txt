@@ -29,8 +29,8 @@ GET /p-unknown | - | status 404
 POST /p-unknown | - | status 404
 GET /rave | - | status 200
 POST /rave | - | status 405
-GET /rave/ | - | status 404
-POST /rave/ | - | status 404
+GET /rave/ | - | status 200
+POST /rave/ | - | status 405
 GET /rave/_next/static/p-chunk.js | - | status 404
 POST /rave/_next/static/p-chunk.js | - | status 405
 GET /rave/api/p-unknown | - | status 200
