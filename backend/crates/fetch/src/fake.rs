@@ -26,6 +26,8 @@ pub struct FakeMessage {
     pub categories: Vec<String>,
     /// EMAILID (OBJECTID), when the server offers it.
     pub email_id: Option<String>,
+    /// MODSEQ (CONDSTORE): the folder's mod-sequence of its last change.
+    pub modseq: u64,
 }
 
 #[derive(Default, Debug)]
@@ -34,6 +36,16 @@ pub struct FakeFolder {
     pub uid_validity: u32,
     pub next_uid: u32,
     pub messages: BTreeMap<u32, FakeMessage>,
+    /// HIGHESTMODSEQ: raised by every new message and flag change.
+    pub modseq: u64,
+}
+
+impl FakeFolder {
+    /// The next mod-sequence, for a change being made.
+    fn bump(&mut self) -> u64 {
+        self.modseq += 1;
+        self.modseq
+    }
 }
 
 #[derive(Default, Debug)]
@@ -115,6 +127,11 @@ pub struct FakeState {
     /// The next this many flag STOREs in a folder are refused (a tagged NO,
     /// as for a read-only folder: the session stays usable, nothing changed).
     pub refuse_stores: std::collections::HashMap<String, u32>,
+    /// (folder, mark) of every CHANGEDSINCE (only with CONDSTORE among the
+    /// capabilities; else SELECT gives no HIGHESTMODSEQ).
+    pub changed_since: Vec<(String, u64)>,
+    /// UIDs asked for by every meta FETCH, in order.
+    pub meta_fetches: Vec<Vec<u32>>,
 }
 
 /// The connection dropping, as the real session reports it.
@@ -160,7 +177,7 @@ impl FakeRemote {
     pub fn folder(&self, name: &str, attrs: &[&str]) {
         self.state.lock().unwrap().folders.insert(
             name.to_string(),
-            FakeFolder { attributes: attrs.iter().map(|a| a.to_string()).collect(), uid_validity: 1, next_uid: 1, messages: BTreeMap::new() },
+            FakeFolder { attributes: attrs.iter().map(|a| a.to_string()).collect(), uid_validity: 1, next_uid: 1, messages: BTreeMap::new(), modseq: 1 },
         );
     }
 
@@ -176,6 +193,7 @@ impl FakeRemote {
         let f = s.folders.get_mut(folder).expect("folder");
         let uid = f.next_uid;
         f.next_uid += 1;
+        let modseq = f.bump();
         f.messages.insert(
             uid,
             FakeMessage {
@@ -188,9 +206,28 @@ impl FakeRemote {
                 gm_thrid: 0,
                 categories: Vec::new(),
                 email_id: None,
+                modseq,
             },
         );
         uid
+    }
+
+    /// A CONDSTORE server (Gmail, Dovecot, Fastmail): SELECT (CONDSTORE)
+    /// answers HIGHESTMODSEQ and CHANGEDSINCE works.
+    pub fn with_condstore(self) -> Self {
+        self.state.lock().unwrap().capabilities.push("CONDSTORE".into());
+        self
+    }
+
+    /// Another mail app changes a message's flags at the source (its
+    /// mod-sequence goes up, as every change does).
+    pub fn set_flags(&self, folder: &str, uid: u32, flags: &[&str]) {
+        let mut s = self.state.lock().unwrap();
+        let f = s.folders.get_mut(folder).unwrap();
+        let modseq = f.bump();
+        let m = f.messages.get_mut(&uid).unwrap();
+        m.flags = flags.iter().map(|f| f.to_string()).collect();
+        m.modseq = modseq;
     }
 
     /// A Gmail server with All Mail under a localised name (`\All`), Sent,
@@ -275,10 +312,11 @@ impl FakeRemote {
     /// labels shows it), keeping its EMAILID; returns the new UID.
     pub fn file_also(&self, from: &str, uid: u32, to: &str) -> u32 {
         let mut s = self.state.lock().unwrap();
-        let m = s.folders[from].messages[&uid].clone();
+        let mut m = s.folders[from].messages[&uid].clone();
         let f = s.folders.get_mut(to).unwrap();
         let new = f.next_uid;
         f.next_uid += 1;
+        m.modseq = f.bump();
         f.messages.insert(new, m);
         new
     }
@@ -397,6 +435,7 @@ impl RemoteSession for FakeSession {
                 self.broken = true;
                 return Err(FetchError::new(codes::PROTOCOL, "connection reset"));
             }
+            s.meta_fetches.push(uids.to_vec());
         }
         self.with(|f| {
             uids.iter()
@@ -672,14 +711,21 @@ impl RemoteSession for FakeSession {
         }
         self.with(|f| {
             for u in uids {
-                let Some(m) = f.messages.get_mut(u) else { continue };
+                let Some(before) = f.messages.get(u).map(|m| m.flags.clone()) else { continue };
+                let mut after = before.clone();
                 for flag in flags {
-                    let has = m.flags.iter().any(|x| x.eq_ignore_ascii_case(flag));
+                    let has = after.iter().any(|x| x.eq_ignore_ascii_case(flag));
                     if add && !has {
-                        m.flags.push(flag.to_string());
+                        after.push(flag.to_string());
                     } else if !add {
-                        m.flags.retain(|x| !x.eq_ignore_ascii_case(flag));
+                        after.retain(|x| !x.eq_ignore_ascii_case(flag));
                     }
+                }
+                if after != before {
+                    let modseq = f.bump();
+                    let m = f.messages.get_mut(u).unwrap();
+                    m.flags = after;
+                    m.modseq = modseq;
                 }
             }
         })
@@ -718,6 +764,26 @@ impl RemoteSession for FakeSession {
             _ = wake.notified() => {}
         }
         Ok(false)
+    }
+
+    async fn select_condstore(&mut self, folder: &str) -> Result<(Selected, Option<u64>), FetchError> {
+        let condstore = self.server.state.lock().unwrap().capabilities.iter().any(|c| c == "CONDSTORE");
+        let sel = self.select(folder).await?;
+        let modseq = condstore.then(|| self.server.state.lock().unwrap().folders[folder].modseq);
+        Ok((sel, modseq))
+    }
+
+    async fn changed_since(&mut self, modseq: u64) -> Result<Vec<(u32, u64)>, FetchError> {
+        self.alive()?;
+        let folder = self.selected.clone().ok_or_else(|| FetchError::new(codes::PROTOCOL, "nothing selected"))?;
+        {
+            let mut s = self.server.state.lock().unwrap();
+            if !s.capabilities.iter().any(|c| c == "CONDSTORE") {
+                return Err(FetchError::new(codes::PROTOCOL, "BAD unknown fetch modifier"));
+            }
+            s.changed_since.push((folder, modseq));
+        }
+        self.with(|f| f.messages.iter().filter(|(_, m)| m.modseq > modseq).map(|(u, m)| (*u, m.modseq)).collect())
     }
 
     async fn logout(&mut self) {}
