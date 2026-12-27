@@ -52,6 +52,8 @@ reqwest = { workspace = true }
 tokio = { workspace = true }
 # App tokens' ends (`app_tokens`).
 chrono = { workspace = true }
+# The users' languages, cached (`lang`).
+dashmap = "6"
 tower_governor = "0.8"
 governor = "0.10"
 futures = { workspace = true }

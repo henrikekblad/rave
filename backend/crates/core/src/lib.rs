@@ -22,6 +22,7 @@
 //! - [`http`]: the guarded HTTP client for URLs users type (calendar
 //!   sources, revocation lists); [`version`]: the server's version for
 //!   what is sent under Rave's name.
+//! - [`lang`]: the language of a user's pushes, cached per user.
 //! - [`folder_cipher`]: the folder ids the web sees (a folder name sealed
 //!   with the session's folder key).
 //! - [`secret_box`]: stored secrets sealed with a key per purpose, bound to
@@ -48,6 +49,7 @@ pub mod error;
 pub mod folder_cipher;
 pub mod http;
 pub mod key_file;
+pub mod lang;
 pub mod link_proxy;
 pub mod pgp_keyserver;
 pub mod rate_limits;

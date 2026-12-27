@@ -112,9 +112,8 @@ pub fn choose(
     (langs, kept)
 }
 
-pub(crate) fn meta_key(user_hash: &str) -> String {
-    format!("ui_language:{user_hash}")
-}
+/// The server database's key of a user's browser language (rave-core), at its old path.
+pub(crate) use rave_core::lang::meta_key;
 
 /// What was last stored per user, so a page load writes only on a change.
 static NOTED: LazyLock<DashMap<String, &'static str>> = LazyLock::new(DashMap::new);
