@@ -5,7 +5,7 @@ name = "rave-fetch"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Rave's other accounts: fetching their mail (runs, workers, ledger, delivery), cleanup and deletions at the source, flags sent back, spam, the imports from accounts and files, OAuth sign-in, and the Activity log of these runs"
+description = "Rave's other accounts: fetching their mail (runs, workers, ledger, delivery), cleanup and deletions at the source, flags sent back, spam, the imports from accounts and files, OAuth sign-in, and the Activity log"
 
 [lib]
 # Tests here run with `cargo test` in backend/ (the workspace).

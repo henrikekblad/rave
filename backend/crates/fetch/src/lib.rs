@@ -43,8 +43,9 @@
 //!   Takeout archive or any mbox, or an Outlook .pst file, stored the same
 //!   way (`import_store`).
 //!
-//! The crate (#241) also keeps the Activity log's entries of these runs
-//! ([`activity_log`]). The server re-exports it at its old paths
+//! The crate (#241) also keeps the Activity log ([`activity_log`]: its
+//! entries, kinds and recording, which the server's calendar, Files and
+//! sign-ins write with too). The server re-exports it at its old paths
 //! (`crate::fetch`, `crate::activity_log`) and installs what fetching needs
 //! of it ([`host::FetchHost`]: the background watch's login, waking the
 //! user's sync after a delivery). The IMAP and LMTP protocols, the fetch

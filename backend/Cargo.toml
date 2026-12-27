@@ -148,8 +148,8 @@ rave-identities = { workspace = true }
 # the worker (crates/boards).
 rave-boards = { workspace = true }
 # Other accounts: fetching, cleanup and deletions at the source, flags, spam,
-# the imports from accounts and files, OAuth sign-in, the Activity log of
-# these runs (crates/fetch).
+# the imports from accounts and files, OAuth sign-in, the Activity log
+# (crates/fetch).
 rave-fetch = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
