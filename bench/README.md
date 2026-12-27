@@ -337,9 +337,17 @@ one 352 ms and 155 ms (cold and warm start, which wait from the document's
 start, hardly moved: 928 / 771 ms old, 981 / 803 ms new). For the other
 products the new figures are close to the first ones (Roundcube 197 → 210 ms,
 SnappyMail 114 → 129 ms, Nextcloud 583 → 625 ms; no settle this time), so
-there the old wait did not start late. The first measurement's message-open
-and search figures for Rave were taken the old way too and are likely too
-high; they have not been measured again yet.
+there the old wait did not start late.
+
+Rave's message open was measured again the same day with the fixed harness
+and animations off (`variants/rave-A-open.json`; the site takes
+`web.open_message` from there): `--suite web --web-suites open --index-wait
+sync`, one fresh start of setup A, right after its first sync (7.5 min) and
+with no settle, so the deep indexer ran meanwhile. Median 152 ms (p10–p90
+148–161 ms, n = 50), against 413 ms in the first measurement. Rave's search
+(575 ms in the first measurement) was taken the old way too and is likely too
+high; it has not been measured again, because it needs the full-text index,
+which takes about 4.5 hours on a fresh start.
 
 ## Not built yet
 
