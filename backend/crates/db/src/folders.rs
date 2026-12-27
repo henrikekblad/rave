@@ -494,9 +494,12 @@ pub fn mail_direction(conn: &Connection, folder: &str) -> crate::contacts::MailD
     }
 }
 
-/// The account's trash folder (its IMAP name): where Delete files mail.
+/// The account's trash folder (its IMAP name): where Delete files mail. As
+/// [`special_folder`] finds it: the folder flagged `\Trash` (`[Gmail]/Trash`,
+/// in any language), else a common name ("Deleted Items" on a server without
+/// special-use), else "Trash"; never a shared mailbox's (issue #55).
 pub fn trash_folder(conn: &rusqlite::Connection) -> String {
-    find_folder_by_attribute(conn, "\\Trash").ok().flatten().unwrap_or_else(|| "Trash".to_string())
+    special_folder(conn, SpecialFolder::Trash).unwrap_or_else(|_| "Trash".to_string())
 }
 
 #[cfg(test)]
@@ -600,5 +603,29 @@ mod tests {
         assert_eq!(SpecialFolder::from_name("DRAFT"), Some(SpecialFolder::Drafts));
         assert_eq!(SpecialFolder::from_name("junk"), Some(SpecialFolder::Spam));
         assert_eq!(SpecialFolder::from_name("archive"), None);
+    }
+
+    #[test]
+    fn trash_folder_is_gmails_flagged_one_or_a_common_name() {
+        let conn = open_test_db();
+        assert_eq!(trash_folder(&conn), "Trash", "nothing cached: the plain name");
+        // Gmail as the mail server (issue #55): its trash in any language.
+        for (name, flags) in [
+            ("INBOX", ""),
+            ("[Gmail]/All Mail", "\\All"),
+            ("[Gmail]/Sent Mail", "\\Sent"),
+            ("[Gmail]/Spam", "\\Junk"),
+            ("[Gmail]/Papperskorgen", "\\HasNoChildren,\\Trash"),
+            ("Trash", ""),
+        ] {
+            insert_folder_if_new(&conn, name, Some("/"), flags).unwrap();
+        }
+        assert_eq!(trash_folder(&conn), "[Gmail]/Papperskorgen", "the flag wins over a leftover label");
+        // A server without special-use: the common name.
+        let plain = open_test_db();
+        for name in ["INBOX", "Deleted Items"] {
+            insert_folder_if_new(&plain, name, Some("/"), "").unwrap();
+        }
+        assert_eq!(trash_folder(&plain), "Deleted Items");
     }
 }
