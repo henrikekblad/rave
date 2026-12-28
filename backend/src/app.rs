@@ -52,6 +52,41 @@ pub struct AppServices {
     pub mcp: Arc<crate::mcp::McpState>,
 }
 
+impl AppServices {
+    /// From a request's extensions, as `create_router` layers them (the
+    /// server's MCP tools, which rave-mcp runs with the request's
+    /// extensions); `None` when one is missing.
+    pub fn from_extensions(ext: &axum::http::Extensions) -> Option<Self> {
+        fn get<T: Clone + Send + Sync + 'static>(ext: &axum::http::Extensions) -> Option<T> {
+            ext.get::<T>().cloned()
+        }
+        let base = rave_app::Services::from_extensions(ext)?;
+        Some(AppServices {
+            config: base.config,
+            transport: base.transport,
+            store: get(ext)?,
+            imap_client: base.imap_client,
+            smtp_client: base.smtp_client,
+            http_client: base.http_client,
+            search_engine: base.search_engine,
+            event_bus: base.event_bus,
+            idle_manager: get(ext)?,
+            sync_worker_manager: get(ext)?,
+            outbox_worker_manager: get(ext)?,
+            mfa_crypto: get(ext)?,
+            passkey_service: get(ext)?,
+            link_proxy_secret: base.link_proxy_secret,
+            draft_locks: get(ext)?,
+            db_pool_manager: base.db_pool_manager,
+            server_db: base.server_db,
+            fetch: base.fetch,
+            admin: get(ext)?,
+            office_preview: base.office_preview,
+            mcp: get(ext)?,
+        })
+    }
+}
+
 /// Lets handlers take a single `AppServices` param instead of one `Extension<Arc<X>>`
 /// per service they need. All fields below are layered unconditionally on the
 /// outer router in `create_router` except `link_proxy_secret`, which is optional.

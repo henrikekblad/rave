@@ -4,8 +4,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::events::user_zone;
-use super::mailbox::fid;
+use super::user_zone;
+use super::fid;
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, parse, cut, outcome, untrusted, user_db, AUDIT_NAME_CHARS, MAX_TASKS, MAX_TASK_CHANGES};
 use crate::auth::app_tokens::{SCOPE_MAIL_READ, SCOPE_TASKS_READ, SCOPE_TASKS_WRITE};
 use crate::db;
@@ -837,7 +837,7 @@ async fn claim_task(ctx: &ToolCtx, a: ClaimArgs) -> Result<ToolOutput, ToolError
 async fn on_server(ctx: &ToolCtx, task_id: &str) -> Option<(Vec<String>, String)> {
     let id = task_id.to_string();
     let (account, room, card, me) = user_db(ctx, move |c| Ok(crate::tasks::shared::card_ref(c, &id)?)).await.ok()??;
-    let who = crate::matrix::boards::assignees_on_server(&ctx.session.user_hash, &account, &room, &card).await?;
+    let who = rave_boards::rooms::assignees_on_server(&ctx.session.user_hash, &account, &room, &card).await?;
     Some((who, me))
 }
 

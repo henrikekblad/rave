@@ -7,9 +7,9 @@
 //! can then do the thing or tell the user which key does it.
 //!
 //! The sets live in the frontend (`frontend/src/lib/shortcuts/presets.ts`);
-//! `../shortcuts.json` is that table written out by
-//! `frontend/src/lib/shortcuts/shortcutTable.ts`, and a frontend test fails
-//! when the two differ.
+//! the server's `backend/src/mcp/shortcuts.json` is that table written out
+//! by `frontend/src/lib/shortcuts/shortcutTable.ts`, and a frontend test
+//! fails when the two differ (the file stays where that test reads it).
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
@@ -57,7 +57,7 @@ pub(crate) struct Action {
 }
 
 pub(crate) static TABLE: LazyLock<Table> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../shortcuts.json")).expect("mcp/shortcuts.json is the frontend's shortcut table"));
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../../src/mcp/shortcuts.json")).expect("src/mcp/shortcuts.json is the frontend's shortcut table"));
 
 /// The MCP tool that does what an action does, for the actions an agent can
 /// do too. Navigation, selection and the like are the web's own.
@@ -168,7 +168,7 @@ mod tests {
             if tool.starts_with("chat_") {
                 continue;
             }
-            assert!(super::super::find(tool).is_some(), "{tool} is not a tool");
+            assert!(super::super::ORDER.contains(tool), "{tool} is not a tool");
         }
     }
 

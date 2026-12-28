@@ -49,6 +49,7 @@ rave-fetch = { path = "crates/fetch" }
 rave-images = { path = "crates/images" }
 rave-search = { path = "crates/search" }
 rave-app = { path = "crates/app" }
+rave-mcp = { path = "crates/mcp" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -162,6 +163,10 @@ rave-images = { workspace = true }
 rave-search = { workspace = true }
 # The shared services the crates take, `AppServices::base()` (crates/app).
 rave-app = { workspace = true }
+# MCP for AI agents (crates/mcp): the protocol, tokens, limits, audit, OAuth,
+# the tool registry and the tools of the domains in crates; the server's own
+# tools are in src/mcp/.
+rave-mcp = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -252,11 +257,11 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export", "rave-images/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
-matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix", "rave-search/matrix"]
+matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix", "rave-search/matrix", "rave-mcp/matrix"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
-ocr = ["rave-decode/ocr", "rave-search/ocr"]
+ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr"]
 # HEIC/HEIF decoding (pure Rust, no system libraries). Off in a plain cargo
 # build; the Dockerfile, and so the published image and release tarballs,
 # build with it. HEVC may be covered by patents in some countries: whoever
@@ -289,6 +294,8 @@ rave-fetch = { workspace = true, features = ["test-support"] }
 rave-images = { workspace = true, features = ["test-support"] }
 # The fake readers, the PDF worker, test clips and previews (`search::extract::tests`, ...).
 rave-search = { workspace = true, features = ["test-support"] }
+# Other MCP limits (`McpState::with_limits`).
+rave-mcp = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).

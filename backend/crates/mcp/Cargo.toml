@@ -1,0 +1,56 @@
+[package]
+name = "rave-mcp"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's MCP server for AI agents: the protocol, tokens and limits, the audit log, OAuth for MCP clients, the tool registry, and the tools of the tasks, boards, chat and keyboard shortcuts"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The shared services the routes and tools take (crates/app).
+rave-app = { workspace = true }
+# App tokens, the session, the API's errors, client addresses, route
+# registration, the agents' shared mailboxes, folder ids, the version (crates/core).
+rave-core = { workspace = true }
+# The per-user and server databases: the audit log, OAuth's tables (crates/db).
+rave-db = { workspace = true }
+# The kept mail logins' credentials (crates/mail).
+rave-mail = { workspace = true }
+# The tasks, boards and comments (crates/tasks).
+rave-tasks = { workspace = true }
+# The tasks' and boards' operations and the shared boards' rooms (crates/boards).
+rave-boards = { workspace = true }
+# The chat tools (crates/chat, feature `matrix`).
+rave-chat = { workspace = true }
+# Chat search (crates/search, feature `matrix`).
+rave-search = { workspace = true }
+axum = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+futures = { workspace = true }
+# OAuth redirect URIs' hosts shown as Unicode on the consent dialog.
+idna = "1"
+rand = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+tower_governor = "0.8"
+tracing = { workspace = true }
+url = { workspace = true }
+
+[features]
+# The chat tools and their send limits, as the server's `matrix`.
+matrix = ["rave-core/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-search/matrix"]
+# Tesseract (rave-search), as the server's `ocr`: only so this crate's test
+# binaries link the C++ runtime (build.rs).
+ocr = ["rave-search/ocr"]
+# For the server's tests: `McpState::with_limits`.
+test-support = []

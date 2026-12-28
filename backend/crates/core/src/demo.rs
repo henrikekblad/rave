@@ -48,6 +48,9 @@ pub fn chat_env_problem(env: impl Fn(&str) -> Option<String>) -> Option<String> 
     None
 }
 
+/// The error code of everything the demo refuses.
+pub const DEMO_MODE: &str = "DEMO_MODE";
+
 /// An example connected account of the demo login (`DEMO_ACCOUNTS`): its
 /// mail is in the seed mailbox, addressed to it, so the inbox shows it as
 /// its own entry. It is stored switched off with no password and is never
