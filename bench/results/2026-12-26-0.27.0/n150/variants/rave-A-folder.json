@@ -1,0 +1,264 @@
+{
+ "schema": "rave-bench-result/1",
+ "measured_at": "2026-12-27T12:21:01+00:00",
+ "rave_version": "0.27.0",
+ "product": "rave",
+ "product_version": "0.27.0",
+ "setup": "A",
+ "shared_dovecot": true,
+ "publishable": true,
+ "images": [
+  {
+   "name": "dovecot/dovecot:2.4.5-root",
+   "digest": "sha256:aac622a261addbcff0f01dab6e3b46747b08495f4c30a5d7e27bc63b3bd3eeed",
+   "role": "shared",
+   "size_bytes": 253526510,
+   "download_bytes": {
+    "amd64": 65074807,
+    "arm64": 65164469
+   }
+  },
+  {
+   "name": "ghcr.io/henrikekblad/rave:0.27.0",
+   "digest": "sha256:3695fc4aff1d3d3b90792cde93c8990241f96397d77f9d7dc7031f1bd46f2955",
+   "role": "product",
+   "size_bytes": 609831841,
+   "download_bytes": {
+    "amd64": 153838725,
+    "arm64": 155808848
+   }
+  }
+ ],
+ "host": {
+  "name": "n150",
+  "cpu": "Intel(R) N150",
+  "cpus": 4,
+  "ram_bytes": 12549210112,
+  "storage": "/dev/sda1 ext4",
+  "kernel": "6.12.122+deb13-cloud-amd64",
+  "docker": "29.10.2",
+  "virtualization": "kvm",
+  "load1_at_start": 0.17
+ },
+ "client": {
+  "cpu": "Intel(R) N150",
+  "browser": "chromium 161.0.8219.4",
+  "device": "desktop",
+  "throttle": 1,
+  "location": "bench host (127.0.0.1)"
+ },
+ "corpus": {
+  "source": "enron_mail_20150507",
+  "source_sha256": "b3da1b3fe0369ec3140bb4fbce94702c33b7da810ec15d718b3fadf5cd748ca7",
+  "manifest_sha256": "593764c6343a7c3981242022302a9ba93568ade8815b7f0a832d1467414526ba",
+  "snapshot_sha256": "76f12187243a7ff6dcbf5406af6f350a45d30a5b51b3c280cc65006ab0628583",
+  "users": 50,
+  "large": 50000,
+  "user_messages": 78465
+ },
+ "settings": {
+  "settle_s": 0,
+  "idle_s": 0,
+  "interval_s": 5,
+  "iterations": 10,
+  "suites": [
+   "web"
+  ],
+  "max_load": 0.2,
+  "throttle": 1,
+  "users": [
+   1
+  ],
+  "index_wait": "sync",
+  "reduced_motion": "reduce",
+  "pve_guard": true,
+  "max_other_cpu": 0.4,
+  "bench_commit": "8a0ee3b44b98",
+  "web_suites": [
+   "folder"
+  ],
+  "note": "Folder open only, re-measured on a fresh start of setup A whose first sync had finished (about 4 hours after the start) and whose full-text index was still being built: the deep indexer works while a window is open, so it ran during these opens too. The other figures of Rave 0.27.0 setup A are in ../rave-A.json."
+ },
+ "runs": 1,
+ "metrics": [
+  {
+   "id": "image.disk_bytes",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 609831841,
+   "p10": 609831841.0,
+   "p90": 609831841.0,
+   "min": 609831841,
+   "max": 609831841,
+   "note": "1 image(s), host architecture"
+  },
+  {
+   "id": "image.download_bytes.amd64",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 153838725,
+   "p10": 153838725.0,
+   "p90": 153838725.0,
+   "min": 153838725,
+   "max": 153838725,
+   "note": "compressed layers"
+  },
+  {
+   "id": "image.download_bytes.arm64",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 155808848,
+   "p10": 155808848.0,
+   "p90": 155808848.0,
+   "min": 155808848,
+   "max": 155808848,
+   "note": "compressed layers"
+  },
+  {
+   "id": "web.cold_start",
+   "unit": "ms",
+   "n": 10,
+   "dnf": 0,
+   "median": 925.75,
+   "p10": 854.05,
+   "p90": 1057.95,
+   "min": 836.5,
+   "max": 1215.9
+  },
+  {
+   "id": "web.open_folder",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 220.9,
+   "p10": 207.58,
+   "p90": 238.06,
+   "min": 206.7,
+   "max": 239.1
+  },
+  {
+   "id": "web.open_folder_api",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 25.456,
+   "p10": 18.421,
+   "p90": 35.492,
+   "min": 18.234,
+   "max": 66.912
+  },
+  {
+   "id": "web.open_folder_api_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 28.059,
+   "p10": 28.059,
+   "p90": 28.059,
+   "min": 28.059,
+   "max": 28.059
+  },
+  {
+   "id": "web.open_folder_api_wait",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 22.497,
+   "p10": 16.124,
+   "p90": 30.485,
+   "min": 15.847,
+   "max": 59.083
+  },
+  {
+   "id": "web.open_folder_api_wait_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 25.703,
+   "p10": 25.703,
+   "p90": 25.703,
+   "min": 25.703,
+   "max": 25.703
+  },
+  {
+   "id": "web.open_folder_before_api",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 64.343,
+   "p10": 58.139,
+   "p90": 71.506,
+   "min": 56.938,
+   "max": 85.472
+  },
+  {
+   "id": "web.open_folder_before_api_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 76.077,
+   "p10": 76.077,
+   "p90": 76.077,
+   "min": 76.077,
+   "max": 76.077
+  },
+  {
+   "id": "web.open_folder_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 234.0,
+   "p10": 234.0,
+   "p90": 234.0,
+   "min": 234.0,
+   "max": 234.0
+  },
+  {
+   "id": "web.open_folder_render",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 131.528,
+   "p10": 119.024,
+   "p90": 136.124,
+   "min": 86.716,
+   "max": 142.148
+  },
+  {
+   "id": "web.open_folder_render_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 129.864,
+   "p10": 129.864,
+   "p90": 129.864,
+   "min": 129.864,
+   "max": 129.864
+  },
+  {
+   "id": "web.open_folder_visible",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 220.9,
+   "p10": 207.58,
+   "p90": 238.06,
+   "min": 206.7,
+   "max": 239.1
+  },
+  {
+   "id": "web.open_folder_visible_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 234.0,
+   "p10": 234.0,
+   "p90": 234.0,
+   "min": 234.0,
+   "max": 234.0
+  }
+ ]
+}

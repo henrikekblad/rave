@@ -185,6 +185,10 @@ export const adapter: Adapter = {
   contextOptions: { ignoreHTTPSErrors: true },
   launchArgs: [`--host-resolver-rules=MAP ${DOMAIN} 127.0.0.1`],
   probes: { rowsShown, scrollInfo, blankRows, searchHit, searchCount, searchCountText, messageShown, mailShown },
+  rowSelector: "li.envelope",
+  // GET /apps/mail/api/messages?mailboxId=<box>&limit=..., the envelopes.
+  isListRequest: (r, folder, ctx) =>
+    /\/apps\/mail\/api\/messages\?/.test(r.url) && new URL(r.url).searchParams.get("mailboxId") === String(boxes(ctx.user.user)[folder]),
 
   async signIn(page: Page, ctx: RunContext) {
     const user = ctx.user.user;

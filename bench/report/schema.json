@@ -90,6 +90,9 @@
         "iterations": { "type": "integer" },
         "suites": { "type": "array", "items": { "type": "string" } },
         "max_load": { "type": "number" },
+        "reduced_motion": { "enum": ["reduce", "no-preference"], "description": "The browser's prefers-reduced-motion in the web suite; published figures use reduce (list animations off)." },
+        "web_suites": { "type": "array", "items": { "type": "string" }, "description": "The parts of the web suite that ran (run.sh --web-suites)." },
+        "web_pass": { "type": "string", "description": "Set on a second web suite of the same fresh starts (run.sh --web-also-motion)." },
         "bench_commit": { "type": ["string", "null"] }
       }
     },

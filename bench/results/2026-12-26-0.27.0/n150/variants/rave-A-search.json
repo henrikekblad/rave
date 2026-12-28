@@ -1,0 +1,299 @@
+{
+ "schema": "rave-bench-result/1",
+ "measured_at": "2026-12-27T14:11:38+00:00",
+ "rave_version": "0.27.0",
+ "product": "rave",
+ "product_version": "0.27.0",
+ "setup": "A",
+ "shared_dovecot": true,
+ "publishable": true,
+ "images": [
+  {
+   "name": "dovecot/dovecot:2.4.5-root",
+   "digest": "sha256:aac622a261addbcff0f01dab6e3b46747b08495f4c30a5d7e27bc63b3bd3eeed",
+   "role": "shared",
+   "size_bytes": 253526510,
+   "download_bytes": {
+    "amd64": 65074807,
+    "arm64": 65164469
+   }
+  },
+  {
+   "name": "ghcr.io/henrikekblad/rave:0.27.0",
+   "digest": "sha256:3695fc4aff1d3d3b90792cde93c8990241f96397d77f9d7dc7031f1bd46f2955",
+   "role": "product",
+   "size_bytes": 609831841,
+   "download_bytes": {
+    "amd64": 153838725,
+    "arm64": 155808848
+   }
+  }
+ ],
+ "host": {
+  "name": "n150",
+  "cpu": "Intel(R) N150",
+  "cpus": 4,
+  "ram_bytes": 12549214208,
+  "storage": "/dev/sda1 ext4",
+  "kernel": "6.12.122+deb13-cloud-amd64",
+  "docker": "29.10.2",
+  "virtualization": "kvm",
+  "load1_at_start": 0.18
+ },
+ "client": {
+  "cpu": "Intel(R) N150",
+  "browser": "chromium 161.0.8219.4",
+  "device": "desktop",
+  "throttle": 1,
+  "location": "bench host (127.0.0.1)"
+ },
+ "corpus": {
+  "source": "enron_mail_20150507",
+  "source_sha256": "b3da1b3fe0369ec3140bb4fbce94702c33b7da810ec15d718b3fadf5cd748ca7",
+  "manifest_sha256": "593764c6343a7c3981242022302a9ba93568ade8815b7f0a832d1467414526ba",
+  "snapshot_sha256": "76f12187243a7ff6dcbf5406af6f350a45d30a5b51b3c280cc65006ab0628583",
+  "users": 50,
+  "large": 50000,
+  "user_messages": 78465
+ },
+ "settings": {
+  "settle_s": 1800,
+  "idle_s": 600,
+  "interval_s": 5,
+  "iterations": 10,
+  "suites": [
+   "server",
+   "web"
+  ],
+  "max_load": 0.2,
+  "throttle": 1,
+  "users": [
+   1
+  ],
+  "index_wait": "full",
+  "reduced_motion": "reduce",
+  "web_suites": [
+   "search",
+   "open"
+  ],
+  "pve_guard": true,
+  "max_other_cpu": 0.4,
+  "bench_commit": "5ca0c3ae4c18",
+  "note": "Search and opening a message, re-measured with the fixed harness (the wait runs in the page from before the input) and animations off, on a fresh start of setup A once its full-text index was complete (first sync 7.5 min, full index 4.6 h), then the usual 30-minute settle and 10-minute idle, as in the first measurement. All 10 fixed queries found mail, with the same result counts as in the first measurement. The other figures of Rave 0.27.0 setup A are in ../rave-A.json."
+ },
+ "runs": 1,
+ "metrics": [
+  {
+   "id": "image.disk_bytes",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 609831841,
+   "p10": 609831841.0,
+   "p90": 609831841.0,
+   "min": 609831841,
+   "max": 609831841,
+   "note": "1 image(s), host architecture"
+  },
+  {
+   "id": "image.download_bytes.amd64",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 153838725,
+   "p10": 153838725.0,
+   "p90": 153838725.0,
+   "min": 153838725,
+   "max": 153838725,
+   "note": "compressed layers"
+  },
+  {
+   "id": "image.download_bytes.arm64",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 155808848,
+   "p10": 155808848.0,
+   "p90": 155808848.0,
+   "min": 155808848,
+   "max": 155808848,
+   "note": "compressed layers"
+  },
+  {
+   "id": "dovecot.memory_idle",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 51171328.0,
+   "p10": 51171328.0,
+   "p90": 51171328.0,
+   "min": 51171328.0,
+   "max": 51171328.0
+  },
+  {
+   "id": "host.load1_idle",
+   "unit": "load",
+   "n": 1,
+   "dnf": 0,
+   "median": 0.0,
+   "p10": 0.0,
+   "p90": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  {
+   "id": "host.other_guests_cpu",
+   "unit": "cores",
+   "n": 1,
+   "dnf": 0,
+   "median": 0.0,
+   "p10": 0.0,
+   "p90": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  {
+   "id": "host.steal_idle_pct",
+   "unit": "%",
+   "n": 1,
+   "dnf": 0,
+   "median": 0.138,
+   "p10": 0.138,
+   "p90": 0.138,
+   "min": 0.138,
+   "max": 0.138
+  },
+  {
+   "id": "server.cpu_idle",
+   "unit": "%core",
+   "n": 1,
+   "dnf": 0,
+   "median": 0.206,
+   "p10": 0.206,
+   "p90": 0.206,
+   "min": 0.206,
+   "max": 0.206
+  },
+  {
+   "id": "server.memory_idle",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 425078784.0,
+   "p10": 425078784.0,
+   "p90": 425078784.0,
+   "min": 425078784.0,
+   "max": 425078784.0
+  },
+  {
+   "id": "server.memory_idle.rave",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 425078784.0,
+   "p10": 425078784.0,
+   "p90": 425078784.0,
+   "min": 425078784.0,
+   "max": 425078784.0
+  },
+  {
+   "id": "server.memory_peak_first_sync",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 429289472,
+   "p10": 429289472.0,
+   "p90": 429289472.0,
+   "min": 429289472,
+   "max": 429289472
+  },
+  {
+   "id": "server.memory_peak_full_index",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 458670080,
+   "p10": 458670080.0,
+   "p90": 458670080.0,
+   "min": 458670080,
+   "max": 458670080
+  },
+  {
+   "id": "server.memory_users.1",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 425078784.0,
+   "p10": 425078784.0,
+   "p90": 425078784.0,
+   "min": 425078784.0,
+   "max": 425078784.0
+  },
+  {
+   "id": "server.first_sync",
+   "unit": "s",
+   "n": 1,
+   "dnf": 0,
+   "median": 448.34,
+   "p10": 448.34,
+   "p90": 448.34,
+   "min": 448.34,
+   "max": 448.34
+  },
+  {
+   "id": "server.full_index",
+   "unit": "s",
+   "n": 1,
+   "dnf": 0,
+   "median": 16578.071,
+   "p10": 16578.071,
+   "p90": 16578.071,
+   "min": 16578.071,
+   "max": 16578.071
+  },
+  {
+   "id": "web.cold_start",
+   "unit": "ms",
+   "n": 10,
+   "dnf": 0,
+   "median": 847.45,
+   "p10": 814.9,
+   "p90": 991.02,
+   "min": 814.9,
+   "max": 1037.1
+  },
+  {
+   "id": "web.open_message",
+   "unit": "ms",
+   "n": 50,
+   "dnf": 0,
+   "median": 146.1,
+   "p10": 142.59,
+   "p90": 156.89,
+   "min": 141.9,
+   "max": 188.9
+  },
+  {
+   "id": "web.search_count",
+   "unit": "ms",
+   "n": 100,
+   "dnf": 0,
+   "median": 540.75,
+   "p10": 421.37,
+   "p90": 587.83,
+   "min": 402.1,
+   "max": 663.1
+  },
+  {
+   "id": "web.search_first_result",
+   "unit": "ms",
+   "n": 100,
+   "dnf": 0,
+   "median": 540.65,
+   "p10": 421.36,
+   "p90": 587.81,
+   "min": 402.0,
+   "max": 663.0
+  }
+ ]
+}

@@ -119,6 +119,16 @@ export interface Adapter {
   clickFolder(page: Page, folder: string): Promise<void>;
   /** The folder's first rows are shown. */
   folderReady(folder: string, ctx: RunContext): Ready;
+  /** CSS selector of one message row in the list (web.open_folder_visible checks these). */
+  rowSelector: string;
+  /**
+   * The request that fetches the folder's list (web.open_folder_api). Of the
+   * requests matching it after the click, the first one is taken; with no
+   * match (or no function), the longest request in the window, noted as such.
+   */
+  isListRequest?(req: { method: string; url: string; postData: string }, folder: string, ctx: RunContext): boolean;
+  /** Optional probe returning the product's animation mode as it applies it (for the log). */
+  motionModeProbe?: string;
 
   /** Probe returning {x, y, rowHeight, viewHeight} of the open message list. */
   scrollInfo: Ready;

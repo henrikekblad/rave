@@ -1,0 +1,472 @@
+{
+ "schema": "rave-bench-result/1",
+ "measured_at": "2026-12-27T12:35:06+00:00",
+ "rave_version": "0.27.0",
+ "product": "nextcloud",
+ "product_version": "35.0.4 (AIO 15.3.2)",
+ "setup": "A",
+ "shared_dovecot": true,
+ "publishable": true,
+ "images": [
+  {
+   "name": "dovecot/dovecot:2.4.5-root",
+   "digest": "sha256:aac622a261addbcff0f01dab6e3b46747b08495f4c30a5d7e27bc63b3bd3eeed",
+   "role": "shared",
+   "size_bytes": 253526510,
+   "download_bytes": {
+    "amd64": 65074807,
+    "arm64": 65164469
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-apache:20261218_164617",
+   "digest": "sha256:c606edeccd3e5b653be3894c473161499d621f0f3f4ca4dc2d3a3c4de89d3b22",
+   "role": "product",
+   "size_bytes": 212125767,
+   "download_bytes": {
+    "amd64": 50896068,
+    "arm64": 50177768
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-domaincheck:20261218_164617",
+   "digest": "sha256:39c7dd6d505393def589c394515468228423e4ff1641f2a3563c080203c37a35",
+   "role": "product",
+   "size_bytes": 24275428,
+   "download_bytes": {
+    "amd64": 7189963,
+    "arm64": 7137434
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-eurooffice:20261218_164617",
+   "digest": "sha256:9c951142d34e91119b2fe2a5f446793ba523b3b6b70a7e60bef3f9c37e083887",
+   "role": "product",
+   "size_bytes": 4275196463,
+   "download_bytes": {
+    "amd64": 1050753245,
+    "arm64": 1050246781
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-imaginary:20261218_164617",
+   "digest": "sha256:cb11f1b8308fd1e17c013733d534bbab8e09735e80b5e2f0138b046474a1ae18",
+   "role": "product",
+   "size_bytes": 176758507,
+   "download_bytes": {
+    "amd64": 52054545,
+    "arm64": 49953643
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-nextcloud:20261218_164617",
+   "digest": "sha256:43a5fb59cd75ac8441af8fd603c6133fddbf8710d60de8adb334ab0dcd84e8bf",
+   "role": "product",
+   "size_bytes": 1755098689,
+   "download_bytes": {
+    "amd64": 446619401,
+    "arm64": 442751636
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-notify-push:20261218_164617",
+   "digest": "sha256:8041ba530354af968fd80793f041ff623c3bcc2815cee0f02f2a1a4ecc9068b0",
+   "role": "product",
+   "size_bytes": 21114324,
+   "download_bytes": {
+    "amd64": 5708218,
+    "arm64": 5589288
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-postgresql:20261218_164617",
+   "digest": "sha256:1430f249b54590bea6381fe7303271e13fe4bef3757fc31ed64c7b5a44c2a363",
+   "role": "product",
+   "size_bytes": 451717575,
+   "download_bytes": {
+    "amd64": 124092351,
+    "arm64": 121313234
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-redis:20261218_164617",
+   "digest": "sha256:eb66f0b7bcb56473c9a2dd73e1208f1a2d01b9c9cc7baba4d4e0e4ee117adfe3",
+   "role": "product",
+   "size_bytes": 187688207,
+   "download_bytes": {
+    "amd64": 46988422,
+    "arm64": 46922214
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-talk:20261218_164617",
+   "digest": "sha256:80e1d03c7a3eaca78de17fef419928978ad3eb77c5980373712a01a6495f1712",
+   "role": "product",
+   "size_bytes": 191977319,
+   "download_bytes": {
+    "amd64": 57277780,
+    "arm64": 55870883
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/aio-whiteboard:20261218_164617",
+   "digest": "sha256:ee48b83b4de953848813eee3cc32996945877a3ea223bf56b0fd2c2923e2b43d",
+   "role": "product",
+   "size_bytes": 2690415767,
+   "download_bytes": {
+    "amd64": 714527748,
+    "arm64": 705545929
+   }
+  },
+  {
+   "name": "ghcr.io/nextcloud-releases/all-in-one:20261218_164617",
+   "digest": "sha256:99075bdc948d72c0f910e98aa0abf443ff83377824134224507fa3d089c1c9a0",
+   "role": "product",
+   "size_bytes": 327651568,
+   "download_bytes": {
+    "amd64": 85372981,
+    "arm64": 83148802
+   }
+  }
+ ],
+ "host": {
+  "name": "n150",
+  "cpu": "Intel(R) N150",
+  "cpus": 4,
+  "ram_bytes": 12549210112,
+  "storage": "/dev/sda1 ext4",
+  "kernel": "6.12.122+deb13-cloud-amd64",
+  "docker": "29.10.2",
+  "virtualization": "kvm",
+  "load1_at_start": 0.19
+ },
+ "client": {
+  "cpu": "Intel(R) N150",
+  "browser": "chromium 161.0.8219.4",
+  "device": "desktop",
+  "throttle": 1,
+  "location": "bench host (127.0.0.1)"
+ },
+ "corpus": {
+  "source": "enron_mail_20150507",
+  "source_sha256": "b3da1b3fe0369ec3140bb4fbce94702c33b7da810ec15d718b3fadf5cd748ca7",
+  "manifest_sha256": "593764c6343a7c3981242022302a9ba93568ade8815b7f0a832d1467414526ba",
+  "snapshot_sha256": "76f12187243a7ff6dcbf5406af6f350a45d30a5b51b3c280cc65006ab0628583",
+  "users": 50,
+  "large": 50000,
+  "user_messages": 78465
+ },
+ "settings": {
+  "settle_s": 1800,
+  "idle_s": 600,
+  "interval_s": 5,
+  "iterations": 10,
+  "suites": [
+   "web"
+  ],
+  "max_load": 0.2,
+  "throttle": 1,
+  "users": [
+   1
+  ],
+  "index_wait": "full",
+  "reduced_motion": "reduce",
+  "web_suites": [
+   "folder"
+  ],
+  "pve_guard": true,
+  "max_other_cpu": 0.4,
+  "bench_commit": "181b024d244e"
+ },
+ "runs": 1,
+ "metrics": [
+  {
+   "id": "image.disk_bytes",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 10314019614,
+   "p10": 10314019614.0,
+   "p90": 10314019614.0,
+   "min": 10314019614,
+   "max": 10314019614,
+   "note": "11 image(s), host architecture"
+  },
+  {
+   "id": "image.download_bytes.amd64",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 2641480722,
+   "p10": 2641480722.0,
+   "p90": 2641480722.0,
+   "min": 2641480722,
+   "max": 2641480722,
+   "note": "compressed layers"
+  },
+  {
+   "id": "image.download_bytes.arm64",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 2618657612,
+   "p10": 2618657612.0,
+   "p90": 2618657612.0,
+   "min": 2618657612,
+   "max": 2618657612,
+   "note": "compressed layers"
+  },
+  {
+   "id": "host.other_guests_cpu",
+   "unit": "cores",
+   "n": 1,
+   "dnf": 0,
+   "median": 0.0,
+   "p10": 0.0,
+   "p90": 0.0,
+   "min": 0.0,
+   "max": 0.0
+  },
+  {
+   "id": "server.memory_peak_first_sync",
+   "unit": "bytes",
+   "n": 1,
+   "dnf": 0,
+   "median": 3613319168,
+   "p10": 3613319168.0,
+   "p90": 3613319168.0,
+   "min": 3613319168,
+   "max": 3613319168
+  },
+  {
+   "id": "server.first_sync",
+   "unit": "s",
+   "n": 1,
+   "dnf": 0,
+   "median": 286.898,
+   "p10": 286.898,
+   "p90": 286.898,
+   "min": 286.898,
+   "max": 286.898
+  },
+  {
+   "id": "web.cold_start",
+   "unit": "ms",
+   "n": 10,
+   "dnf": 0,
+   "median": 3302.45,
+   "p10": 3155.7,
+   "p90": 3809.8,
+   "min": 3148.5,
+   "max": 4265.2
+  },
+  {
+   "id": "web.open_folder",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 624.7,
+   "p10": 581.38,
+   "p90": 819.82,
+   "min": 578.1,
+   "max": 1055.9
+  },
+  {
+   "id": "web.open_folder_api",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 173.176,
+   "p10": 160.502,
+   "p90": 296.608,
+   "min": 159.411,
+   "max": 567.392
+  },
+  {
+   "id": "web.open_folder_api_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 562.637,
+   "p10": 562.637,
+   "p90": 562.637,
+   "min": 562.637,
+   "max": 562.637
+  },
+  {
+   "id": "web.open_folder_api_wait",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 171.666,
+   "p10": 157.954,
+   "p90": 290.51,
+   "min": 156.032,
+   "max": 559.564
+  },
+  {
+   "id": "web.open_folder_api_wait_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 561.373,
+   "p10": 561.373,
+   "p90": 561.373,
+   "min": 561.373,
+   "max": 561.373
+  },
+  {
+   "id": "web.open_folder_before_api",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 83.67,
+   "p10": 76.797,
+   "p90": 104.665,
+   "min": 69.915,
+   "max": 104.834
+  },
+  {
+   "id": "web.open_folder_before_api_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 79.042,
+   "p10": 79.042,
+   "p90": 79.042,
+   "min": 79.042,
+   "max": 79.042
+  },
+  {
+   "id": "web.open_folder_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 976.1,
+   "p10": 976.1,
+   "p90": 976.1,
+   "min": 976.1,
+   "max": 976.1
+  },
+  {
+   "id": "web.open_folder_render",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 346.935,
+   "p10": 330.595,
+   "p90": 402.387,
+   "min": 318.355,
+   "max": 461.973
+  },
+  {
+   "id": "web.open_folder_render_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 334.421,
+   "p10": 334.421,
+   "p90": 334.421,
+   "min": 334.421,
+   "max": 334.421
+  },
+  {
+   "id": "web.open_folder_visible",
+   "unit": "ms",
+   "n": 9,
+   "dnf": 0,
+   "median": 624.8,
+   "p10": 581.5,
+   "p90": 819.94,
+   "min": 578.3,
+   "max": 1056.1
+  },
+  {
+   "id": "web.open_folder_visible_first",
+   "unit": "ms",
+   "n": 1,
+   "dnf": 0,
+   "median": 976.5,
+   "p10": 976.5,
+   "p90": 976.5,
+   "min": 976.5,
+   "max": 976.5
+  }
+ ],
+ "components": [
+  "aio 15.3.2",
+  "nextcloud 35.0.4",
+  "app activity 8.0.0",
+  "app admin_audit 2.0.0",
+  "app appstore 2.0.0",
+  "app bruteforcesettings 8.0.0",
+  "app calendar 6.7.2",
+  "app circles 35.0.0",
+  "app cloud_federation_api 2.0.0",
+  "app comments 2.0.0",
+  "app contacts 8.10.2",
+  "app contactsinteraction 2.0.0",
+  "app dashboard 8.0.0",
+  "app dav 2.0.1",
+  "app deck 1.19.4",
+  "app eurooffice 11.0.7",
+  "app federatedfilesharing 2.0.0",
+  "app federation 2.0.0",
+  "app files 3.0.0",
+  "app files_downloadlimit 5.3.0",
+  "app files_lock 35.0.1",
+  "app files_pdfviewer 8.0.0",
+  "app files_reminders 2.0.0",
+  "app files_sharing 2.0.1",
+  "app files_trashbin 2.0.0",
+  "app files_versions 2.0.0",
+  "app firstrunwizard 8.0.0",
+  "app logreader 8.0.0",
+  "app lookup_server_connector 2.0.0",
+  "app mail 5.13.8",
+  "app nextcloud-aio 0.9.0",
+  "app nextcloud_announcements 7.0.0",
+  "app notes 6.1.2",
+  "app notifications 8.0.2",
+  "app notify_push 1.5.1",
+  "app oauth2 2.0.0",
+  "app office 1.1.0",
+  "app password_policy 7.0.0",
+  "app photos 8.0.0",
+  "app privacy 7.0.0",
+  "app profile 2.0.0",
+  "app provisioning_api 2.0.0",
+  "app recommendations 8.0.0",
+  "app related_resources 6.0.0",
+  "app serverinfo 7.0.0",
+  "app settings 2.0.0",
+  "app sharebymail 2.0.0",
+  "app sharing 1.0.5",
+  "app spreed 25.0.10",
+  "app support 7.0.0",
+  "app survey_client 7.0.0",
+  "app systemtags 2.0.0",
+  "app tasks 0.18.1",
+  "app text 9.0.3",
+  "app theming 3.0.0",
+  "app twofactor_backupcodes 2.0.0",
+  "app twofactor_totp 17.1.0",
+  "app updatenotification 2.0.0",
+  "app user_status 2.0.0",
+  "app viewer 8.0.0",
+  "app weather_status 2.0.0",
+  "app webhook_listeners 2.0.0",
+  "app whiteboard 2.1.3",
+  "app workflowengine 3.0.0",
+  "container nextcloud-aio-apache ghcr.io/nextcloud-releases/aio-apache:20261218_164617",
+  "container nextcloud-aio-database ghcr.io/nextcloud-releases/aio-postgresql:20261218_164617",
+  "container nextcloud-aio-eurooffice ghcr.io/nextcloud-releases/aio-eurooffice:20261218_164617",
+  "container nextcloud-aio-imaginary ghcr.io/nextcloud-releases/aio-imaginary:20261218_164617",
+  "container nextcloud-aio-mastercontainer ghcr.io/nextcloud-releases/all-in-one:20261218_164617",
+  "container nextcloud-aio-nextcloud ghcr.io/nextcloud-releases/aio-nextcloud:20261218_164617",
+  "container nextcloud-aio-notify-push ghcr.io/nextcloud-releases/aio-notify-push:20261218_164617",
+  "container nextcloud-aio-redis ghcr.io/nextcloud-releases/aio-redis:20261218_164617",
+  "container nextcloud-aio-talk ghcr.io/nextcloud-releases/aio-talk:20261218_164617",
+  "container nextcloud-aio-whiteboard ghcr.io/nextcloud-releases/aio-whiteboard:20261218_164617"
+ ]
+}

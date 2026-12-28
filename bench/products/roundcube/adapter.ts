@@ -99,6 +99,9 @@ export const adapter: Adapter = {
   product: "roundcube",
   defaultBase: `http://127.0.0.1:${process.env.BENCH_RC_PORT || 3002}`,
   probes: { rowsShown, searchHit, searchCount, searchCountText, messageShown, hasLoginForm },
+  rowSelector: "#messagelist tbody tr.message",
+  // The list comes from ?_task=mail&_action=list&_mbox=<folder>&_remote=1.
+  isListRequest: (r, folder) => /[?&]_action=list(&|$)/.test(r.url) && new URL(r.url).searchParams.get("_mbox") === folder,
   // session_lifetime is 10 minutes in Roundcube's defaults.
   renewSession: true,
   scrollUnsupported: "paged list (50 rows a page, Roundcube's default): no continuous scroll",
