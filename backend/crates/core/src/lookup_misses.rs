@@ -1,5 +1,6 @@
 //! Per user: logins asked for when sharing (a file or folder,
-//! `routes::files_share`; a calendar, `calendar::sharing`) that could not be
+//! the server's `routes::files_share`; a calendar, rave-calendar-app's
+//! `calendar::sharing`) that could not be
 //! shared with. Past [`MISSES`] in [`WINDOW`] every lookup is refused for a
 //! while, so a user cannot test which logins exist on the server; sharing
 //! with people who are there is never counted.

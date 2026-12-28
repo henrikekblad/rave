@@ -25,6 +25,8 @@
 //! - [`events`]: the real-time event bus and its events (the WebSocket's),
 //!   with an observer for Web Push.
 //! - [`lang`]: the language of a user's pushes, cached per user.
+//! - [`lookup_misses`]: logins asked for when sharing that could not be
+//!   shared with, counted per user (calendars and Files).
 //! - [`folder_cipher`]: the folder ids the web sees (a folder name sealed
 //!   with the session's folder key).
 //! - [`secret_box`]: stored secrets sealed with a key per purpose, bound to
@@ -41,7 +43,8 @@
 //! `crate::routes::{Routes, Demo, RateLimits}`, `crate::calendar::http`,
 //! `crate::auth::app_tokens`, `crate::shared_mailbox::agents::load`,
 //! `crate::realtime::events`, `crate::push_text::{lang_for, forget, supported}`,
-//! `crate::auth::session`, `crate::auth::csrf`, `crate::data_lock`). The sessions' store, the
+//! `crate::auth::session`, `crate::auth::csrf`, `crate::data_lock`,
+//! `crate::sharing::lookup_misses`). The sessions' store, the
 //! sign-in, the session check itself (the server installs it with
 //! [`routes::install_auth_guard`]), Web Push (the event bus's observer) and
 //! the services (`AppServices`) stay in the server.
@@ -61,6 +64,7 @@ pub mod http;
 pub mod key_file;
 pub mod lang;
 pub mod link_proxy;
+pub mod lookup_misses;
 pub mod pgp_keyserver;
 pub mod rate_limits;
 #[cfg(any(test, feature = "test-support"))]
