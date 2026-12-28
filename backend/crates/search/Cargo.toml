@@ -63,6 +63,8 @@ heic = ["rave-decode/heic"]
 test-support = ["rave-decode/test-support", "dep:base64", "dep:cfb", "dep:figment", "dep:flate2", "dep:image", "dep:lopdf", "dep:tempfile", "dep:zip"]
 
 [dev-dependencies]
+# AppConfig::test_defaults for the tests run on their own (`cargo test -p rave-search`).
+rave-core = { workspace = true, features = ["test-support"] }
 rave-decode = { workspace = true, features = ["test-support"] }
 # The test databases (rave-db's user_data).
 rave-db = { workspace = true, features = ["test-support"] }
