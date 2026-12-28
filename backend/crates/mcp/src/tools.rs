@@ -357,8 +357,7 @@ const OWN_TEXT_CODES: &[&str] = &[
     crate::error::codes::CONTACT_ADDRESS_TAKEN,
     crate::error::codes::CALENDAR_CONFLICT,
     crate::error::codes::CALENDAR_NOT_ORGANIZER,
-    // The server's `calendar::subscriptions::api_codes::READ_ONLY`.
-    "CALENDAR_READ_ONLY",
+    rave_sync::calendar::subscriptions::api_codes::READ_ONLY,
 ];
 
 /// A handler's answer as JSON, or its error. A handler's message can quote

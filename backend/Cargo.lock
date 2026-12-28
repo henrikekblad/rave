@@ -5658,6 +5658,7 @@ dependencies = [
  "rave-db",
  "rave-mail",
  "rave-search",
+ "rave-sync",
  "rave-tasks",
  "rusqlite",
  "serde",
