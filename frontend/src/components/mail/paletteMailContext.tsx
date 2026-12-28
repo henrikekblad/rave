@@ -106,6 +106,8 @@ export interface SelectionContextActions {
   archive?: () => void;
   delete: () => void;
   spam?: () => void;
+  /** Some of the selection is in a spam folder: back to the inbox. */
+  notJunk?: () => void;
   markRead: () => void;
   markUnread: () => void;
   star: () => void;
@@ -119,6 +121,7 @@ export interface SelectionContextActions {
 /** Offer the selection's actions to the palette (nothing selected: none). */
 export function usePaletteSelectionContext(actions: SelectionContextActions | null): void {
   const t = useTranslations("bulk");
+  const tr = useTranslations("reader.actions");
   const tm = useTranslations("mute");
   const tl = useTranslations("mailList");
   const tp = useTranslations("commandPalette");
@@ -129,6 +132,7 @@ export function usePaletteSelectionContext(actions: SelectionContextActions | nu
       ...(a.archive ? [{ id: "archive", label: tl("archive"), icon: <Archive className={icon} />, shortcut: "archive" as const, run: a.archive }] : []),
       { id: "delete", label: t("delete"), keywords: [en.bulk.delete], icon: <Trash2 className={icon} />, shortcut: "delete", run: a.delete },
       ...(a.spam ? [{ id: "spam", label: t("markAsJunk"), keywords: [en.bulk.markAsJunk], icon: <ShieldOff className={icon} />, shortcut: "spam" as const, run: a.spam }] : []),
+      ...(a.notJunk ? [{ id: "notJunk", label: tr("notJunk"), keywords: [en.reader.actions.notJunk], icon: <ShieldCheck className={icon} />, run: a.notJunk }] : []),
       { id: "markRead", label: t("markAsRead"), keywords: [en.bulk.markAsRead], icon: <MailOpen className={icon} />, shortcut: "markRead", run: a.markRead },
       { id: "markUnread", label: t("markAsUnread"), keywords: [en.bulk.markAsUnread], icon: <Mail className={icon} />, shortcut: "markUnread", run: a.markUnread },
       { id: "star", label: t("star"), keywords: [en.bulk.star], icon: <Star className={icon} />, shortcut: "star", run: a.star },

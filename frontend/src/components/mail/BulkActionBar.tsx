@@ -17,6 +17,7 @@ import {
   Bell,
   BellOff,
   ShieldOff,
+  ShieldCheck,
   Minus,
   FileArchive,
   MoreHorizontal,
@@ -59,6 +60,7 @@ export function BulkActionBar() {
   const tm = useTranslations("mute");
   const tx = useTranslations("mboxExport");
   const ts = useTranslations("sharedMail");
+  const tr = useTranslations("reader.actions");
   const demo = useDemo();
   const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
@@ -90,6 +92,8 @@ export function BulkActionBar() {
     handleBulkUntag: removeTag,
     canSpam,
     handleSpam,
+    canNotJunk,
+    handleNotJunk,
     allMatching,
     matchingCount,
     canSnooze,
@@ -187,6 +191,7 @@ export function BulkActionBar() {
       : []),
     ...(canAssign ? [{ key: "assign", label: ts("assignEllipsis"), icon: <UserPlus className="size-4" />, onSelect: pick(() => void handleAssign()) }] : []),
     ...(canSpam ? [{ key: "spam", label: t("markAsJunk"), icon: <ShieldOff className="size-4" />, onSelect: pick(handleSpam) }] : []),
+    ...(canNotJunk ? [{ key: "notJunk", label: tr("notJunk"), icon: <ShieldCheck className="size-4" />, onSelect: pick(handleNotJunk) }] : []),
     ...(!demo
       ? [{ key: "mbox", label: tx("exportSelected"), icon: <FileArchive className="size-4" />, onSelect: pick(() => {
           handleExportMbox();
@@ -287,6 +292,15 @@ export function BulkActionBar() {
         <ActionTooltip label={t("markAsJunk")}>
           <button type="button" aria-label={t("markAsJunk")} disabled={isBusy} onClick={handleSpam} className={actionClass}>
             <ShieldOff className="size-4" />
+          </button>
+        </ActionTooltip>
+      )}
+
+      {/* Not junk (selected mail in a spam folder, back to its inbox) */}
+      {canNotJunk && (
+        <ActionTooltip label={tr("notJunkHint")}>
+          <button type="button" aria-label={tr("notJunk")} disabled={isBusy} onClick={handleNotJunk} className={actionClass}>
+            <ShieldCheck className="size-4" />
           </button>
         </ActionTooltip>
       )}

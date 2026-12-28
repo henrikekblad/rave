@@ -4244,6 +4244,8 @@
     "archivedCount": "{count, plural, other {已归档 # 封邮件}}",
     "trashedCount": "{count, plural, other {已将 # 封邮件移到回收站}}",
     "spamCount": "{count, plural, other {已将 # 封邮件标为垃圾邮件}}",
+    "notJunkCount": "{count, plural, other {已将 # 封邮件移回收件箱}}",
+    "sendersUnjunked": "{count, plural, other {来自 # 个发件人的邮件不再进入垃圾邮件文件夹}}",
     "movedCount": "{count, plural, other {已将 # 封邮件移动到 {folder}}}",
     "moreActions": "更多操作",
     "snoozeMore": "稍后提醒…",

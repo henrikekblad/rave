@@ -13,6 +13,7 @@ import {
   MailOpen,
   Minus,
   MoreVertical,
+  ShieldCheck,
   ShieldOff,
   Star,
   Tag,
@@ -61,6 +62,7 @@ export function SelectionAppBar() {
   const tc = useTranslations("common");
   const tx = useTranslations("mboxExport");
   const tsm = useTranslations("sharedMail");
+  const tr = useTranslations("reader.actions");
   const demo = useDemo();
   const [panel, setPanel] = useState<Panel | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -228,6 +230,12 @@ export function SelectionAppBar() {
                   <button type="button" role="menuitem" data-menu-item onClick={run(actions.handleSpam)} className={itemClass}>
                     <ShieldOff className="size-4" />
                     {t("markAsJunk")}
+                  </button>
+                )}
+                {actions.canNotJunk && (
+                  <button type="button" role="menuitem" data-menu-item onClick={run(actions.handleNotJunk)} className={itemClass}>
+                    <ShieldCheck className="size-4" />
+                    {tr("notJunk")}
                   </button>
                 )}
                 <button type="button" role="menuitem" data-menu-item onClick={() => setPanel("tags")} className={itemClass}>

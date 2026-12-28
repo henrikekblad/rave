@@ -4244,6 +4244,8 @@
     "archivedCount": "{count, plural, one {# melding arkivert} other {# meldinger arkivert}}",
     "trashedCount": "{count, plural, one {# melding flyttet til papirkurven} other {# meldinger flyttet til papirkurven}}",
     "spamCount": "{count, plural, one {# melding merket som søppelpost} other {# meldinger merket som søppelpost}}",
+    "notJunkCount": "{count, plural, one {# melding flyttet tilbake til Innboks} other {# meldinger flyttet tilbake til Innboks}}",
+    "sendersUnjunked": "{count, plural, one {E-post fra # avsender sendes ikke lenger til Søppelpost} other {E-post fra # avsendere sendes ikke lenger til Søppelpost}}",
     "movedCount": "{count, plural, one {# melding flyttet til {folder}} other {# meldinger flyttet til {folder}}}",
     "moreActions": "Flere handlinger",
     "snoozeMore": "Utsett…",

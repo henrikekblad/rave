@@ -4244,6 +4244,8 @@
     "archivedCount": "{count, plural, one {# message archived} other {# messages archived}}",
     "trashedCount": "{count, plural, one {# message moved to the trash} other {# messages moved to the trash}}",
     "spamCount": "{count, plural, one {# message marked as junk} other {# messages marked as junk}}",
+    "notJunkCount": "{count, plural, one {# message moved back to the Inbox} other {# messages moved back to the Inbox}}",
+    "sendersUnjunked": "{count, plural, one {Mail from # sender is no longer sent to Spam} other {Mail from # senders is no longer sent to Spam}}",
     "movedCount": "{count, plural, one {# message moved to {folder}} other {# messages moved to {folder}}}",
     "moreActions": "More actions",
     "snoozeMore": "Snooze…",

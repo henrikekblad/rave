@@ -4244,6 +4244,8 @@
     "archivedCount": "{count, plural, one {# bericht gearchiveerd} other {# berichten gearchiveerd}}",
     "trashedCount": "{count, plural, one {# bericht naar de prullenbak verplaatst} other {# berichten naar de prullenbak verplaatst}}",
     "spamCount": "{count, plural, one {# bericht als spam gemarkeerd} other {# berichten als spam gemarkeerd}}",
+    "notJunkCount": "{count, plural, one {# bericht teruggezet naar Inbox} other {# berichten teruggezet naar Inbox}}",
+    "sendersUnjunked": "{count, plural, one {E-mail van # afzender gaat niet meer naar Spam} other {E-mail van # afzenders gaat niet meer naar Spam}}",
     "movedCount": "{count, plural, one {# bericht verplaatst naar {folder}} other {# berichten verplaatst naar {folder}}}",
     "moreActions": "Meer acties",
     "snoozeMore": "Snoozen…",

@@ -4244,6 +4244,8 @@
     "archivedCount": "{count, plural, one {# viesti arkistoitu} other {# viestiä arkistoitu}}",
     "trashedCount": "{count, plural, one {# viesti siirretty roskakoriin} other {# viestiä siirretty roskakoriin}}",
     "spamCount": "{count, plural, one {# viesti merkitty roskapostiksi} other {# viestiä merkitty roskapostiksi}}",
+    "notJunkCount": "{count, plural, one {# viesti siirretty takaisin Saapuneet-kansioon} other {# viestiä siirretty takaisin Saapuneet-kansioon}}",
+    "sendersUnjunked": "{count, plural, one {Postia # lähettäjältä ei enää siirretä roskapostiin} other {Postia # lähettäjältä ei enää siirretä roskapostiin}}",
     "movedCount": "{count, plural, one {# viesti siirretty kansioon {folder}} other {# viestiä siirretty kansioon {folder}}}",
     "moreActions": "Lisää toimintoja",
     "snoozeMore": "Torkuta…",

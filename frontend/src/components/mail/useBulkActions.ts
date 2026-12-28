@@ -21,7 +21,8 @@ import { useSnoozeWithUndo, useUnsnoozeNow } from "./SnoozeMenu";
 import { mutedKey, useMutedMessages, useMuteWithUndo, useUnmuteNow } from "@/hooks/useMute";
 import { translate, useTranslations } from "@/lib/i18n";
 import { isCursorSelection, isSingleMessageSelection, rememberUndo, takeImplicitSelection, useShortcutHandlers } from "@/lib/shortcuts/handlers";
-import { findSpecialFolder } from "@/lib/swipe";
+import { findInbox, findSpecialFolder } from "@/lib/swipe";
+import { useUnblockSenders } from "@/hooks/useFilters";
 import { isTrashFolder } from "@/lib/folders";
 import type { BulkMessageOpResponse } from "@/types/generated/BulkMessageOpResponse";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
@@ -98,6 +99,7 @@ function present({ groups, missing }: Selection): [string, number[]][] {
 export function useBulkActions(openers: BulkMenuOpeners) {
   const t = useTranslations("bulk");
   const tc = useTranslations("common");
+  const tt = useTranslations("reader.toasts");
   // Tag lists and search results span folders: their selection keys carry the folder.
   const acrossFolders = useUiStore(selectsAcrossFolders);
   const selectedUids = useUiStore((s) => s.selectedMessageUids);
@@ -131,6 +133,7 @@ export function useBulkActions(openers: BulkMenuOpeners) {
   const bulkRemoveTag = useBulkRemoveTag();
   const reportSpam = useReportSpam();
   const reportHam = useReportHam();
+  const unblockSenders = useUnblockSenders();
   const snoozedFolder = useSnoozedFolder();
   const snoozeWithUndo = useSnoozeWithUndo();
   const unsnoozeNow = useUnsnoozeNow();
@@ -467,6 +470,40 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     );
   };
 
+  // Not junk (#184): the selected mail in a spam folder back to its own
+  // mailbox's inbox (a shared mailbox's own, never the user's), telling the
+  // spam filter it is not spam and no longer sending its senders to Spam, as
+  // a single message's Not junk does. Mail elsewhere in the selection stays.
+  // Undo moves it back and tells the filter it is spam after all. For all
+  // matching the move alone, as Spam's (only over the spam folder's own list,
+  // so mail from other folders a search found never goes to the inbox).
+  const inSpam = (folder: string) => spamOf(folder) === folder;
+  const notJunkOf = (folder: string) => (inSpam(folder) ? findInbox(folders, folder) : folder);
+  const matchingSpamFolder = matchingSet && "folder" in matchingSet && inSpam(matchingSet.folder) ? matchingSet.folder : null;
+  const canNotJunk = leaves(notJunkOf) && (!allMatching || matchingSpamFolder !== null);
+  const handleNotJunk = () => {
+    if (!canNotJunk) return;
+    if (allMatching) {
+      const inbox = matchingSpamFolder && findInbox(folders, matchingSpamFolder);
+      return inbox ? runOnAllMatching({ action: "move", to: inbox }) : undefined;
+    }
+    const senders = unblockSenders.sendersOf(selectedMessages.filter(({ folder }) => inSpam(folder)));
+    void moveEachTo(
+      notJunkOf,
+      (count) => t("notJunkCount", { count }),
+      (selection) => {
+        for (const [folder, uids] of present(selection)) {
+          if (inSpam(folder)) for (const uid of uids) reportHam.mutate({ folder, uid });
+        }
+        void unblockSenders.unblock(senders).then((changed) => {
+          if (changed.length === 1) toast(tt("senderUnjunked", { sender: changed[0] }));
+          else if (changed.length > 1) toast(t("sendersUnjunked", { count: changed.length }));
+        });
+      },
+      (folder, uid) => reportSpam.mutate({ folder, uid }),
+    );
+  };
+
   const handleBulkTag = (tagId: string) => {
     if (allMatching) return runOnAllMatching({ action: "tag", tagId });
     bulkAddTag.mutate({ tagId, messages: selectedMessages });
@@ -573,6 +610,7 @@ export function useBulkActions(openers: BulkMenuOpeners) {
           archive: canArchive ? handleArchive : undefined,
           delete: handleDelete,
           spam: canSpam ? handleSpam : undefined,
+          notJunk: canNotJunk ? handleNotJunk : undefined,
           markRead: handleMarkRead,
           markUnread: handleMarkUnread,
           star: handleStar,
@@ -606,6 +644,8 @@ export function useBulkActions(openers: BulkMenuOpeners) {
     handleBulkUntag,
     canSpam,
     handleSpam,
+    canNotJunk,
+    handleNotJunk,
     canSnooze,
     canUnsnooze,
     handleSnooze,

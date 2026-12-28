@@ -4244,6 +4244,8 @@
     "archivedCount": "{count, plural, one {# Nachricht archiviert} other {# Nachrichten archiviert}}",
     "trashedCount": "{count, plural, one {# Nachricht in den Papierkorb verschoben} other {# Nachrichten in den Papierkorb verschoben}}",
     "spamCount": "{count, plural, one {# Nachricht als Spam markiert} other {# Nachrichten als Spam markiert}}",
+    "notJunkCount": "{count, plural, one {# Nachricht zurück in den Posteingang verschoben} other {# Nachrichten zurück in den Posteingang verschoben}}",
+    "sendersUnjunked": "{count, plural, one {E-Mails von # Absender gehen nicht mehr in Spam} other {E-Mails von # Absendern gehen nicht mehr in Spam}}",
     "movedCount": "{count, plural, one {# Nachricht nach {folder} verschoben} other {# Nachrichten nach {folder} verschoben}}",
     "moreActions": "Weitere Aktionen",
     "snoozeMore": "Zurückstellen…",

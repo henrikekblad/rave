@@ -22,6 +22,10 @@ vi.mock("@/hooks/useFolders", () => ({
   useFolders: () => ({ data: { folders: [{ name: "INBOX" }, { name: "Archive" }, { name: "Work" }, { name: "Trash" }] } }),
 }));
 vi.mock("@/hooks/useSpamReport", () => ({ useReportSpam: () => ({ mutate: vi.fn() }), useReportHam: () => ({ mutate: vi.fn() }) }));
+vi.mock("@/hooks/useFilters", async (orig) => ({
+  ...(await orig<typeof import("@/hooks/useFilters")>()),
+  useUnblockSenders: () => ({ sendersOf: () => [], unblock: async () => [] }),
+}));
 vi.mock("@/hooks/useBulkJobs", () => ({
   useCurrentMatchingSet: () => null,
   useMatchingCount: () => ({ data: undefined }),
