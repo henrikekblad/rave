@@ -3,7 +3,7 @@
 use rave_fetch::activity_log;
 mod app;
 mod calendar;
-mod caldav_server;
+use rave_calendar_app::caldav_server;
 mod carddav_server;
 use rave_core::client_ip;
 use rave_core::config;

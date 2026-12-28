@@ -12,6 +12,12 @@
 //!   ([`calendar::errors`]).
 //! - [`booking`]: booking pages and calendar share links (#263): pages,
 //!   slots, bookings and their mails, the limits per page and address.
+//! - [`caldav_server`]: Rave as a CalDAV server (#15) for phones and
+//!   desktop calendar apps, below `/dav/principals/` and `/dav/calendars/`
+//!   ([`caldav_server::handle`]), and `/.well-known/caldav`
+//!   ([`caldav_server::well_known`]); the server's `/dav` dispatcher checks
+//!   the app password and calls in. A meeting a client writes is sent with
+//!   the user's kept login (`rave_app::Services::logins`).
 //! - [`web`]: the routes of `/api/calendar` ([`web::calendar`]) and of
 //!   booking pages, share links and My bookings, with their public side
 //!   ([`web::booking`]).
@@ -22,7 +28,8 @@
 //!   `rave_app::Services::logins`.
 //!
 //! The server re-exports these at their old paths (`crate::calendar`,
-//! `crate::booking`, `crate::routes::{calendar, booking}`, merged in
+//! `crate::booking`, `crate::caldav_server`,
+//! `crate::routes::{calendar, booking}`, merged in
 //! `app_routes`), installs the host
 //! (`hosts::install_all`) and starts what runs in the background
 //! (`calendar::scheduling::configure`, `scheduling::shared::set_env`,
@@ -32,6 +39,7 @@
 //! server's paths.
 
 pub mod booking;
+pub mod caldav_server;
 pub mod calendar;
 pub mod host;
 pub mod web;
@@ -54,7 +62,15 @@ pub(crate) use rave_core::routes;
 /// The user's activity log (rave-fetch), as `crate::activity_log` like in the server.
 pub(crate) use rave_fetch::activity_log;
 
-/// The signed-in session (rave-core), as `crate::auth::session` like in the server.
+/// The signed-in session and app passwords (rave-core), as
+/// `crate::auth::{session, app_tokens}` like in the server.
 pub(crate) mod auth {
-    pub(crate) use rave_core::session;
+    pub(crate) use rave_core::{app_tokens, session};
 }
+
+/// The configuration (rave-core), as `crate::config` like in the server.
+pub(crate) use rave_core::config;
+/// WebDAV's XML and namespaces (rave-sync), as `crate::dav` like in the server.
+pub(crate) use rave_sync::dav;
+/// WebDAV paths and XML (rave-files), as `crate::webdav` like in the server.
+pub(crate) use rave_files::webdav;

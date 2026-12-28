@@ -140,7 +140,7 @@ async fn dispatch(services: AppServices, tokens: Arc<AppTokenState>, ip: IpAddr,
         if !may_calendars {
             return StatusCode::FORBIDDEN.into_response();
         }
-        return crate::caldav_server::handle(services, token, req).await;
+        return crate::caldav_server::handle(services.base(), token, req).await;
     }
     if carddav || principals {
         if !may_contacts {

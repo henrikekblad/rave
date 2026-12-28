@@ -27,7 +27,7 @@ use crate::calendar::scheduling::{self, deliver::Mode, held, own::OwnEvent};
 /// SCHEDULE-STATUS written (rave-calendar-app).
 use crate::calendar::scheduling::held::record_status;
 use crate::calendar::sharing;
-use crate::app::AppServices;
+use rave_app::Services;
 
 /// Sent to the outbox.
 const STATUS_SENT: &str = held::SENT;
@@ -68,39 +68,38 @@ pub fn has_guests(ics: Option<&str>) -> bool {
 
 /// A client wrote an event: Rave tells its guests. `true` when the stored
 /// object changed (SCHEDULE-STATUS written): the client must fetch it again.
-pub async fn on_event_changed(services: &AppServices, token: &VerifiedToken, change: Change) -> bool {
+pub async fn on_event_changed(services: &Services, token: &VerifiedToken, change: Change) -> bool {
     if change.quiet || !(has_guests(change.before.as_deref()) || has_guests(change.after.as_deref())) {
         return false;
     }
-    let base = services.base();
     let share = match &change.place {
         Place::Shared(s) => Some(s.clone()),
         Place::Own => None,
     };
-    let logins = services.logins();
+    let logins = &services.logins;
     let (session, mode) = match logins.agent_session(token, &services.config) {
         Some(session) => {
             // What waits from earlier changes goes first; if some of it still
             // must wait (a limit), this change waits behind it.
-            let settled = held::settle(&base, &token.user_hash, Some(&session)).await;
+            let settled = held::settle(services, &token.user_hash, Some(&session)).await;
             let mode = if settled.waiting > 0 { Mode::Hold { share } } else { Mode::Now };
             (session, mode)
         }
         None => {
             tracing::info!("CalDAV: a meeting changed and no mail login is kept: its invitations wait for the next sign-in");
-            held::settle(&base, &token.user_hash, None).await;
+            held::settle(services, &token.user_hash, None).await;
             (logins.login_less_session(token, &services.config), Mode::Hold { share })
         }
     };
     let me = crate::calendar::events::my_addresses(&services.db_pool_manager, &session).await;
     let outcome = match &change.place {
         Place::Own => {
-            scheduling::schedule_object(&base, &session, change.before.as_deref(), change.after.as_deref(), &change.master_id, &me, &mode).await
+            scheduling::schedule_object(services, &session, change.before.as_deref(), change.after.as_deref(), &change.master_id, &me, &mode).await
         }
-        Place::Shared(share) => match sharing::resolve(&sharing::Env::of(&base), &token.user_hash, share).await {
+        Place::Shared(share) => match sharing::resolve(&sharing::Env::of(services), &token.user_hash, share).await {
             Ok(shared) => {
                 let after: Vec<String> = change.after.is_some().then(|| change.master_id.clone()).into_iter().collect();
-                scheduling::shared::schedule_member(&base, &session, &shared, change.before_event, &after, &me, &mode).await
+                scheduling::shared::schedule_member(services, &session, &shared, change.before_event, &after, &me, &mode).await
             }
             Err(_) => None,
         },

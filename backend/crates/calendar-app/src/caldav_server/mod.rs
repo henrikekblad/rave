@@ -1,8 +1,9 @@
 //! Rave as a CalDAV server (#15) for phones and desktop calendar apps
 //! (DAVx⁵, iOS/macOS Calendar, Thunderbird): the user's own calendars and
 //! those shared with them, two-way. VEVENT only (no tasks; contacts are
-//! `crate::carddav_server`'s, which shares the principal: it gets an
-//! `addressbook-home-set` when the app password reaches contacts too).
+//! the server's CardDAV server's (`carddav_server`), which shares the
+//! principal: it gets an `addressbook-home-set` when the app password
+//! reaches contacts too).
 //!
 //! ```text
 //! /.well-known/caldav                    301 -> {base}/dav/
@@ -19,7 +20,8 @@
 //!
 //! - **Auth**: HTTP Basic, the login and an app password with
 //!   [`SCOPE_CALENDAR_DAV`] (Settings → Apps & access, *Calendars on my
-//!   phone*), checked by `crate::webdav` before this module is reached; the
+//!   phone*), checked by the server's `/dav` dispatcher (`webdav`), which
+//!   calls [`handle`], before this module is reached; the
 //!   account password never works, so two-step verification and SSO-only
 //!   accounts hold. `{login}` must be the token's login (else 404).
 //! - **Shared calendars** are reached only through
@@ -72,7 +74,7 @@ use crate::auth::app_tokens::VerifiedToken;
 use crate::calendar::sharing::{self, ShareError};
 use crate::dav::escape;
 use crate::db::calendar::UpdateEvent;
-use crate::app::AppServices;
+use rave_app::Services;
 use crate::webdav::xml::{self as wx, Name, Propfind};
 use ical_map::{Fields, Projected, Refusal};
 use xml::{APPLE, CALDAV, CS};
@@ -137,6 +139,18 @@ fn enc(s: &str) -> String {
 /// The principal URL of a login.
 pub fn principal_href(base: &str, login: &str) -> String {
     format!("{base}/dav/principals/{}/", enc(login))
+}
+
+/// The address-book home of a login: the CardDAV server's (in the server,
+/// which takes its own from here), named on the principal.
+pub fn addressbook_home_href(base: &str, login: &str) -> String {
+    format!("{base}/dav/addressbooks/{}/", enc(login))
+}
+
+/// The address-book home for the principal: when the CardDAV server is on
+/// and the app password reaches contacts.
+fn addressbook_home_for(config: &crate::config::AppConfig, token: &VerifiedToken, base: &str) -> Option<String> {
+    (config.carddav_server_on() && crate::auth::app_tokens::is_carddav(&token.scope)).then(|| addressbook_home_href(base, &token.login))
 }
 
 // ---------------------------------------------------------------------------
@@ -422,13 +436,13 @@ const PRIV_FREEBUSY: &str = "<D:privilege><C:read-free-busy/></D:privilege>";
 const PRIV_WRITE: &str = "<D:privilege><D:write/></D:privilege><D:privilege><D:write-content/></D:privilege><D:privilege><D:write-properties/></D:privilege><D:privilege><D:bind/></D:privilege><D:privilege><D:unbind/></D:privilege>";
 
 struct Ctx {
-    services: AppServices,
+    services: Services,
     login: String,
     user_hash: String,
     base: String,
     /// The app password (scheduling sends as its user).
     token: VerifiedToken,
-    /// The address-book home (`crate::carddav_server`), on the principal
+    /// The address-book home ([`addressbook_home_href`]), on the principal
     /// when the app password reaches contacts too.
     contacts_home: Option<String>,
 }
@@ -466,7 +480,7 @@ impl Ctx {
     }
 
     fn env(&self) -> sharing::Env {
-        sharing::Env::of(&self.services.base())
+        sharing::Env::of(&self.services)
     }
 
     fn live(kind: &Kind) -> Vec<Name> {
@@ -623,7 +637,7 @@ fn write_all(responses: &[wx::Response], extra: &str) -> String {
 
 /// A request below `/dav/principals/` or `/dav/calendars/`, its app
 /// password checked (scope `calendar:dav`) by `crate::webdav`.
-pub async fn handle(services: AppServices, token: VerifiedToken, req: Request) -> Response {
+pub async fn handle(services: Services, token: VerifiedToken, req: Request) -> Response {
     let Some(_slot) = rate::in_flight().enter(&token.id) else {
         let mut res = StatusCode::TOO_MANY_REQUESTS.into_response();
         res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
@@ -637,7 +651,7 @@ pub async fn handle(services: AppServices, token: VerifiedToken, req: Request) -
     let base = services.config.base_path.as_deref().unwrap_or_default().trim_end_matches('/').to_string();
     let path = req.uri().path().to_string();
     let Some(target) = target(&path, &token.login) else { return StatusCode::NOT_FOUND.into_response() };
-    let contacts_home = crate::carddav_server::home_for(&services.config, &token, &base);
+    let contacts_home = addressbook_home_for(&services.config, &token, &base);
     let ctx = Ctx { services, login: token.login.clone(), user_hash: token.user_hash.clone(), base, token: token.clone(), contacts_home };
     let method = req.method().as_str().to_string();
     let sched_box = |c: &str| match c {
@@ -1088,7 +1102,7 @@ impl Ctx {
             sharing::set_member_view(&self.env(), &self.user_hash, share, view).await.map_err(share_fail)?;
             self.services
                 .event_bus
-                .publish(&self.user_hash, crate::realtime::events::MailEvent::CalendarChanged { calendars: vec![sharing::quick_key(share)], removed: Vec::new() })
+                .publish(&self.user_hash, rave_core::events::MailEvent::CalendarChanged { calendars: vec![sharing::quick_key(share)], removed: Vec::new() })
                 .await;
         }
         r.other.push(("HTTP/1.1 200 OK", ok));

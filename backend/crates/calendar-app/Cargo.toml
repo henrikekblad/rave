@@ -5,7 +5,7 @@ name = "rave-calendar-app"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Rave's calendar as a feature: events in every kind of calendar, invitations sent, held and answered, calendars shared between users, free/busy, reminders, booking pages and share links, and the calendar's routes"
+description = "Rave's calendar as a feature: events in every kind of calendar, invitations sent, held and answered, calendars shared between users, free/busy, reminders, booking pages and share links, the CalDAV server, and the calendar's routes"
 
 [lib]
 # Tests here run with `cargo test` in backend/ (the workspace).
@@ -16,15 +16,16 @@ doctest = false
 # bell, the users' mail logins (crates/app).
 rave-app = { workspace = true }
 # The API's errors, the signed-in session, route registration, the event
-# bus, sharing lookups' misses, client addresses and rate limits, the CSRF
-# check (crates/core).
+# bus, sharing lookups' misses, app passwords, client addresses and rate
+# limits, the CSRF check (crates/core).
 rave-core = { workspace = true }
 # The per-user and server databases (crates/db).
 rave-db = { workspace = true }
 # iCalendar read and edited, time zones, free time, the calendar's tables and
 # the remote events' store (crates/calendar).
 rave-calendar = { workspace = true }
-# CalDAV, Google and Microsoft accounts and their refusals (crates/sync).
+# CalDAV, Google and Microsoft accounts and their refusals, WebDAV's XML
+# namespaces (crates/sync).
 rave-sync = { workspace = true }
 # Reminders pushed (crates/push).
 rave-push = { workspace = true }
@@ -35,6 +36,9 @@ rave-fetch = { workspace = true }
 # A message's body as IMAP gives it, for its invitation; a booker's mail
 # domain; a kept login (crates/mail).
 rave-mail = { workspace = true }
+# WebDAV's paths and XML, as the CalDAV server reads and writes them
+# (crates/files).
+rave-files = { workspace = true }
 axum = { workspace = true }
 # Booking pages' slugs and links' tokens.
 base64 = { workspace = true }
@@ -46,6 +50,10 @@ ical = { workspace = true }
 mail-parser = { workspace = true }
 rand = { workspace = true }
 regex = { workspace = true }
+# The CalDAV server's request bodies (WebDAV XML).
+roxmltree = { workspace = true }
+# A recurring event's occurrences in a CalDAV time range.
+rrule = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -122,14 +122,10 @@ fn enc(s: &str) -> String {
     crate::webdav::path::encode(s).replace("%40", "@")
 }
 
+/// The address-book home of a login (the CalDAV server names it on the
+/// principal too).
 fn home_href(base: &str, login: &str) -> String {
-    format!("{base}/dav/addressbooks/{}/", enc(login))
-}
-
-/// The address-book home for the principal: when the CardDAV server is on
-/// and the app password reaches contacts.
-pub fn home_for(config: &crate::config::AppConfig, token: &VerifiedToken, base: &str) -> Option<String> {
-    (config.carddav_server_on() && crate::auth::app_tokens::is_carddav(&token.scope)).then(|| home_href(base, &token.login))
+    crate::caldav_server::addressbook_home_href(base, login)
 }
 
 // ---------------------------------------------------------------------------
