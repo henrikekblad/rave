@@ -1,0 +1,61 @@
+[package]
+name = "rave-notebook"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's Notes: each user's notebook (a tree of Markdown notes with links, tags, revisions, attachments and day notes), its search index's upkeep, the Trilium import, the Markdown export, notes captured from mail, and the notebook's routes"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The configuration, the API's errors, the signed-in session, the event bus
+# (crates/core).
+rave-core = { workspace = true }
+# The per-user databases, tags, writes in one transaction (crates/db).
+rave-db = { workspace = true }
+# The notebook's index and search's highlights (crates/search).
+rave-search = { workspace = true }
+# The shared services the functions here take (crates/app).
+rave-app = { workspace = true }
+# Attachments are blobs of the Files store: the store, its rows, uploads,
+# the quota, Takeout's limits (crates/files-app).
+rave-files-app = { workspace = true }
+ammonia = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+mail-parser = { workspace = true }
+mime_guess = { workspace = true }
+# Where a note's Markdown has code (sanitiser, backlinks); no HTML output.
+pulldown-cmark = { version = "0.13", default-features = false }
+rand = { workspace = true }
+regex = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+# Trilium's export archives and the notebook's Markdown export.
+zip = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+# `AppConfig::test_defaults`.
+rave-core = { workspace = true, features = ["test-support"] }
+# A migrated user database per test (`db::pool::open_test_db`).
+rave-db = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+
+[features]
+# Tesseract (rave-search), as the server's `ocr`: nothing here uses it, but
+# this crate's test binaries link it then and need the C++ runtime (build.rs).
+ocr = ["rave-search/ocr", "rave-files-app/ocr"]
+# TypeScript bindings of the wire types, as the server's `ts-export`.
+ts-export = ["dep:ts-rs", "rave-core/ts-export", "rave-db/ts-export", "rave-files-app/ts-export"]
+# For the server's tests: the route table's probes.
+test-support = ["rave-core/test-support"]

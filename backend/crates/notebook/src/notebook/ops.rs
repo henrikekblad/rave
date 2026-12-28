@@ -13,7 +13,7 @@ use crate::db::tags::MessageTag;
 use crate::error::AppError;
 use crate::notebook::db::{self as ndb, NoteRow, NotebookError};
 use crate::realtime::events::MailEvent;
-use crate::app::AppServices;
+use rave_app::Services;
 use crate::search::highlight::{Highlighter, Target};
 
 pub mod codes {
@@ -31,11 +31,11 @@ pub mod codes {
     pub const IMPORT_BUSY: &str = "NOTEBOOK_IMPORT_BUSY";
 }
 
-pub(crate) fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
+pub fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
     AppError::Status { status, code, message: message.into() }.with_code(code)
 }
 
-pub(crate) fn notebook_error(e: NotebookError) -> AppError {
+pub fn notebook_error(e: NotebookError) -> AppError {
     match e {
         NotebookError::NotFound => status(StatusCode::NOT_FOUND, codes::NOT_FOUND, "No such note"),
         NotebookError::Cycle => status(StatusCode::BAD_REQUEST, codes::CYCLE, "A note cannot go below itself"),
@@ -53,8 +53,8 @@ pub(crate) fn notebook_error(e: NotebookError) -> AppError {
 }
 
 /// Run `f` on the user's database.
-pub(crate) async fn run<T: Send + 'static>(
-    services: &AppServices,
+pub async fn run<T: Send + 'static>(
+    services: &Services,
     session: &SessionState,
     f: impl FnOnce(&Connection) -> ndb::R<T> + Send + 'static,
 ) -> Result<T, AppError> {
@@ -68,17 +68,17 @@ pub(crate) async fn run<T: Send + 'static>(
 }
 
 /// Tell the user's other tabs and devices, and update the search index.
-pub(crate) async fn publish(services: &AppServices, session: &SessionState, ids: Vec<String>) {
+pub async fn publish(services: &Services, session: &SessionState, ids: Vec<String>) {
     services.event_bus.publish(&session.user_hash, MailEvent::NotebookChanged { ids }).await;
     crate::notebook::index::changed(&services.search_engine, &services.db_pool_manager, &session.user_hash);
 }
 
-pub(crate) fn note_id(raw: &str) -> Result<String, AppError> {
+pub fn note_id(raw: &str) -> Result<String, AppError> {
     crate::notebook::valid_id(raw).then(|| raw.to_string()).ok_or_else(|| notebook_error(NotebookError::NotFound))
 }
 
 /// `"root"`, empty or absent: the top.
-pub(crate) fn parent_param(raw: Option<&str>) -> Result<Option<String>, AppError> {
+pub fn parent_param(raw: Option<&str>) -> Result<Option<String>, AppError> {
     match raw.map(str::trim) {
         None | Some("") | Some("root") => Ok(None),
         Some(p) => note_id(p).map(Some),
@@ -243,7 +243,7 @@ fn crumbs(path: Vec<(String, String)>, icons: &HashMap<String, String>) -> Vec<N
 }
 
 /// The note as the API gives it.
-pub(crate) fn detail(c: &Connection, n: NoteRow) -> ndb::R<NoteDetail> {
+pub fn detail(c: &Connection, n: NoteRow) -> ndb::R<NoteDetail> {
     let tags = ndb::tags_of(c, std::slice::from_ref(&n.id))?.remove(&n.id).unwrap_or_default();
     let paths = ndb::paths(c, &n.id)?;
     let above: Vec<String> = paths.iter().flat_map(|(_, p)| p.iter().map(|(id, _)| id.clone())).collect();
@@ -293,7 +293,7 @@ fn path_text(c: &Connection, id: &str) -> ndb::R<String> {
     Ok(ndb::paths(c, id)?.into_iter().next().map(|(_, p)| p.into_iter().map(|(_, t)| t).collect::<Vec<_>>().join(" / ")).unwrap_or_default())
 }
 
-pub(crate) fn summaries(c: &Connection, rows: Vec<NoteRow>) -> ndb::R<Vec<NoteSummary>> {
+pub fn summaries(c: &Connection, rows: Vec<NoteRow>) -> ndb::R<Vec<NoteSummary>> {
     let ids: Vec<String> = rows.iter().map(|n| n.id.clone()).collect();
     let mut tags = ndb::tags_of(c, &ids)?;
     let mut icons = ndb::icons_of(c, &ids)?;
@@ -315,7 +315,7 @@ pub(crate) fn summaries(c: &Connection, rows: Vec<NoteRow>) -> ndb::R<Vec<NoteSu
 }
 
 /// Make a note (the web's and agents' way).
-pub(crate) async fn create_note(services: &AppServices, session: &SessionState, body: CreateNoteBody, by: String) -> Result<NoteDetail, AppError> {
+pub async fn create_note(services: &Services, session: &SessionState, body: CreateNoteBody, by: String) -> Result<NoteDetail, AppError> {
     let parent = parent_param(body.parent_id.as_deref())?;
     let template = body.template_id.as_deref().map(note_id).transpose()?;
     let sent = body.body.clone().unwrap_or_default();
@@ -407,7 +407,7 @@ fn plain(body: &str) -> String {
 /// hidden from agents) matching every word in their title, body or tags,
 /// `title:` words in the title, with every `tag:` and none of the `-tag:`.
 /// Best first; without words, newest change first.
-pub(crate) async fn search_notes(services: &AppServices, session: &SessionState, q: &str, offset: u32, limit: u32, with_hidden: bool) -> Result<NoteListResponse, AppError> {
+pub async fn search_notes(services: &Services, session: &SessionState, q: &str, offset: u32, limit: u32, with_hidden: bool) -> Result<NoteListResponse, AppError> {
     let parsed = parse_query(q);
     let user = session.user_hash.clone();
     let engine = services.search_engine.clone();

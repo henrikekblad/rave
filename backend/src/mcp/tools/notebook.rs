@@ -289,7 +289,7 @@ pub(super) struct SearchArgs {
 
 pub(super) async fn search_notes(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, ToolError> {
     let limit = a.limit.unwrap_or(20).clamp(1, 50);
-    let r = ops::search_notes(&ctx.services, &ctx.session, &a.query, a.offset.unwrap_or(0), limit, false)
+    let r = ops::search_notes(&ctx.services.base(), &ctx.session, &a.query, a.offset.unwrap_or(0), limit, false)
         .await
         .map_err(|_| ToolError::from("Rave could not search the notes"))?;
     let rows: Vec<Value> = r
@@ -431,7 +431,7 @@ pub(super) async fn create_note(ctx: &ToolCtx, a: CreateArgs) -> Result<ToolOutp
     }
     let tags = tag_ids(ctx, a.tags).await?;
     let body = ops::CreateNoteBody { parent_id: parent, title: a.title, body: Some(text), tags: Some(tags), template_id: template, ..Default::default() };
-    let d = ops::create_note(&ctx.services, &ctx.session, body, by(ctx)).await.map_err(route_error)?;
+    let d = ops::create_note(&ctx.services.base(), &ctx.session, body, by(ctx)).await.map_err(route_error)?;
     let v = json!({ "id": d.id, "title": d.title, "etag": d.etag, "places": d.places.iter().map(|p| p.path.iter().map(|c| c.title.clone()).collect::<Vec<_>>().join(" / ")).collect::<Vec<_>>() });
     Ok(ToolOutput { text: untrusted("Note created:", &v), count: Some(1), detail: Some(json!({ "note_id": d.id })) })
 }
@@ -496,7 +496,7 @@ when you mean to drop the end.",
             ndb::append(c, &id, more.trim_end(), &who, Some("agent"), crate::notebook::now())
         })
         .await?;
-        ops::publish(&ctx.services, &ctx.session, vec![n.id.clone()]).await;
+        ops::publish(&ctx.services.base(), &ctx.session, vec![n.id.clone()]).await;
         n
     } else {
         let change = ndb::NoteChange { title: a.title, body: a.text, if_match: a.etag, by: who, snapshot: Some("agent"), ..Default::default() };
@@ -505,7 +505,7 @@ when you mean to drop the end.",
             ndb::update(c, &id, &change, crate::notebook::now())
         })
         .await?;
-        ops::publish(&ctx.services, &ctx.session, vec![n.id.clone()]).await;
+        ops::publish(&ctx.services.base(), &ctx.session, vec![n.id.clone()]).await;
         n
     };
     let v = json!({ "id": d.id, "title": d.title, "etag": d.etag, "chars": d.body.chars().count() });
@@ -555,7 +555,7 @@ pub(super) async fn add_to_day_note(ctx: &ToolCtx, a: AddDayArgs) -> Result<Tool
         ndb::append(c, &day.id, text.trim_end(), &who, Some("agent"), crate::notebook::now())
     })
     .await?;
-    ops::publish(&ctx.services, &ctx.session, vec![n.id.clone()]).await;
+    ops::publish(&ctx.services.base(), &ctx.session, vec![n.id.clone()]).await;
     let v = json!({ "id": n.id, "title": n.title, "date": date, "etag": n.etag });
     Ok(ToolOutput { text: untrusted("Added to the day's note:", &v), count: Some(1), detail: Some(json!({ "note_id": n.id })) })
 }

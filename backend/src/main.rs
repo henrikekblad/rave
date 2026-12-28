@@ -46,7 +46,7 @@ mod link_proxy;
 mod mail_transport;
 mod mfa;
 mod mute;
-mod notebook;
+use rave_notebook::notebook;
 use rave_mail::net_guard;
 mod network_fs;
 use rave_search::ocr;

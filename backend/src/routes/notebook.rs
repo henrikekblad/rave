@@ -337,7 +337,7 @@ fn if_match(headers: &HeaderMap) -> Option<String> {
 pub async fn tree(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<TreeQuery>) -> Result<Response, AppError> {
     let parent = parent_param(q.parent.as_deref())?;
     let p = parent.clone();
-    let children = run(&services, &session, move |c| {
+    let children = run(&services.base(), &session, move |c| {
         if let Some(p) = &p {
             ndb::get_live(c, p)?;
         }
@@ -375,13 +375,13 @@ pub async fn tree(Extension(session): Extension<SessionState>, services: AppServ
 /// `GET /api/notebook/titles`: every live note's id, title, first
 /// parent and icon, newest change first (the jump box filters them in the browser).
 pub async fn titles(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
-    let rows = run(&services, &session, ndb::titles).await?;
+    let rows = run(&services.base(), &session, ndb::titles).await?;
     Ok(Json(rows.into_iter().map(|(id, title, parent_id, icon)| NotebookTitle { id, title, parent_id, icon }).collect::<Vec<_>>()).into_response())
 }
 
 /// `GET /api/notebook/templates`: the notes marked "Use as template", by title.
 pub async fn templates(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
-    let rows = run(&services, &session, |c| {
+    let rows = run(&services.base(), &session, |c| {
         let tpls = ndb::templates(c)?;
         let ids: Vec<String> = tpls.iter().map(|(n, _)| n.id.clone()).collect();
         let mut icons = ndb::icons_of(c, &ids)?;
@@ -399,13 +399,13 @@ pub async fn templates(Extension(session): Extension<SessionState>, services: Ap
 /// `GET /api/notebook/notes/{id}`.
 pub async fn get(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
-    let d = run(&services, &session, move |c| detail(c, ndb::get(c, &id)?)).await?;
+    let d = run(&services.base(), &session, move |c| detail(c, ndb::get(c, &id)?)).await?;
     Ok(Json(d).into_response())
 }
 
 /// `POST /api/notebook/notes`.
 pub async fn create(Extension(session): Extension<SessionState>, services: AppServices, headers: HeaderMap, Json(body): Json<CreateNoteBody>) -> Result<Response, AppError> {
-    let d = create_note(&services, &session, body, client(&headers)).await?;
+    let d = create_note(&services.base(), &session, body, client(&headers)).await?;
     Ok((StatusCode::CREATED, Json(d)).into_response())
 }
 
@@ -428,7 +428,7 @@ pub async fn patch(
     let change = ndb::NoteChange { title: body.title, body: body.body, kind: body.kind, lang: body.lang, hidden: body.hidden, if_match: etag, by: client(&headers), snapshot: None };
     let sent = change.body.clone();
     let nid = id.clone();
-    let d = run(&services, &session, move |c| {
+    let d = run(&services.base(), &session, move |c| {
         // The icon and template change only with the rest: a stale save
         // (a conflict) changes nothing.
         if meta {
@@ -448,7 +448,7 @@ pub async fn patch(
         Ok(NoteDetail { sanitized, ..detail(c, n)? })
     })
     .await?;
-    publish(&services, &session, vec![id]).await;
+    publish(&services.base(), &session, vec![id]).await;
     Ok(Json(d).into_response())
 }
 
@@ -457,8 +457,8 @@ pub async fn clone(Extension(session): Extension<SessionState>, services: AppSer
     let id = note_id(&id)?;
     let parent = parent_param(body.parent_id.as_deref())?;
     let nid = id.clone();
-    let e = run(&services, &session, move |c| ndb::clone_to(c, &nid, parent.as_deref(), body.position.map(|p| p as usize), body.prefix.as_deref())).await?;
-    publish(&services, &session, vec![id]).await;
+    let e = run(&services.base(), &session, move |c| ndb::clone_to(c, &nid, parent.as_deref(), body.position.map(|p| p as usize), body.prefix.as_deref())).await?;
+    publish(&services.base(), &session, vec![id]).await;
     Ok((StatusCode::CREATED, Json(entry_response(e))).into_response())
 }
 
@@ -466,8 +466,8 @@ pub async fn clone(Extension(session): Extension<SessionState>, services: AppSer
 pub async fn move_entry(Extension(session): Extension<SessionState>, services: AppServices, Path(entry): Path<String>, Json(body): Json<MoveEntryBody>) -> Result<Response, AppError> {
     let entry = entry_id(&entry)?;
     let parent = parent_param(body.parent_id.as_deref())?;
-    let e = run(&services, &session, move |c| ndb::move_entry(c, entry, parent.as_deref(), body.position.map(|p| p as usize))).await?;
-    publish(&services, &session, vec![e.note_id.clone()]).await;
+    let e = run(&services.base(), &session, move |c| ndb::move_entry(c, entry, parent.as_deref(), body.position.map(|p| p as usize))).await?;
+    publish(&services.base(), &session, vec![e.note_id.clone()]).await;
     Ok(Json(entry_response(e)).into_response())
 }
 
@@ -475,10 +475,10 @@ pub async fn move_entry(Extension(session): Extension<SessionState>, services: A
 pub async fn patch_entry(Extension(session): Extension<SessionState>, services: AppServices, Path(entry): Path<String>, Json(body): Json<PatchEntryBody>) -> Result<Response, AppError> {
     let entry = entry_id(&entry)?;
     let prefix_changed = body.prefix.is_some();
-    let e = run(&services, &session, move |c| ndb::set_entry(c, entry, body.prefix, body.expanded)).await?;
+    let e = run(&services.base(), &session, move |c| ndb::set_entry(c, entry, body.prefix, body.expanded)).await?;
     // Opening a branch is this device's view; a prefix is shown everywhere.
     if prefix_changed {
-        publish(&services, &session, vec![e.note_id.clone()]).await;
+        publish(&services.base(), &session, vec![e.note_id.clone()]).await;
     }
     Ok(Json(entry_response(e)).into_response())
 }
@@ -487,14 +487,14 @@ pub async fn patch_entry(Extension(session): Extension<SessionState>, services: 
 /// its last place puts it in the trash instead.
 pub async fn remove_entry(Extension(session): Extension<SessionState>, services: AppServices, Path(entry): Path<String>) -> Result<Response, AppError> {
     let entry = entry_id(&entry)?;
-    let (note, trashed) = run(&services, &session, move |c| {
+    let (note, trashed) = run(&services.base(), &session, move |c| {
         let e = ndb::entry(c, entry)?;
         Ok((e.note_id, ndb::remove_entry(c, entry, crate::notebook::now())?))
     })
     .await?;
     let mut ids = trashed.clone();
     ids.push(note);
-    publish(&services, &session, ids).await;
+    publish(&services.base(), &session, ids).await;
     Ok(Json(NotebookRemoveResponse { trashed }).into_response())
 }
 
@@ -502,8 +502,8 @@ pub async fn remove_entry(Extension(session): Extension<SessionState>, services:
 /// that is nowhere else.
 pub async fn delete(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
-    let trashed = run(&services, &session, move |c| ndb::trash(c, &id, crate::notebook::now())).await?;
-    publish(&services, &session, trashed.clone()).await;
+    let trashed = run(&services.base(), &session, move |c| ndb::trash(c, &id, crate::notebook::now())).await?;
+    publish(&services.base(), &session, trashed.clone()).await;
     Ok(Json(NotebookRemoveResponse { trashed }).into_response())
 }
 
@@ -511,18 +511,18 @@ pub async fn delete(Extension(session): Extension<SessionState>, services: AppSe
 pub async fn restore(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
     let nid = id.clone();
-    let (ids, d) = run(&services, &session, move |c| {
+    let (ids, d) = run(&services.base(), &session, move |c| {
         let ids = ndb::restore(c, &nid)?;
         Ok((ids, detail(c, ndb::get(c, &nid)?)?))
     })
     .await?;
-    publish(&services, &session, ids).await;
+    publish(&services.base(), &session, ids).await;
     Ok(Json(d).into_response())
 }
 
 /// `GET /api/notebook/trash`: what the user put in the trash, newest first.
 pub async fn trash_list(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
-    let rows = run(&services, &session, ndb::list_trash).await?;
+    let rows = run(&services.base(), &session, ndb::list_trash).await?;
     let out: Vec<NotebookTrashEntry> =
         rows.into_iter().map(|(n, count)| NotebookTrashEntry { id: n.id, title: n.title, trashed_at: n.trashed_at.unwrap_or(0), notes: count }).collect();
     Ok(Json(out).into_response())
@@ -539,7 +539,7 @@ async fn removing<T: Send + 'static>(
 ) -> Result<T, AppError> {
     let lock = crate::files::store::lock(&session.user_hash);
     let _held = lock.lock().await;
-    let (out, shas) = run(services, session, f).await?;
+    let (out, shas) = run(&services.base(), session, f).await?;
     if !shas.is_empty()
         && let Some(store) = crate::files::store::Store::of(&services.config, &session.user_hash)
     {
@@ -561,14 +561,14 @@ pub async fn empty_trash(Extension(session): Extension<SessionState>, services: 
         return Err(notebook_error(NotebookError::NotInTrash));
     }
     removing(&services, &session, move |c| Ok(((), ndb::empty_trash(c, body.ids.as_deref())?))).await?;
-    publish(&services, &session, Vec::new()).await;
+    publish(&services.base(), &session, Vec::new()).await;
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
 
 /// `GET /api/notebook/notes/{id}/backlinks`: live notes linking here.
 pub async fn backlinks(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
-    let items = run(&services, &session, move |c| {
+    let items = run(&services.base(), &session, move |c| {
         ndb::get(c, &id)?;
         summaries(c, ndb::backlinks(c, &id)?)
     })
@@ -580,12 +580,12 @@ pub async fn backlinks(Extension(session): Extension<SessionState>, services: Ap
 async fn tag(session: SessionState, services: AppServices, id: String, tag_id: String, on: bool) -> Result<Response, AppError> {
     let id = note_id(&id)?;
     let nid = id.clone();
-    let d = run(&services, &session, move |c| {
+    let d = run(&services.base(), &session, move |c| {
         ndb::set_tag(c, &nid, &tag_id, on)?;
         detail(c, ndb::get(c, &nid)?)
     })
     .await?;
-    publish(&services, &session, vec![id]).await;
+    publish(&services.base(), &session, vec![id]).await;
     Ok(Json(d).into_response())
 }
 
@@ -620,7 +620,7 @@ fn revision_entry(r: ndb::RevisionRow, with_body: bool) -> NoteRevisionEntry {
 /// `GET /api/notebook/notes/{id}/revisions`: newest first, without bodies.
 pub async fn revisions(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
-    let rows = run(&services, &session, move |c| ndb::revisions(c, &id)).await?;
+    let rows = run(&services.base(), &session, move |c| ndb::revisions(c, &id)).await?;
     Ok(Json(rows.into_iter().map(|r| revision_entry(r, false)).collect::<Vec<_>>()).into_response())
 }
 
@@ -628,7 +628,7 @@ pub async fn revisions(Extension(session): Extension<SessionState>, services: Ap
 pub async fn revision(Extension(session): Extension<SessionState>, services: AppServices, Path((id, rev)): Path<(String, String)>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
     let rev = entry_id(&rev)?;
-    let r = run(&services, &session, move |c| ndb::revision(c, &id, rev)).await?;
+    let r = run(&services.base(), &session, move |c| ndb::revision(c, &id, rev)).await?;
     Ok(Json(revision_entry(r, true)).into_response())
 }
 
@@ -644,8 +644,8 @@ pub async fn restore_revision(
     let rev = entry_id(&rev)?;
     let by = client(&headers);
     let nid = id.clone();
-    let d = run(&services, &session, move |c| detail(c, ndb::restore_revision(c, &nid, rev, &by, crate::notebook::now())?)).await?;
-    publish(&services, &session, vec![id]).await;
+    let d = run(&services.base(), &session, move |c| detail(c, ndb::restore_revision(c, &nid, rev, &by, crate::notebook::now())?)).await?;
+    publish(&services.base(), &session, vec![id]).await;
     Ok(Json(d).into_response())
 }
 
@@ -665,7 +665,7 @@ pub async fn pin_revision(
 ) -> Result<Response, AppError> {
     let id = note_id(&id)?;
     let rev = entry_id(&rev)?;
-    let r = run(&services, &session, move |c| ndb::pin_revision(c, &id, rev, body.pinned)).await?;
+    let r = run(&services.base(), &session, move |c| ndb::pin_revision(c, &id, rev, body.pinned)).await?;
     Ok(Json(revision_entry(r, false)).into_response())
 }
 
@@ -679,7 +679,7 @@ const MAX_SEARCH: u32 = 200;
 /// `title:word`, `tag:name` (or `#name`), `-tag:name`.
 pub async fn search(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<SearchQuery>) -> Result<Response, AppError> {
     let limit = q.limit.unwrap_or(50).clamp(1, MAX_SEARCH);
-    let r = search_notes(&services, &session, &q.q, q.offset.unwrap_or(0), limit, true).await?;
+    let r = search_notes(&services.base(), &session, &q.q, q.offset.unwrap_or(0), limit, true).await?;
     Ok(Json(r).into_response())
 }
 
@@ -689,7 +689,7 @@ pub async fn search(Extension(session): Extension<SessionState>, services: AppSe
 
 /// `GET /api/notebook/day/{date}`: the day note (404 when there is none).
 pub async fn day(Extension(session): Extension<SessionState>, services: AppServices, Path(date): Path<String>) -> Result<Response, AppError> {
-    let d = run(&services, &session, move |c| match ndb::day_note(c, &date)? {
+    let d = run(&services.base(), &session, move |c| match ndb::day_note(c, &date)? {
         Some(n) => detail(c, n),
         None => Err(NotebookError::NotFound),
     })
@@ -700,13 +700,13 @@ pub async fn day(Extension(session): Extension<SessionState>, services: AppServi
 /// Get or make the day note (the web's and agents' way).
 pub(crate) async fn day_note(services: &AppServices, session: &SessionState, date: String, journal: Option<String>, by: String) -> Result<(NoteDetail, bool), AppError> {
     let title = journal.map(|j| j.trim().chars().take(100).collect::<String>()).filter(|j| !j.is_empty()).unwrap_or_else(|| JOURNAL.to_string());
-    let (d, made) = run(services, session, move |c| {
+    let (d, made) = run(&services.base(), session, move |c| {
         let (n, made) = ndb::day_note_or_create(c, &date, &title, &by, crate::notebook::now())?;
         Ok((detail(c, n)?, made))
     })
     .await?;
     if made {
-        publish(services, session, vec![d.id.clone()]).await;
+        publish(&services.base(), session, vec![d.id.clone()]).await;
     }
     Ok((d, made))
 }
@@ -726,7 +726,7 @@ pub async fn day_or_create(
 
 /// `GET /api/notebook/days?from=&to=`: days with a day note (the calendar's marks).
 pub async fn days(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<DaysQuery>) -> Result<Response, AppError> {
-    let rows = run(&services, &session, move |c| ndb::days_with_notes(c, &q.from, &q.to)).await?;
+    let rows = run(&services.base(), &session, move |c| ndb::days_with_notes(c, &q.from, &q.to)).await?;
     Ok(Json(rows.into_iter().map(|(date, note_id)| NotebookDay { date, note_id }).collect::<Vec<_>>()).into_response())
 }
 
@@ -789,7 +789,7 @@ where
     E: std::fmt::Display,
 {
     let nid = id.clone();
-    run(services, session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
+    run(&services.base(), session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
     let store = crate::files::ops::store_for(&services.base(), session).await?;
     store.ensure_root().await.map_err(|_| crate::files::ops::storage_unavailable())?;
     let quota = crate::files::ops::quota(&services.base(), session).await?;
@@ -802,7 +802,7 @@ where
         .commit(staged, move |c| ndb::add_attachment(c, ndb::NewAttachment { note: &id, id: None, name: &name, mime: &mime, sha256: &sha, size, by: &by }, quota, crate::notebook::now()))
         .await
         .map_err(attachment_error)?;
-    publish(services, session, vec![a.note_id.clone()]).await;
+    publish(&services.base(), session, vec![a.note_id.clone()]).await;
     Ok(a)
 }
 
@@ -850,7 +850,7 @@ pub async fn attach_from(
 async fn attach_file(services: &AppServices, session: &SessionState, id: String, file: i64, by: String) -> Result<ndb::AttachmentRow, AppError> {
     use crate::files::db as fdb;
     let nid = id.clone();
-    run(services, session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
+    run(&services.base(), session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
     let store = crate::files::ops::store_for(&services.base(), session).await?;
     store.ensure_root().await.map_err(|_| crate::files::ops::storage_unavailable())?;
     // Under the store's lock, so the blob is not removed (the file deleted
@@ -870,13 +870,13 @@ async fn attach_file(services: &AppServices, session: &SessionState, id: String,
     let mime = Some(f.mime.trim().to_ascii_lowercase())
         .filter(|m| !m.is_empty() && m.contains('/'))
         .unwrap_or_else(|| mime_guess::from_path(&f.name).first_or_octet_stream().to_string());
-    let a = run(services, session, move |c| {
+    let a = run(&services.base(), session, move |c| {
         ndb::add_attachment(c, ndb::NewAttachment { note: &id, id: None, name: &f.name, mime: &mime, sha256: &v.sha256, size: v.size.max(0) as u64, by: &by }, None, crate::notebook::now())
     })
     .await;
     drop(held);
     let a = a?;
-    publish(services, session, vec![a.note_id.clone()]).await;
+    publish(&services.base(), session, vec![a.note_id.clone()]).await;
     Ok(a)
 }
 
@@ -910,7 +910,7 @@ async fn attach_immich(services: &AppServices, session: &SessionState, id: Strin
 /// as a download; always `nosniff` and sandboxed.
 pub async fn attachment(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
-    let a = run(&services, &session, move |c| ndb::attachment(c, &id)).await?;
+    let a = run(&services.base(), &session, move |c| ndb::attachment(c, &id)).await?;
     let store = crate::files::ops::store_for(&services.base(), &session).await?;
     let path = store.blob_path(&a.sha256);
     let p = path.clone();
@@ -953,7 +953,7 @@ pub async fn attachment_preview_pdf(Extension(session): Extension<SessionState>,
         return Err(AppError::NotFound("Office previews are not enabled on this server".into()));
     };
     let id = note_id(&id)?;
-    let a = run(&services, &session, move |c| ndb::attachment(c, &id)).await?;
+    let a = run(&services.base(), &session, move |c| ndb::attachment(c, &id)).await?;
     let Some(ext) = office_extension(&a.mime, Some(&a.name)).filter(|e| converter.handles(e)) else {
         return Err(preview_status(StatusCode::UNSUPPORTED_MEDIA_TYPE, "PREVIEW_UNSUPPORTED_TYPE", "Not an office document"));
     };
@@ -987,7 +987,7 @@ pub async fn delete_attachment(Extension(session): Extension<SessionState>, serv
         Ok((a.note_id, ndb::delete_attachment(c, &id)?))
     })
     .await?;
-    publish(&services, &session, vec![note]).await;
+    publish(&services.base(), &session, vec![note]).await;
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
 
@@ -1009,7 +1009,7 @@ pub async fn export(Extension(session): Extension<SessionState>, services: AppSe
     // The zip goes with `tmp` whatever happens: an error, or the request
     // dropped while it is written (the result, `tmp` in it, is dropped
     // then). A crash leaves it to the start-up sweep.
-    let tmp = run(&services, &session, move |c| {
+    let tmp = run(&services.base(), &session, move |c| {
         let file = std::fs::File::create(&tmp.0).map_err(|e| NotebookError::Db(e.to_string()))?;
         let blob = |sha: &str| store.as_ref().map(|s| s.blob_path(sha));
         crate::notebook::export::write_zip(c, r.as_deref(), &blob, file)?;
@@ -1024,7 +1024,7 @@ pub async fn export(Extension(session): Extension<SessionState>, services: AppSe
     let name = match &root {
         Some(id) => {
             let id = id.clone();
-            let title = run(&services, &session, move |c| Ok(ndb::get(c, &id)?.title)).await?;
+            let title = run(&services.base(), &session, move |c| Ok(ndb::get(c, &id)?.title)).await?;
             format!("{}.zip", crate::notebook::export::file_name(&title))
         }
         None => "Notes.zip".to_string(),
@@ -1086,7 +1086,7 @@ pub struct NotebookImportListResponse {
 /// `GET /api/notebook/import`: the imports, newest first, with progress.
 pub async fn imports(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
     let user = session.user_hash.clone();
-    let jobs = run(&services, &session, move |c| crate::notebook::trilium::jobs(c, &user).map_err(NotebookError::Db)).await?;
+    let jobs = run(&services.base(), &session, move |c| crate::notebook::trilium::jobs(c, &user).map_err(NotebookError::Db)).await?;
     Ok(Json(NotebookImportListResponse { jobs, max_archive_bytes: crate::files::max_upload_bytes(&services.config) }).into_response())
 }
 
@@ -1094,7 +1094,7 @@ pub async fn imports(Extension(session): Extension<SessionState>, services: AppS
 pub async fn import_job(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = entry_id(&id)?;
     let user = session.user_hash.clone();
-    let job = run(&services, &session, move |c| crate::notebook::trilium::job(c, &user, id).map_err(NotebookError::Db)?.ok_or(NotebookError::NotFound)).await?;
+    let job = run(&services.base(), &session, move |c| crate::notebook::trilium::job(c, &user, id).map_err(NotebookError::Db)?.ok_or(NotebookError::NotFound)).await?;
     Ok(Json(job).into_response())
 }
 
@@ -1102,7 +1102,7 @@ pub async fn import_job(Extension(session): Extension<SessionState>, services: A
 pub async fn delete_import(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = entry_id(&id)?;
     let user = session.user_hash.clone();
-    let gone = run(&services, &session, move |c| crate::notebook::trilium::delete_job(c, &user, id).map_err(NotebookError::Db)).await?;
+    let gone = run(&services.base(), &session, move |c| crate::notebook::trilium::delete_job(c, &user, id).map_err(NotebookError::Db)).await?;
     if !gone {
         return Err(status(StatusCode::CONFLICT, codes::IMPORT_BUSY, "The import is running, or it is gone"));
     }
@@ -1134,7 +1134,7 @@ pub async fn import_trilium(
     let (user, data_dir, pools) = (session.user_hash.clone(), services.config.data_dir.clone(), services.db_pool_manager.clone());
     // The job counts as running from here; dropped (the request cut off
     // while the upload comes in), it goes with its archive.
-    let job = run(&services, &session, move |c| {
+    let job = run(&services.base(), &session, move |c| {
         if let Some(p) = &p {
             ndb::get_live(c, p)?;
         }
@@ -1151,7 +1151,7 @@ pub async fn import_trilium(
             return Err(e);
         }
     };
-    run(&services, &session, move |c| crate::notebook::trilium::set_size(c, id, size).map_err(NotebookError::Db)).await?;
+    run(&services.base(), &session, move |c| crate::notebook::trilium::set_size(c, id, size).map_err(NotebookError::Db)).await?;
     let quota = crate::files::ops::quota(&services.base(), &session).await?;
     let env = crate::notebook::trilium::Env {
         config: services.config.clone(),
@@ -1162,7 +1162,7 @@ pub async fn import_trilium(
     };
     crate::notebook::trilium::spawn(env, job, parent);
     let user = session.user_hash.clone();
-    let job = run(&services, &session, move |c| crate::notebook::trilium::job(c, &user, id).map_err(NotebookError::Db)?.ok_or(NotebookError::NotFound)).await?;
+    let job = run(&services.base(), &session, move |c| crate::notebook::trilium::job(c, &user, id).map_err(NotebookError::Db)?.ok_or(NotebookError::NotFound)).await?;
     Ok((StatusCode::ACCEPTED, Json(job)).into_response())
 }
 

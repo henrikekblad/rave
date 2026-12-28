@@ -223,7 +223,7 @@ async fn notes(session: SessionState, s: AppServices, q: String, limit: usize) -
     if !s.config.notebook_on() {
         return Ok(None);
     }
-    let r = crate::notebook::ops::search_notes(&s, &session, &q, 0, limit as u32, true).await?;
+    let r = crate::notebook::ops::search_notes(&s.base(), &session, &q, 0, limit as u32, true).await?;
     let total = r.total as u64;
     let items = r.items.into_iter().map(|n| serde_json::to_value(n).unwrap_or(Value::Null)).collect();
     Ok(Some((items, Some(total))))

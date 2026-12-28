@@ -5233,6 +5233,7 @@ dependencies = [
  "rave-itinerary",
  "rave-mail",
  "rave-mcp",
+ "rave-notebook",
  "rave-pgp",
  "rave-prefs",
  "rave-push",
@@ -5757,6 +5758,35 @@ dependencies = [
  "tower_governor",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "rave-notebook"
+version = "0.0.0"
+dependencies = [
+ "ammonia",
+ "axum",
+ "chrono",
+ "mail-parser",
+ "mime_guess",
+ "pulldown-cmark",
+ "rand 0.9.4",
+ "rave-app",
+ "rave-core",
+ "rave-db",
+ "rave-files-app",
+ "rave-search",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "uuid",
+ "zip",
 ]
 
 [[package]]

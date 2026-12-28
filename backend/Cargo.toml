@@ -54,6 +54,7 @@ rave-sync = { path = "crates/sync" }
 rave-push = { path = "crates/push" }
 rave-files-app = { path = "crates/files-app" }
 rave-calendar-app = { path = "crates/calendar-app" }
+rave-notebook = { path = "crates/notebook" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -185,6 +186,9 @@ rave-files-app = { workspace = true }
 # The calendar as a feature (crates/calendar-app): events, invitations,
 # sharing, free/busy, reminders and the calendar's routes.
 rave-calendar-app = { workspace = true }
+# Notes (crates/notebook): each user's notebook, Trilium's import, the
+# Markdown export, notes from mail.
+rave-notebook = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -269,14 +273,14 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export", "rave-images/ts-export", "rave-files-app/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export", "rave-images/ts-export", "rave-files-app/ts-export", "rave-notebook/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
 matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix", "rave-search/matrix", "rave-mcp/matrix", "rave-push/matrix", "rave-files-app/matrix", "rave-calendar-app/matrix"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
-ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr", "rave-push/ocr", "rave-boards/ocr", "rave-files-app/ocr", "rave-calendar-app/ocr"]
+ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr", "rave-push/ocr", "rave-boards/ocr", "rave-files-app/ocr", "rave-calendar-app/ocr", "rave-notebook/ocr"]
 # HEIC/HEIF decoding (pure Rust, no system libraries). Off in a plain cargo
 # build; the Dockerfile, and so the published image and release tarballs,
 # build with it. HEVC may be covered by patents in some countries: whoever

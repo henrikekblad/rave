@@ -49,9 +49,9 @@ pub struct InboxQuery {
 /// The Inbox (the web's and agents' way): its id, and whether it was made.
 pub(crate) async fn inbox_id(services: &AppServices, session: &SessionState, name: Option<&str>, by: String) -> Result<(String, bool), AppError> {
     let title = name_or(name, capture::INBOX);
-    let (id, made) = run(services, session, move |c| capture::inbox(c, &title, &by, crate::notebook::now())).await?;
+    let (id, made) = run(&services.base(), session, move |c| capture::inbox(c, &title, &by, crate::notebook::now())).await?;
     if made {
-        publish(services, session, vec![id.clone()]).await;
+        publish(&services.base(), session, vec![id.clone()]).await;
     }
     Ok((id, made))
 }
@@ -59,7 +59,7 @@ pub(crate) async fn inbox_id(services: &AppServices, session: &SessionState, nam
 /// `POST /api/notebook/inbox?name=`: the Inbox, 201 when it was made now.
 pub async fn inbox(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<InboxQuery>, headers: HeaderMap) -> Result<Response, AppError> {
     let (id, made) = inbox_id(&services, &session, q.name.as_deref(), by(&headers)).await?;
-    let d = run(&services, &session, move |c| detail(c, ndb::get(c, &id)?)).await?;
+    let d = run(&services.base(), &session, move |c| detail(c, ndb::get(c, &id)?)).await?;
     Ok((if made { StatusCode::CREATED } else { StatusCode::OK }, Json(d)).into_response())
 }
 
@@ -147,7 +147,7 @@ pub(crate) async fn note_from_mail(services: &AppServices, session: &SessionStat
     };
     // A note to add to must be there before the mail is fetched.
     if let Some(id) = target.clone() {
-        run(services, session, move |c| ndb::get_live(c, &id).map(|_| ())).await?;
+        run(&services.base(), session, move |c| ndb::get_live(c, &id).map(|_| ())).await?;
     }
     let mail = services.imap_client.fetch_body(&session.imap_creds(), &folder, body.uid).await.map_err(|e| match e {
         crate::imap::client::ImapError::MessageNotFound { .. } => AppError::NotFound("The email is no longer there".into()),
@@ -215,12 +215,12 @@ pub(crate) async fn note_from_mail(services: &AppServices, session: &SessionStat
     let written = match ingest.as_mut() {
         // A failed write takes the placed blobs no row uses with it.
         Some(ing) => ing.commit_many(staged, write).await.map_err(part_error),
-        None => run(services, session, move |c| ndb::tx(c, write)).await,
+        None => run(&services.base(), session, move |c| ndb::tx(c, write)).await,
     };
     let (d, made_inbox) = written?;
     let mut ids = vec![d.id.clone()];
     ids.extend(made_inbox);
-    publish(services, session, ids).await;
+    publish(&services.base(), session, ids).await;
     Ok((d, target.is_none()))
 }
 
