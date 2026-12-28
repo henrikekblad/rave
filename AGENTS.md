@@ -55,6 +55,9 @@ a test on both sides.
   every case, format and setting to the docs page. Update the matching page in `docs/` when
   behaviour or settings change. (Don't worry about getting it perfect: entries are edited for
   style before a release.)
+- **Known issues in the changelog are problems we mean to fix,** each with a card or an issue, and
+  leave the list when fixed. Things Rave does not do on purpose, or that another project decides,
+  go to [docs/limitations.md](docs/limitations.md) instead and are not repeated in every release.
 - **Keep pull requests to one topic.** For anything larger than a fix, agree on the approach in
   [Discussions](https://github.com/henrikekblad/rave/discussions) (Ideas) first. Stacked PRs are
   fine; say which one goes first.

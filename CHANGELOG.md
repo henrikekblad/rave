@@ -29,6 +29,16 @@ version may change configuration or behaviour. Details of each change are in
 - **Folders open faster:** one list request instead of two, and on wide screens the list no longer waits for the reading pane. (#281, #282)
 - **Notification pictures show again** for contacts with very large photos.
 
+### Known issues
+
+- **A missed WhatsApp call gives no notification in Rave.** The bridge can't tell a missed call from an answered one; WhatsApp on the phone still shows it. (Board card #295)
+- **A connected account's folder with over 50,000 messages and widely spaced message numbers** is still checked with many searches. (Board card #296)
+- **The umbrelOS app has no document editors yet.** (Board card #297)
+- **Turning off a Google calendar with *Keep the events* a second time** makes a second copy. (Board card #298)
+- **Repeating events with extra dates (RDATE) from other apps** lose them when the repetition is changed in Rave or imported from `.ics`. (Board card #299)
+
+What Rave does not do on purpose is listed in [Limitations](docs/limitations.md), not here.
+
 ## [0.28.0] – 2026-12-27
 
 Shared mailboxes get assignments and "who is replying", the calendar gets booking pages and drag-and-drop, and S/MIME mail is checked and can be decrypted. Rave warns about risky attachments and misleading links, can sign PDFs, finds bookings in mail and syncs contacts to your phone over CardDAV.

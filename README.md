@@ -155,7 +155,7 @@ Also on the web at **[rave.sensnology.se/docs](https://rave.sensnology.se/docs/)
 - [Reverse proxy](https://rave.sensnology.se/docs/reverse-proxy) · [Existing mail server](https://rave.sensnology.se/docs/mail-server) · [Virtualmin with Podman](https://rave.sensnology.se/docs/virtualmin)
 - [Search, attachments and OCR](https://rave.sensnology.se/docs/search) · [Message bodies on the server](docs/body-cache.md)
 - [AI agents (MCP)](https://rave.sensnology.se/docs/mcp) · [Webhooks](https://rave.sensnology.se/docs/webhooks) · [Unread badge API](https://rave.sensnology.se/docs/badge-api) · [Translating](https://rave.sensnology.se/docs/translating) · [Development](docs/development.md) · [Architecture](https://rave.sensnology.se/docs/architecture)
-- [Changelog](CHANGELOG.md) · [What Rave adds to Rav](docs/changes.md) · [Roadmap](https://rave.sensnology.se/roadmap)
+- [Changelog](CHANGELOG.md) · [Limitations](https://rave.sensnology.se/docs/limitations) · [What Rave adds to Rav](docs/changes.md) · [Roadmap](https://rave.sensnology.se/roadmap)
 
 ## Support Rave
 
