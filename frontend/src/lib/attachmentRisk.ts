@@ -22,7 +22,7 @@ export function needsConfirm(att: Pick<AttachmentMeta, "risk">): boolean {
   return riskWarnings(att).length > 0;
 }
 
-/** Bidirectional controls that make a name read in another order (U+202E: `invoice‮fdp.exe`). */
+/** Bidirectional controls that make a name read in another order (U+202E: `invoice<U+202E>fdp.exe`). */
 const BIDI_CONTROLS = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 /** A file name as it really is, without the characters that reorder it. */

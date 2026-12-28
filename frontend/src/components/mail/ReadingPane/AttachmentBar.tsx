@@ -83,7 +83,7 @@ export function AttachmentBar({
         if (!att.filename && message.attachments.some((o) => o !== att && o.filename && o.size === att.size)) return null;
         const Icon = attachmentIcon(att.content_type ?? "", att.filename);
         const name = att.filename ?? t("attachments.attachment");
-        // Without the characters that reorder a name (invoice‮fdp.exe).
+        // Without the characters that reorder a name (invoice<U+202E>fdp.exe).
         const shown = plainName(name);
         const warned = riskWarnings(att).length > 0;
         const reasons = riskTexts(tr, att);
