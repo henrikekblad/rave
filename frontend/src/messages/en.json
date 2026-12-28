@@ -4638,6 +4638,10 @@
       "subject": "Subject: {subject}",
       "to": "To: {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# tracker blocked} other {# trackers blocked}}",
+      "description": "Images that can tell the sender when you open the message. Rave removed them without loading them."
+    },
     "trust": {
       "title": "Sender check",
       "bannerTitle": "Be careful with this message",

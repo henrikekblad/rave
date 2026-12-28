@@ -4638,6 +4638,10 @@
       "subject": "Oggetto: {subject}",
       "to": "A: {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# tracciatore bloccato} other {# tracciatori bloccati}}",
+      "description": "Immagini che possono rivelare al mittente quando apri il messaggio. Rave le ha rimosse senza caricarle."
+    },
     "trust": {
       "title": "Verifica del mittente",
       "bannerTitle": "Fai attenzione a questo messaggio",

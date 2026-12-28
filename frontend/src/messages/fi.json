@@ -4638,6 +4638,10 @@
       "subject": "Aihe: {subject}",
       "to": "Vastaanottaja: {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# seurain estetty} other {# seurainta estetty}}",
+      "description": "Kuvia, jotka voivat kertoa lähettäjälle, milloin avaat viestin. Rave poisti ne lataamatta niitä."
+    },
     "trust": {
       "title": "Lähettäjän tarkistus",
       "bannerTitle": "Ole varovainen tämän viestin kanssa",

@@ -11,6 +11,11 @@
   proxy when it is on); in *Only from contacts and allowed senders* the banner also offers *Always
   show images from this sender*. Mail whose images wait is not prefetched, so no server hears of
   it before you let it.
+- **Blocked trackers**: when the image proxy removed tracking images from a message, the From line
+  shows how many. A click lists their addresses by host, as text to read or copy, never as links,
+  with the name of the service when Rave knows it (Mailchimp, HubSpot, SendGrid and others). Rave
+  works the list out each time the message is opened and stores nothing. Without the proxy Rave
+  does not look for trackers, so nothing is shown.
 - **Sender check** ([details](#sender-check)): a small shield on the From line shows whether the
   receiving mail server verified the sender (DKIM, SPF, DMARC), with the details on a click, and a
   warning above the message when the sender looks forged: DMARC failed, the display name borrows a

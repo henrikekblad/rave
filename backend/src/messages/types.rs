@@ -462,6 +462,11 @@ pub(crate) struct MessageDetailResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub(crate) link_hosts: Option<Vec<super::link_hosts::LinkHost>>,
+    /// The tracking images the image proxy removed from `html`; left out
+    /// when there are none or the proxy is off (it then looks for none).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub(crate) blocked_trackers: Option<Vec<crate::image_proxy::BlockedTracker>>,
 }
 
 /// Response for `GET /api/messages/:folder/:uid/thread`: the message's

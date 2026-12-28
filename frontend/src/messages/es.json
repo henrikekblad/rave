@@ -4638,6 +4638,10 @@
       "subject": "Asunto: {subject}",
       "to": "Para: {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# rastreador bloqueado} other {# rastreadores bloqueados}}",
+      "description": "Imágenes que pueden indicarle al remitente cuándo abres el mensaje. Rave las quitó sin cargarlas."
+    },
     "trust": {
       "title": "Comprobación del remitente",
       "bannerTitle": "Ten cuidado con este mensaje",

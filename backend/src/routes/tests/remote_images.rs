@@ -4,9 +4,9 @@
 use super::*;
 use serde_json::json;
 
-const HTML: &str = r#"<p>Hi</p><img src="https://img.example/logo.png" width="200" height="80">"#;
+const HTML: &str = r#"<p>Hi</p><img src="https://img.example/logo.png" width="200" height="80"><img src="https://u1.list-manage.com/track/open.php?u=1">"#;
 
-/// INBOX uid 1 (from a@b.com) with a remote image, its body cached.
+/// INBOX uid 1 (from a@b.com) with a remote image and a tracker, its body cached.
 fn app() -> TagTestApp {
     let t = TagTestApp::new();
     let conn = test_open_db(t.data_dir.path().to_str().unwrap(), &t.user_hash);
@@ -52,7 +52,10 @@ async fn without_the_proxy_images_wait_for_show_images() {
         s,
         json!({ "mode": "never", "proxy_available": false, "senders": [] })
     );
-    assert_eq!(open(&t).await["remote_images"], "ask");
+    let msg = open(&t).await;
+    assert_eq!(msg["remote_images"], "ask");
+    assert!(msg.get("blocked_trackers").is_none(), "nothing is removed without the proxy: {msg}");
+    assert!(msg["html"].as_str().unwrap().contains("list-manage.com"));
 
     // "proxy" chosen (say while the server had it): still blocked.
     t.call(
@@ -85,6 +88,10 @@ async fn with_the_proxy_each_mode_decides_and_show_images_still_uses_it() {
     let msg = open(&t).await;
     assert_eq!(msg["remote_images"], "load", "today's behaviour by default");
     assert!(msg["html"].as_str().unwrap().contains("/api/img/"));
+    assert_eq!(
+        msg["blocked_trackers"],
+        json!([{ "url": "https://u1.list-manage.com/track/open.php?u=1", "host": "u1.list-manage.com", "service": "Mailchimp" }])
+    );
 
     // Only contacts and allowed senders: a@b.com is neither.
     let (status, s) = t

@@ -67,6 +67,7 @@ import {
   humanizeDate,
   UnsubscribeButton,
 } from "./ReadingPane/index";
+import { BlockedTrackersMark } from "./ReadingPane/BlockedTrackers";
 import { SenderTrustBanner, SenderTrustMark } from "./ReadingPane/SenderTrust";
 import { AttachmentBar } from "./ReadingPane/AttachmentBar";
 import { useAttachmentGate } from "./ReadingPane/useAttachmentGate";
@@ -609,6 +610,7 @@ export function ReadingPane() {
             </div>
             <div className="flex min-w-0 max-w-[50%] items-center gap-1">
               <SenderTrustMark message={data} />
+              <BlockedTrackersMark trackers={data.blocked_trackers} />
               <UnsubscribeButton message={data} />
               <MailSourceLine fetchedFrom={data.fetched_from} />
               {mobileHeaderControls}
@@ -629,6 +631,7 @@ export function ReadingPane() {
               </div>
               <div className="flex h-8 min-w-0 max-w-[50%] items-center gap-1">
                 <SenderTrustMark message={data} />
+                <BlockedTrackersMark trackers={data.blocked_trackers} />
               <UnsubscribeButton message={data} />
                 <MailSourceLine fetchedFrom={data.fetched_from} />
                 {mobileHeaderControls}

@@ -518,16 +518,16 @@ pub(crate) async fn read(
         crate::inline_parts::link_html(&h, &attachments, &inline_key, base, session.account_id.as_ref())
     });
 
-    let body_html = match (body_html, crate::image_proxy::global()) {
+    let (body_html, blocked_trackers) = match (body_html, crate::image_proxy::global()) {
         (Some(html), Some(proxy)) if !is_encrypted => {
             let base = config.base_path.as_deref().unwrap_or("");
             let rewritten = proxy.rewrite_html(&html, &session.user_hash, base);
-            if rewritten.trackers_removed > 0 {
-                tracing::debug!(uid = msg.uid, trackers = rewritten.trackers_removed, "Removed tracking pixels");
+            if !rewritten.trackers.is_empty() {
+                tracing::debug!(uid = msg.uid, trackers = rewritten.trackers.len(), "Removed tracking pixels");
             }
-            Some(rewritten.html)
+            (Some(rewritten.html), Some(rewritten.trackers).filter(|t| !t.is_empty()))
         }
-        (html, _) => html,
+        (html, _) => (html, None),
     };
 
     let body_html = match (body_html, link_proxy) {
@@ -629,6 +629,7 @@ pub(crate) async fn read(
         smime_status,
         bookings: u32::try_from(bookings.found).ok().filter(|&n| n > 0),
         link_hosts,
+        blocked_trackers,
     })
 }
 

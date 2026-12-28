@@ -4638,6 +4638,10 @@
       "subject": "Onderwerp: {subject}",
       "to": "Aan: {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# tracker geblokkeerd} other {# trackers geblokkeerd}}",
+      "description": "Afbeeldingen waardoor de afzender kan zien wanneer je het bericht opent. Rave heeft ze verwijderd zonder ze te laden."
+    },
     "trust": {
       "title": "Afzendercontrole",
       "bannerTitle": "Wees voorzichtig met dit bericht",

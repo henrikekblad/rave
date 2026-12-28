@@ -4638,6 +4638,10 @@
       "subject": "Ämne: {subject}",
       "to": "Till: {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# spårare blockerad} other {# spårare blockerade}}",
+      "description": "Bilder som kan avslöja för avsändaren när du öppnar meddelandet. Rave tog bort dem utan att hämta dem."
+    },
     "trust": {
       "title": "Avsändarkontroll",
       "bannerTitle": "Var försiktig med det här meddelandet",
