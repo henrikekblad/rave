@@ -1,6 +1,7 @@
 //! What the Files routes need of the server, which installs it at start and
 //! with its router ([`install`]): who may read a mail folder (shared
-//! mailboxes, agents' reach) for the mail attachments Files lists, whether
+//! mailboxes, agents' reach) for the mail attachments Files lists (and the
+//! mail Notes captures, [`may_read_mail`]), whether
 //! the user signed in again recently (the administrators' state), and a
 //! chat message's file (the chat media routes).
 
@@ -49,6 +50,12 @@ pub fn install(h: Arc<dyn FilesHost>) {
 /// without it, `hosts::missing`).
 pub fn installed() -> bool {
     HOST.get().is_some()
+}
+
+/// [`FilesHost::may_read_mail`], for the other crates that take a mail from
+/// a folder the web names (Notes' capture from mail, rave-notebook).
+pub fn may_read_mail(session: &SessionState, folder: &str) -> Result<(), AppError> {
+    host().may_read_mail(session, folder)
 }
 
 pub(crate) fn host() -> &'static dyn FilesHost {

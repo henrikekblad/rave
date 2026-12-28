@@ -1,5 +1,5 @@
 //! Notes: each user's notebook (`NOTES_ENABLED`, on by default; the API is
-//! `crate::routes::notebook`, the agents' tools `crate::mcp::tools::notebook`).
+//! `crate::web::notebook`, the agents' tools `crate::mcp::tools::notebook`).
 //! Inspired by Trilium: a tree of notes at any depth, where every note may
 //! have children and may sit in several places (clones), with Markdown
 //! bodies, links and backlinks, tags, revisions, a trash and a journal of

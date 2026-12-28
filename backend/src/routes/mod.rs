@@ -92,8 +92,8 @@ pub mod quota;
 mod registry;
 pub mod remote_images;
 pub mod search;
-pub mod notebook;
-pub mod notebook_capture;
+/// Notes' routes (rave-notebook), at their old paths.
+pub use rave_notebook::web::{notebook, notebook_capture};
 pub mod search_all;
 // PGP's routes (rave-pgp), at their old path.
 pub use rave_pgp::pgp;

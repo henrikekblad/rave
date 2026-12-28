@@ -325,6 +325,8 @@ rave-sync = { workspace = true, features = ["test-support"] }
 rave-files-app = { workspace = true, features = ["test-support"] }
 # The reminders due in a window (`calendar::reminders::due_reminders`).
 rave-calendar-app = { workspace = true, features = ["test-support"] }
+# The route table's probes of the notebook's routes.
+rave-notebook = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).

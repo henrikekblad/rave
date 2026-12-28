@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::Deserialize;
 
-use super::AppServices;
+use rave_app::Services;
 use crate::notebook::ops::{NoteDetail, detail, notebook_error, publish, run};
 use crate::auth::session::SessionState;
 use crate::error::AppError;
@@ -47,19 +47,19 @@ pub struct InboxQuery {
 }
 
 /// The Inbox (the web's and agents' way): its id, and whether it was made.
-pub(crate) async fn inbox_id(services: &AppServices, session: &SessionState, name: Option<&str>, by: String) -> Result<(String, bool), AppError> {
+pub(crate) async fn inbox_id(services: &Services, session: &SessionState, name: Option<&str>, by: String) -> Result<(String, bool), AppError> {
     let title = name_or(name, capture::INBOX);
-    let (id, made) = run(&services.base(), session, move |c| capture::inbox(c, &title, &by, crate::notebook::now())).await?;
+    let (id, made) = run(services, session, move |c| capture::inbox(c, &title, &by, crate::notebook::now())).await?;
     if made {
-        publish(&services.base(), session, vec![id.clone()]).await;
+        publish(services, session, vec![id.clone()]).await;
     }
     Ok((id, made))
 }
 
 /// `POST /api/notebook/inbox?name=`: the Inbox, 201 when it was made now.
-pub async fn inbox(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<InboxQuery>, headers: HeaderMap) -> Result<Response, AppError> {
+pub async fn inbox(Extension(session): Extension<SessionState>, services: Services, Query(q): Query<InboxQuery>, headers: HeaderMap) -> Result<Response, AppError> {
     let (id, made) = inbox_id(&services, &session, q.name.as_deref(), by(&headers)).await?;
-    let d = run(&services.base(), &session, move |c| detail(c, ndb::get(c, &id)?)).await?;
+    let d = run(&services, &session, move |c| detail(c, ndb::get(c, &id)?)).await?;
     Ok((if made { StatusCode::CREATED } else { StatusCode::OK }, Json(d)).into_response())
 }
 
@@ -137,9 +137,9 @@ fn part_error(e: IngestError<NotebookError>) -> AppError {
 
 /// A mail as a new note in the Inbox, or added to `note_id`; answers the
 /// note and whether it is new.
-pub(crate) async fn note_from_mail(services: &AppServices, session: &SessionState, body: NoteFromMailBody, by: String) -> Result<(NoteDetail, bool), AppError> {
+pub(crate) async fn note_from_mail(services: &Services, session: &SessionState, body: NoteFromMailBody, by: String) -> Result<(NoteDetail, bool), AppError> {
     let folder = FolderCipher::new(&session.folder_key).decrypt(&body.folder_id)?;
-    crate::routes::messages::may_read(session, &folder)?;
+    rave_files_app::host::may_read_mail(session, &folder)?;
     let target = match body.note_id.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
         Some(id) if crate::notebook::valid_id(id) => Some(id.to_string()),
         Some(_) => return Err(notebook_error(NotebookError::NotFound)),
@@ -147,10 +147,10 @@ pub(crate) async fn note_from_mail(services: &AppServices, session: &SessionStat
     };
     // A note to add to must be there before the mail is fetched.
     if let Some(id) = target.clone() {
-        run(&services.base(), session, move |c| ndb::get_live(c, &id).map(|_| ())).await?;
+        run(services, session, move |c| ndb::get_live(c, &id).map(|_| ())).await?;
     }
     let mail = services.imap_client.fetch_body(&session.imap_creds(), &folder, body.uid).await.map_err(|e| match e {
-        crate::imap::client::ImapError::MessageNotFound { .. } => AppError::NotFound("The email is no longer there".into()),
+        rave_mail::imap::client::ImapError::MessageNotFound { .. } => AppError::NotFound("The email is no longer there".into()),
         other => AppError::ServiceUnavailable(format!("IMAP error: {other}")),
     })?;
     let atts: Vec<MailAttachment> = mail
@@ -175,9 +175,9 @@ pub(crate) async fn note_from_mail(services: &AppServices, session: &SessionStat
     let mut staged = Vec::new();
     let mut quota = None;
     if !note.parts.is_empty() {
-        let store = crate::files::ops::store_for(&services.base(), session).await?;
+        let store = crate::files::ops::store_for(services, session).await?;
         store.ensure_root().await.map_err(|_| crate::files::ops::storage_unavailable())?;
-        quota = crate::files::ops::quota(&services.base(), session).await?;
+        quota = crate::files::ops::quota(services, session).await?;
         let max = crate::files::max_upload_bytes(&services.config);
         let ing = ingest.insert(Ingest::begin(services.db_pool_manager.clone(), &session.user_hash, store, quota, max).ok_or_else(|| {
             AppError::Status { status: StatusCode::TOO_MANY_REQUESTS, code: "FILES_TOO_MANY_UPLOADS", message: "Too many uploads at once".into() }.with_code("FILES_TOO_MANY_UPLOADS")
@@ -215,18 +215,18 @@ pub(crate) async fn note_from_mail(services: &AppServices, session: &SessionStat
     let written = match ingest.as_mut() {
         // A failed write takes the placed blobs no row uses with it.
         Some(ing) => ing.commit_many(staged, write).await.map_err(part_error),
-        None => run(&services.base(), session, move |c| ndb::tx(c, write)).await,
+        None => run(services, session, move |c| ndb::tx(c, write)).await,
     };
     let (d, made_inbox) = written?;
     let mut ids = vec![d.id.clone()];
     ids.extend(made_inbox);
-    publish(&services.base(), session, ids).await;
+    publish(services, session, ids).await;
     Ok((d, target.is_none()))
 }
 
 /// `POST /api/notebook/from-mail`: 201 with the new note, or 200 with the
 /// note the mail was added to.
-pub async fn from_mail(Extension(session): Extension<SessionState>, services: AppServices, headers: HeaderMap, Json(body): Json<NoteFromMailBody>) -> Result<Response, AppError> {
+pub async fn from_mail(Extension(session): Extension<SessionState>, services: Services, headers: HeaderMap, Json(body): Json<NoteFromMailBody>) -> Result<Response, AppError> {
     let (d, made) = note_from_mail(&services, &session, body, by(&headers)).await?;
     Ok((if made { StatusCode::CREATED } else { StatusCode::OK }, Json(d)).into_response())
 }
@@ -239,12 +239,12 @@ pub struct MailLinkBody {
 
 /// `POST /api/notebook/mail-link`: `{folder, folder_id, uid}` of the mail
 /// a note's `mid:` link names, wherever it is now; 404 `NOTEBOOK_MAIL_GONE`.
-pub async fn mail_link(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<MailLinkBody>) -> Result<Response, AppError> {
+pub async fn mail_link(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<MailLinkBody>) -> Result<Response, AppError> {
     let gone = || AppError::NotFound("The email is no longer there".into()).with_code(MAIL_GONE);
     let message_id = capture::message_id_of_link(&body.link).ok_or_else(gone)?;
     let reader = session.clone();
     let found = crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| {
-        crate::db::messages::find_by_message_id_in(c, &message_id, |f| crate::routes::messages::may_read(&reader, f).is_ok())
+        crate::db::messages::find_by_message_id_in(c, &message_id, |f| rave_files_app::host::may_read_mail(&reader, f).is_ok())
     })
         .await
         .map_err(AppError::from)?;
@@ -254,7 +254,7 @@ pub async fn mail_link(Extension(session): Extension<SessionState>, services: Ap
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF, and 404 NOTEBOOK_DISABLED unless Notes are on (`notebook::guard`).
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::{Demo, Routes};
     use axum::http::Method;
     use axum::routing::post;
@@ -266,6 +266,6 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .demo_capped(Method::POST, Demo::Write, "notes", 400)
         .route("/notebook/mail-link", post(mail_link))
         .demo(Method::POST, Demo::Write)
-        .layer(axum::middleware::from_fn(crate::routes::notebook::guard))
+        .layer(axum::middleware::from_fn(super::notebook::guard))
         .authed()
 }

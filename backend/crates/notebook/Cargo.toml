@@ -15,18 +15,25 @@ doctest = false
 # The configuration, the API's errors, the signed-in session, the event bus
 # (crates/core).
 rave-core = { workspace = true }
-# The per-user databases, tags, writes in one transaction (crates/db).
+# The per-user databases, tags, writes in one transaction, where a mail is
+# by its Message-ID (crates/db).
 rave-db = { workspace = true }
+# A file's Content-Disposition and the headers of what others made (crates/files).
+rave-files = { workspace = true }
+# The IMAP client's errors, for a mail fetched into a note (crates/mail).
+rave-mail = { workspace = true }
 # The notebook's index and search's highlights (crates/search).
 rave-search = { workspace = true }
 # The shared services the functions here take (crates/app).
 rave-app = { workspace = true }
 # Attachments are blobs of the Files store: the store, its rows, uploads,
-# the quota, Takeout's limits (crates/files-app).
+# the quota, Takeout's limits; Immich's photos, the previews' answers, who
+# may read a mail folder (crates/files-app).
 rave-files-app = { workspace = true }
 ammonia = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
+futures = { workspace = true }
 mail-parser = { workspace = true }
 mime_guess = { workspace = true }
 # Where a note's Markdown has code (sanitiser, backlinks); no HTML output.
@@ -38,6 +45,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true }
+# An attachment's bytes (with ranges).
+tower = "0.5"
+tower-http = { version = "0.7", features = ["fs"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 # Trilium's export archives and the notebook's Markdown export.
@@ -57,5 +67,5 @@ tempfile = { workspace = true }
 ocr = ["rave-search/ocr", "rave-files-app/ocr"]
 # TypeScript bindings of the wire types, as the server's `ts-export`.
 ts-export = ["dep:ts-rs", "rave-core/ts-export", "rave-db/ts-export", "rave-files-app/ts-export"]
-# For the server's tests: the route table's probes.
+# For the server's tests: the route table's probes (`web::notebook::guard`).
 test-support = ["rave-core/test-support"]
