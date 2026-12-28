@@ -1,4 +1,4 @@
-//! The notebook as the web (`crate::web::notebook`) and AI agents (`crate::mcp`)
+//! The notebook as the web (`crate::web::notebook`) and AI agents (rave-mcp's `tools::notebook`)
 //! use it: the signed-in user's database, the notes the API answers with,
 //! making a note, the search, and the event every change publishes.
 

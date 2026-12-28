@@ -1,5 +1,5 @@
 //! Notes made from things outside the notebook: a mail saved as a note (or
-//! added to one, `crate::routes::notebook_capture`), and the Inbox where
+//! added to one, `crate::web::notebook_capture`), and the Inbox where
 //! captured notes land (a mail saved as a note, a share from the phone).
 //!
 //! A mail becomes Markdown with a short header (who it is from, when, and a
