@@ -264,10 +264,34 @@ describe("a list just entered puts the cursor on its first row", () => {
   it("not when the folder opens its newest message in the reading pane: j/k step through messages", () => {
     useUiStore.setState({ readingPane: "right", listCursorToFirst: true });
     render(<Mail />);
+    // The message opens once the list has painted (#282); the cursor stays off meanwhile.
+    expect(useUiStore.getState().listCursorUid).toBeNull();
+    act(() => vi.advanceTimersByTime(50));
     expect(useUiStore.getState().selectedMessageUid).toBe(10);
+    expect(useUiStore.getState().selectedAutoOpened).toBe(true);
     expect(useUiStore.getState().listCursorUid).toBeNull();
     pressKey("j");
     expect(useUiStore.getState().selectedMessageUid).toBe(9);
+  });
+
+  it("a message picked before the list has painted stays open, not the newest", () => {
+    useUiStore.setState({ readingPane: "right", listCursorToFirst: true });
+    render(<Mail />);
+    act(() => useUiStore.getState().selectMessage(8));
+    act(() => vi.advanceTimersByTime(50));
+    expect(useUiStore.getState().selectedMessageUid).toBe(8);
+    expect(useUiStore.getState().selectedAutoOpened).toBe(false);
+  });
+
+  it("another folder opened before the list has painted opens its own newest message", () => {
+    useUiStore.setState({ readingPane: "right", listCursorToFirst: true });
+    const { rerender } = render(<Mail />);
+    act(() => useUiStore.getState().setActiveFolder("Archive"));
+    setMessages([3, 2].map((uid) => ({ ...message(uid), folder_name: "Archive" })));
+    rerender(<Mail />);
+    act(() => vi.advanceTimersByTime(50));
+    expect(useUiStore.getState().activeFolder).toBe("Archive");
+    expect(useUiStore.getState().selectedMessageUid).toBe(3);
   });
 
   it("not with keyboard shortcuts off, nor while messages are selected", () => {
