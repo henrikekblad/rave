@@ -195,6 +195,16 @@ pub fn normalize_url(raw: &str) -> String {
     }
 }
 
+/// `scheme://host[:port]` of a URL (its path or query may be a secret).
+pub fn url_display(url: &url::Url) -> String {
+    let host = url.host_str().unwrap_or_default();
+    let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host.to_string() };
+    match url.port() {
+        Some(p) => format!("{}://{host}:{p}", url.scheme()),
+        None => format!("{}://{host}", url.scheme()),
+    }
+}
+
 /// The validators of the copy Rave has.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Validators {

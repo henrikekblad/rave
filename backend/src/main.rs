@@ -11,7 +11,7 @@ mod contacts;
 /// WebDAV for the CalDAV and CardDAV clients (rave-sync), at its old path.
 use rave_sync::dav;
 mod csp;
-mod data_lock;
+use rave_core::data_lock;
 mod drafts;
 mod demo;
 mod error;

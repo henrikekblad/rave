@@ -33,7 +33,7 @@
 use crate::db::tags::MessageTag;
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
 
-use crate::search::mail::{parse_date_range, parse_date_start, split_operator, tokenize_query_brackets};
+use rave_search::query_syntax::{parse_date_range, parse_date_start, split_operator, tokenize_query_brackets};
 
 /// A comparison on a number or date (`>100`, `<=2026-12`, `=5`).
 #[derive(Debug, Clone, Copy, PartialEq)]

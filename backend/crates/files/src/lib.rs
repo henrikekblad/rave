@@ -53,6 +53,24 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
+/// `<kind>; filename="ascii fallback"; filename*=UTF-8''percent-encoded`
+/// (`kind` is `inline` or `attachment`).
+pub fn disposition(kind: &str, name: &str) -> String {
+    let ascii: String = name
+        .chars()
+        .map(|c| if c.is_ascii() && c != '"' && c != '\\' && !c.is_ascii_control() { c } else { '_' })
+        .collect();
+    let mut encoded = String::new();
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&b) {
+            encoded.push(b as char);
+        } else {
+            encoded.push_str(&format!("%{b:02X}"));
+        }
+    }
+    format!("{kind}; filename=\"{ascii}\"; filename*=UTF-8''{encoded}")
+}
+
 pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }

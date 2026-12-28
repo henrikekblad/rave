@@ -275,23 +275,8 @@ pub(crate) fn content_disposition(name: &str) -> String {
     disposition("inline", name)
 }
 
-/// `<kind>; filename="ascii fallback"; filename*=UTF-8''percent-encoded`
-/// (`kind` is `inline` or `attachment`).
-pub(crate) fn disposition(kind: &str, name: &str) -> String {
-    let ascii: String = name
-        .chars()
-        .map(|c| if c.is_ascii() && c != '"' && c != '\\' && !c.is_ascii_control() { c } else { '_' })
-        .collect();
-    let mut encoded = String::new();
-    for b in name.bytes() {
-        if b.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&b) {
-            encoded.push(b as char);
-        } else {
-            encoded.push_str(&format!("%{b:02X}"));
-        }
-    }
-    format!("{kind}; filename=\"{ascii}\"; filename*=UTF-8''{encoded}")
-}
+/// `<kind>; filename=…` (rave-files', which WebDAV's downloads use too).
+pub(crate) use rave_files::disposition;
 
 #[cfg(test)]
 mod tests {

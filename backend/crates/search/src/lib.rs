@@ -14,6 +14,8 @@
 //! - [`ocr::render`] and [`ocr::video`]: previews and frames in the worker;
 //!   [`video_transcode`]: videos the browser cannot play, made playable;
 //!   [`office_preview`]: Office attachments as PDF.
+//! - [`query_syntax`]: the search box's tokens, operators and dates, shared
+//!   by the mail and Files searches.
 //!
 //! The server re-exports these at their old paths (`crate::search::*`,
 //! `crate::ocr`, `crate::video_transcode`, `crate::office_preview`,
@@ -34,6 +36,7 @@ pub mod highlight;
 pub mod notebook_index;
 pub mod ocr;
 pub mod office_preview;
+pub mod query_syntax;
 pub mod rebuild;
 pub mod user_slots;
 pub mod video_transcode;

@@ -31,6 +31,8 @@
 //!   what they belong to; [`key_file`]: the server's key files they and the
 //!   link proxy ([`link_proxy`]: signed links through `/api/link/{user}`)
 //!   derive from; [`disk`]: free space under the data and the clock.
+//! - [`data_lock`]: `DATA_DIR/rave.lock`, held while the server runs (a
+//!   `files-move` refuses beside it).
 //!
 //! The server re-exports these at their old paths (`crate::error`,
 //! `crate::config`, `crate::pgp_keyserver`, `crate::folder_cipher`,
@@ -39,7 +41,7 @@
 //! `crate::routes::{Routes, Demo, RateLimits}`, `crate::calendar::http`,
 //! `crate::auth::app_tokens`, `crate::shared_mailbox::agents::load`,
 //! `crate::realtime::events`, `crate::push_text::{lang_for, forget, supported}`,
-//! `crate::auth::session`, `crate::auth::csrf`). The sessions' store, the
+//! `crate::auth::session`, `crate::auth::csrf`, `crate::data_lock`). The sessions' store, the
 //! sign-in, the session check itself (the server installs it with
 //! [`routes::install_auth_guard`]), Web Push (the event bus's observer) and
 //! the services (`AppServices`) stay in the server.
@@ -49,6 +51,7 @@ pub mod app_tokens;
 pub mod client_ip;
 pub mod config;
 pub mod csrf;
+pub mod data_lock;
 pub mod demo;
 pub mod disk;
 pub mod error;

@@ -540,15 +540,9 @@ impl WebhookHttp {
     }
 }
 
-/// `scheme://host[:port]` of a URL (its path or query may be a secret).
-pub fn url_display(url: &url::Url) -> String {
-    let host = url.host_str().unwrap_or_default();
-    let host = if host.contains(':') && !host.starts_with('[') { format!("[{host}]") } else { host.to_string() };
-    match url.port() {
-        Some(p) => format!("{}://{host}:{p}", url.scheme()),
-        None => format!("{}://{host}", url.scheme()),
-    }
-}
+/// `scheme://host[:port]` of a URL (rave-core's, which Immich and
+/// Paperless log with too).
+pub use rave_core::http::url_display;
 
 /// One request's result, as the log keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
