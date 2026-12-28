@@ -466,7 +466,7 @@ impl Ctx {
     }
 
     fn env(&self) -> sharing::Env {
-        sharing::Env::of(&self.services)
+        sharing::Env::of(&self.services.base())
     }
 
     fn live(kind: &Kind) -> Vec<Name> {

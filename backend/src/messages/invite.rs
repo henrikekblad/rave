@@ -6,8 +6,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use std::sync::Arc;
-
 use super::build_creds;
 use crate::auth::session::SessionState;
 use crate::calendar::invite::{build_reply, calendar_text, parse_invite, Invite, PartStat};
@@ -22,25 +20,15 @@ fn my_attendee<'a>(invite: &'a Invite, mine: &[String]) -> Option<&'a crate::cal
     invite.attendees.iter().find(|a| mine.iter().any(|m| m.eq_ignore_ascii_case(&a.email)))
 }
 
-async fn my_addresses(services: &AppServices, session: &SessionState) -> Result<Vec<(String, String, i64)>, AppError> {
-    let identities = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, db::identities::list_identities)
+async fn my_addresses(pool: &db::pool::DbPoolManager, session: &SessionState) -> Result<Vec<(String, String, i64)>, AppError> {
+    let identities = db::pool::with_user_db(pool, &session.user_hash, db::identities::list_identities)
         .await
         .map_err(AppError::from)?;
     Ok(identities.into_iter().map(|i| (i.email, i.display_name, i.id)).collect())
 }
 
-/// An AI agent's answer (`crate::mcp`) passes this before a reply goes by
-/// mail: the agent's own check (the `mail.send` scope, its send limit). An
-/// answer through a calendar (Google, CalDAV, Microsoft) does not; the web
-/// passes none.
-#[derive(Clone)]
-pub struct MailGate(pub Arc<dyn Fn() -> Result<(), String> + Send + Sync>);
-
-impl MailGate {
-    fn check(&self) -> Result<(), AppError> {
-        (self.0)().map_err(|e| AppError::BadRequest(e).with_code(crate::error::codes::MCP_REFUSED))
-    }
-}
+/// An AI agent's check before a reply goes by mail (rave-calendar-app), at its old path.
+pub use crate::calendar::events::MailGate;
 
 /// Whether `organizer` sent the mail: its one From mailbox, parsed as a
 /// header (`calendar::scheduling::incoming::from_mailbox`; `Sender:` does
@@ -90,7 +78,7 @@ struct MeResponse {
 /// its attendees with your answer as it stands.
 pub(crate) async fn show(services: &AppServices, session: &SessionState, folder_id: &FolderId, uid: u32) -> Result<InviteResponse, AppError> {
     let (_, invite) = load(services, session, folder_id, uid).await?;
-    let mut mine: Vec<String> = my_addresses(services, session).await?.into_iter().map(|(e, _, _)| e).collect();
+    let mut mine: Vec<String> = my_addresses(&services.db_pool_manager, session).await?.into_iter().map(|(e, _, _)| e).collect();
     mine.push(session.email.clone());
     let answer = current_answer(services, session, &invite.uid).await;
     let me = my_attendee(&invite, &mine).map(|a| MeResponse {
@@ -194,7 +182,7 @@ pub(crate) async fn reply(
         .ok_or_else(|| AppError::BadRequest("The invitation has no organizer".to_string()))?;
 
     // Answer as the identity the invitation was sent to.
-    let identities = my_addresses(services, session).await?;
+    let identities = my_addresses(&services.db_pool_manager, session).await?;
     let mut mine: Vec<String> = identities.iter().map(|(e, _, _)| e.clone()).collect();
     mine.push(session.email.clone());
     let attendee = my_attendee(&invite, &mine)
@@ -332,7 +320,7 @@ pub(crate) async fn reply(
 /// server does not schedule) to its organizer, as the identity `attendee`;
 /// an agent's answer passes `gate` first. Returns the organizer's address.
 pub(crate) async fn mail_reply(
-    services: &AppServices,
+    services: &rave_app::Services,
     session: &SessionState,
     ics: &str,
     attendee: &str,
@@ -344,7 +332,7 @@ pub(crate) async fn mail_reply(
     if let Some(gate) = gate {
         gate.check()?;
     }
-    let identities = my_addresses(services, session).await?;
+    let identities = my_addresses(&services.db_pool_manager, session).await?;
     let identity = identities.iter().find(|(e, _, _)| e.eq_ignore_ascii_case(attendee));
     let name = identity.map(|(_, n, _)| n.as_str()).filter(|n| !n.is_empty());
     let now = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
@@ -396,7 +384,7 @@ async fn keep_in_local_calendar(
     })
     .await;
     match result {
-        Ok((calendar, also)) => crate::calendar::notify(services, &session.user_hash, calendar, also).await,
+        Ok((calendar, also)) => crate::calendar::notify(&services.base(), &session.user_hash, calendar, also).await,
         Err(e) => tracing::warn!(error = %e, "Keeping the answered invitation in the calendar failed"),
     }
 }

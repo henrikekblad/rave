@@ -118,7 +118,7 @@ pub async fn overview(services: &AppServices, session: &SessionState) -> Result<
 /// Calendars shared with the user (by their owners), and the user's own
 /// calendars with members.
 async fn calendars(services: &AppServices, session: &SessionState, out: &mut Overview) -> Result<(), AppError> {
-    let env = calendar::Env::of(services);
+    let env = calendar::Env::of(&services.base());
     for c in calendar::shared_with_me(&env, &session.user_hash).await.map_err(|e| internal(format!("{e:?}")))? {
         let mut item = Item::new(Kind::Calendar, c.share, c.name).with_level(c.role.as_str());
         item.owner = Some(if c.owner_name.is_empty() { c.owner_login } else { c.owner_name });

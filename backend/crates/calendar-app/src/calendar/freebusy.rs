@@ -124,7 +124,7 @@ fn transparency(conn: &Connection, masters: &HashSet<String>) -> DbResult<HashMa
 fn all_day_span(start: &str, end: &str) -> Option<(NaiveDate, NaiveDate)> {
     let (s, _) = db::calendar::parse_stored_time(start)?;
     let first = s.date();
-    let last = crate::caldav_server::ical_map::all_day_last(first, end);
+    let last = rave_calendar::ical_map::all_day_last(first, end);
     Some((first, last.succ_opt()?))
 }
 
@@ -163,7 +163,7 @@ pub fn busy_in(conn: &Connection, calendars: &[i64], from: DateTime<Utc>, to: Da
             (s, x, Some((first, after)))
         } else {
             let z = e.time_zone.as_deref().and_then(|z| z.parse::<Tz>().ok()).unwrap_or(zone);
-            let (Some(s), Some(x)) = (crate::mcp::free_time::parse_time(&e.start_time, z), crate::mcp::free_time::parse_time(&e.end_time, z)) else { continue };
+            let (Some(s), Some(x)) = (rave_calendar::free_time::parse_time(&e.start_time, z), rave_calendar::free_time::parse_time(&e.end_time, z)) else { continue };
             (s, x, None)
         };
         if end <= start || end <= from || start >= to {

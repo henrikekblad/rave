@@ -11,7 +11,7 @@ use crate::calendar::graph_accounts::GraphAccounts;
 use crate::db::calendar::CreateEvent;
 use crate::db::calendar_series::Scope;
 use crate::error::AppError;
-use crate::app::AppServices;
+use rave_app::Services;
 use crate::calendar::errors::{caldav_refusal, read_only};
 
 /// Microsoft calendars (not in demo mode, nor without Microsoft sign-in).
@@ -19,7 +19,7 @@ fn service() -> Result<&'static Arc<GraphAccounts>, AppError> {
     crate::calendar::graph_accounts::global().ok_or_else(read_only)
 }
 
-pub(super) async fn create(services: &AppServices, session: &SessionState, calendar: i64, body: &CreateEvent, time_zone: Option<String>) -> Result<Value, AppError> {
+pub(super) async fn create(services: &Services, session: &SessionState, calendar: i64, body: &CreateEvent, time_zone: Option<String>) -> Result<Value, AppError> {
     let pool = &services.db_pool_manager;
     let zone = form_zone(pool, &session.user_hash, time_zone.as_deref()).await;
     let input = edit_input(body, zone);
@@ -27,7 +27,7 @@ pub(super) async fn create(services: &AppServices, session: &SessionState, calen
     saved(pool, &session.user_hash, id).await
 }
 
-pub(super) async fn update(services: &AppServices, session: &SessionState, id: &str, change: Change) -> Result<Value, AppError> {
+pub(super) async fn update(services: &Services, session: &SessionState, id: &str, change: Change) -> Result<Value, AppError> {
     let Change { event: body, time_zone, scope, .. } = change;
     let pool = &services.db_pool_manager;
     let current = current(pool, &session.user_hash, id).await?;

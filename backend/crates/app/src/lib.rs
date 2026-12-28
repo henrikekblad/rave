@@ -15,6 +15,7 @@ use axum::http::Extensions;
 use rave_core::config::AppConfig;
 use rave_core::events::EventBus;
 use rave_core::link_proxy::LinkProxySecret;
+use rave_core::session::SessionState;
 use rave_db::pool::DbPoolManager;
 use rave_db::server::ServerDb;
 use rave_fetch::FetchService;
@@ -23,6 +24,15 @@ use rave_mail::mail_transport::MailTransport;
 use rave_mail::smtp::client::SmtpClient;
 use rave_search::engine::SearchEngine;
 use rave_search::office_preview::OfficePreview;
+
+/// Wakes the user's outbox worker: mail was queued in the outbox (the
+/// server's outbox worker, which sends it). The server's
+/// `OutboxWorkerManager`; each `AppServices` has its own.
+pub trait OutboxBell: Send + Sync {
+    /// The user's worker (started with the session's login if none runs)
+    /// looks at the outbox now.
+    fn ring(&self, session: &SessionState);
+}
 
 /// The services every crate may use. Cheap to clone (all `Arc`s).
 #[derive(Clone)]
@@ -42,6 +52,8 @@ pub struct Services {
     /// Office attachment previews; `None` without OFFICE_CONVERTER_URL.
     pub office_preview: Option<Arc<OfficePreview>>,
     pub link_proxy_secret: Option<Arc<LinkProxySecret>>,
+    /// The outbox worker's bell, for mail a crate queues (invitations).
+    pub outbox: Arc<dyn OutboxBell>,
 }
 
 impl Services {
@@ -61,6 +73,7 @@ impl Services {
             fetch: ext.get::<Option<Arc<FetchService>>>()?.clone(),
             office_preview: ext.get::<Option<Arc<OfficePreview>>>()?.clone(),
             link_proxy_secret: ext.get::<Arc<LinkProxySecret>>().cloned(),
+            outbox: ext.get::<Arc<dyn OutboxBell>>()?.clone(),
         })
     }
 }
@@ -95,6 +108,7 @@ where
             server_db: ext!(Arc<ServerDb>),
             fetch: ext!(Option<Arc<FetchService>>),
             office_preview: ext!(Option<Arc<OfficePreview>>),
+            outbox: ext!(Arc<dyn OutboxBell>),
         })
     }
 }

@@ -11,11 +11,11 @@ use crate::db;
 use crate::db::calendar::{CalendarEvent, CreateEvent, UpdateEvent};
 use crate::db::calendars::CalendarsError;
 use crate::error::AppError;
-use crate::app::AppServices;
+use rave_app::Services;
 use crate::calendar::errors::{calendars_error, share_error};
 use crate::calendar::{notify, prune_changes};
 
-pub(super) async fn create(services: &AppServices, session: &SessionState, calendar: Option<i64>, body: CreateEvent, quiet: bool) -> Result<Value, AppError> {
+pub(super) async fn create(services: &Services, session: &SessionState, calendar: Option<i64>, body: CreateEvent, quiet: bool) -> Result<Value, AppError> {
     let pool = &services.db_pool_manager;
     let login = session.email.clone();
     let event = db::pool::with_user_db(pool, &session.user_hash, move |conn| {
@@ -48,7 +48,7 @@ pub(super) async fn create(services: &AppServices, session: &SessionState, calen
     Ok(invitations_json(&event, invitations))
 }
 
-pub(super) async fn update(services: &AppServices, session: &SessionState, id: String, change: Change) -> Result<Value, AppError> {
+pub(super) async fn update(services: &Services, session: &SessionState, id: String, change: Change) -> Result<Value, AppError> {
     let pool = &services.db_pool_manager;
     let Change { event: body, time_zone, calendar_id, scope, quiet, defer } = change;
     // The event as it was, for what its guests are told.
@@ -76,7 +76,7 @@ pub(super) async fn update(services: &AppServices, session: &SessionState, id: S
     Ok(invitations_json(&event, invitations))
 }
 
-pub(super) async fn delete(services: &AppServices, session: &SessionState, id: &str, scope: db::calendar_series::Scope, quiet: bool) -> Result<Value, AppError> {
+pub(super) async fn delete(services: &Services, session: &SessionState, id: &str, scope: db::calendar_series::Scope, quiet: bool) -> Result<Value, AppError> {
     let pool = &services.db_pool_manager;
     let login = session.email.clone();
     let deleted = db::pool::with_user_db(pool, &session.user_hash, {
@@ -128,7 +128,7 @@ struct RaveChange {
 }
 
 async fn update_rave_event(
-    services: &AppServices,
+    services: &Services,
     session: &SessionState,
     id: String,
     RaveChange { mut body, time_zone, calendar_id, scope }: RaveChange,

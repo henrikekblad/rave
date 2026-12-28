@@ -121,7 +121,7 @@ pub async fn resolve(services: &AppServices, slug: &str) -> R<Visit> {
     }
     let s = slug.to_string();
     let Some((owner_hash, owner_login)) = server(services, move |c| store::owner_of(c, &s, "page")).await? else { return Err(FlowError::NotFound) };
-    if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(services), &owner_hash).await {
+    if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(&services.base()), &owner_hash).await {
         return Err(FlowError::NotFound);
     }
     let s = slug.to_string();
@@ -685,7 +685,7 @@ async fn after_write(services: &AppServices, visit: &Visit, sending: &Sending, b
             tracing::warn!(error = ?e, "Booking: indexing a booking for its booker failed");
         }
     }
-    crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
+    crate::calendar::notify(&services.base(), &visit.owner_hash, Some(visit.page.calendar_id), None).await;
 }
 
 /// The words of a booking's mails.
@@ -878,7 +878,7 @@ pub async fn cancel(services: &AppServices, visit: &Visit, id: &str, actor: Acto
             mail::send_itip(services, &sending, calendar, messages, None, b.event_id.as_deref().unwrap_or_default(), w).await;
         }
     }
-    crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
+    crate::calendar::notify(&services.base(), &visit.owner_hash, Some(visit.page.calendar_id), None).await;
     let mut b = b;
     b.status = "cancelled".into();
     b.cancelled_by = Some(by.into());
@@ -990,7 +990,7 @@ pub async fn move_booking(services: &AppServices, visit: &Visit, id: &str, actor
             Err(e) => tracing::warn!(error = ?e, "Booking: the request mail for a moved booking was not queued"),
         }
     }
-    crate::calendar::notify(services, &visit.owner_hash, Some(page.calendar_id), None).await;
+    crate::calendar::notify(&services.base(), &visit.owner_hash, Some(page.calendar_id), None).await;
     Ok(view_of(&moved, &page, now()))
 }
 
@@ -1045,7 +1045,7 @@ pub async fn approve(services: &AppServices, session: &SessionState, visit: &Vis
     let links = Links::new(services, &visit.page.slug);
     let manage = b.booker_hash.is_none().then(|| links.manage(&b.id, &manage_token));
     invite(services, visit, &sending, &b, &event, manage).await;
-    crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
+    crate::calendar::notify(&services.base(), &visit.owner_hash, Some(visit.page.calendar_id), None).await;
     Ok(view_of(&b, &visit.page, now()))
 }
 
@@ -1080,7 +1080,7 @@ pub async fn decline(services: &AppServices, session: &SessionState, visit: &Vis
     })
     .await?;
     mail::kick(services, &Sending { session: session.clone(), now: true }, &mails).await;
-    crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
+    crate::calendar::notify(&services.base(), &visit.owner_hash, Some(visit.page.calendar_id), None).await;
     let mut b = b;
     b.status = "declined".into();
     b.cancelled_by = Some("owner".into());
@@ -1122,7 +1122,7 @@ pub async fn my_bookings(services: &AppServices, booker_hash: &str) -> R<Vec<Boo
     let rows = server(services, move |c| store::indexed(c, &me, 200)).await?;
     let mut out = Vec::new();
     for (owner, id) in rows {
-        if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(services), &owner).await {
+        if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(&services.base()), &owner).await {
             continue;
         }
         let me = booker_hash.to_string();

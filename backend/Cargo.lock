@@ -5218,6 +5218,7 @@ dependencies = [
  "rave-app",
  "rave-boards",
  "rave-calendar",
+ "rave-calendar-app",
  "rave-chat",
  "rave-contacts",
  "rave-core",
@@ -5317,6 +5318,36 @@ dependencies = [
  "tracing",
  "ts-rs",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "rave-calendar-app"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "ical",
+ "mail-parser",
+ "rand 0.9.4",
+ "rave-app",
+ "rave-calendar",
+ "rave-core",
+ "rave-db",
+ "rave-fetch",
+ "rave-mail",
+ "rave-push",
+ "rave-sync",
+ "rave-tasks",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

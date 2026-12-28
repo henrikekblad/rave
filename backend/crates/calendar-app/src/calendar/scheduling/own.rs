@@ -584,7 +584,7 @@ pub(super) struct Change {
 /// agents (through the routes), and later CalDAV clients (P2). Members of
 /// shared calendars go through [`super::shared::schedule_member`].
 pub async fn schedule_own(
-    services: &crate::app::AppServices,
+    services: &rave_app::Services,
     session: &crate::auth::session::SessionState,
     before: Option<OwnEvent>,
     after: &[String],
@@ -599,7 +599,7 @@ pub async fn schedule_own(
 /// calendar: its update is held back a minute for more changes
 /// ([`super::deferred`]; cancellations and guest changes go at once).
 pub async fn schedule_own_deferred(
-    services: &crate::app::AppServices,
+    services: &rave_app::Services,
     session: &crate::auth::session::SessionState,
     before: Option<OwnEvent>,
     after: &[String],
@@ -614,7 +614,7 @@ pub async fn schedule_own_deferred(
 /// there, the mail goes out from the session's user, as `sender` when
 /// given; with [`deliver::Mode::Hold`] it waits for the user's next sign-in.
 pub(super) async fn run(
-    services: &crate::app::AppServices,
+    services: &rave_app::Services,
     session: &crate::auth::session::SessionState,
     (events_of, owner_login): (&str, &str),
     change: Change,
@@ -732,7 +732,7 @@ enum Withdraw<'a> {
     Covered(&'a [super::Message]),
 }
 
-async fn withdraw_pending(services: &crate::app::AppServices, session: &crate::auth::session::SessionState, which: Withdraw<'_>) {
+async fn withdraw_pending(services: &rave_app::Services, session: &crate::auth::session::SessionState, which: Withdraw<'_>) {
     let now = Utc::now().timestamp();
     let which = match which {
         Withdraw::All(uid) => Ok(uid.to_string()),
@@ -751,7 +751,7 @@ async fn withdraw_pending(services: &crate::app::AppServices, session: &crate::a
             for id in ids {
                 services
                     .event_bus
-                    .publish(&session.user_hash, crate::realtime::events::MailEvent::OutboxStateChanged { id, state: "cancelled".to_string(), fail_reason: None })
+                    .publish(&session.user_hash, rave_core::events::MailEvent::OutboxStateChanged { id, state: "cancelled".to_string(), fail_reason: None })
                     .await;
             }
         }
@@ -761,7 +761,7 @@ async fn withdraw_pending(services: &crate::app::AppServices, session: &crate::a
 
 /// Hold a change's update back ([`super::deferred::defer`]): its outcome.
 async fn defer(
-    services: &crate::app::AppServices,
+    services: &rave_app::Services,
     session: &crate::auth::session::SessionState,
     from: deliver::SendAs,
     p: &Prepared,
@@ -789,13 +789,13 @@ async fn defer(
     match result {
         Ok(Ok((sender, d))) => {
             if !d.ids.is_empty() {
-                services.outbox_worker_manager.ensure_worker(crate::send::SendCredentials::for_session(session)).notify_one();
+                services.outbox.ring(session);
                 for id in &d.ids {
                     services
                         .event_bus
                         .publish(
                             &session.user_hash,
-                            crate::realtime::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
+                            rave_core::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
                         )
                         .await;
                 }

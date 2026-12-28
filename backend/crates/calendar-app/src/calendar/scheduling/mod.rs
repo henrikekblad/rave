@@ -651,7 +651,7 @@ pub use own::{note_delivered, schedule_own, schedule_own_deferred};
 /// identities or the login. Nothing for someone else's meeting.
 /// `mode`: [`deliver::Mode::Hold`] for a phone's change without a mail login.
 pub async fn schedule_object(
-    services: &crate::app::AppServices,
+    services: &rave_app::Services,
     session: &crate::auth::session::SessionState,
     before: Option<&str>,
     after: Option<&str>,

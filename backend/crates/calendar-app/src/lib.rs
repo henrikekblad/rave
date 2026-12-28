@@ -1,0 +1,52 @@
+//! Rave's calendar as a feature (#241): events wherever their calendar is,
+//! the guests' invitations and answers, calendars shared between users,
+//! free and busy time, reminders, and the calendar's routes.
+//!
+//! - [`calendar`]: events ([`calendar::events`]: Rave's own calendars, a
+//!   calendar another user shares, Google, Microsoft and CalDAV), the
+//!   scheduling of invitations ([`calendar::scheduling`]: planned, queued in
+//!   the outbox, held for a sign-in, deferred, the answers that come back),
+//!   invitations in mail ([`calendar::invite`]), sharing
+//!   ([`calendar::sharing`]), free/busy ([`calendar::freebusy`]), reminders
+//!   pushed ([`calendar::reminders`]) and the refusals as API errors
+//!   ([`calendar::errors`]).
+//! - [`web`]: the routes of `/api/calendar` ([`web::calendar`]).
+//! - [`host`]: what the calendar needs of the server ([`host::CalendarHost`]:
+//!   an answer mailed to the organizer). Mail queued in the outbox rings the
+//!   user's outbox worker through `rave_app::Services::outbox`.
+//!
+//! The server re-exports these at their old paths (`crate::calendar`,
+//! `crate::routes::calendar`, merged in `app_routes`), installs the host
+//! (`hosts::install_all`) and starts what runs in the background
+//! (`calendar::scheduling::configure`, `scheduling::shared::set_env`,
+//! `calendar::reminders::spawn`). Feature functions take
+//! [`rave_app::Services`] (the server passes `AppServices::base()`). The
+//! moved code is as it was: the modules below name the crates at the
+//! server's paths.
+
+pub mod calendar;
+pub mod host;
+pub mod web;
+
+/// The cargo features this crate has code behind, and whether this build
+/// has them (the server's `crate_features_match` compares them with its own).
+pub const FEATURES: &[(&str, bool)] = &[("matrix", cfg!(feature = "matrix")), ("ocr", cfg!(feature = "ocr"))];
+
+/// The per-user databases (rave-db) and the calendar's tables
+/// (rave-calendar), as `crate::db` like in the server.
+pub(crate) mod db {
+    pub use rave_calendar::db::{calendar, calendar_series, calendars};
+    pub use rave_db::*;
+}
+
+/// The API's errors (rave-core), as `crate::error` like in the server.
+pub(crate) use rave_core::error;
+/// Route registration (rave-core), as `crate::routes` like in the server.
+pub(crate) use rave_core::routes;
+/// The user's activity log (rave-fetch), as `crate::activity_log` like in the server.
+pub(crate) use rave_fetch::activity_log;
+
+/// The signed-in session (rave-core), as `crate::auth::session` like in the server.
+pub(crate) mod auth {
+    pub(crate) use rave_core::session;
+}

@@ -11,7 +11,7 @@ use crate::calendar::google::{EventInput, GoogleCalendar, NOT_ORGANIZER};
 use crate::db::calendar::CreateEvent;
 use crate::db::calendar_series::Scope;
 use crate::error::AppError;
-use crate::app::AppServices;
+use rave_app::Services;
 
 /// Google calendars (when the server has Google sign-in set up).
 fn service() -> Result<&'static Arc<GoogleCalendar>, AppError> {
@@ -31,7 +31,7 @@ fn refusal(e: String) -> AppError {
     AppError::BadRequest(e)
 }
 
-pub(super) async fn create(services: &AppServices, session: &SessionState, target: &GoogleTarget, body: &CreateEvent, time_zone: Option<String>, quiet: bool) -> Result<Value, AppError> {
+pub(super) async fn create(services: &Services, session: &SessionState, target: &GoogleTarget, body: &CreateEvent, time_zone: Option<String>, quiet: bool) -> Result<Value, AppError> {
     let g = service()?;
     let input = EventInput {
         title: body.title.clone(),
@@ -53,7 +53,7 @@ pub(super) async fn create(services: &AppServices, session: &SessionState, targe
     saved(pool, &session.user_hash, id).await
 }
 
-pub(super) async fn update(services: &AppServices, session: &SessionState, id: &str, account_id: i64, event_id: &str, change: Change) -> Result<Value, AppError> {
+pub(super) async fn update(services: &Services, session: &SessionState, id: &str, account_id: i64, event_id: &str, change: Change) -> Result<Value, AppError> {
     let Change { event: body, time_zone, scope, quiet, .. } = change;
     let pool = &services.db_pool_manager;
     // Refused before anything is read where the calendar cannot be written.
@@ -78,7 +78,7 @@ pub(super) async fn update(services: &AppServices, session: &SessionState, id: &
     saved(pool, &session.user_hash, new_id).await
 }
 
-pub(super) async fn delete(services: &AppServices, session: &SessionState, account_id: i64, event_id: &str, scope: Scope, quiet: bool) -> Result<Value, AppError> {
+pub(super) async fn delete(services: &Services, session: &SessionState, account_id: i64, event_id: &str, scope: Scope, quiet: bool) -> Result<Value, AppError> {
     service()?
         .delete_event(&services.db_pool_manager, &session.user_hash, account_id, event_id, scope, quiet)
         .await
@@ -86,7 +86,7 @@ pub(super) async fn delete(services: &AppServices, session: &SessionState, accou
     Ok(super::deleted(None))
 }
 
-pub(super) async fn respond(services: &AppServices, session: &SessionState, account_id: i64, event_id: &str, response: &str) -> Result<Value, AppError> {
+pub(super) async fn respond(services: &Services, session: &SessionState, account_id: i64, event_id: &str, response: &str) -> Result<Value, AppError> {
     service()?
         .respond(&services.db_pool_manager, &session.user_hash, account_id, event_id, response)
         .await

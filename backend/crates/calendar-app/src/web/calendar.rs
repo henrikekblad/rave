@@ -14,7 +14,7 @@ use crate::db;
 use crate::db::calendar::{CreateEvent, UpdateCalendarSettings, UpdateEvent};
 use crate::db::calendars::CalendarsError;
 use crate::error::AppError;
-use crate::routes::AppServices;
+use rave_app::Services;
 use crate::calendar::errors::{calendars_error, share_error};
 use crate::calendar::{notify, prune_changes};
 
@@ -77,7 +77,7 @@ pub async fn list_events(
 /// users share with them (`calendar::sharing`; never an agent's).
 pub async fn list_events_web(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Query(params): Query<ListEventsParams>,
 ) -> Result<Response, AppError> {
     let shared = sharing::list_events(&sharing::Env::of(&services), &session.user_hash, &params.start, &params.end).await;
@@ -102,7 +102,7 @@ pub async fn list_events_web(
 /// calendar shared with the user (`share:<share>:<event>`).
 pub async fn get_event_web(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
     if id.starts_with("share:") {
@@ -180,12 +180,12 @@ pub struct ScopeQuery {
 
 pub async fn create_event(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Json(CreateEventBody { event, google, caldav, graph, calendar, shared, time_zone, quiet }): Json<CreateEventBody>,
 ) -> Result<Response, AppError> {
     let target = NewEventIn::of(google, graph, caldav, shared, calendar);
     let created = events::create(&services, &session, target, events::NewEvent { event, time_zone, quiet }).await?;
-    services.db_pool_manager.stats().bump(&session.user_hash, crate::internal_stats::Key::CalendarCreated);
+    services.db_pool_manager.stats().bump(&session.user_hash, crate::db::internal_stats::Key::CalendarCreated);
     Ok((axum::http::StatusCode::CREATED, Json(created)).into_response())
 }
 
@@ -206,7 +206,7 @@ pub struct UpdateEventBody {
 
 pub async fn update_event(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(ScopeQuery { scope, quiet, defer }): Query<ScopeQuery>,
     Json(UpdateEventBody { event, time_zone, calendar_id }): Json<UpdateEventBody>,
@@ -220,7 +220,7 @@ pub async fn update_event(
 /// Delete a calendar event.
 pub async fn delete_event(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(ScopeQuery { scope, quiet, .. }): Query<ScopeQuery>,
 ) -> Result<Response, AppError> {
@@ -233,7 +233,7 @@ pub async fn delete_event(
 /// default when not given). Deduplicates by source_uid.
 pub async fn import_ics(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Query(ImportIcsParams { calendar }): Query<ImportIcsParams>,
     body: String,
 ) -> Result<Response, AppError> {
@@ -300,7 +300,7 @@ pub async fn import_ics(
 /// their owner is disabled).
 pub async fn list_calendars(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
 ) -> Result<Response, AppError> {
     let own = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, |conn| Ok(db::calendars::list(conn)))
         .await
@@ -341,7 +341,7 @@ pub struct SchedulingQuery {
 /// not be asked: Rave sends nothing); `demo`: nothing is ever sent.
 pub async fn scheduling_info(
     Extension(session): Extension<SessionState>,
-    services: crate::routes::AppServices,
+    services: rave_app::Services,
     Query(q): Query<SchedulingQuery>,
 ) -> Result<Response, AppError> {
     let s = scheduling::settings();
@@ -393,7 +393,7 @@ pub async fn scheduling_info(
 /// in), and the calendar's notice says what happened: `waiting` (still held,
 /// over a limit), `sent` and `expired` within the last hour (recipients),
 /// `at` the latest of those (the app tells each once).
-pub async fn release_held_invitations(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn release_held_invitations(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     scheduling::held::settle(&services, &session.user_hash, Some(&session)).await;
     let now = chrono::Utc::now().timestamp();
     let notice = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| scheduling::held::notice(c, now))
@@ -417,7 +417,7 @@ fn default_calendar_color() -> String {
 /// `POST /api/calendar/calendars`: a new calendar.
 pub async fn create_calendar(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Json(body): Json<NewCalendar>,
 ) -> Result<Response, AppError> {
     let created = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
@@ -434,7 +434,7 @@ pub async fn create_calendar(
 /// `PUT /api/calendar/calendars/{id}`: name, colour, default, position.
 pub async fn update_calendar(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<i64>,
     Json(body): Json<db::calendars::CalendarChange>,
 ) -> Result<Response, AppError> {
@@ -451,7 +451,7 @@ pub async fn update_calendar(
 /// members). Its members go first (their access ends), then the events.
 pub async fn delete_calendar(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
     let check = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| Ok(db::calendars::get(conn, id)))
@@ -478,7 +478,7 @@ pub async fn delete_calendar(
 // ---------------------------------------------------------------------------
 
 /// `GET /api/calendar/calendars/{id}/members`: who the owner shares a calendar with.
-pub async fn calendar_members(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<i64>) -> Result<Response, AppError> {
+pub async fn calendar_members(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>) -> Result<Response, AppError> {
     let members = sharing::members(&sharing::Env::of(&services), &session.user_hash, id).await.map_err(share_error)?;
     Ok(Json(serde_json::json!({ "members": members })).into_response())
 }
@@ -509,7 +509,7 @@ fn role(s: &str) -> Result<sharing::Role, AppError> {
 /// user of this server (`read` or `write`).
 pub async fn add_calendar_member(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<i64>,
     Json(body): Json<NewMember>,
 ) -> Result<Response, AppError> {
@@ -523,7 +523,7 @@ pub async fn add_calendar_member(
 /// `PUT /api/calendar/calendars/{id}/members/{share}`: another role.
 pub async fn update_calendar_member(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path((id, share)): Path<(i64, String)>,
     Json(body): Json<MemberRole>,
 ) -> Result<Response, AppError> {
@@ -537,7 +537,7 @@ pub async fn update_calendar_member(
 /// `DELETE /api/calendar/calendars/{id}/members/{share}`: the owner removes a member (at once).
 pub async fn remove_calendar_member(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path((id, share)): Path<(i64, String)>,
 ) -> Result<Response, AppError> {
     sharing::remove_member_of(&sharing::Env::of(&services), &services.event_bus, &session.user_hash, &session.email, id, &share)
@@ -548,13 +548,13 @@ pub async fn remove_calendar_member(
 
 /// `DELETE /api/calendar/calendars/{id}/members`: the owner stops sharing
 /// the calendar with everyone (each logged as removed) → `{removed: n}`.
-pub async fn remove_all_calendar_members(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<i64>) -> Result<Response, AppError> {
+pub async fn remove_all_calendar_members(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>) -> Result<Response, AppError> {
     let n = sharing::remove_all_members(&sharing::Env::of(&services), &services.event_bus, &session.user_hash, &session.email, id).await.map_err(share_error)?;
     Ok(Json(serde_json::json!({ "removed": n })).into_response())
 }
 
 /// `GET /api/calendar/calendars/{id}/log`: the calendar's membership log (the owner's).
-pub async fn calendar_share_log(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<i64>) -> Result<Response, AppError> {
+pub async fn calendar_share_log(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>) -> Result<Response, AppError> {
     let log = sharing::calendar_log(&sharing::Env::of(&services), &session.user_hash, id).await.map_err(share_error)?;
     Ok(Json(serde_json::json!({ "log": log })).into_response())
 }
@@ -563,21 +563,21 @@ pub async fn calendar_share_log(Extension(session): Extension<SessionState>, ser
 /// for a calendar shared with them.
 pub async fn update_shared_calendar(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(share): Path<String>,
     Json(body): Json<sharing::ViewChange>,
 ) -> Result<Response, AppError> {
     let s = sharing::set_member_view(&sharing::Env::of(&services), &session.user_hash, &share, body).await.map_err(share_error)?;
     services
         .event_bus
-        .publish(&session.user_hash, crate::realtime::events::MailEvent::CalendarChanged { calendars: vec![sharing::quick_key(&s.share.id)], removed: Vec::new() })
+        .publish(&session.user_hash, rave_core::events::MailEvent::CalendarChanged { calendars: vec![sharing::quick_key(&s.share.id)], removed: Vec::new() })
         .await;
     Ok(Json(serde_json::json!({ "share": s.share.id, "color": s.color(), "member_color": s.share.member_color, "reminder": s.share.member_reminder }))
         .into_response())
 }
 
 /// `DELETE /api/calendar/shared/{share}`: the member leaves a calendar shared with them.
-pub async fn leave_shared_calendar(Extension(session): Extension<SessionState>, services: AppServices, Path(share): Path<String>) -> Result<Response, AppError> {
+pub async fn leave_shared_calendar(Extension(session): Extension<SessionState>, services: Services, Path(share): Path<String>) -> Result<Response, AppError> {
     sharing::leave_calendar(&sharing::Env::of(&services), &services.event_bus, &session.user_hash, &share).await.map_err(share_error)?;
     Ok(Json(serde_json::json!({ "status": "left" })).into_response())
 }
@@ -696,7 +696,7 @@ pub async fn delete_meeting_template(
 /// it in Google Calendar, and the mail that carried its invitation.
 pub async fn event_details(
     Extension(session): Extension<SessionState>,
-    services: crate::routes::AppServices,
+    services: rave_app::Services,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
     let pool = services.db_pool_manager.clone();
@@ -723,7 +723,7 @@ pub async fn event_details(
 /// The mail with this invitation: known from caching, or else looked for among
 /// recent mail with the event's title in the subject (fetching at most a few).
 async fn find_invitation(
-    services: &crate::routes::AppServices,
+    services: &rave_app::Services,
     session: &SessionState,
     ical: &str,
     summary: &str,
@@ -746,7 +746,7 @@ async fn find_invitation(
                 "SELECT folder, uid FROM messages
                  WHERE subject LIKE ?1 AND has_attachments = 1 AND {}
                  ORDER BY date_epoch DESC LIMIT 5",
-                crate::folder_kind::sql_not_excluded(conn, "folder")
+                crate::db::folder_kind::sql_not_excluded(conn, "folder")
             ))
             .and_then(|mut st| st.query_map([pattern], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
             .map_err(|e| e.to_string())
@@ -781,8 +781,8 @@ pub struct RespondBody {
 /// a server that does not schedule gets the REPLY to the organizer by mail).
 pub async fn respond(
     Extension(session): Extension<SessionState>,
-    services: crate::routes::AppServices,
-    gate: Option<Extension<crate::messages::invite::MailGate>>,
+    services: rave_app::Services,
+    gate: Option<Extension<crate::calendar::events::MailGate>>,
     Path(id): Path<String>,
     Json(body): Json<RespondBody>,
 ) -> Result<Response, AppError> {
@@ -791,7 +791,7 @@ pub async fn respond(
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::{Demo, Routes};
     use axum::http::Method;
     use axum::routing::{get, post, put, delete};

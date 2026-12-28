@@ -19,6 +19,7 @@ const CRATES: &[(&str, &[(&str, bool)])] = &[
     ("rave-search", rave_search::FEATURES),
     ("rave-push", rave_push::FEATURES),
     ("rave-files-app", rave_files_app::FEATURES),
+    ("rave-calendar-app", rave_calendar_app::FEATURES),
 ];
 
 fn server_has(feature: &str) -> bool {

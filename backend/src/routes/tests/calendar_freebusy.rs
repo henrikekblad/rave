@@ -188,7 +188,7 @@ async fn a_free_busy_member_sees_busy_blocks_and_nothing_else() {
     }
 
     // Reminders: none, whatever he chooses.
-    let sharing = crate::calendar::sharing::Env::of(&e.services);
+    let sharing = crate::calendar::sharing::Env::of(&e.services.base());
     assert!(crate::calendar::sharing::due_reminders(&sharing, &e.bob.1, 0, i64::MAX / 4).await.is_empty());
     e.call(&e.bob, "PUT", &format!("/api/calendar/shared/{sid}"), Some(json!({ "reminder": 60 }))).await;
     assert!(crate::calendar::sharing::due_reminders(&sharing, &e.bob.1, 0, i64::MAX / 4).await.is_empty());

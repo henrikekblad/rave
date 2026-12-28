@@ -312,7 +312,7 @@ pub enum SendAs {
 /// `current`: the whole event as an invitation now, which what already
 /// waits for it is brought up to ([`super::held::hold`]).
 pub async fn send(
-    services: &crate::app::AppServices,
+    services: &rave_app::Services,
     session: &SessionState,
     from: SendAs,
     (messages, current): (Vec<Message>, Option<Message>),
@@ -376,13 +376,13 @@ pub async fn send(
         return Outcome { status: "none", guests: 0, method: None, from: None, code: None, ..Default::default() };
     }
     if !ids.is_empty() {
-        services.outbox_worker_manager.ensure_worker(crate::send::SendCredentials::for_session(session)).notify_one();
+        services.outbox.ring(session);
         for id in &ids {
             services
                 .event_bus
                 .publish(
                     &session.user_hash,
-                    crate::realtime::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
+                    rave_core::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
                 )
                 .await;
         }
@@ -401,7 +401,7 @@ pub async fn send(
 /// [`send`] with [`Mode::Hold`]: the messages wait (coalesced with what
 /// already waits for the event, [`super::held::hold`]).
 async fn hold(
-    services: &crate::app::AppServices,
+    services: &rave_app::Services,
     session: &SessionState,
     from: SendAs,
     messages: Vec<Message>,
@@ -453,7 +453,7 @@ async fn hold(
 }
 
 /// "Invitations sent" in the user's activity log (no event contents but its title).
-async fn record_activity(services: &crate::app::AppServices, session: &SessionState, messages: &[Message], refused: Option<&Refusal>) {
+async fn record_activity(services: &rave_app::Services, session: &SessionState, messages: &[Message], refused: Option<&Refusal>) {
     let Some(first) = messages.first() else { return };
     let guests: usize = messages.iter().map(|m| m.to.len()).sum();
     let entry = db::activity_log::NewEntry {

@@ -11,10 +11,10 @@ use crate::calendar::sharing;
 use crate::db::calendar::CreateEvent;
 use crate::db::calendar_series::Scope;
 use crate::error::AppError;
-use crate::app::AppServices;
+use rave_app::Services;
 use crate::calendar::errors::share_error;
 
-pub(super) async fn create(services: &AppServices, session: &SessionState, share: &str, body: CreateEvent, quiet: bool) -> Result<Value, AppError> {
+pub(super) async fn create(services: &Services, session: &SessionState, share: &str, body: CreateEvent, quiet: bool) -> Result<Value, AppError> {
     let env = sharing::Env::of(services);
     let done = sharing::create_event(&env, &session.user_hash, &session.email, share, body).await.map_err(share_error)?;
     sharing::changed(&env, &services.event_bus, &done.shared.share.owner_hash, &[done.shared.calendar_id], &[]).await;
@@ -30,7 +30,7 @@ pub(super) async fn create(services: &AppServices, session: &SessionState, share
     Ok(invitations_json(&event, invitations))
 }
 
-pub(super) async fn update(services: &AppServices, session: &SessionState, id: &str, change: Change) -> Result<Value, AppError> {
+pub(super) async fn update(services: &Services, session: &SessionState, id: &str, change: Change) -> Result<Value, AppError> {
     // Moving to another calendar is not offered for a shared calendar's events.
     let Change { event: mut body, time_zone, scope, quiet, .. } = change;
     body.time_zone = crate::db::calendar::valid_time_zone(time_zone.as_deref());
@@ -55,7 +55,7 @@ pub(super) async fn update(services: &AppServices, session: &SessionState, id: &
     Ok(invitations_json(&event, invitations))
 }
 
-pub(super) async fn delete(services: &AppServices, session: &SessionState, id: &str, scope: Scope, quiet: bool) -> Result<Value, AppError> {
+pub(super) async fn delete(services: &Services, session: &SessionState, id: &str, scope: Scope, quiet: bool) -> Result<Value, AppError> {
     let env = sharing::Env::of(services);
     let before = scheduling::shared::before_member_change(&env, &session.user_hash, id).await;
     let s = sharing::delete_event(&env, &session.user_hash, &session.email, id, scope).await.map_err(share_error)?;

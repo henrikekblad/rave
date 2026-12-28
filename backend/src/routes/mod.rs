@@ -41,7 +41,8 @@ pub mod avatars;
 pub use rave_boards::web::boards;
 pub mod mfa;
 pub mod booking;
-pub mod calendar;
+// The calendar's routes (rave-calendar-app), at their old path.
+pub use rave_calendar_app::web::calendar;
 // Calendar subscriptions, CalDAV accounts and Microsoft calendars (rave-sync), at their old paths.
 pub use rave_sync::web::{calendar_caldav, calendar_graph, calendar_subscriptions};
 // A user's settings and saved things (rave-prefs), at their old paths.
@@ -501,6 +502,7 @@ fn build_router(svc: AppServices, external: bool) -> Router {
     let mut router = router
         .layer(Extension(idle_manager))
         .layer(Extension(sync_worker_manager))
+        .layer(Extension(outbox_worker_manager.clone() as Arc<dyn rave_app::OutboxBell>))
         .layer(Extension(outbox_worker_manager))
         .layer(Extension(event_bus))
         .layer(Extension(smtp_client))

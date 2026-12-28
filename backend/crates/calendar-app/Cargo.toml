@@ -1,0 +1,68 @@
+[package]
+name = "rave-calendar-app"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's calendar as a feature: events in every kind of calendar, invitations sent, held and answered, calendars shared between users, free/busy, reminders, and the calendar's routes"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The shared services the feature functions and routes take, the outbox's
+# bell (crates/app).
+rave-app = { workspace = true }
+# The API's errors, the signed-in session, route registration, the event
+# bus, sharing lookups' misses (crates/core).
+rave-core = { workspace = true }
+# The per-user and server databases (crates/db).
+rave-db = { workspace = true }
+# iCalendar read and edited, time zones, free time, the calendar's tables and
+# the remote events' store (crates/calendar).
+rave-calendar = { workspace = true }
+# CalDAV, Google and Microsoft accounts and their refusals (crates/sync).
+rave-sync = { workspace = true }
+# Reminders pushed (crates/push).
+rave-push = { workspace = true }
+# The tasks' reminders, pushed with the events' (crates/tasks).
+rave-tasks = { workspace = true }
+# The user's activity log (crates/fetch).
+rave-fetch = { workspace = true }
+# A message's body as IMAP gives it, for its invitation (crates/mail).
+rave-mail = { workspace = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+futures = { workspace = true }
+ical = { workspace = true }
+# The From header of a mail with an answer (`scheduling::incoming::from_mailbox`).
+mail-parser = { workspace = true }
+rand = { workspace = true }
+regex = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+# A migrated user database and server database per test.
+rave-db = { workspace = true, features = ["test-support"] }
+# The calendar's test helpers (`db::calendar::create_event`).
+rave-calendar = { workspace = true, features = ["test-support"] }
+
+[features]
+# Matrix chat, as the server's `matrix`: nothing here uses it, but the
+# crates below (rave-push, rave-core) build with it then.
+matrix = ["rave-push/matrix", "rave-core/matrix", "rave-db/matrix"]
+# Tesseract (rave-search through rave-app, rave-decode through rave-push), as
+# the server's `ocr`: nothing here uses it, but this crate's test binaries
+# link it then and need the C++ runtime (build.rs).
+ocr = ["rave-push/ocr"]
+# For the server's tests: `calendar::reminders::due_reminders`.
+test-support = []

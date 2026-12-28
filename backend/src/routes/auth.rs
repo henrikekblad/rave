@@ -1103,7 +1103,7 @@ pub async fn get_session(
             .ensure_worker(crate::send::SendCredentials::for_session(&session))
             .notify_one();
         // Invitations a phone's meetings left waiting for a sign-in go now.
-        crate::calendar::scheduling::held::settle_soon(&services, &session);
+        crate::calendar::scheduling::held::settle_soon(&services.base(), &session);
     }
 
     (

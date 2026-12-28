@@ -27,8 +27,22 @@ use crate::db;
 use crate::db::calendar::{CreateEvent, UpdateEvent};
 use crate::db::calendar_series::Scope;
 use crate::error::AppError;
-use crate::app::AppServices;
-use crate::messages::invite::MailGate;
+use rave_app::Services;
+
+/// An AI agent's answer (`crate::mcp`) passes this before a reply goes by
+/// mail: the agent's own check (the `mail.send` scope, its send limit). An
+/// answer through a calendar (Google, CalDAV, Microsoft) does not; the web
+/// passes none. (The mail side of invitations, the server's
+/// `messages::invite`, takes it too.)
+#[derive(Clone)]
+pub struct MailGate(pub Arc<dyn Fn() -> Result<(), String> + Send + Sync>);
+
+impl MailGate {
+    /// The agent's check, refused as the agent's own refusal (`MCP_REFUSED`).
+    pub fn check(&self) -> Result<(), AppError> {
+        (self.0)().map_err(|e| AppError::BadRequest(e).with_code(crate::error::codes::MCP_REFUSED))
+    }
+}
 
 /// Which calendar an existing event is in (from its id): what a change,
 /// deletion or answer dispatches on.
@@ -129,7 +143,7 @@ pub struct Change {
 }
 
 /// Create an event in `target`.
-pub async fn create(services: &AppServices, session: &SessionState, target: NewEventIn, new: NewEvent) -> Result<Value, AppError> {
+pub async fn create(services: &Services, session: &SessionState, target: NewEventIn, new: NewEvent) -> Result<Value, AppError> {
     let NewEvent { event: mut body, time_zone, quiet } = new;
     if body.title.trim().is_empty() {
         return Err(AppError::BadRequest("Title is required".to_string()));
@@ -165,7 +179,7 @@ fn local(mut body: CreateEvent, time_zone: Option<String>) -> Result<CreateEvent
 }
 
 /// Change the event `id`.
-pub async fn update(services: &AppServices, session: &SessionState, id: String, mut change: Change) -> Result<Value, AppError> {
+pub async fn update(services: &Services, session: &SessionState, id: String, mut change: Change) -> Result<Value, AppError> {
     change.event.recurrence_rule = checked_rule(change.event.recurrence_rule.take())?;
     checked_guests(change.event.attendees.as_deref())?;
     match home(services, session, &id).await? {
@@ -178,7 +192,7 @@ pub async fn update(services: &AppServices, session: &SessionState, id: String, 
 }
 
 /// Delete the event `id` (`scope`: which occurrences of a series).
-pub async fn delete(services: &AppServices, session: &SessionState, id: &str, scope: Scope, quiet: bool) -> Result<Value, AppError> {
+pub async fn delete(services: &Services, session: &SessionState, id: &str, scope: Scope, quiet: bool) -> Result<Value, AppError> {
     match home(services, session, id).await? {
         EventHome::Shared => shared::delete(services, session, id, scope, quiet).await,
         EventHome::Graph => graph::delete(session, id, scope).await,
@@ -192,7 +206,7 @@ pub async fn delete(services: &AppServices, session: &SessionState, id: &str, sc
 /// in its calendar: Outlook, a CalDAV calendar (by mail to the organizer when
 /// its server does not schedule; an agent's mail passes `gate` first) or
 /// Google. Rave's own and shared calendars' events are not answered here.
-pub async fn respond(services: &AppServices, session: &SessionState, gate: Option<&MailGate>, id: &str, response: &str) -> Result<Value, AppError> {
+pub async fn respond(services: &Services, session: &SessionState, gate: Option<&MailGate>, id: &str, response: &str) -> Result<Value, AppError> {
     match home(services, session, id).await? {
         EventHome::Graph => graph::respond(session, id, response).await,
         EventHome::CalDav { .. } => caldav::respond(services, session, gate, id, response).await,
@@ -296,7 +310,7 @@ pub async fn get(db_pool_manager: &db::pool::DbPoolManager, session: &SessionSta
 
 /// The user's addresses (identities and login), to know their ATTENDEE line
 /// and to organize meetings as.
-pub(crate) async fn my_addresses(pool: &db::pool::DbPoolManager, session: &SessionState) -> Vec<String> {
+pub async fn my_addresses(pool: &db::pool::DbPoolManager, session: &SessionState) -> Vec<String> {
     let mut out: Vec<String> = vec![session.email.clone()];
     let found: Result<_, String> = db::pool::with_user_db(pool, &session.user_hash, |c| {
         let mut all: Vec<String> = db::identities::list_identities(c)?.into_iter().map(|i| i.email).collect();
@@ -321,7 +335,7 @@ pub(crate) async fn my_addresses(pool: &db::pool::DbPoolManager, session: &Sessi
     out
 }
 
-async fn home(services: &AppServices, session: &SessionState, id: &str) -> Result<EventHome, AppError> {
+async fn home(services: &Services, session: &SessionState, id: &str) -> Result<EventHome, AppError> {
     event_home(&services.db_pool_manager, &session.user_hash, id).await.map_err(AppError::InternalError)
 }
 

@@ -48,6 +48,8 @@ pub fn install_all() {
     crate::mcp::install_host();
     // Pushes (rave-push) count the badge and find senders' contact photos here.
     rave_push::host::install(Arc::new(crate::unread_badge::PushHost));
+    // The calendar (rave-calendar-app) mails an invitation's answer through the server's send path here.
+    rave_calendar_app::host::install(Arc::new(crate::calendar::host::CalendarHost));
     // The chat routes' handlers (rave-chat) read the session and answer
     // errors as the routes here do.
     #[cfg(feature = "matrix")]
@@ -68,6 +70,7 @@ pub fn missing() -> Vec<&'static str> {
         ("rave-tasks backends", rave_tasks::backends_installed),
         ("rave-mcp McpHost and the server's tools", rave_mcp::host::installed),
         ("rave-push PushHost", rave_push::host::installed),
+        ("rave-calendar-app CalendarHost", rave_calendar_app::host::installed),
         #[cfg(feature = "matrix")]
         ("rave-chat WebHost", rave_chat::web::installed),
     ];
@@ -86,6 +89,7 @@ mod tests {
         "crates/mcp/src/host.rs",
         "crates/chat/src/web.rs",
         "crates/push/src/host.rs",
+        "crates/calendar-app/src/host.rs",
     ];
 
     /// The crates' files that keep a host installed where its handles are

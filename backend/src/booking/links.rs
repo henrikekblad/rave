@@ -256,7 +256,7 @@ pub async fn resolve(services: &crate::app::AppServices, token: &str) -> Option<
     }
     let t = token.to_string();
     let (owner_hash, _) = db::server::with_server_db(&services.server_db, move |c| store::owner_of(c, &t, "calendar")).await.ok()??;
-    if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(services), &owner_hash).await {
+    if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(&services.base()), &owner_hash).await {
         return None;
     }
     let t = token.to_string();

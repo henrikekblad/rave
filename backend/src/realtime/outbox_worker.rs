@@ -79,6 +79,15 @@ pub struct OutboxWorkerManager {
     workers: DashMap<String, Worker>,
 }
 
+/// Crates queue mail too (the calendar's invitations, rave-calendar-app):
+/// they ring the user's worker through `rave_app::Services::outbox`, as
+/// the server's code does with [`OutboxWorkerManager::ensure_worker`].
+impl rave_app::OutboxBell for OutboxWorkerManager {
+    fn ring(&self, session: &crate::auth::session::SessionState) {
+        self.ensure_worker(SendCredentials::for_session(session)).notify_one();
+    }
+}
+
 impl OutboxWorkerManager {
     pub fn new(
         config: Arc<AppConfig>,

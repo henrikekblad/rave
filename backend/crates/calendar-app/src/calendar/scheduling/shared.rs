@@ -69,7 +69,7 @@ pub fn owner_id(id: &str) -> Option<String> {
 /// `mode`: [`deliver::Mode::Skip`] when the user chose not to tell the
 /// guests, [`deliver::Mode::Hold`] for a phone's change without a mail login.
 pub async fn schedule_member(
-    services: &crate::app::AppServices,
+    services: &rave_app::Services,
     session: &crate::auth::session::SessionState,
     shared: &Shared,
     before: Option<OwnEvent>,

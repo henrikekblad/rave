@@ -53,7 +53,8 @@ pub struct AppServices {
 }
 
 impl AppServices {
-    /// The services the crates take (rave-app's): cheap, `Arc` clones.
+    /// What the crates' feature functions take (rave-app): the handles whose
+    /// types live in crates, and the outbox worker's bell. Cheap (`Arc`s).
     pub fn base(&self) -> rave_app::Services {
         rave_app::Services {
             config: self.config.clone(),
@@ -68,6 +69,7 @@ impl AppServices {
             fetch: self.fetch.clone(),
             office_preview: self.office_preview.clone(),
             link_proxy_secret: self.link_proxy_secret.clone(),
+            outbox: self.outbox_worker_manager.clone(),
         }
     }
 

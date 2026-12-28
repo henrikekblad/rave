@@ -340,7 +340,7 @@ async fn create_event(ctx: &ToolCtx, a: EventArgs) -> Result<ToolOutput, ToolErr
         time_zone: None,
     };
     let new = events::NewEvent { event, time_zone: Some(zone.name().to_string()), quiet: super::calendars::quiet(ctx, told.as_ref()) };
-    let v = outcome(events::create(&ctx.services, &ctx.session, target.into, new).await).await?;
+    let v = outcome(events::create(&ctx.services.base(), &ctx.session, target.into, new).await).await?;
     // Counted as the web's create route counts it.
     ctx.services.db_pool_manager.stats().bump(&ctx.session.user_hash, crate::internal_stats::Key::CalendarCreated);
     super::calendars::charge(ctx, told.as_ref(), &v);
@@ -398,7 +398,7 @@ async fn respond(ctx: &ToolCtx, a: RespondArgs) -> Result<ToolOutput, ToolError>
     }
     let gate = mail_gate(ctx);
     let v = match (a.event_id, a.folder, a.uid) {
-        (Some(id), None, None) => outcome(events::respond(&ctx.services, &ctx.session, Some(&gate), &id, &response).await).await?,
+        (Some(id), None, None) => outcome(events::respond(&ctx.services.base(), &ctx.session, Some(&gate), &id, &response).await).await?,
         (None, Some(folder), Some(uid)) => {
             let body = crate::messages::invite::ReplyBody { response: response.to_uppercase(), calendar: None };
             outcome(crate::messages::invite::reply(&ctx.services, &ctx.session, Some(&gate), &fid(ctx, &folder), uid, body).await).await?
@@ -598,7 +598,7 @@ async fn update_event(ctx: &ToolCtx, a: UpdateEventArgs) -> Result<ToolOutput, T
         zone = Some(z.name().to_string());
     }
     let change = events::Change { event: body, time_zone: zone, calendar_id: None, scope, quiet: super::calendars::quiet(ctx, told.as_ref()), defer: false };
-    let v = outcome(events::update(&ctx.services, &ctx.session, a.event_id.clone(), change).await).await?;
+    let v = outcome(events::update(&ctx.services.base(), &ctx.session, a.event_id.clone(), change).await).await?;
     super::calendars::charge(ctx, told.as_ref(), &v);
     let mut data = json!({ "id": v["id"], "title": v["title"], "start": v["start_time"], "end": v["end_time"], "all_day": v["all_day"], "time_zone": v["time_zone"], "status": v["status"] });
     let mut detail = json!({ "event_id": a.event_id, "scope": scope_name(scope) });
@@ -634,7 +634,7 @@ async fn delete_event(ctx: &ToolCtx, a: DeleteEventArgs) -> Result<ToolOutput, T
     let title = cut(event["title"].as_str().unwrap_or(""), AUDIT_NAME_CHARS).0;
     let home = super::calendars::home_of(ctx, &a.event_id).await?;
     let mut told = super::calendars::plan(ctx, home, guests).await?;
-    let v = outcome(events::delete(&ctx.services, &ctx.session, &a.event_id, scope, super::calendars::quiet(ctx, told.as_ref())).await).await?;
+    let v = outcome(events::delete(&ctx.services.base(), &ctx.session, &a.event_id, scope, super::calendars::quiet(ctx, told.as_ref())).await).await?;
     super::calendars::charge(ctx, told.as_ref(), &v);
     let mut out = json!({ "status": "deleted", "event_id": a.event_id, "scope": scope_name(scope) });
     let mut detail = json!({ "event_id": a.event_id, "scope": scope_name(scope), "title": title });

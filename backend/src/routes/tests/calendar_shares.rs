@@ -102,7 +102,7 @@ impl Env {
     }
 
     fn sharing(&self) -> crate::calendar::sharing::Env {
-        crate::calendar::sharing::Env::of(&self.services)
+        crate::calendar::sharing::Env::of(&self.services.base())
     }
 }
 

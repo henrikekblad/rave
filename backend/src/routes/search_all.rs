@@ -257,7 +257,7 @@ async fn calendar(session: SessionState, s: AppServices, q: String, limit: usize
     .await
     .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
     // Calendars other users share with this one (not free/busy ones; never an agent's).
-    match crate::calendar::sharing::search(&crate::calendar::sharing::Env::of(&s), &session.user_hash, &shared_q, 100).await {
+    match crate::calendar::sharing::search(&crate::calendar::sharing::Env::of(&s.base()), &session.user_hash, &shared_q, 100).await {
         Ok(found) => events.extend(found),
         Err(e) => tracing::warn!(error = ?e, "Calendars shared with the user could not be searched"),
     }

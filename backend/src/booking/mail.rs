@@ -173,7 +173,7 @@ pub async fn send_itip(services: &AppServices, sending: &Sending, calendar: i64,
         c.text = words.text.clone();
         c
     });
-    deliver::send(services, &sending.session, deliver::SendAs::Calendar(calendar), (messages, current), guests, target, &sending.mode()).await
+    deliver::send(&services.base(), &sending.session, deliver::SendAs::Calendar(calendar), (messages, current), guests, target, &sending.mode()).await
 }
 
 /// The REQUEST for the booking's event as it is now (a new booking, or a

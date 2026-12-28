@@ -38,7 +38,7 @@ use crate::db;
 use crate::db::calendar::{CalendarEvent, CreateEvent, UpdateEvent};
 use crate::db::calendar_series::Scope;
 use crate::db::server::{ServerDb, with_server_db};
-use crate::realtime::events::{EventBus, MailEvent};
+use rave_core::events::{EventBus, MailEvent};
 use crate::db::{DbError, DbResult};
 /// The roles, and what a member sees of a shared calendar's event (`rave-calendar`).
 pub use rave_calendar::view::{Role, SharedInfo};
@@ -457,7 +457,7 @@ pub struct Env {
 }
 
 impl Env {
-    pub fn of(s: &crate::app::AppServices) -> Env {
+    pub fn of(s: &rave_app::Services) -> Env {
         Env { server_db: s.server_db.clone(), pool: s.db_pool_manager.clone() }
     }
 }
@@ -468,12 +468,12 @@ async fn server<T: Send + 'static>(env: &Env, f: impl FnOnce(&Connection) -> DbR
 
 /// Whether the owner's calendars can be reached: active (not disabled, not
 /// being deleted) and with a database (never made here).
-pub(crate) async fn owner_usable(env: &Env, owner_hash: &str) -> bool {
+pub async fn owner_usable(env: &Env, owner_hash: &str) -> bool {
     if env.pool.gate().is_deleted(owner_hash) || !env.pool.has_user_db(owner_hash) {
         return false;
     }
     let owner = owner_hash.to_string();
-    server(env, move |c| crate::files::sharing::owner_active(c, &owner)).await.unwrap_or(false)
+    server(env, move |c| crate::db::sharing::owner_active(c, &owner)).await.unwrap_or(false)
 }
 
 /// A calendar shared with the caller, reached: the share as it is now and
@@ -971,7 +971,7 @@ pub async fn shared_with_me(env: &Env, member_hash: &str) -> Result<Vec<SharedCa
 /// The listing's range as instants (a day wider either side: the bounds
 /// are the browser's local times).
 fn list_range(start: &str, end: &str) -> Option<(chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>)> {
-    let read = |t: &str| crate::mcp::free_time::parse_time(t, chrono_tz::UTC);
+    let read = |t: &str| rave_calendar::free_time::parse_time(t, chrono_tz::UTC);
     let (from, to) = (read(start)? - chrono::Duration::days(1), read(end)? + chrono::Duration::days(1));
     crate::calendar::freebusy::clamp_range(from, to)
 }
@@ -1302,12 +1302,12 @@ pub async fn member_counts(env: &Env, owner_hash: &str) -> Result<HashMap<String
 /// cannot be shared with answers as one that does not exist, and such
 /// misses are limited (the route is no way to list the server's users).
 pub async fn add_member(env: &Env, bus: &EventBus, owner_hash: &str, owner_login: &str, calendar_id: i64, login: &str, role: Role) -> Result<Member, ShareError> {
-    use crate::sharing::lookup_misses;
+    use rave_core::lookup_misses;
     if !role.offered() {
         return Err(ShareError::Invalid("Not a role that can be given".to_string()));
     }
     let owner = owner_hash.to_string();
-    if server(env, move |c| crate::files::sharing::on_custom_server(c, &owner)).await? {
+    if server(env, move |c| crate::db::sharing::on_custom_server(c, &owner)).await? {
         return Err(ShareError::CustomServer);
     }
     let uid = own_uid(env, owner_hash, calendar_id).await?;

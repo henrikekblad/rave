@@ -131,7 +131,7 @@ fn unescape(s: &str) -> String {
 }
 
 /// The iCalendar text of a message: its `text/calendar` part or `.ics` attachment.
-pub fn calendar_text(body: &crate::imap::types::ImapMessageBody) -> Option<String> {
+pub fn calendar_text(body: &rave_mail::imap::types::ImapMessageBody) -> Option<String> {
     let part = body.attachments.iter().find(|a| {
         let ct = a.content_type.to_ascii_lowercase();
         ct.starts_with("text/calendar")
@@ -142,7 +142,7 @@ pub fn calendar_text(body: &crate::imap::types::ImapMessageBody) -> Option<Strin
 }
 
 /// The event UID of the invitation a message carries, if any.
-pub fn invite_uid(body: &crate::imap::types::ImapMessageBody) -> Option<String> {
+pub fn invite_uid(body: &rave_mail::imap::types::ImapMessageBody) -> Option<String> {
     parse_invite(&calendar_text(body)?).map(|i| i.uid)
 }
 
@@ -168,7 +168,7 @@ pub fn find_invite_message(conn: &rusqlite::Connection, ical_uid: &str) -> DbRes
             "SELECT m.folder, m.uid FROM invite_messages i JOIN messages m ON m.message_id = i.message_id
              WHERE i.ical_uid = ?1 AND {}
              ORDER BY m.date_epoch DESC LIMIT 1",
-            crate::folder_kind::sql_not_excluded(conn, "m.folder")
+            crate::db::folder_kind::sql_not_excluded(conn, "m.folder")
         ),
         [ical_uid],
         |r| Ok((r.get(0)?, r.get(1)?)),

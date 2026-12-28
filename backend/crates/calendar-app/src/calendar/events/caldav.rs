@@ -14,11 +14,11 @@ use crate::db;
 use crate::db::calendar::CreateEvent;
 use crate::db::calendar_series::Scope;
 use crate::error::AppError;
-use crate::app::AppServices;
+use rave_app::Services;
 use crate::calendar::errors::{caldav_refusal, caldav_service};
-use crate::messages::invite::MailGate;
+use crate::calendar::events::MailGate;
 
-pub(super) async fn create(services: &AppServices, session: &SessionState, calendar: i64, body: &CreateEvent, time_zone: Option<String>, quiet: bool) -> Result<Value, AppError> {
+pub(super) async fn create(services: &Services, session: &SessionState, calendar: i64, body: &CreateEvent, time_zone: Option<String>, quiet: bool) -> Result<Value, AppError> {
     let pool = &services.db_pool_manager;
     let svc = caldav_service()?;
     let me = my_addresses(pool, session).await;
@@ -37,7 +37,7 @@ pub(super) async fn create(services: &AppServices, session: &SessionState, calen
     Ok(with_invitations(v, invitations))
 }
 
-pub(super) async fn update(services: &AppServices, session: &SessionState, id: &str, change: Change) -> Result<Value, AppError> {
+pub(super) async fn update(services: &Services, session: &SessionState, id: &str, change: Change) -> Result<Value, AppError> {
     let Change { event: mut body, time_zone, scope, quiet, .. } = change;
     let pool = &services.db_pool_manager;
     // The object before the change, for the invitations Rave sends.
@@ -58,7 +58,7 @@ pub(super) async fn update(services: &AppServices, session: &SessionState, id: &
     Ok(with_invitations(v, invitations))
 }
 
-pub(super) async fn delete(services: &AppServices, session: &SessionState, id: &str, scope: Scope, quiet: bool) -> Result<Value, AppError> {
+pub(super) async fn delete(services: &Services, session: &SessionState, id: &str, scope: Scope, quiet: bool) -> Result<Value, AppError> {
     let pool = &services.db_pool_manager;
     let me = my_addresses(pool, session).await;
     let before = object(pool, &session.user_hash, id).await;
@@ -76,7 +76,7 @@ pub(super) async fn delete(services: &AppServices, session: &SessionState, id: &
 
 /// The user's PARTSTAT in their copy; a server that does not schedule gets
 /// the REPLY to the organizer by mail (an agent's passes `gate` first).
-pub(super) async fn respond(services: &AppServices, session: &SessionState, gate: Option<&MailGate>, id: &str, response: &str) -> Result<Value, AppError> {
+pub(super) async fn respond(services: &Services, session: &SessionState, gate: Option<&MailGate>, id: &str, response: &str) -> Result<Value, AppError> {
     let answer = match response {
         "accepted" => PartStat::Accepted,
         "tentative" => PartStat::Tentative,
@@ -88,7 +88,7 @@ pub(super) async fn respond(services: &AppServices, session: &SessionState, gate
     let (via, organizer) = if done.scheduled {
         ("caldav", None)
     } else {
-        let organizer = crate::messages::invite::mail_reply(services, session, &done.ics, &done.attendee, answer, gate).await?;
+        let organizer = crate::host::host().mail_reply(services, session, &done.ics, &done.attendee, answer, gate).await?;
         ("mail", Some(organizer))
     };
     Ok(json!({ "status": "ok", "response": response, "via": via, "organizer": organizer }))
@@ -113,7 +113,7 @@ async fn object(pool: &db::pool::DbPoolManager, user: &str, id: &str) -> Option<
 /// Baïkal). A server that schedules (Nextcloud, iCloud, Fastmail), or one
 /// Rave could not ask, is left to it: never two invitations.
 async fn invitations(
-    services: &AppServices,
+    services: &Services,
     session: &SessionState,
     calendar: i64,
     before: Option<String>,

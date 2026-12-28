@@ -22,11 +22,10 @@
 //! a shared calendar the user may no longer change); the client sees it at
 //! its next sync.
 
-use rusqlite::{Connection, params};
-
 use crate::auth::app_tokens::VerifiedToken;
-use crate::calendar::ical_edit::Ical;
 use crate::calendar::scheduling::{self, deliver::Mode, held, own::OwnEvent};
+/// SCHEDULE-STATUS written (rave-calendar-app).
+use crate::calendar::scheduling::held::record_status;
 use crate::calendar::sharing;
 use crate::app::AppServices;
 
@@ -73,6 +72,7 @@ pub async fn on_event_changed(services: &AppServices, token: &VerifiedToken, cha
     if change.quiet || !(has_guests(change.before.as_deref()) || has_guests(change.after.as_deref())) {
         return false;
     }
+    let base = services.base();
     let share = match &change.place {
         Place::Shared(s) => Some(s.clone()),
         Place::Own => None,
@@ -81,25 +81,25 @@ pub async fn on_event_changed(services: &AppServices, token: &VerifiedToken, cha
         Some(session) => {
             // What waits from earlier changes goes first; if some of it still
             // must wait (a limit), this change waits behind it.
-            let settled = held::settle(services, &token.user_hash, Some(&session)).await;
+            let settled = held::settle(&base, &token.user_hash, Some(&session)).await;
             let mode = if settled.waiting > 0 { Mode::Hold { share } } else { Mode::Now };
             (session, mode)
         }
         None => {
             tracing::info!("CalDAV: a meeting changed and no mail login is kept: its invitations wait for the next sign-in");
-            held::settle(services, &token.user_hash, None).await;
+            held::settle(&base, &token.user_hash, None).await;
             (services.mcp.login_less_session(token, &services.config), Mode::Hold { share })
         }
     };
     let me = crate::calendar::events::my_addresses(&services.db_pool_manager, &session).await;
     let outcome = match &change.place {
         Place::Own => {
-            scheduling::schedule_object(services, &session, change.before.as_deref(), change.after.as_deref(), &change.master_id, &me, &mode).await
+            scheduling::schedule_object(&base, &session, change.before.as_deref(), change.after.as_deref(), &change.master_id, &me, &mode).await
         }
-        Place::Shared(share) => match sharing::resolve(&sharing::Env::of(services), &token.user_hash, share).await {
+        Place::Shared(share) => match sharing::resolve(&sharing::Env::of(&base), &token.user_hash, share).await {
             Ok(shared) => {
                 let after: Vec<String> = change.after.is_some().then(|| change.master_id.clone()).into_iter().collect();
-                scheduling::shared::schedule_member(services, &session, &shared, change.before_event, &after, &me, &mode).await
+                scheduling::shared::schedule_member(&base, &session, &shared, change.before_event, &after, &me, &mode).await
             }
             Err(_) => None,
         },
@@ -133,45 +133,10 @@ pub async fn on_event_changed(services: &AppServices, token: &VerifiedToken, cha
     }
 }
 
-/// SCHEDULE-STATUS on the guests' ATTENDEE lines of the stored object (not
-/// the organizer's own line). `organizes`: the user sent the invitations of
-/// an event of their own calendar, so answers coming back by mail apply to it.
-pub(crate) fn record_status(c: &Connection, master_id: &str, status: &str, organizes: bool) -> crate::db::DbResult<bool> {
-    let raw: Option<String> = c
-        .query_row("SELECT raw_ical FROM calendar_events WHERE id = ?1", [master_id], |r| r.get(0))?;
-    let Some(text) = raw.and_then(|r| with_status(&r, status)) else { return Ok(false) };
-    c.execute(
-        "UPDATE calendar_events SET raw_ical = ?2, i_organize = CASE WHEN ?3 THEN 1 ELSE i_organize END WHERE id = ?1",
-        params![master_id, text, organizes],
-    )?;
-    Ok(true)
-}
-
-/// The object with `SCHEDULE-STATUS=status` on each guest's ATTENDEE line;
-/// `None` when nothing changes.
-pub fn with_status(raw: &str, status: &str) -> Option<String> {
-    let mut ical = Ical::parse(raw)?;
-    let mut changed = false;
-    for comp in ical.components_mut() {
-        if comp.kind() != "VEVENT" {
-            continue;
-        }
-        let organizer = comp.value("ORGANIZER").map(scheduling::address_of);
-        let lines: Vec<_> = comp.get_all("ATTENDEE").into_iter().cloned().collect();
-        for l in lines {
-            if organizer.as_deref() == Some(scheduling::address_of(l.value()).as_str()) || l.param("SCHEDULE-STATUS").as_deref() == Some(status) {
-                continue;
-            }
-            comp.replace_line(&l, &l.with_param("SCHEDULE-STATUS", status));
-            changed = true;
-        }
-    }
-    changed.then(|| ical.text())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::calendar::scheduling::held::with_status;
 
     #[test]
     fn guests_get_a_schedule_status_and_the_organizer_not() {

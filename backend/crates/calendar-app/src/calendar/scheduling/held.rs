@@ -50,6 +50,7 @@ use super::{Message, Method, Object, Settings};
 use crate::auth::session::SessionState;
 use crate::db;
 use crate::db::DbResult;
+use crate::calendar::ical_edit::Ical;
 
 /// How long a held message waits for a sign-in.
 pub const EXPIRY_SECS: i64 = 14 * 86_400;
@@ -362,7 +363,7 @@ pub struct Settled {
 /// can send: a sign-in, or the kept login) release it into the outbox;
 /// without, only expire what waited too long. Writes the stored objects'
 /// SCHEDULE-STATUS and the activity log.
-pub async fn settle(services: &crate::app::AppServices, user_hash: &str, session: Option<&SessionState>) -> Settled {
+pub async fn settle(services: &rave_app::Services, user_hash: &str, session: Option<&SessionState>) -> Settled {
     if services.config.demo.mode {
         return Settled::default();
     }
@@ -411,7 +412,7 @@ pub async fn settle(services: &crate::app::AppServices, user_hash: &str, session
             None => (user_hash.to_string(), target.clone(), true),
         };
         let status = *status;
-        let written = db::pool::with_user_db(pool, &hash, move |c| crate::caldav_server::sched::record_status(c, &id, status, own && status == SENT)).await;
+        let written = db::pool::with_user_db(pool, &hash, move |c| record_status(c, &id, status, own && status == SENT)).await;
         if let Err(e) = written {
             tracing::warn!(error = %e, "Calendar: writing SCHEDULE-STATUS failed");
         }
@@ -419,13 +420,13 @@ pub async fn settle(services: &crate::app::AppServices, user_hash: &str, session
     if let Some(session) = session
         && !round.released.is_empty()
     {
-        services.outbox_worker_manager.ensure_worker(crate::send::SendCredentials::for_session(session)).notify_one();
+        services.outbox.ring(session);
         for id in &round.released {
             services
                 .event_bus
                 .publish(
                     user_hash,
-                    crate::realtime::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
+                    rave_core::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
                 )
                 .await;
         }
@@ -499,7 +500,7 @@ async fn share_access(
 
 /// [`settle`] in the background, after a sign-in (`GET /api/auth/session`):
 /// nothing to do for most users, one indexed query to find that out.
-pub fn settle_soon(services: &crate::app::AppServices, session: &SessionState) {
+pub fn settle_soon(services: &rave_app::Services, session: &SessionState) {
     if services.config.demo.mode {
         return;
     }
@@ -531,12 +532,12 @@ pub enum Logged {
 }
 
 /// The activity log entry of messages held (from [`deliver::send`]).
-pub async fn record(services: &crate::app::AppServices, user_hash: &str, messages: &[Message], logged: Logged) {
+pub async fn record(services: &rave_app::Services, user_hash: &str, messages: &[Message], logged: Logged) {
     let items: Vec<Item> = messages.iter().map(Item::from).collect();
     record_items(services, user_hash, &items, logged).await;
 }
 
-async fn record_items(services: &crate::app::AppServices, user_hash: &str, items: &[Item], logged: Logged) {
+async fn record_items(services: &rave_app::Services, user_hash: &str, items: &[Item], logged: Logged) {
     use crate::activity_log::{kind, outcome, source, trigger};
     let Some(first) = items.first() else { return };
     let guests: usize = items.iter().map(|i| i.guests).sum();
@@ -572,6 +573,42 @@ async fn record_items(services: &crate::app::AppServices, user_hash: &str, items
         ..Default::default()
     };
     crate::activity_log::record(&services.db_pool_manager, user_hash, entry).await;
+}
+
+/// SCHEDULE-STATUS on the guests' ATTENDEE lines of the stored object (not
+/// the organizer's own line). `organizes`: the user sent the invitations of
+/// an event of their own calendar, so answers coming back by mail apply to it.
+pub fn record_status(c: &Connection, master_id: &str, status: &str, organizes: bool) -> crate::db::DbResult<bool> {
+    let raw: Option<String> = c
+        .query_row("SELECT raw_ical FROM calendar_events WHERE id = ?1", [master_id], |r| r.get(0))?;
+    let Some(text) = raw.and_then(|r| with_status(&r, status)) else { return Ok(false) };
+    c.execute(
+        "UPDATE calendar_events SET raw_ical = ?2, i_organize = CASE WHEN ?3 THEN 1 ELSE i_organize END WHERE id = ?1",
+        params![master_id, text, organizes],
+    )?;
+    Ok(true)
+}
+
+/// The object with `SCHEDULE-STATUS=status` on each guest's ATTENDEE line;
+/// `None` when nothing changes.
+pub fn with_status(raw: &str, status: &str) -> Option<String> {
+    let mut ical = Ical::parse(raw)?;
+    let mut changed = false;
+    for comp in ical.components_mut() {
+        if comp.kind() != "VEVENT" {
+            continue;
+        }
+        let organizer = comp.value("ORGANIZER").map(super::address_of);
+        let lines: Vec<_> = comp.get_all("ATTENDEE").into_iter().cloned().collect();
+        for l in lines {
+            if organizer.as_deref() == Some(super::address_of(l.value()).as_str()) || l.param("SCHEDULE-STATUS").as_deref() == Some(status) {
+                continue;
+            }
+            comp.replace_line(&l, &l.with_param("SCHEDULE-STATUS", status));
+            changed = true;
+        }
+    }
+    changed.then(|| ical.text())
 }
 
 #[cfg(test)]

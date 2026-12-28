@@ -116,7 +116,7 @@ pub fn due_local_reminders_in(conn: &Connection, from: i64, to: i64, calendars: 
 
 /// All reminders firing in `(from, to]`: Rave's own calendar first, then
 /// other calendars', a meeting with the same UID, start and lead time only once.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn due_reminders(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<DueReminder>> {
     due_reminders_with(conn, from, to, Vec::new())
 }
@@ -127,7 +127,7 @@ pub fn due_reminders_with(conn: &Connection, from: i64, to: i64, shared: Vec<Due
     let mut all = due_local_reminders(conn, from, to)?;
     all.extend(shared);
     all.extend(crate::calendar::store::due_reminders(conn, from, to)?);
-    all.extend(crate::tasks::store::due_reminders(conn, from, to)?);
+    all.extend(rave_tasks::store::due_reminders(conn, from, to)?);
     let mut seen = HashSet::new();
     all.retain(|r| match &r.ical_uid {
         Some(uid) => seen.insert(format!("{uid}|{}|{}", r.start, r.minutes_before)),
@@ -178,7 +178,7 @@ impl Fired {
 /// kept fresh for them every ten minutes when Google is set up.
 pub fn spawn(pool: Arc<db::pool::DbPoolManager>, server_db: Arc<db::server::ServerDb>) {
     let shares = crate::calendar::sharing::Env { server_db, pool: Arc::clone(&pool) };
-    let Some(push) = crate::web_push::global().cloned() else {
+    let Some(push) = rave_push::web_push::global().cloned() else {
         return;
     };
     let google = crate::calendar::google::global().cloned();

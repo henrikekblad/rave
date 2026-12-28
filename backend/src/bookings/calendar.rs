@@ -158,7 +158,7 @@ pub async fn add(services: &AppServices, session: &SessionState, folder_id: &Fol
                 ..Default::default()
             };
             let change = Change { event: change, time_zone, calendar_id: body.calendar, scope: Default::default(), quiet: true, defer: false };
-            (events::update(services, session, id, change).await?, true)
+            (events::update(&services.base(), session, id, change).await?, true)
         }
         None => {
             let event = CreateEvent {
@@ -182,7 +182,7 @@ pub async fn add(services: &AppServices, session: &SessionState, folder_id: &Fol
                 time_zone: None,
             };
             let new = NewEvent { event, time_zone, quiet: true };
-            (events::create(services, session, NewEventIn::Rave(body.calendar), new).await?, false)
+            (events::create(&services.base(), session, NewEventIn::Rave(body.calendar), new).await?, false)
         }
     };
     let event_id = event["id"].as_str().map(str::to_string).ok_or_else(|| AppError::InternalError("The event has no id".to_string()))?;
@@ -198,7 +198,7 @@ pub async fn add(services: &AppServices, session: &SessionState, folder_id: &Fol
 pub async fn remove(services: &AppServices, session: &SessionState, folder_id: &FolderId, uid: u32, idx: u32) -> Result<Value, AppError> {
     let (_, found) = found(services, session, folder_id, uid, idx).await?;
     let Some(id) = found.event_id else { return Ok(json!({ "removed": false })) };
-    events::delete(services, session, &id, Default::default(), true).await?;
+    events::delete(&services.base(), session, &id, Default::default(), true).await?;
     let key = found.key;
     db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| store::link(conn, &key, None))
         .await
