@@ -45,7 +45,7 @@ fn maker_ocr() -> Ocr {
 }
 
 fn sha(data: &[u8]) -> String {
-    crate::files::filter_save::sha256_hex(data)
+    crate::files::sha256_hex(data)
 }
 
 impl Fx {

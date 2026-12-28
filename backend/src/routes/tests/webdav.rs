@@ -9,7 +9,7 @@ use base64::Engine;
 use serde_json::json;
 
 /// A login of its own for each test. WebDAV locks are kept in memory per
-/// user for the whole process ([`crate::webdav::locks::global`]), and these
+/// user for the whole process ([`rave_files::webdav::locks::global`]), and these
 /// tests share one process and would share one user hash: a lock one test
 /// leaves behind (an hour unless unlocked) answered 423 to another test
 /// writing under the same path, depending on which ran first

@@ -648,7 +648,7 @@ async fn rules_and_views_deleted_after_an_import_are_not_made_again() {
 /// A file `name` in `parent` with these bytes (as an upload or an earlier import made it).
 async fn file_with(fx: &Fx, parent: Option<i64>, name: &'static str, bytes: &'static [u8], mime: &'static str) -> i64 {
     fx.q(move |c| {
-        let sha = crate::files::filter_save::sha256_hex(bytes);
+        let sha = crate::files::sha256_hex(bytes);
         let content = fdb::NewContent { sha256: sha, size: bytes.len() as u64, mime: mime.into(), created_by: "web".into(), note: None, source: "upload".into() };
         let (f, _) = fdb::add_file(c, parent, name, &content, fdb::OnExisting::Rename, None, now()).map_err(files_db)?;
         Ok(f.id)
@@ -705,7 +705,7 @@ async fn a_document_whose_content_is_elsewhere_is_added_to_the_target_on_the_sam
     let target = folder(&fx, None, "Archive").await;
     // The receipt's original came with another import, into another folder.
     let elsewhere = file_with(&fx, Some(drive), "IMG_2001.jpg", b"\xff\xd8\xff jpeg receipt", "image/jpeg").await;
-    let sha = crate::files::filter_save::sha256_hex(b"\xff\xd8\xff jpeg receipt");
+    let sha = crate::files::sha256_hex(b"\xff\xd8\xff jpeg receipt");
     let used_before = fx.q(|c| fdb::usage(c).map(|u| u.used as i64).map_err(files_db)).await;
     let id = fx.start_with(pp::PaperlessOptions::default(), false, Some(target), TOKEN).await;
     assert_eq!(fx.run(id).await, Outcome::Done);

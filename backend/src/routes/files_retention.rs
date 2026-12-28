@@ -47,7 +47,7 @@ fn parse_id(id: &str) -> Result<i64, AppError> {
 
 /// `GET /api/files/retention`.
 pub async fn list(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Json<Vec<LockedFolder>>, AppError> {
-    Ok(Json(run(&services, &session, lock::list).await?))
+    Ok(Json(run(&services.base(), &session, lock::list).await?))
 }
 
 enum Change {
@@ -67,7 +67,7 @@ pub async fn put(Extension(session): Extension<SessionState>, services: AppServi
     let years = body.years;
     let fresh = services.admin.session_recently_authenticated(&session);
     let now = crate::files::now();
-    let change = run(&services, &session, move |c| {
+    let change = run(&services.base(), &session, move |c| {
         let f = fdb::get_live(c, id)?;
         if !f.is_folder() {
             return Ok(Change::NotAFolder);
@@ -95,7 +95,7 @@ pub async fn put(Extension(session): Extension<SessionState>, services: AppServi
             if from != to {
                 let entry = lock::activity_entry(id, &path, from, to, ChangedBy::Owner);
                 crate::activity_log::record(&services.db_pool_manager, &session.user_hash, entry).await;
-                ops::publish(&services, &session, vec![id], vec![id]).await;
+                ops::publish(&services.base(), &session, vec![id], vec![id]).await;
             }
             Ok(Json(RetentionAnswer { folder_id: id, years: to, set_at: after.map(|l| l.set_at) }).into_response())
         }

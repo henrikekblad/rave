@@ -69,9 +69,9 @@ pub fn max_pdf(len: usize, max: u64) -> usize {
 
 /// How long a searchable PDF waits for one of the user's upload slots
 /// (`store::MAX_UPLOADS`), and how often it asks.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 const SLOT_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 const SLOT_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 const SLOT_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -198,7 +198,7 @@ impl Maker {
             }
             tokio::time::sleep(SLOT_POLL).await;
         };
-        let new_sha = crate::files::filter_save::sha256_hex(&pdf);
+        let new_sha = crate::files::sha256_hex(&pdf);
         let staged = match ingest.stage_bytes::<FilesError>(pdf).await {
             Ok(s) => s,
             Err(IngestError::Stage(StageError::OverQuota)) => return Outcome::QuotaFull,

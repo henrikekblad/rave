@@ -145,14 +145,14 @@ fn http_client() -> reqwest::Client {
         .clone()
 }
 
-pub(crate) async fn dbq<T: Send + 'static>(env: &Env, user: &str, f: impl FnOnce(&Connection) -> Result<T, DbError> + Send + 'static) -> Result<T, Fail> {
+pub async fn dbq<T: Send + 'static>(env: &Env, user: &str, f: impl FnOnce(&Connection) -> Result<T, DbError> + Send + 'static) -> Result<T, Fail> {
     crate::db::pool::with_user_db(&env.pools, user, f).await.map_err(Fail::transient)
 }
 
 /// A Files refusal in a step of [`dbq`] (an import's rows refused, which
 /// stops the job a while with its text): its database error as it is, any
 /// other refusal as its debug text.
-pub(crate) fn files_db(e: FilesError) -> DbError {
+pub fn files_db(e: FilesError) -> DbError {
     match e {
         FilesError::Db(e) => e,
         other => DbError::invalid(format!("{other:?}")),
@@ -160,7 +160,7 @@ pub(crate) fn files_db(e: FilesError) -> DbError {
 }
 
 /// [`files_db`] for the document fields.
-pub(crate) fn docs_db(e: crate::files::docs::DocError) -> DbError {
+pub fn docs_db(e: crate::files::docs::DocError) -> DbError {
     match e {
         crate::files::docs::DocError::Db(e) => e,
         other => DbError::invalid(format!("{other:?}")),
@@ -333,7 +333,7 @@ pub fn signal_stop(user: &str, id: i64) {
 }
 
 /// Whether a task runs for the job (tests).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn is_running(user: &str, id: i64) -> bool {
     tasks().get(&(user.to_string(), id)).is_some_and(|t| !t.handle.is_finished())
 }
@@ -400,7 +400,7 @@ pub fn spawn_resume(env: Env) {
 // Writing into Files
 // ---------------------------------------------------------------------------
 
-pub(crate) async fn publish(env: &Env, user: &str, mut folders: Vec<i64>, ids: Vec<i64>) {
+pub async fn publish(env: &Env, user: &str, mut folders: Vec<i64>, ids: Vec<i64>) {
     folders.sort_unstable();
     folders.dedup();
     env.events.publish(user, MailEvent::FilesChanged { folders, ids }).await;
@@ -409,7 +409,7 @@ pub(crate) async fn publish(env: &Env, user: &str, mut folders: Vec<i64>, ids: V
 
 /// Where a job writes: the user's blob store through one upload slot
 /// ([`Ingest`]), within the quota.
-pub(crate) struct Sink<'a> {
+pub struct Sink<'a> {
     env: &'a Env,
     user: &'a str,
     ingest: Ingest,
@@ -421,7 +421,7 @@ pub(crate) struct Sink<'a> {
 }
 
 /// What became of one write.
-pub(crate) enum Wrote<T> {
+pub enum Wrote<T> {
     Ok(T),
     /// Over `FILES_MAX_UPLOAD_MB`.
     TooLarge,
@@ -516,14 +516,14 @@ fn commit_fail(e: IngestError<FilesError>) -> Result<FilesError, Fail> {
     }
 }
 
-pub(crate) fn quota_full() -> Fail {
+pub fn quota_full() -> Fail {
     Fail::fatal(codes::QUOTA, "Your files are at their quota")
 }
 
 /// The job's top folder in Files: the one it made when that is still there
 /// (not in the trash), else one of its name at the top (found or made).
 /// With `shared`, the folder for Shared with me in it too. Saved on the job.
-pub(crate) fn ensure_roots(c: &Connection, job: &db::Job, shared: bool, now: i64) -> Result<(i64, Option<i64>), FilesError> {
+pub fn ensure_roots(c: &Connection, job: &db::Job, shared: bool, now: i64) -> Result<(i64, Option<i64>), FilesError> {
     let live = |id: Option<i64>| id.filter(|&id| fdb::live_folder(c, Some(id)).is_ok());
     let root = match live(job.root_id) {
         Some(id) => id,
@@ -542,7 +542,7 @@ pub(crate) fn ensure_roots(c: &Connection, job: &db::Job, shared: bool, now: i64
 }
 
 /// The folder `name` in `parent`, found (whatever the case) or made.
-pub(crate) fn folder_at(c: &Connection, parent: Option<i64>, name: &str, now: i64) -> Result<i64, FilesError> {
+pub fn folder_at(c: &Connection, parent: Option<i64>, name: &str, now: i64) -> Result<i64, FilesError> {
     let name = crate::files::names::sanitize(name, "Imported");
     let (at, made) = fdb::ensure_folders(c, parent, std::slice::from_ref(&name), now)?;
     mark_imported(c, &made)?;
@@ -550,7 +550,7 @@ pub(crate) fn folder_at(c: &Connection, parent: Option<i64>, name: &str, now: i6
 }
 
 /// Folders an import made are `import`, not `upload`.
-pub(crate) fn mark_imported(c: &Connection, ids: &[i64]) -> Result<(), FilesError> {
+pub fn mark_imported(c: &Connection, ids: &[i64]) -> Result<(), FilesError> {
     for id in ids {
         c.execute("UPDATE files SET source = 'import' WHERE id = ?1", [id])?;
     }
@@ -559,7 +559,7 @@ pub(crate) fn mark_imported(c: &Connection, ids: &[i64]) -> Result<(), FilesErro
 
 /// A new folder `name` in `parent` beside any of the same name (Drive
 /// allows two folders of one name side by side: they stay two).
-pub(crate) fn new_folder(c: &Connection, parent: Option<i64>, name: &str, source: &str, now: i64) -> Result<i64, FilesError> {
+pub fn new_folder(c: &Connection, parent: Option<i64>, name: &str, source: &str, now: i64) -> Result<i64, FilesError> {
     let name = crate::files::names::sanitize(name, "Folder");
     let name = fdb::free_name(c, parent, &name)?;
     let f = fdb::create_folder(c, parent, &name, now)?;
@@ -568,7 +568,7 @@ pub(crate) fn new_folder(c: &Connection, parent: Option<i64>, name: &str, source
 }
 
 /// Keep the source's modification time on a file (and its version) written now.
-pub(crate) fn keep_modified(c: &Connection, file_id: i64, modified_at: Option<i64>) -> Result<(), FilesError> {
+pub fn keep_modified(c: &Connection, file_id: i64, modified_at: Option<i64>) -> Result<(), FilesError> {
     if let Some(t) = modified_at.filter(|t| *t > 0) {
         c.execute("UPDATE files SET modified_at = ?2 WHERE id = ?1", params![file_id, t])?;
     }
@@ -706,7 +706,7 @@ pub fn views(conn: &Connection) -> Result<Vec<FilesImportView>, DbError> {
 }
 
 /// A reason short enough for the ledger and the summary.
-pub(crate) fn short(text: &str) -> String {
+pub fn short(text: &str) -> String {
     let t: String = text.chars().filter(|c| !c.is_control()).take(160).collect();
     t.trim().to_string()
 }

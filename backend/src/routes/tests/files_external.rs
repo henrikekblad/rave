@@ -738,7 +738,7 @@ async fn page_counts_go_with_the_lists() {
 /// picture's a picture; never the 400 an unknown `account_id` was.
 #[tokio::test]
 async fn links_with_the_account_in_the_query_reach_thumbnails_previews_and_zips() {
-    let jpeg = crate::files::thumbs::tests::fake_worker();
+    let jpeg = crate::files::thumbs::test_support::fake_worker();
     let e = env(|_| {}).await;
     let folder = e.folder("Receipts").await;
     let pdf = e.upload(Some(folder), "receipt.pdf", &crate::ocr::pdf_thumb::tests::fixture("page.pdf")).await;

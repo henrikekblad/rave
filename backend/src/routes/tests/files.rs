@@ -1727,7 +1727,7 @@ impl Env {
 
 #[tokio::test]
 async fn mail_attachment_thumbnails_are_made_cached_and_kept_by_message() {
-    let jpeg = crate::files::thumbs::tests::fake_worker();
+    let jpeg = crate::files::thumbs::test_support::fake_worker();
     let e = env_with(|_| {}, mail_with_pictures());
     e.inbox_validity(7);
 
@@ -1825,7 +1825,7 @@ async fn an_office_attachment_thumbnail_while_the_converter_is_busy_is_503_to_re
 /// converter they keep their icon and nothing is remembered.
 #[tokio::test]
 async fn office_thumbnails_in_files_and_mail_attachments_come_from_the_preview_cache() {
-    let jpeg = crate::files::thumbs::tests::fake_worker();
+    let jpeg = crate::files::thumbs::test_support::fake_worker();
     let docx: &[u8] = b"PK\x03\x04 fake docx";
     const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     let mail = MockImapClient::new().with_bodies(vec![ImapMessageBody {

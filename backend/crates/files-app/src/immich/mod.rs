@@ -46,7 +46,10 @@ use crate::calendar::http::{PolicyResolver, PrivateHosts, codes as fetch_codes};
 use crate::secret_box::SecretBox;
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;
+/// The Immich stand-in, for this crate's tests and the server's.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 /// What the key must be allowed: list and search assets, see thumbnails.
 pub const REQUIRED: &[&str] = &["asset.read", "asset.view"];
@@ -168,7 +171,7 @@ pub fn init(config: &crate::config::AppConfig) -> Result<(), String> {
 }
 
 /// The service for the router tests: private hosts on 127.0.0.1 allowed.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn install_for_tests() -> &'static Arc<Immich> {
     GLOBAL.get_or_init(|| Arc::new(Immich::new(PrivateHosts::parse_for("127.0.0.1/32", "IMMICH_ALLOWED_PRIVATE_HOSTS").unwrap(), &[5u8; 32]).unwrap()))
 }

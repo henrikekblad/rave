@@ -98,7 +98,7 @@ fn list_of(kind: &str) -> Result<List, AppError> {
 async fn changed_lists(services: &AppServices, session: &SessionState) -> Result<Response, AppError> {
     let l: DocLists = drun(services, session, ds::lists).await?;
     // Lists show names: a rename or delete changes what the files show.
-    publish(services, session, Vec::new(), Vec::new()).await;
+    publish(&services.base(), session, Vec::new(), Vec::new()).await;
     Ok(Json(l).into_response())
 }
 
@@ -194,8 +194,8 @@ pub async fn next_asn(Extension(session): Extension<SessionState>, services: App
 // ---------------------------------------------------------------------------
 
 async fn publish_file(services: &AppServices, session: &SessionState, id: i64) {
-    let parent = ops::run(services, session, move |c| fdb::get(c, id).map(|f| f.parent_id.unwrap_or(0))).await.unwrap_or(0);
-    publish(services, session, vec![parent], vec![id]).await;
+    let parent = ops::run(&services.base(), session, move |c| fdb::get(c, id).map(|f| f.parent_id.unwrap_or(0))).await.unwrap_or(0);
+    publish(&services.base(), session, vec![parent], vec![id]).await;
 }
 
 /// `GET /api/files/{id}/document`
@@ -400,7 +400,7 @@ pub async fn bulk(Extension(session): Extension<SessionState>, services: AppServ
     .await?;
     let n = updated.len();
     if n > 0 {
-        publish(&services, &session, folders, updated).await;
+        publish(&services.base(), &session, folders, updated).await;
     }
     Ok(Json(DocBulkResponse { updated: n }).into_response())
 }

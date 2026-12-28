@@ -101,7 +101,7 @@ fn answer(doc: Option<FileDoc>, sha: &str, trashed: bool) -> TextResponse {
 /// file's current version. A folder, or a file without content: `none`.
 pub async fn text(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    let (f, v) = run(&services, &session, move |c| {
+    let (f, v) = run(&services.base(), &session, move |c| {
         let f = fdb::get(c, id)?;
         let v = match f.current_version_id {
             Some(vid) if !f.is_folder() => Some(fdb::version(c, id, vid)?),

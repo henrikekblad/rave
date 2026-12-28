@@ -211,7 +211,7 @@ async fn files(session: SessionState, s: AppServices, q: String, limit: usize) -
     if !s.config.files_enabled {
         return Ok(None);
     }
-    let r = crate::files::ops::search(&s, &session, &q, None, Some(limit as u32)).await?;
+    let r = crate::files::ops::search(&s.base(), &session, &q, None, Some(limit as u32)).await?;
     let total = r.total as u64;
     let items = r.items.into_iter().map(|f| serde_json::to_value(f).unwrap_or(Value::Null)).collect();
     Ok(Some((items, Some(total))))

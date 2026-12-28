@@ -790,9 +790,9 @@ where
 {
     let nid = id.clone();
     run(services, session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
-    let store = crate::files::ops::store_for(services, session).await?;
+    let store = crate::files::ops::store_for(&services.base(), session).await?;
     store.ensure_root().await.map_err(|_| crate::files::ops::storage_unavailable())?;
-    let quota = crate::files::ops::quota(services, session).await?;
+    let quota = crate::files::ops::quota(&services.base(), session).await?;
     let max = crate::files::max_upload_bytes(&services.config);
     let mut ingest = Ingest::begin(services.db_pool_manager.clone(), &session.user_hash, store, quota, max)
         .ok_or_else(|| status(StatusCode::TOO_MANY_REQUESTS, "FILES_TOO_MANY_UPLOADS", "Too many uploads at once"))?;
@@ -851,13 +851,13 @@ async fn attach_file(services: &AppServices, session: &SessionState, id: String,
     use crate::files::db as fdb;
     let nid = id.clone();
     run(services, session, move |c| ndb::get_live(c, &nid).map(|_| ())).await?;
-    let store = crate::files::ops::store_for(services, session).await?;
+    let store = crate::files::ops::store_for(&services.base(), session).await?;
     store.ensure_root().await.map_err(|_| crate::files::ops::storage_unavailable())?;
     // Under the store's lock, so the blob is not removed (the file deleted
     // for good) between reading its version and counting the note's use.
     let lock = crate::files::store::lock(&session.user_hash);
     let held = lock.lock().await;
-    let (f, v) = crate::files::ops::run(services, session, move |c| {
+    let (f, v) = crate::files::ops::run(&services.base(), session, move |c| {
         let f = fdb::get_live(c, file)?;
         if f.is_folder() {
             return Err(fdb::FilesError::NotFound);
@@ -911,7 +911,7 @@ async fn attach_immich(services: &AppServices, session: &SessionState, id: Strin
 pub async fn attachment(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = note_id(&id)?;
     let a = run(&services, &session, move |c| ndb::attachment(c, &id)).await?;
-    let store = crate::files::ops::store_for(&services, &session).await?;
+    let store = crate::files::ops::store_for(&services.base(), &session).await?;
     let path = store.blob_path(&a.sha256);
     let p = path.clone();
     let head = tokio::task::spawn_blocking(move || {
@@ -966,7 +966,7 @@ pub async fn attachment_preview_pdf(Extension(session): Extension<SessionState>,
     let Some(_slot) = converter.begin(&session.user_hash) else {
         return Ok(busy(StatusCode::TOO_MANY_REQUESTS, "Other previews are still being converted", "5"));
     };
-    let store = crate::files::ops::store_for(&services, &session).await?;
+    let store = crate::files::ops::store_for(&services.base(), &session).await?;
     let data = tokio::fs::read(store.blob_path(&a.sha256)).await.map_err(|_| {
         tracing::error!("Notes: an attachment's blob could not be read");
         AppError::InternalError("The attachment's content is missing".into())
@@ -1152,7 +1152,7 @@ pub async fn import_trilium(
         }
     };
     run(&services, &session, move |c| crate::notebook::trilium::set_size(c, id, size).map_err(NotebookError::Db)).await?;
-    let quota = crate::files::ops::quota(&services, &session).await?;
+    let quota = crate::files::ops::quota(&services.base(), &session).await?;
     let env = crate::notebook::trilium::Env {
         config: services.config.clone(),
         pools: services.db_pool_manager.clone(),

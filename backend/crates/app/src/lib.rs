@@ -2,8 +2,8 @@
 //! part of the server's `AppServices` whose types live in crates. The server
 //! keeps `AppServices` (with its own fields: the session store, the IDLE,
 //! sync and outbox workers, MFA, the drafts' locks, the administrators'
-//! state, MCP). The first crate whose feature functions take [`Services`]
-//! from server code gets `AppServices::base()` with it.
+//! state, MCP), and `AppServices::base()` gives the server's code these
+//! for the crates' feature functions that take [`Services`].
 //!
 //! Route handlers in crates take [`Services`] as the server's take
 //! `AppServices`: the same `Extension`s, layered in `routes::create_router`.

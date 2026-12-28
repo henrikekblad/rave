@@ -380,7 +380,7 @@ async fn read_again_forgets_a_failed_look() {
     let scan = e.upload(None, "scan.pdf", b"%PDF-1.4 scan").await;
     let ix = crate::files::text::Indexer::new(e.services.search_engine.clone(), e.services.db_pool_manager.clone(), e.data.clone(), None);
     ix.sync(&e.hash, crate::search::files::PRIO_BACKFILL).await.unwrap();
-    let sha = crate::files::filter_save::sha256_hex(b"%PDF-1.4 scan");
+    let sha = crate::files::sha256_hex(b"%PDF-1.4 scan");
     let s = sha.clone();
     crate::db::pool::with_user_db(&e.services.db_pool_manager, &e.hash, move |c| {
         crate::files::searchable::set_look(c, &s, crate::files::searchable::Look::NotReadable).map_err(|e| e.to_string())
@@ -436,7 +436,7 @@ async fn a_files_read_text() {
     let ix = crate::files::text::Indexer::new(e.services.search_engine.clone(), e.services.db_pool_manager.clone(), e.data.clone(), None);
     ix.sync(&e.hash, crate::search::files::PRIO_BACKFILL).await.unwrap();
     let files = e.services.search_engine.open_files_index(&e.hash).unwrap();
-    let sha = |b: &[u8]| crate::files::filter_save::sha256_hex(b);
+    let sha = |b: &[u8]| crate::files::sha256_hex(b);
     files.set_result(&sha(b"photo of a receipt"), &Outcome::Text("Total 12.50".into())).unwrap();
     files.set_result(&sha(b"blank picture"), &Outcome::Nothing).unwrap();
 

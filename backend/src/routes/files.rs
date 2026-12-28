@@ -235,7 +235,7 @@ pub async fn list(Extension(session): Extension<SessionState>, services: AppServ
     };
     let cipher = cipher(&session);
     let (offset, limit) = (q.offset.unwrap_or(0), q.limit.unwrap_or(200).clamp(1, MAX_LIMIT));
-    let resp = run(&services, &session, move |c| {
+    let resp = run(&services.base(), &session, move |c| {
         let parent = fdb::live_folder(c, q.parent)?;
         let (folder, path) = match parent {
             Some(id) => {
@@ -255,7 +255,7 @@ pub async fn list(Extension(session): Extension<SessionState>, services: AppServ
 pub async fn get(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let cipher = cipher(&session);
-    let resp = run(&services, &session, move |c| {
+    let resp = run(&services.base(), &session, move |c| {
         let f = fdb::get(c, id)?;
         let mut path = fdb::path_of(c, id)?;
         path.pop();
@@ -268,7 +268,7 @@ pub async fn get(Extension(session): Extension<SessionState>, services: AppServi
 /// `GET /api/files/trash`: what the user put in the trash, newest first.
 pub async fn trash_list(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
     let cipher = cipher(&session);
-    let resp = run(&services, &session, move |c| {
+    let resp = run(&services.base(), &session, move |c| {
         let rows = fdb::list_trash(c)?;
         let total = rows.len() as i64;
         Ok(FileItemsResponse { items: entries(c, rows, &cipher)?, total })
@@ -279,8 +279,8 @@ pub async fn trash_list(Extension(session): Extension<SessionState>, services: A
 
 /// `GET /api/files/usage`
 pub async fn usage(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
-    let quota = quota(&services, &session).await?;
-    let u = run(&services, &session, fdb::usage).await?;
+    let quota = quota(&services.base(), &session).await?;
+    let u = run(&services.base(), &session, fdb::usage).await?;
     Ok(Json(usage_of(&services.config, u, quota)).into_response())
 }
 
@@ -316,7 +316,7 @@ pub struct FilesSettingsBody {
 /// `GET /api/files/settings`.
 pub async fn settings(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
     let (searchable_pdf, scan_folders) =
-        run(&services, &session, |c| Ok((crate::files::searchable::enabled(c)?, crate::files::scan_folders::list(c)?))).await?;
+        run(&services.base(), &session, |c| Ok((crate::files::searchable::enabled(c)?, crate::files::scan_folders::list(c)?))).await?;
     Ok(Json(FilesSettings { searchable_pdf, ocr: crate::ocr::global().is_some(), scan_folders }).into_response())
 }
 
@@ -324,7 +324,7 @@ pub async fn settings(Extension(session): Extension<SessionState>, services: App
 /// (too many, a bad name, a folder or tag that is not there) is refused
 /// with 400 and nothing changes.
 pub async fn put_settings(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<FilesSettingsBody>) -> Result<Response, AppError> {
-    let refused = run(&services, &session, move |c| {
+    let refused = run(&services.base(), &session, move |c| {
         fdb::tx(c, |c| {
             if let Some(list) = body.scan_folders
                 && let Err(e) = crate::files::scan_folders::save(c, list)?
@@ -390,7 +390,7 @@ pub struct FileSearchQuery {
 /// text matches, best first, each with a snippet of the text. Without free
 /// text, newest change first.
 pub async fn search(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<FileSearchQuery>) -> Result<Response, AppError> {
-    Ok(Json(ops::search(&services, &session, &q.q, q.offset, q.limit).await?).into_response())
+    Ok(Json(ops::search(&services.base(), &session, &q.q, q.offset, q.limit).await?).into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -410,7 +410,7 @@ pub struct CreateFolderBody {
 
 /// `POST /api/files/folders`
 pub async fn create_folder(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<CreateFolderBody>) -> Result<Response, AppError> {
-    let f = ops::create_folder(&services, &session, body.parent_id, &body.name).await?;
+    let f = ops::create_folder(&services.base(), &session, body.parent_id, &body.name).await?;
     Ok((StatusCode::CREATED, Json(f)).into_response())
 }
 
@@ -436,7 +436,7 @@ pub struct PatchFileBody {
 /// `PATCH /api/files/{id}`: rename and/or move.
 pub async fn patch(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Json(body): Json<PatchFileBody>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    Ok(Json(ops::rename_move(&services, &session, id, body.name, body.parent_id).await?).into_response())
+    Ok(Json(ops::rename_move(&services.base(), &session, id, body.name, body.parent_id).await?).into_response())
 }
 
 /// `DELETE /api/files/{id}`: into the trash (with what is inside).
@@ -444,8 +444,8 @@ pub async fn delete(Extension(session): Extension<SessionState>, services: AppSe
     let id = parse_id(&id)?;
     let cipher = cipher(&session);
     let now = crate::files::now();
-    let f = run(&services, &session, move |c| { let f = fdb::trash(c, id, now)?; one(c, f, &cipher) }).await?;
-    publish(&services, &session, vec![f.parent_id.unwrap_or(0), TRASH], vec![id]).await;
+    let f = run(&services.base(), &session, move |c| { let f = fdb::trash(c, id, now)?; one(c, f, &cipher) }).await?;
+    publish(&services.base(), &session, vec![f.parent_id.unwrap_or(0), TRASH], vec![id]).await;
     Ok(Json(f).into_response())
 }
 
@@ -454,8 +454,8 @@ pub async fn restore(Extension(session): Extension<SessionState>, services: AppS
     let id = parse_id(&id)?;
     let cipher = cipher(&session);
     let now = crate::files::now();
-    let f = run(&services, &session, move |c| { let f = fdb::restore(c, id, now)?; one(c, f, &cipher) }).await?;
-    publish(&services, &session, vec![f.parent_id.unwrap_or(0), TRASH], vec![id]).await;
+    let f = run(&services.base(), &session, move |c| { let f = fdb::restore(c, id, now)?; one(c, f, &cipher) }).await?;
+    publish(&services.base(), &session, vec![f.parent_id.unwrap_or(0), TRASH], vec![id]).await;
     Ok(Json(f).into_response())
 }
 
@@ -475,10 +475,10 @@ async fn removing<T: Send + 'static>(
     session: &SessionState,
     f: impl FnOnce(&Connection) -> fdb::R<(T, Vec<String>)> + Send + 'static,
 ) -> Result<T, AppError> {
-    let store = store_for(services, session).await?;
+    let store = store_for(&services.base(), session).await?;
     let lock = store::lock(&session.user_hash);
     let _held = lock.lock().await;
-    let (out, gone) = run(services, session, f).await?;
+    let (out, gone) = run(&services.base(), session, f).await?;
     tokio::task::spawn_blocking(move || store::remove_blobs(&store, &gone)).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(out)
 }
@@ -494,7 +494,7 @@ pub async fn empty_trash(Extension(session): Extension<SessionState>, services: 
         Ok(((before - after, after), gone))
     })
     .await?;
-    publish(&services, &session, vec![TRASH], Vec::new()).await;
+    publish(&services.base(), &session, vec![TRASH], Vec::new()).await;
     // `kept`: what a retention lock holds stays when everything is emptied.
     let kept = if all { left } else { 0 };
     Ok(Json(serde_json::json!({ "removed": removed, "kept": kept })).into_response())
@@ -506,7 +506,7 @@ pub async fn empty_trash(Extension(session): Extension<SessionState>, services: 
 
 async fn tag(session: SessionState, services: AppServices, id: String, tag_id: String, on: bool) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    Ok(Json(ops::set_tag(&services, &session, id, tag_id, on).await?).into_response())
+    Ok(Json(ops::set_tag(&services.base(), &session, id, tag_id, on).await?).into_response())
 }
 
 /// `PUT /api/files/{id}/tags/{tag_id}`
@@ -526,7 +526,7 @@ pub async fn remove_tag(Extension(session): Extension<SessionState>, services: A
 /// `GET /api/files/{id}/versions`: newest first.
 pub async fn versions(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    let resp = run(&services, &session, move |c| {
+    let resp = run(&services.base(), &session, move |c| {
         let f = fdb::get(c, id)?;
         let versions = fdb::versions(c, id)?.into_iter().map(|v| version_entry(v, f.current_version_id)).collect();
         Ok(FileVersionsResponse { versions })
@@ -545,8 +545,8 @@ pub async fn restore_version(Extension(session): Extension<SessionState>, servic
     let (id, v) = parse_ids(&id, &v)?;
     let cipher = cipher(&session);
     let now = crate::files::now();
-    let f = run(&services, &session, move |c| { let f = fdb::restore_version(c, id, v, "web", now)?; one(c, f, &cipher) }).await?;
-    publish(&services, &session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
+    let f = run(&services.base(), &session, move |c| { let f = fdb::restore_version(c, id, v, "web", now)?; one(c, f, &cipher) }).await?;
+    publish(&services.base(), &session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
     Ok(Json(f).into_response())
 }
 
@@ -565,7 +565,7 @@ pub async fn pin_version(
     Json(body): Json<PinVersionBody>,
 ) -> Result<Response, AppError> {
     let (id, v) = parse_ids(&id, &v)?;
-    let resp = run(&services, &session, move |c| {
+    let resp = run(&services.base(), &session, move |c| {
         let f = fdb::get_live(c, id)?;
         Ok(version_entry(fdb::pin_version(c, id, v, body.pinned)?, f.current_version_id))
     })
@@ -600,7 +600,7 @@ pub async fn content(
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    let (f, v) = run(&services, &session, move |c| {
+    let (f, v) = run(&services.base(), &session, move |c| {
         let f = fdb::get(c, id)?;
         let vid = q.version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
         let v = fdb::version(c, id, vid)?;
@@ -609,7 +609,7 @@ pub async fn content(
         Ok((f, v))
     })
     .await?;
-    let store = store_for(&services, &session).await?;
+    let store = store_for(&services.base(), &session).await?;
     let path = store.blob_path(&v.sha256);
     let etag = if Some(v.id) == f.current_version_id { f.etag.clone() } else { fdb::etag_for(v.id, &v.sha256) };
 
@@ -683,13 +683,13 @@ pub async fn preview_pdf(
         return Err(AppError::NotFound("Office previews are not enabled on this server".into()));
     };
     let id = parse_id(&id)?;
-    let (f, v) = run(&services, &session, move |c| {
+    let (f, v) = run(&services.base(), &session, move |c| {
         let f = fdb::get(c, id)?;
         let vid = q.version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
         Ok((f.clone(), fdb::version(c, id, vid)?))
     })
     .await?;
-    let store = store_for(&services, &session).await?;
+    let store = store_for(&services.base(), &session).await?;
     preview_pdf_of(&services, &converter, &session.user_hash, &store, &f, &v).await
 }
 
@@ -743,7 +743,7 @@ pub async fn preview_jpg(
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    let (f, v) = run(&services, &session, move |c| {
+    let (f, v) = run(&services.base(), &session, move |c| {
         let f = fdb::get(c, id)?;
         let vid = q.version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
         Ok((f.clone(), fdb::version(c, id, vid)?))
@@ -752,7 +752,7 @@ pub async fn preview_jpg(
     if f.is_folder() {
         return Err(AppError::NotFound("Not a file".into()));
     }
-    let store = store_for(&services, &session).await?;
+    let store = store_for(&services.base(), &session).await?;
     preview_jpg_of(&session.user_hash, &store, &f, &v, &headers).await
 }
 
@@ -832,7 +832,7 @@ pub async fn thumb(
 ) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let version = q.version;
-    let (f, v) = run(&services, &session, move |c| {
+    let (f, v) = run(&services.base(), &session, move |c| {
         let f = fdb::get(c, id)?;
         let vid = version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
         let v = fdb::version(c, id, vid)?;
@@ -841,7 +841,7 @@ pub async fn thumb(
     })
     .await?;
     let lasting = q.version.is_none() && q.v.as_deref() == Some(f.etag.as_str());
-    let store = store_for(&services, &session).await?;
+    let store = store_for(&services.base(), &session).await?;
     thumb_of(&services, &session.user_hash, &store, &f, &v, lasting, &headers).await
 }
 
@@ -949,11 +949,11 @@ pub async fn put_content(
     let Some(expected) = if_match(&headers) else {
         return Err(status(StatusCode::PRECONDITION_REQUIRED, codes::IF_MATCH_REQUIRED, "Send If-Match with the etag the save is based on"));
     };
-    let current = run(&services, &session, move |c| fdb::get_live(c, id)).await?;
+    let current = run(&services.base(), &session, move |c| fdb::get_live(c, id)).await?;
     if current.is_folder() {
         return Err(files_error(FilesError::NotAFolder));
     }
-    let mut ingest = ingest(&services, &session).await?;
+    let mut ingest = ingest(&services.base(), &session).await?;
     let replace = q.replace == Some(true) && created_by == "editor";
     // A save that may replace the current version may use its room too (the
     // transaction checks the quota exactly).
@@ -1005,7 +1005,7 @@ async fn save_version(services: &AppServices, session: &SessionState, ingest: &m
         .await
         .map_err(ingest_error)?;
     services.db_pool_manager.stats().file_changed(&session.user_hash, false);
-    publish(services, session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
+    publish(&services.base(), session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
     if conflict {
         let etag = quoted(&f.etag);
         let body = FileConflictResponse {
@@ -1090,7 +1090,7 @@ pub async fn image_edit(
         return Err(status(StatusCode::PRECONDITION_REQUIRED, codes::IF_MATCH_REQUIRED, "Send If-Match with the etag the edit is based on"));
     };
     let wanted = expected.clone();
-    let (current, base) = run(&services, &session, move |c| {
+    let (current, base) = run(&services.base(), &session, move |c| {
         let f = fdb::get_live(c, id)?;
         if f.is_folder() {
             return Err(FilesError::NotAFolder);
@@ -1110,15 +1110,15 @@ pub async fn image_edit(
     if base.size as u64 > crate::files::max_upload_bytes(&services.config) {
         return Err(files_error(FilesError::TooLarge));
     }
-    let store = store_for(&services, &session).await?;
+    let store = store_for(&services.base(), &session).await?;
     let data = tokio::fs::read(store.blob_path(&base.sha256)).await.map_err(|e| {
         tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
         AppError::InternalError("The file's content is missing".into())
     })?;
     let edited = edit_picture(&services, data, body.ops).await?;
 
-    let quota = quota(&services, &session).await?;
-    let mut ingest = begin_ingest(&services, &session, store, quota)?;
+    let quota = quota(&services.base(), &session).await?;
+    let mut ingest = begin_ingest(&services.base(), &session, store, quota)?;
     let (converted, mime, ext) = (edited.converted, edited.mime().to_string(), edited.extension());
     let staged = ingest.stage_bytes(edited.bytes).await.map_err(ingest_error)?;
     if !converted {
@@ -1138,7 +1138,7 @@ pub async fn image_edit(
         })
         .await
         .map_err(ingest_error)?;
-    publish(&services, &session, vec![parent.unwrap_or(0)], vec![f.id]).await;
+    publish(&services.base(), &session, vec![parent.unwrap_or(0)], vec![f.id]).await;
     Ok((StatusCode::CREATED, Json(f)).into_response())
 }
 
@@ -1349,10 +1349,10 @@ pub async fn upload(
         Some("allow") => false,
         Some(_) => return Err(AppError::BadRequest("duplicates is check or allow".into())),
     };
-    let mut ingest = ingest(&services, &session).await?;
+    let mut ingest = ingest(&services.base(), &session).await?;
     let quota = ingest.quota();
     let parent = q.parent;
-    run(&services, &session, move |c| fdb::live_folder(c, parent)).await?;
+    run(&services.base(), &session, move |c| fdb::live_folder(c, parent)).await?;
     let cipher = cipher(&session);
 
     let mut files: Vec<FileEntry> = Vec::new();
@@ -1402,7 +1402,7 @@ pub async fn upload(
                         }
                     };
                     let now = crate::files::now();
-                    let made = run(&services, &session, {
+                    let made = run(&services.base(), &session, {
                         let cipher = cipher.clone();
                         move |c| {
                             fdb::tx(c, |c| {
@@ -1502,7 +1502,7 @@ pub async fn upload(
 
     if !files.is_empty() || !folders.is_empty() {
         let ids = files.iter().chain(folders.iter()).map(|f| f.id).collect();
-        publish(&services, &session, touched, ids).await;
+        publish(&services.base(), &session, touched, ids).await;
     }
     outcome?;
     if let Some(existing) = duplicate {
@@ -1714,7 +1714,7 @@ fn data_image(rest: &str) -> Result<BodyImage, AppError> {
 /// 201 with the file, or (with `Saved::dedupe`) 409 `FILES_DUPLICATE` with
 /// the file that has the same bytes.
 async fn save_copy(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>) -> Result<Response, AppError> {
-    Ok(saved_answer(save_copy_as(services, session, saved, data, "web".into()).await?))
+    Ok(saved_answer(save_copy_as(&services.base(), session, saved, data, "web".into()).await?))
 }
 
 /// 201 with the new file, or 409 with the one already there.
@@ -1751,7 +1751,7 @@ pub async fn create_new(Extension(session): Extension<SessionState>, services: A
     let name = names::clean_name(&kind.file_name(&body.name)).map_err(|e| files_error(FilesError::BadName(e)))?;
     let parent = body.parent_id;
     // A missing or trashed folder before anything is stored.
-    run(&services, &session, move |c| fdb::live_folder(c, parent)).await?;
+    run(&services.base(), &session, move |c| fdb::live_folder(c, parent)).await?;
     let saved = Saved { parent, name, mime: kind.mime().to_string(), source: "new".into(), default_folder: None, tags_of: None, dedupe: false };
     save_copy(&services, &session, saved, kind.bytes()).await
 }
@@ -1871,12 +1871,12 @@ pub(crate) async fn check_incoming(services: &AppServices, session: &SessionStat
         None => names::sanitize(&fallback, "file"),
     };
     let mime = kinds::mime_for(&name, Some(sent_mime.as_str()).filter(|m| !m.is_empty()));
-    run(services, session, move |c| fdb::live_folder(c, parent)).await?;
+    run(&services.base(), session, move |c| fdb::live_folder(c, parent)).await?;
     if size > crate::files::max_upload_bytes(&services.config) {
         return Err(files_error(FilesError::TooLarge));
     }
-    let store = store_for(services, session).await?;
-    let (quota, room) = quota_and_room(services, session).await?;
+    let store = store_for(&services.base(), session).await?;
+    let (quota, room) = quota_and_room(&services.base(), session).await?;
     if size > room {
         return Err(files_error(FilesError::OverQuota));
     }
@@ -1894,13 +1894,13 @@ where
     E: std::fmt::Display,
 {
     let Incoming { store, saved, quota, room } = incoming;
-    let mut ingest = begin_ingest(services, session, store, quota)?;
+    let mut ingest = begin_ingest(&services.base(), session, store, quota)?;
     let staged = match ingest.stage_in(body, room).await {
         Ok(s) => s,
         Err(IngestError::Stage(StageError::Body(e))) => return Err(broke(e)),
         Err(e) => return Err(ingest_error(e)),
     };
-    Ok(saved_answer(save_staged(services, session, &mut ingest, saved, staged, "web".into()).await?))
+    Ok(saved_answer(save_staged(&services.base(), session, &mut ingest, saved, staged, "web".into()).await?))
 }
 
 /// A file over the upload limit (`FILES_TOO_LARGE`).
@@ -2166,7 +2166,7 @@ pub async fn list_mail_attachments(Extension(session): Extension<SessionState>, 
     let cipher = cipher(&session);
     let reader = session.clone();
     let readable = move |f: &str| crate::routes::messages::may_read(&reader, f).is_ok();
-    let resp = run(&services, &session, move |c| mail_attachments(c, &cipher, &q, readable)).await?;
+    let resp = run(&services.base(), &session, move |c| mail_attachments(c, &cipher, &q, readable)).await?;
     Ok(Json(resp).into_response())
 }
 

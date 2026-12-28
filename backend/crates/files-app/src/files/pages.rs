@@ -22,9 +22,9 @@ use crate::search::builtin::{BuiltinError, Kind, kind_of, office_pages};
 use crate::search::extract::Extractor;
 
 /// Pause between two files of the background count.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 const PAUSE: Duration = Duration::from_millis(250);
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 const PAUSE: Duration = Duration::ZERO;
 /// After every reader slot was taken.
 const BACK_OFF: Duration = Duration::from_secs(60);

@@ -127,7 +127,7 @@ fn jpeg(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, EditError> {
 }
 
 /// A picture made smaller for another reader than the grid (an AI agent's
-/// look at a mail attachment, `crate::mcp`).
+/// look at a mail attachment, the server's `mcp`).
 #[derive(Debug)]
 pub struct Scaled {
     pub thumb: Thumb,
@@ -524,21 +524,55 @@ pub async fn write_cached(path: &Path, bytes: &[u8]) {
     let _ = tokio::fs::remove_file(&tmp).await;
 }
 
+/// What this crate's tests and the server's use: pictures, and the PDF
+/// worker faked.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support {
+    use std::io::Cursor;
+    use std::sync::LazyLock;
+
+    use image::{DynamicImage, ImageFormat};
+
+    use crate::ocr::render;
+
+    /// A red picture of `w`×`h` (half transparent with `alpha`) as `format`.
+    pub fn picture(w: u32, h: u32, alpha: bool, format: ImageFormat) -> Vec<u8> {
+        let img = if alpha { DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(w, h, image::Rgba([255, 0, 0, 128]))) } else { DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([255, 0, 0]))) };
+        let mut out = Cursor::new(Vec::new());
+        img.write_to(&mut out, format).unwrap();
+        out.into_inner()
+    }
+
+    /// The worker, faked for all the tests here (it is set up once per test
+    /// binary): input that starts with "%PDF-1.7 broken" is unreadable,
+    /// "%PDF-1.7 crash" kills the worker, anything else gives the JPEG this
+    /// returns. The real worker: tests/pdf_thumb_worker.rs.
+    pub fn fake_worker() -> &'static [u8] {
+        static JPEG: LazyLock<(tempfile::TempDir, Vec<u8>)> = LazyLock::new(|| {
+            let dir = tempfile::TempDir::new().unwrap();
+            let jpeg = picture(64, 48, false, ImageFormat::Jpeg);
+            let path = dir.path().join("out.jpg");
+            std::fs::write(&path, &jpeg).unwrap();
+            let script = format!(
+                "h=$(head -c 15); cat > /dev/null; case \"$h\" in '%PDF-1.7 broken') echo damaged >&2; exit 65;; '%PDF-1.7 crash') kill -9 $$;; esac; cat '{}'",
+                path.display()
+            );
+            render::init_for_test("/bin/sh", &["-c", &script, "sh"]);
+            (dir, jpeg)
+        });
+        &JPEG.1
+    }
+}
+
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
+    use super::test_support::{fake_worker, picture};
     use super::*;
 
     /// A file's thumbnail as the grid asks for it, without an office
     /// converter (the size is the file's own: kept for the old calls).
     async fn thumb_of(user: &str, blob: &Path, _size: u64, cached: &Path) -> std::io::Result<Option<Thumb>> {
         thumbnail(&Maker { user, office: None, may_cache: &|| true }, Source::File(blob), "", "", cached).await
-    }
-
-    fn picture(w: u32, h: u32, alpha: bool, format: ImageFormat) -> Vec<u8> {
-        let img = if alpha { DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(w, h, image::Rgba([255, 0, 0, 128]))) } else { DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([255, 0, 0]))) };
-        let mut out = Cursor::new(Vec::new());
-        img.write_to(&mut out, format).unwrap();
-        out.into_inner()
     }
 
     #[test]
@@ -585,26 +619,6 @@ pub(crate) mod tests {
     #[test]
     fn what_is_not_a_picture_is_refused() {
         assert!(matches!(make(b"hello"), Err(EditError::Unsupported)));
-    }
-
-    /// The worker, faked for all the tests here (it is set up once per test
-    /// binary): input that starts with "%PDF-1.7 broken" is unreadable,
-    /// "%PDF-1.7 crash" kills the worker, anything else gives the JPEG this
-    /// returns. The real worker: tests/pdf_thumb_worker.rs.
-    pub(crate) fn fake_worker() -> &'static [u8] {
-        static JPEG: LazyLock<(tempfile::TempDir, Vec<u8>)> = LazyLock::new(|| {
-            let dir = tempfile::TempDir::new().unwrap();
-            let jpeg = picture(64, 48, false, ImageFormat::Jpeg);
-            let path = dir.path().join("out.jpg");
-            std::fs::write(&path, &jpeg).unwrap();
-            let script = format!(
-                "h=$(head -c 15); cat > /dev/null; case \"$h\" in '%PDF-1.7 broken') echo damaged >&2; exit 65;; '%PDF-1.7 crash') kill -9 $$;; esac; cat '{}'",
-                path.display()
-            );
-            render::init_for_test("/bin/sh", &["-c", &script, "sh"]);
-            (dir, jpeg)
-        });
-        &JPEG.1
     }
 
     #[tokio::test]

@@ -172,7 +172,7 @@ pub(super) async fn set_fields(ctx: &ToolCtx, a: SetArgs) -> Result<ToolOutput, 
         Ok(Err(e)) => return Err(e),
         Err(e) => return Err(outcome::<FileDocument>(Err(e)).await.err().unwrap_or_else(|| ToolError::from("Rave could not do this"))),
     };
-    let parent = crate::files::ops::run(&ctx.services, &ctx.session, move |c| crate::files::db::get(c, id).map(|f| f.parent_id.unwrap_or(0))).await.unwrap_or(0);
-    crate::files::ops::publish(&ctx.services, &ctx.session, vec![parent], vec![id]).await;
+    let parent = crate::files::ops::run(&ctx.services.base(), &ctx.session, move |c| crate::files::db::get(c, id).map(|f| f.parent_id.unwrap_or(0))).await.unwrap_or(0);
+    crate::files::ops::publish(&ctx.services.base(), &ctx.session, vec![parent], vec![id]).await;
     Ok(ToolOutput { text: untrusted("Document fields set:", &document_view(&doc)), count: Some(1), detail: Some(json!({ "file_id": id })) })
 }

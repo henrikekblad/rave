@@ -52,6 +52,7 @@ rave-app = { path = "crates/app" }
 rave-mcp = { path = "crates/mcp" }
 rave-sync = { path = "crates/sync" }
 rave-push = { path = "crates/push" }
+rave-files-app = { path = "crates/files-app" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -175,6 +176,11 @@ rave-sync = { workspace = true }
 # Push notifications (crates/push): Web Push, the Android app's relay,
 # pictures in notifications, the pushes' texts.
 rave-push = { workspace = true }
+# Files as the application has it (crates/files-app): placement and the
+# sweep, a user's files as the web, WebDAV and agents change them, sharing,
+# thumbnails, the text for search, searchable PDFs, document rules, imports,
+# Immich, the handlers of /dav/files/.
+rave-files-app = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -259,14 +265,14 @@ stickers = ["rave-db/stickers", "rave-prefs/stickers"]
 # Enables #[derive(TS)] on wire-contract structs and pulls in the ts-rs
 # crate. Off by default: zero footprint in the release binary. Enabled only
 # when regenerating frontend/src/types/generated/ (`cargo test --features ts-export`).
-ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export", "rave-images/ts-export"]
+ts-export = ["dep:ts-rs", "rave-decode/ts-export", "rave-sieve/ts-export", "rave-db/ts-export", "rave-smime/ts-export", "rave-calendar/ts-export", "rave-files/ts-export", "rave-mail/ts-export", "rave-core/ts-export", "rave-fetch/ts-export", "rave-images/ts-export", "rave-files-app/ts-export"]
 # Matrix chat. Off in a plain cargo build; the Dockerfile, and so the
 # published image and release tarballs, build with it.
-matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix", "rave-search/matrix", "rave-mcp/matrix", "rave-push/matrix"]
+matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core/matrix", "rave-search/matrix", "rave-mcp/matrix", "rave-push/matrix", "rave-files-app/matrix"]
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
-ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr", "rave-push/ocr", "rave-boards/ocr"]
+ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr", "rave-push/ocr", "rave-boards/ocr", "rave-files-app/ocr"]
 # HEIC/HEIF decoding (pure Rust, no system libraries). Off in a plain cargo
 # build; the Dockerfile, and so the published image and release tarballs,
 # build with it. HEVC may be covered by patents in some countries: whoever
@@ -306,6 +312,9 @@ rave-mcp = { workspace = true, features = ["test-support"] }
 # Google against a local server and its "API off" answer (rave-sync's
 # `GoogleCalendar::for_tests`, `api_error::DISABLED_ANSWER`).
 rave-sync = { workspace = true, features = ["test-support"] }
+# The test timings and hooks of Files' background work, the faked PDF worker
+# and the Immich stand-in (rave-files-app's `test-support`).
+rave-files-app = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).

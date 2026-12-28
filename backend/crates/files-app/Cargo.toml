@@ -1,0 +1,95 @@
+[package]
+name = "rave-files-app"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's Files as the application has it: placement checks and the sweep, a user's files as the web, WebDAV and agents change them, sharing, thumbnails, the text for search, searchable PDFs, document rules, imports (Google Drive, Takeout, Paperless-ngx), Immich, and the WebDAV handlers of /dav/files/"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The configuration, the API's errors, the signed-in session, the event bus,
+# sealed secrets and key files, the guarded HTTP client, the languages,
+# DATA_DIR's lock (crates/core).
+rave-core = { workspace = true }
+# The per-user and server databases, tags, jobs, usage counters (crates/db).
+rave-db = { workspace = true }
+# Files' rows and blob store, names, kinds, retention, document fields, the
+# import jobs' tables, WebDAV's XML, paths and locks (crates/files).
+rave-files = { workspace = true }
+# The Files index, the text readers, OCR and its renders, Office previews,
+# the search syntax (crates/search).
+rave-search = { workspace = true }
+# The shared services the functions here take (crates/app).
+rave-app = { workspace = true }
+# Google accounts for the Drive import (crates/sync).
+rave-sync = { workspace = true }
+# Quick edits of pictures (crates/decode).
+rave-decode = { workspace = true }
+# The Activity log's kinds (crates/fetch).
+rave-fetch = { workspace = true }
+# Saved searches made by the Paperless import (crates/prefs).
+rave-prefs = { workspace = true }
+# Tag colours (crates/sieve).
+rave-sieve = { workspace = true }
+# The guarded client for servers users name (crates/mail).
+rave-mail = { workspace = true }
+argon2 = "0.5"
+axum = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+dashmap = "6"
+futures = { workspace = true }
+hmac = "0.13.0"
+image = { workspace = true }
+mime_guess = { workspace = true }
+rand = { workspace = true }
+regex = { workspace = true }
+reqwest = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+# WebDAV's GET (a file's bytes with ranges).
+tower = "0.5"
+tower-http = { version = "0.7", features = ["fs"] }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+# Google Takeout archives (deflate only, through flate2).
+zip = { workspace = true }
+tempfile = { workspace = true, optional = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+# `AppConfig::test_defaults`.
+rave-core = { workspace = true, features = ["test-support"] }
+# A migrated user database per test (`db::pool::open_test_db`, `user_data::test_template`).
+rave-db = { workspace = true, features = ["test-support"] }
+# `import::db::get_item`.
+rave-files = { workspace = true, features = ["test-support"] }
+# The fake readers and the worker's fixtures (`extract::tests`, `ocr::*::tests`).
+rave-search = { workspace = true, features = ["test-support"] }
+# Google against a local server and its "API off" answer.
+rave-sync = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+
+[features]
+# Chat video posters (`files::mail_thumbs::chat_video_key`), as the server's `matrix`.
+matrix = ["rave-core/matrix", "rave-db/matrix"]
+# Tesseract in rave-decode (through rave-search), as the server's `ocr`: this
+# crate's test binaries link it then and need the C++ runtime (build.rs).
+ocr = ["rave-search/ocr"]
+# TypeScript bindings of the wire types, as the server's `ts-export`.
+ts-export = ["dep:ts-rs", "rave-db/ts-export", "rave-files/ts-export", "rave-core/ts-export"]
+# For the server's tests: the test timings and hooks of the background work
+# (`searchable_job::set_test_env`, `text::Indexer::settle`, ...), the PDF
+# worker faked (`files::thumbs::test_support`) and the Immich stand-in
+# (`immich::test_support`).
+test-support = ["dep:tempfile", "rave-search/test-support"]

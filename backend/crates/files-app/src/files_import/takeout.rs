@@ -173,7 +173,7 @@ where
 /// An entry's path as levels of Files names, below the import's top
 /// folder. `Err`: refused (unsafe). `Ok(None)`: left out (Takeout's index,
 /// the top itself).
-pub fn clean_path(raw: &str) -> Result<Option<Vec<String>>, ()> {
+pub(crate) fn clean_path(raw: &str) -> Result<Option<Vec<String>>, ()> {
     if raw.len() > MAX_ENTRY_NAME || raw.contains('\0') {
         return Err(());
     }

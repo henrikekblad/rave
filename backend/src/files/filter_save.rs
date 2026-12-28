@@ -48,7 +48,7 @@ use crate::db::filters::FilterRule;
 use crate::files::db::{self as fdb, FilesError, NewContent, OnExisting};
 use crate::files::ingest::{Ingest, IngestError};
 use crate::files::store::{StageError, Store};
-use crate::files::{kinds, names};
+use crate::files::{kinds, names, sha256_hex};
 use crate::imap::client::{ImapClient, ImapCredentials};
 use crate::realtime::events::{EventBus, MailEvent};
 
@@ -187,10 +187,6 @@ pub fn save_key(rule: &FilterRule) -> String {
 /// The `created_by` of what rule `rule_id` ([`save_key`]) saved.
 pub fn created_by(rule_id: &str) -> String {
     format!("filter:{rule_id}")
-}
-
-pub(crate) fn sha256_hex(data: &[u8]) -> String {
-    Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Whether the rule saved these bytes before (the file in Files or its trash).

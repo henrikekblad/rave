@@ -35,9 +35,9 @@ use crate::search::files::{MAX_TEXT, Outcome, PRIO_BACKFILL, PRIO_CHANGE, Progre
 /// Files read per user before the next user's turn.
 const PER_TURN: usize = 3;
 /// Pause between two files: the backfill stays in the background.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 const PAUSE: Duration = Duration::from_millis(250);
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 const PAUSE: Duration = Duration::ZERO;
 /// Look again for retries that came due.
 const SWEEP: Duration = Duration::from_secs(300);
@@ -407,7 +407,7 @@ impl Indexer {
     }
 
     /// Tests: reconcile, then read everything due.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn settle(&self, user: &str, x: &Extractor) {
         self.sync(user, PRIO_CHANGE).await.unwrap();
         while let Turn::Read(_) = self.read_turn(user, x, 100).await.unwrap() {}

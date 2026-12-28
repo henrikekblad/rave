@@ -53,12 +53,12 @@ pub const MAX_CHECK: usize = 1000;
 const PROBES_PER_CHECK: usize = 8;
 const PROBE_BUDGET: Duration = Duration::from_secs(3);
 /// Pause between two rounds of a job.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 const PAUSE: Duration = Duration::from_millis(250);
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 const PAUSE: Duration = Duration::ZERO;
 /// Wait after start before resuming jobs: the server comes up first.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 const START_DELAY: Duration = Duration::from_secs(45);
 
 /// Whether *Make searchable* does something for a file.
@@ -94,21 +94,21 @@ pub struct Env {
 
 static ENGINE: OnceLock<Arc<SearchEngine>> = OnceLock::new();
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 thread_local! {
     /// Tests: the environment (an OCR whose worker is a script).
     static TEST_ENV: std::cell::RefCell<Option<Env>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Tests: use `env` on this thread (a current-thread runtime's tasks).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn set_test_env(env: Option<Env>) {
     TEST_ENV.with(|e| *e.borrow_mut() = env);
 }
 
 /// The services, when Files and the OCR are on.
 pub fn env() -> Option<Env> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Some(e) = TEST_ENV.with(|e| e.borrow().clone()) {
         return Some(e);
     }
@@ -119,7 +119,7 @@ pub fn env() -> Option<Env> {
 /// short, a little after start.
 pub fn init(engine: Arc<SearchEngine>) {
     let _ = ENGINE.set(engine);
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     tokio::spawn(async {
         tokio::time::sleep(START_DELAY).await;
         let Some(env) = env() else { return };
@@ -289,7 +289,7 @@ pub async fn read_again(env: &Env, user: &str, ids: Vec<i64>) -> Result<usize, S
 }
 
 /// [`checked`]'s status of each file (tests).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub async fn check(env: &Env, user: &str, ids: Vec<i64>) -> Result<HashMap<i64, Status>, String> {
     Ok(checked(env, user, ids).await?.status)
 }
@@ -350,7 +350,7 @@ pub async fn checked(env: &Env, user: &str, ids: Vec<i64>) -> Result<Checked, St
 }
 
 /// One quick look at a time, server-wide.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-support")))]
 fn probing() -> Arc<tokio::sync::Mutex<()>> {
     static PROBING: LazyLock<Arc<tokio::sync::Mutex<()>>> = LazyLock::new(Arc::default);
     Arc::clone(&PROBING)
@@ -358,7 +358,7 @@ fn probing() -> Arc<tokio::sync::Mutex<()>> {
 
 /// Tests: one look at a time on each test's thread (tests running at once
 /// do not wait on each other).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 fn probing() -> Arc<tokio::sync::Mutex<()>> {
     thread_local! {
         static PROBING: Arc<tokio::sync::Mutex<()>> = Arc::default();
@@ -772,7 +772,7 @@ pub async fn run(env: &Env, user: &str, job_id: &str) {
     let _ = db_call(env, user, move |c| {
         db::write_atomic(c, |c| {
             let row = jobs::get_job(c, &id)?;
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             hold_end(&id);
             match row {
                 Some(j) if j.job.state == state::RUNNING => {
@@ -796,10 +796,10 @@ pub async fn run(env: &Env, user: &str, job_id: &str) {
 
 /// Tests: jobs whose run, once it has read how the job stands at its end,
 /// waits this long before deciding (taken out when it gets there).
-#[cfg(test)]
-pub(crate) static HOLD_END: LazyLock<DashMap<String, Duration>> = LazyLock::new(DashMap::new);
+#[cfg(any(test, feature = "test-support"))]
+pub static HOLD_END: LazyLock<DashMap<String, Duration>> = LazyLock::new(DashMap::new);
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 fn hold_end(id: &str) {
     if let Some((_, wait)) = HOLD_END.remove(id) {
         std::thread::sleep(wait);

@@ -1,5 +1,5 @@
-//! A user's files as the web (`routes::files`), WebDAV (`crate::webdav`) and
-//! AI agents (`crate::mcp`) change and find them: the store and quota of the
+//! A user's files as the web (`routes::files`), WebDAV ([`crate::webdav`]) and
+//! AI agents (the server's `mcp`) change and find them: the store and quota of the
 //! signed-in user, the entries the API answers with, search, folders, moves
 //! and renames, tags and new files, and the event every change publishes.
 
@@ -18,14 +18,14 @@ use crate::files::store::{self, StageError, Store};
 use crate::files::{kinds, names, query};
 use crate::folder_cipher::FolderCipher;
 use crate::realtime::events::MailEvent;
-use crate::app::AppServices;
+use rave_app::Services;
 use crate::search::highlight::{Highlighter, Target};
 
 /// Items per page at most.
-pub(crate) const MAX_LIMIT: u32 = 500;
+pub const MAX_LIMIT: u32 = 500;
 
 /// Trash in `FilesChanged.folders`.
-pub(crate) const TRASH: i64 = -1;
+pub const TRASH: i64 = -1;
 
 pub mod codes {
     pub const DISABLED: &str = "FILES_DISABLED";
@@ -63,11 +63,11 @@ pub mod codes {
 }
 
 /// An error with its code, so a `detail` (a name, a path) can be added.
-pub(crate) fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
+pub fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
     AppError::Status { status, code, message: message.into() }.with_code(code)
 }
 
-pub(crate) fn files_error(e: FilesError) -> AppError {
+pub fn files_error(e: FilesError) -> AppError {
     match e {
         FilesError::NotFound => status(StatusCode::NOT_FOUND, codes::NOT_FOUND, "No such file or folder"),
         FilesError::BadName(n) => AppError::BadRequest("This name cannot be used".into()).with_code(codes::BAD_NAME).with_detail(n.detail()),
@@ -88,20 +88,20 @@ pub(crate) fn files_error(e: FilesError) -> AppError {
 
 /// One of the user's few upload slots (`store::MAX_UPLOADS`) in `store`
 /// with `quota`, or 429.
-pub(crate) fn begin_ingest(services: &AppServices, session: &SessionState, store: Store, quota: Option<u64>) -> Result<Ingest, AppError> {
+pub fn begin_ingest(services: &Services, session: &SessionState, store: Store, quota: Option<u64>) -> Result<Ingest, AppError> {
     Ingest::begin(services.db_pool_manager.clone(), &session.user_hash, store, quota, crate::files::max_upload_bytes(&services.config)).ok_or_else(|| {
         status(StatusCode::TOO_MANY_REQUESTS, codes::TOO_MANY_UPLOADS, format!("At most {} uploads at once", store::MAX_UPLOADS))
     })
 }
 
 /// [`begin_ingest`] with the user's store and quota.
-pub(crate) async fn ingest(services: &AppServices, session: &SessionState) -> Result<Ingest, AppError> {
+pub async fn ingest(services: &Services, session: &SessionState) -> Result<Ingest, AppError> {
     let store = store_for(services, session).await?;
     let quota = quota(services, session).await?;
     begin_ingest(services, session, store, quota)
 }
 
-pub(crate) fn stage_error(e: StageError) -> AppError {
+pub fn stage_error(e: StageError) -> AppError {
     match e {
         StageError::TooLarge => files_error(FilesError::TooLarge),
         StageError::OverQuota => files_error(FilesError::OverQuota),
@@ -110,7 +110,7 @@ pub(crate) fn stage_error(e: StageError) -> AppError {
     }
 }
 
-pub(crate) fn ingest_error(e: IngestError<FilesError>) -> AppError {
+pub fn ingest_error(e: IngestError<FilesError>) -> AppError {
     match e {
         IngestError::Stage(e) => stage_error(e),
         IngestError::Place(e) => AppError::InternalError(format!("Files: could not store the upload: {e}")),
@@ -120,8 +120,8 @@ pub(crate) fn ingest_error(e: IngestError<FilesError>) -> AppError {
 }
 
 /// Run `f` on the user's database.
-pub(crate) async fn run<T: Send + 'static>(
-    services: &AppServices,
+pub async fn run<T: Send + 'static>(
+    services: &Services,
     session: &SessionState,
     f: impl FnOnce(&Connection) -> fdb::R<T> + Send + 'static,
 ) -> Result<T, AppError> {
@@ -136,11 +136,11 @@ pub(crate) async fn run<T: Send + 'static>(
 const STORAGE_MESSAGE: &str =
     "Your files are not available right now: the server's file storage needs an administrator's attention. Nothing has been deleted.";
 
-pub(crate) fn storage_unavailable() -> AppError {
+pub fn storage_unavailable() -> AppError {
     status(StatusCode::SERVICE_UNAVAILABLE, codes::STORAGE_UNAVAILABLE, STORAGE_MESSAGE)
 }
 
-pub(crate) async fn store_for(services: &AppServices, session: &SessionState) -> Result<Store, AppError> {
+pub async fn store_for(services: &Services, session: &SessionState) -> Result<Store, AppError> {
     if services.db_pool_manager.gate().is_deleted(&session.user_hash) {
         return Err(AppError::NotFound("This user's data is being removed".into()));
     }
@@ -153,7 +153,7 @@ pub(crate) async fn store_for(services: &AppServices, session: &SessionState) ->
 }
 
 /// The user's quota in bytes (`None`: no limit).
-pub(crate) async fn quota(services: &AppServices, session: &SessionState) -> Result<Option<u64>, AppError> {
+pub async fn quota(services: &Services, session: &SessionState) -> Result<Option<u64>, AppError> {
     let hash = session.user_hash.clone();
     let mb = crate::db::server::with_server_db(&services.server_db, move |c| crate::db::server::files_quota_for_hash(c, &hash))
         .await
@@ -161,7 +161,7 @@ pub(crate) async fn quota(services: &AppServices, session: &SessionState) -> Res
     Ok(crate::files::quota_bytes(&services.config, mb))
 }
 
-pub(crate) async fn publish(services: &AppServices, session: &SessionState, folders: Vec<i64>, ids: Vec<i64>) {
+pub async fn publish(services: &Services, session: &SessionState, folders: Vec<i64>, ids: Vec<i64>) {
     let mut folders = folders;
     folders.sort_unstable();
     folders.dedup();
@@ -169,12 +169,12 @@ pub(crate) async fn publish(services: &AppServices, session: &SessionState, fold
     crate::files::text::changed(&session.user_hash);
 }
 
-pub(crate) fn folder_of(f: &FileRow) -> i64 {
+pub fn folder_of(f: &FileRow) -> i64 {
     f.parent_id.unwrap_or(0)
 }
 
 /// 404 `FILES_DISABLED`: for what takes from Files outside its routes (a note's attachment).
-pub(crate) fn disabled() -> AppError {
+pub fn disabled() -> AppError {
     status(StatusCode::NOT_FOUND, codes::DISABLED, "Files are not enabled on this server")
 }
 
@@ -266,7 +266,7 @@ pub struct FileEntry {
 }
 
 /// `chat:<account>/<room>/<event>` (room IDs hold no `/`; an event ID may).
-pub(crate) fn chat_source_parts(source: &str) -> Option<FileSourceChat> {
+pub fn chat_source_parts(source: &str) -> Option<FileSourceChat> {
     let rest = source.strip_prefix("chat:")?;
     let mut parts = rest.splitn(3, '/');
     let (account, room, event) = (parts.next()?, parts.next()?, parts.next()?);
@@ -274,7 +274,7 @@ pub(crate) fn chat_source_parts(source: &str) -> Option<FileSourceChat> {
         .then(|| FileSourceChat { account: account.to_string(), room_id: room.to_string(), event_id: event.to_string() })
 }
 
-pub(crate) fn source_parts(source: &str, cipher: &FolderCipher) -> (String, Option<FileSourceMessage>) {
+pub fn source_parts(source: &str, cipher: &FolderCipher) -> (String, Option<FileSourceMessage>) {
     let (kind, rest) = source.split_once(':').unwrap_or((source, ""));
     if kind != "attachment" {
         return (kind.to_string(), None);
@@ -291,7 +291,7 @@ pub(crate) fn source_parts(source: &str, cipher: &FolderCipher) -> (String, Opti
     (kind.to_string(), message)
 }
 
-pub(crate) fn entry(f: FileRow, tags: Vec<MessageTag>, cipher: &FolderCipher) -> FileEntry {
+pub fn entry(f: FileRow, tags: Vec<MessageTag>, cipher: &FolderCipher) -> FileEntry {
     let (source, source_message) = source_parts(&f.source, cipher);
     let source_chat = chat_source_parts(&f.source);
     let file_type = if f.is_folder() { "folder" } else { kinds::kind_of(&f.name, &f.mime) };
@@ -324,7 +324,7 @@ pub(crate) fn entry(f: FileRow, tags: Vec<MessageTag>, cipher: &FolderCipher) ->
 
 /// The retention lock of each entry: a folder's own years, until when a
 /// file is held (nothing to do when no folder has a lock).
-pub(crate) fn add_retention(conn: &Connection, items: &mut [FileEntry]) -> fdb::R<()> {
+pub fn add_retention(conn: &Connection, items: &mut [FileEntry]) -> fdb::R<()> {
     let mut holds = crate::files::retention_lock::Holds::load(conn)?;
     if holds.is_empty() {
         return Ok(());
@@ -340,12 +340,12 @@ pub(crate) fn add_retention(conn: &Connection, items: &mut [FileEntry]) -> fdb::
     Ok(())
 }
 
-pub(crate) fn cipher(session: &SessionState) -> FolderCipher {
+pub fn cipher(session: &SessionState) -> FolderCipher {
     FolderCipher::new(&session.folder_key)
 }
 
 /// Rows with their tags, as entries.
-pub(crate) fn entries(conn: &Connection, rows: Vec<FileRow>, cipher: &FolderCipher) -> fdb::R<Vec<FileEntry>> {
+pub fn entries(conn: &Connection, rows: Vec<FileRow>, cipher: &FolderCipher) -> fdb::R<Vec<FileEntry>> {
     let ids = rows.iter().map(|f| f.id).collect::<Vec<_>>();
     let mut tags = fdb::tags_of(conn, &ids)?;
     let mut docs = crate::files::docs::store::summaries(conn, &ids).map_err(doc_db_error)?;
@@ -362,7 +362,7 @@ pub(crate) fn entries(conn: &Connection, rows: Vec<FileRow>, cipher: &FolderCiph
 }
 
 /// A document fields read failure as a Files one.
-pub(crate) fn doc_db_error(e: crate::files::docs::DocError) -> FilesError {
+pub fn doc_db_error(e: crate::files::docs::DocError) -> FilesError {
     match e {
         crate::files::docs::DocError::NotFound => FilesError::NotFound,
         crate::files::docs::DocError::Db(e) => FilesError::Db(e),
@@ -370,7 +370,7 @@ pub(crate) fn doc_db_error(e: crate::files::docs::DocError) -> FilesError {
     }
 }
 
-pub(crate) fn one(conn: &Connection, f: FileRow, cipher: &FolderCipher) -> fdb::R<FileEntry> {
+pub fn one(conn: &Connection, f: FileRow, cipher: &FolderCipher) -> fdb::R<FileEntry> {
     Ok(entries(conn, vec![f], cipher)?.remove(0))
 }
 
@@ -383,7 +383,7 @@ pub struct FileItemsResponse {
 }
 
 /// The folder path of each row (lower case, `/`-separated, empty at the top).
-pub(crate) fn paths(rows: &[FileRow]) -> HashMap<i64, String> {
+pub fn paths(rows: &[FileRow]) -> HashMap<i64, String> {
     let by_id: HashMap<i64, &FileRow> = rows.iter().map(|f| (f.id, f)).collect();
     let mut out = HashMap::new();
     for f in rows {
@@ -417,7 +417,7 @@ struct TextHits {
 }
 
 /// Ask the user's Files index (none yet: nothing found there).
-async fn text_hits(services: &AppServices, user: &str, parsed: &query::FileQuery) -> TextHits {
+async fn text_hits(services: &Services, user: &str, parsed: &query::FileQuery) -> TextHits {
     if parsed.trash || !parsed.has_text() || !services.search_engine.has_files_index(user) {
         return TextHits::default();
     }
@@ -467,7 +467,7 @@ fn rank(parsed: &query::FileQuery, hits: &TextHits, f: &FileRow) -> Option<Rank>
 
 /// A snippet of each text-matched file's text with the query's words
 /// highlighted (plain text, from untrusted files; ranges in UTF-16 units).
-async fn add_snippets(services: &AppServices, user: &str, parsed: &query::FileQuery, items: &mut [FileEntry], text_matched: &HashSet<i64>) {
+async fn add_snippets(services: &Services, user: &str, parsed: &query::FileQuery, items: &mut [FileEntry], text_matched: &HashSet<i64>) {
     let ids: Vec<i64> = items.iter().map(|f| f.id).filter(|id| text_matched.contains(id)).collect();
     if ids.is_empty() {
         return;
@@ -491,7 +491,7 @@ async fn add_snippets(services: &AppServices, user: &str, parsed: &query::FileQu
 /// scores, best first. The index is searched among `within` only: the
 /// owner's other files neither show nor take places, and every match in
 /// the share is found.
-pub(crate) async fn text_hits_within(services: &AppServices, user: &str, words: &[String], within: &HashSet<i64>) -> HashMap<i64, f32> {
+pub async fn text_hits_within(services: &Services, user: &str, words: &[String], within: &HashSet<i64>) -> HashMap<i64, f32> {
     if words.is_empty() || within.is_empty() || !services.search_engine.has_files_index(user) {
         return HashMap::new();
     }
@@ -515,7 +515,7 @@ pub(crate) async fn text_hits_within(services: &AppServices, user: &str, words: 
 /// A snippet of the text of each of `ids` in `user`'s Files index with
 /// `words` highlighted (as Files' search: plain text, ranges in UTF-16
 /// units). The caller passes only ids it may show.
-pub(crate) async fn snippets_of(services: &AppServices, user: &str, words: &[String], ids: Vec<i64>) -> HashMap<i64, (String, Vec<[u32; 2]>)> {
+pub async fn snippets_of(services: &Services, user: &str, words: &[String], ids: Vec<i64>) -> HashMap<i64, (String, Vec<[u32; 2]>)> {
     let mut out = HashMap::new();
     if ids.is_empty() || words.is_empty() {
         return out;
@@ -534,25 +534,25 @@ pub(crate) async fn snippets_of(services: &AppServices, user: &str, words: &[Str
 }
 
 /// A copy to keep in Files (`routes::files`' save_copy, [`save_agent_file`]).
-pub(crate) struct Saved {
+pub struct Saved {
     /// The folder; `None`: `default_folder` at the top (made when missing),
     /// or the top itself without one.
-    pub(crate) parent: Option<i64>,
-    pub(crate) name: String,
-    pub(crate) mime: String,
+    pub parent: Option<i64>,
+    pub name: String,
+    pub mime: String,
     /// The link back (`attachment:...`, `chat:...`).
-    pub(crate) source: String,
-    pub(crate) default_folder: Option<&'static str>,
+    pub source: String,
+    pub default_folder: Option<&'static str>,
     /// The message (UID, folder) whose tags the file gets.
-    pub(crate) tags_of: Option<(u32, String)>,
+    pub tags_of: Option<(u32, String)>,
     /// Check for a live file with the same bytes first ([`SaveOutcome::AlreadyThere`]):
     /// copies the user keeps from mail, chat and elsewhere; not a new blank
     /// document or an agent's file.
-    pub(crate) dedupe: bool,
+    pub dedupe: bool,
 }
 
 /// What a save came to.
-pub(crate) enum SaveOutcome {
+pub enum SaveOutcome {
     /// The new file.
     Saved(FileEntry),
     /// With [`Saved::dedupe`]: a live file already has these bytes, nothing
@@ -562,7 +562,7 @@ pub(crate) enum SaveOutcome {
 
 impl SaveOutcome {
     /// The file, new or there before.
-    pub(crate) fn entry(self) -> FileEntry {
+    pub fn entry(self) -> FileEntry {
         match self {
             SaveOutcome::Saved(f) | SaveOutcome::AlreadyThere(f) => f,
         }
@@ -571,7 +571,7 @@ impl SaveOutcome {
 
 /// The live file with these bytes (`fdb::live_with_content`) as an entry
 /// with its folder path, for a duplicate answer.
-pub(crate) fn existing_entry(c: &Connection, sha256: &str, cipher: &FolderCipher) -> fdb::R<Option<FileEntry>> {
+pub fn existing_entry(c: &Connection, sha256: &str, cipher: &FolderCipher) -> fdb::R<Option<FileEntry>> {
     let Some(f) = fdb::live_with_content(c, sha256)? else { return Ok(None) };
     let path = fdb::display_path(c, f.id)?;
     Ok(Some(FileEntry { path: Some(path), ..one(c, f, cipher)? }))
@@ -580,7 +580,7 @@ pub(crate) fn existing_entry(c: &Connection, sha256: &str, cipher: &FolderCipher
 /// 409 `FILES_DUPLICATE`: the same bytes are in Files already. The usual
 /// error body (`detail`: the file's path, name included) and `existing`:
 /// that file, so the client can open it or send again with the check off.
-pub(crate) fn duplicate_response(existing: &FileEntry) -> axum::response::Response {
+pub fn duplicate_response(existing: &FileEntry) -> axum::response::Response {
     use axum::response::IntoResponse;
     let path = existing.path.clone().unwrap_or_else(|| existing.name.clone());
     let body = serde_json::json!({
@@ -596,7 +596,7 @@ pub(crate) fn duplicate_response(existing: &FileEntry) -> axum::response::Respon
 }
 
 /// The user's quota and the room it leaves now (`u64::MAX`: no quota).
-pub(crate) async fn quota_and_room(services: &AppServices, session: &SessionState) -> Result<(Option<u64>, u64), AppError> {
+pub async fn quota_and_room(services: &Services, session: &SessionState) -> Result<(Option<u64>, u64), AppError> {
     let quota = quota(services, session).await?;
     let used = run(services, session, |c| fdb::usage(c).map(|u| u.used)).await?;
     Ok((quota, quota.map(|q| q.saturating_sub(used)).unwrap_or(u64::MAX)))
@@ -604,7 +604,7 @@ pub(crate) async fn quota_and_room(services: &AppServices, session: &SessionStat
 
 /// Store `data` as a new file (a numbered name when the name is taken)
 /// within the quota, its version by `created_by`.
-pub(crate) async fn save_copy_as(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>, created_by: String) -> Result<SaveOutcome, AppError> {
+pub async fn save_copy_as(services: &Services, session: &SessionState, saved: Saved, data: Vec<u8>, created_by: String) -> Result<SaveOutcome, AppError> {
     let mut ingest = ingest(services, session).await?;
     let staged = ingest.stage_bytes(data).await.map_err(ingest_error)?;
     save_staged(services, session, &mut ingest, saved, staged, created_by).await
@@ -612,8 +612,8 @@ pub(crate) async fn save_copy_as(services: &AppServices, session: &SessionState,
 
 /// A staged blob as a new file ([`save_copy_as`], `routes::files`' save_streamed): the
 /// rows written under the user's lock, the quota checked exactly there.
-pub(crate) async fn save_staged(
-    services: &AppServices,
+pub async fn save_staged(
+    services: &Services,
     session: &SessionState,
     ingest: &mut Ingest,
     saved: Saved,
@@ -668,8 +668,8 @@ pub(crate) async fn save_staged(
 /// numbered name when the name is taken (never a new version of a file
 /// that is there), within the quota; its version is by `created_by`
 /// (`mcp:<token>`).
-pub(crate) async fn save_agent_file(
-    services: &AppServices,
+pub async fn save_agent_file(
+    services: &Services,
     session: &SessionState,
     parent: Option<i64>,
     name: &str,
@@ -705,7 +705,7 @@ fn in_order(order: query::ResultOrder, a: &FileRow, b: &FileRow) -> std::cmp::Or
     }
 }
 
-pub(crate) async fn search(services: &AppServices, session: &SessionState, q: &str, offset: Option<u32>, limit: Option<u32>) -> Result<FileItemsResponse, AppError> {
+pub async fn search(services: &Services, session: &SessionState, q: &str, offset: Option<u32>, limit: Option<u32>) -> Result<FileItemsResponse, AppError> {
     let parsed = query::parse(q);
     let cipher = cipher(session);
     let (offset, limit) = (offset.unwrap_or(0) as usize, limit.unwrap_or(100).clamp(1, MAX_LIMIT) as usize);
@@ -778,7 +778,7 @@ pub(crate) async fn search(services: &AppServices, session: &SessionState, q: &s
 }
 
 /// A new folder in `parent` (`None`: at the top of My files).
-pub(crate) async fn create_folder(services: &AppServices, session: &SessionState, parent: Option<i64>, name: &str) -> Result<FileEntry, AppError> {
+pub async fn create_folder(services: &Services, session: &SessionState, parent: Option<i64>, name: &str) -> Result<FileEntry, AppError> {
     let cipher = cipher(session);
     let now = crate::files::now();
     let name = name.to_string();
@@ -793,8 +793,8 @@ pub(crate) async fn create_folder(services: &AppServices, session: &SessionState
 
 /// Rename and/or move `id`: `parent` absent (no move), `Some(None)` (to the
 /// top) or a folder's id.
-pub(crate) async fn rename_move(
-    services: &AppServices,
+pub async fn rename_move(
+    services: &Services,
     session: &SessionState,
     id: i64,
     name: Option<String>,
@@ -813,7 +813,7 @@ pub(crate) async fn rename_move(
 }
 
 /// Put the tag `tag_id` on `id` or take it off.
-pub(crate) async fn set_tag(services: &AppServices, session: &SessionState, id: i64, tag_id: String, on: bool) -> Result<FileEntry, AppError> {
+pub async fn set_tag(services: &Services, session: &SessionState, id: i64, tag_id: String, on: bool) -> Result<FileEntry, AppError> {
     let cipher = cipher(session);
     let f = run(services, session, move |c| {
         fdb::set_tag(c, id, &tag_id, on)?;

@@ -53,6 +53,24 @@ pub struct AppServices {
 }
 
 impl AppServices {
+    /// The services the crates take (rave-app's): cheap, `Arc` clones.
+    pub fn base(&self) -> rave_app::Services {
+        rave_app::Services {
+            config: self.config.clone(),
+            transport: self.transport.clone(),
+            imap_client: self.imap_client.clone(),
+            smtp_client: self.smtp_client.clone(),
+            http_client: self.http_client.clone(),
+            search_engine: self.search_engine.clone(),
+            event_bus: self.event_bus.clone(),
+            db_pool_manager: self.db_pool_manager.clone(),
+            server_db: self.server_db.clone(),
+            fetch: self.fetch.clone(),
+            office_preview: self.office_preview.clone(),
+            link_proxy_secret: self.link_proxy_secret.clone(),
+        }
+    }
+
     /// From a request's extensions, as `create_router` layers them (the
     /// server's MCP tools, which rave-mcp runs with the request's
     /// extensions); `None` when one is missing.

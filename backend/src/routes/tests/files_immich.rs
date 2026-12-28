@@ -1,11 +1,11 @@
 //! Immich in Files (`routes::files_immich`, #99) through the router, against
-//! the Immich stand-in of `crate::immich::tests`: connecting (the key's
+//! the Immich stand-in of `crate::immich::test_support`: connecting (the key's
 //! permissions checked, the key never sent back), the timeline, albums,
 //! thumbnails and originals through Rave, Save to Files (also edited), and
 //! the Files switch.
 
 use super::*;
-use crate::immich::tests::{ALBUM, BEACH, KEY, MISSING, Mock, PERSON, READ_KEY, VIEW_KEY, serve};
+use crate::immich::test_support::{ALBUM, BEACH, KEY, MISSING, Mock, PERSON, READ_KEY, VIEW_KEY, serve};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 
@@ -227,7 +227,7 @@ async fn an_original_streams_into_files_within_the_upload_limit() {
     assert!(!list.to_string().contains("big.jpg"), "{list}");
 
     // An original that breaks off: Immich's failure, without its address.
-    let (status, body) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": crate::immich::tests::BROKEN }))).await;
+    let (status, body) = e.json("POST", "/api/files/sources/immich/save", Some(json!({ "asset_id": crate::immich::test_support::BROKEN }))).await;
     assert_eq!((status, code(&body)), (StatusCode::BAD_GATEWAY, "IMMICH_UNREACHABLE"), "{body}");
     assert!(!body.to_string().contains("127.0.0.1"), "{body}");
     let (_, list) = e.json("GET", &format!("/api/files?parent={}", f["parent_id"]), None).await;

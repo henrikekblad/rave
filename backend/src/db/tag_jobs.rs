@@ -17,11 +17,6 @@ pub fn rows_of_kind(conn: &Connection, kind: &str) -> DbResult<Vec<JobRow>> {
     rave_db::tag_jobs::rows_of_kind(conn, kind, crate::bulk_jobs::plan_undo)
 }
 
-/// The jobs of `kind` (as [`rows_of_kind`], at most 50).
-pub fn list_of_kind(conn: &Connection, kind: &str) -> DbResult<Vec<JobRow>> {
-    rave_db::tag_jobs::list_of_kind(conn, kind, crate::bulk_jobs::plan_undo)
-}
-
 /// Running jobs and those that ended in the last week, newest first.
 pub fn list_jobs(conn: &Connection) -> DbResult<Vec<TagJob>> {
     rave_db::tag_jobs::list_jobs(conn, crate::bulk_jobs::plan_undo)

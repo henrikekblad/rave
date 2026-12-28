@@ -175,9 +175,9 @@ pub(crate) async fn note_from_mail(services: &AppServices, session: &SessionStat
     let mut staged = Vec::new();
     let mut quota = None;
     if !note.parts.is_empty() {
-        let store = crate::files::ops::store_for(services, session).await?;
+        let store = crate::files::ops::store_for(&services.base(), session).await?;
         store.ensure_root().await.map_err(|_| crate::files::ops::storage_unavailable())?;
-        quota = crate::files::ops::quota(services, session).await?;
+        quota = crate::files::ops::quota(&services.base(), session).await?;
         let max = crate::files::max_upload_bytes(&services.config);
         let ing = ingest.insert(Ingest::begin(services.db_pool_manager.clone(), &session.user_hash, store, quota, max).ok_or_else(|| {
             AppError::Status { status: StatusCode::TOO_MANY_REQUESTS, code: "FILES_TOO_MANY_UPLOADS", message: "Too many uploads at once".into() }.with_code("FILES_TOO_MANY_UPLOADS")

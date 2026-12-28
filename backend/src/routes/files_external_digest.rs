@@ -74,7 +74,7 @@ pub(crate) async fn run(services: &AppServices, now: DateTime<Utc>) -> usize {
             return 0;
         }
     };
-    let candidates = match server(services, digest::candidates).await {
+    let candidates = match server(&services.base(), digest::candidates).await {
         Ok(c) => c,
         Err(e) => {
             tracing::warn!(error = %e, "Files: could not read who gets the daily mail");
@@ -103,12 +103,12 @@ pub(crate) async fn run(services: &AppServices, now: DateTime<Utc>) -> usize {
 /// What is new for the person in the sharer's shares.
 async fn news(services: &AppServices, c: &Candidate) -> Vec<ShareNews> {
     let (uid, owner) = (c.user.id.clone(), c.inviter_hash.clone());
-    let seen = server(services, move |conn| ext::seen_of(conn, &uid, &owner)).await.unwrap_or_default();
+    let seen = server(&services.base(), move |conn| ext::seen_of(conn, &uid, &owner)).await.unwrap_or_default();
     let mut out = Vec::new();
     for share in &c.shares {
-        let Some(root) = share_root(services, share).await else { continue };
+        let Some(root) = share_root(&services.base(), share).await else { continue };
         let since = digest::since(share.created_at, c.sent_at, c.user.last_login_at);
-        let rows = on_owner(services, &share.owner_hash, move |conn| fdb::files_created_since(conn, root.id, since, MAX_FILES)).await.unwrap_or_default();
+        let rows = on_owner(&services.base(), &share.owner_hash, move |conn| fdb::files_created_since(conn, root.id, since, MAX_FILES)).await.unwrap_or_default();
         let files: Vec<String> = rows.into_iter().filter(|r| !seen.contains(&r.id)).map(|r| r.name).collect();
         if !files.is_empty() {
             out.push(ShareNews { share_id: share.id.clone(), name: root.name, files });
@@ -139,7 +139,7 @@ async fn send_one(services: &AppServices, base: &str, key: &[u8], c: &Candidate,
         return false;
     }
     let (uid, owner, at) = (c.user.id.clone(), c.inviter_hash.clone(), now.timestamp());
-    if let Err(e) = server(services, move |conn| digest::mark_sent(conn, &uid, &owner, at)).await {
+    if let Err(e) = server(&services.base(), move |conn| digest::mark_sent(conn, &uid, &owner, at)).await {
         tracing::warn!(error = %e, "Files: could not note the daily mail as sent");
     }
     let total: usize = news.iter().map(|n| n.files.len()).sum();
@@ -160,7 +160,7 @@ pub struct DigestBody {
 /// `GET /api/external/digest`: whether they get the daily mail.
 pub async fn get_digest(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
     let Some(u) = external_user(&services, &session).await? else { return Err(not_found()) };
-    let on = server(&services, move |c| digest::is_on(c, &u.id)).await?.unwrap_or(false);
+    let on = server(&services.base(), move |c| digest::is_on(c, &u.id)).await?.unwrap_or(false);
     Ok(Json(serde_json::json!({ "on": on })).into_response())
 }
 
@@ -168,7 +168,7 @@ pub async fn get_digest(Extension(session): Extension<SessionState>, services: A
 pub async fn put_digest(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<DigestBody>) -> Result<Response, AppError> {
     let Some(u) = external_user(&services, &session).await? else { return Err(not_found()) };
     let (id, on) = (u.id.clone(), body.on);
-    if server(&services, move |c| digest::set_on(c, &id, on, now())).await? {
+    if server(&services.base(), move |c| digest::set_on(c, &id, on, now())).await? {
         let owners = live_inviters(&services, &u.id).await;
         log_to(&services, owners, None, if on { "external_digest_on" } else { "external_digest_off" }, u.email.clone()).await;
     }
@@ -227,14 +227,14 @@ async fn off_account(services: &AppServices, q: &OffQuery) -> Option<ext::Extern
         return None;
     }
     let id = q.u.clone();
-    server(services, move |c| ext::by_id(c, &id)).await.ok().flatten()
+    server(&services.base(), move |c| ext::by_id(c, &id)).await.ok().flatten()
 }
 
 /// `GET /api/auth/external/digest-off?u=&t=`: asks; changes nothing.
 pub async fn off_page(services: AppServices, Query(q): Query<OffQuery>) -> Response {
     let Some(u) = off_account(&services, &q).await else { return invalid() };
     let id = u.id.clone();
-    if server(&services, move |c| digest::is_on(c, &id)).await.ok().flatten() == Some(false) {
+    if server(&services.base(), move |c| digest::is_on(c, &id)).await.ok().flatten() == Some(false) {
         return page(StatusCode::OK, "Daily mail is off", &format!("<p>{} does not get the daily mail about new files.</p>", escape(&u.email)));
     }
     page(
@@ -254,7 +254,7 @@ pub async fn off_page(services: AppServices, Query(q): Query<OffQuery>) -> Respo
 pub async fn off_post(services: AppServices, Query(q): Query<OffQuery>) -> Response {
     let Some(u) = off_account(&services, &q).await else { return invalid() };
     let id = u.id.clone();
-    match server(&services, move |c| digest::set_on(c, &id, false, now())).await {
+    match server(&services.base(), move |c| digest::set_on(c, &id, false, now())).await {
         Ok(changed) => {
             if changed {
                 let owners = live_inviters(&services, &u.id).await;

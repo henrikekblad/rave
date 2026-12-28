@@ -1,6 +1,6 @@
 //! A folder's *Keep files for N years* (bookkeeping): the rules are in the
 //! rave-files crate (`rave_files::retention_lock`, re-exported here); the
-//! Activity log's entry for a changed lock is the server's (its kinds).
+//! Activity log's entry for a changed lock is here (rave-fetch's kinds).
 
 pub use rave_files::retention_lock::*;
 

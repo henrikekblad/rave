@@ -4,7 +4,7 @@
 //! without a session and a share reaches from one user's Files into
 //! another's. The item stays in the owner's database (`file_id` there) and
 //! is read from it at each request, so renames, moves, new versions and the
-//! trash show at once. The routes are `crate::routes::files_share`.
+//! trash show at once. The routes are the server's `routes::files_share`.
 //!
 //! - A link's token is 32 random bytes, base64url (256 bits). Visits look it
 //!   up by its SHA-256, so the database never compares the secret itself.

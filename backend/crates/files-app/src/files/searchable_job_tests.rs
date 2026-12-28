@@ -53,7 +53,7 @@ impl Fx {
 
     /// A file `name` in `parent` with `data`, its blob in the store.
     async fn add(&self, parent: Option<i64>, name: &str, data: &[u8]) -> i64 {
-        let sha = crate::files::filter_save::sha256_hex(data);
+        let sha = crate::files::sha256_hex(data);
         let path = self.store.blob_path(&sha);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, data).unwrap();

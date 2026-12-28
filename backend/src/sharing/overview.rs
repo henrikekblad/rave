@@ -104,7 +104,7 @@ pub async fn overview(services: &AppServices, session: &SessionState) -> Result<
         custom_server: false,
     };
     let me = session.user_hash.clone();
-    out.custom_server = files::server(services, move |c| crate::files::sharing::on_custom_server(c, &me)).await?;
+    out.custom_server = files::server(&services.base(), move |c| crate::files::sharing::on_custom_server(c, &me)).await?;
 
     calendars(services, session, &mut out).await?;
     boards(services, session, &mut out).await?;
@@ -184,7 +184,7 @@ async fn mailboxes(services: &AppServices, session: &SessionState, out: &mut Ove
 /// Files shared with the user, the user's shares by item, and their links.
 async fn file_items(services: &AppServices, session: &SessionState, out: &mut Overview) -> Result<(), AppError> {
     if out.files_sharing {
-        for s in files::shared_with_me(services, &session.user_hash).await? {
+        for s in files::shared_with_me(&services.base(), &session.user_hash).await? {
             let mut item = Item::new(Kind::Files, s.id, s.item.name).with_level("read");
             item.owner = Some(s.owner);
             item.created_at = Some(s.created_at);
@@ -192,7 +192,7 @@ async fn file_items(services: &AppServices, session: &SessionState, out: &mut Ov
             out.with_me.push(item);
         }
     }
-    let (links, shares) = files::shared_by_me(services, session).await?;
+    let (links, shares) = files::shared_by_me(&services.base(), session).await?;
     if out.files_sharing {
         let mut items: BTreeMap<i64, Item> = BTreeMap::new();
         for s in shares {

@@ -105,14 +105,14 @@ fn heavy_turn(session: &SessionState) -> Result<(), AppError> {
 async fn the_share(services: &AppServices, session: &SessionState, id: String) -> Result<(Share, FileRow, bool), AppError> {
     let (share, root) = recipient_share(services, session, id).await?;
     let sid = share.id.clone();
-    let shown = server(services, move |c| ext::fields_shown(c, &sid)).await?;
+    let shown = server(&services.base(), move |c| ext::fields_shown(c, &sid)).await?;
     Ok((share, root, shown))
 }
 
 /// A file of the share (not a folder) with its current version.
 async fn item_in(services: &AppServices, share: &Share, root: &FileRow, file: i64) -> Result<(FileRow, VersionRow), AppError> {
     let root = root.id;
-    on_owner(services, &share.owner_hash, move |c| {
+    on_owner(&services.base(), &share.owner_hash, move |c| {
         let f = sh::within(c, root, file)?;
         if f.is_folder() {
             return Err(FilesError::NotFound);
@@ -242,7 +242,7 @@ pub async fn items(
     let sort = sort_of(q.sort.as_deref(), shown)?;
     let desc = q.desc == Some(1);
     let folder = q.folder.unwrap_or(root.id);
-    let (path, items, total) = on_owner(&services, &share.owner_hash, move |c| {
+    let (path, items, total) = on_owner(&services.base(), &share.owner_hash, move |c| {
         let f = sh::within(c, root.id, folder)?;
         let path = sh::crumbs_within(c, root.id, folder)?.into_iter().map(|(id, name)| SharedCrumb { id, name }).collect();
         let (rows, total) = if f.is_folder() { fdb::list_children(c, Some(f.id), sort, desc, 0, PAGE)? } else { (vec![f], 1) };
@@ -254,7 +254,7 @@ pub async fn items(
     .await
     .map_err(|_| share_not_found())?;
     let sid = share.id.clone();
-    let _ = server(&services, move |c| sh::touch_share(c, &sid, now())).await;
+    let _ = server(&services.base(), move |c| sh::touch_share(c, &sid, now())).await;
     Ok(Json(ItemsResponse { path, items, total, fields: shown }).into_response())
 }
 
@@ -304,7 +304,7 @@ pub async fn details(
 ) -> Result<Response, AppError> {
     let (share, root, shown) = the_share(&services, &session, id).await?;
     let file = q.file;
-    let resp = on_owner(&services, &share.owner_hash, move |c| {
+    let resp = on_owner(&services.base(), &share.owner_hash, move |c| {
         let f = sh::within(c, root.id, file)?;
         let versions = if f.is_folder() { vec![] } else { fdb::versions(c, f.id)? };
         let version_at = versions.iter().find(|v| Some(v.id) == f.current_version_id).map(|v| v.created_at);
@@ -491,18 +491,18 @@ pub async fn search(
     heavy_turn(&session)?;
     let (share, root, shown) = the_share(&services, &session, id).await?;
     let sid = share.id.clone();
-    let allowed = server(&services, move |c| ext::share_tags(c, &sid)).await?;
+    let allowed = server(&services.base(), move |c| ext::share_tags(c, &sid)).await?;
     let fq = build_query(&q, shown, &allowed)?;
     let sort = q.sort.as_deref().map(|s| sort_of(Some(s), shown)).transpose()?;
     let desc = q.desc == Some(1);
     let top = root.clone();
-    let (rows, paths) = on_owner(&services, &share.owner_hash, move |c| tree(c, &top)).await.map_err(|_| share_not_found())?;
+    let (rows, paths) = on_owner(&services.base(), &share.owner_hash, move |c| tree(c, &top)).await.map_err(|_| share_not_found())?;
     let within: HashSet<i64> = rows.iter().map(|r| r.id).collect();
-    let hits = if fq.words.is_empty() { HashMap::new() } else { crate::files::ops::text_hits_within(&services, &share.owner_hash, &fq.words, &within).await };
+    let hits = if fq.words.is_empty() { HashMap::new() } else { crate::files::ops::text_hits_within(&services.base(), &share.owner_hash, &fq.words, &within).await };
     let allowed_set: HashSet<String> = allowed.into_iter().collect();
     let shared_root = root.id;
     let words = fq.words.clone();
-    let (mut items, total, text_ids) = on_owner(&services, &share.owner_hash, move |c| {
+    let (mut items, total, text_ids) = on_owner(&services.base(), &share.owner_hash, move |c| {
         let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
         // Only the tags they may set count, matched by id.
         let mut tags: HashMap<i64, Vec<MessageTag>> = if allowed_set.is_empty() { HashMap::new() } else { fdb::tags_of(c, &ids)? };
@@ -570,7 +570,7 @@ pub async fn search(
     })
     .await
     .map_err(|_| share_not_found())?;
-    let snippets = crate::files::ops::snippets_of(&services, &share.owner_hash, &words, text_ids).await;
+    let snippets = crate::files::ops::snippets_of(&services.base(), &share.owner_hash, &words, text_ids).await;
     for it in &mut items {
         if let Some((s, h)) = snippets.get(&it.entry.id) {
             it.snippet = Some(s.clone());
@@ -596,7 +596,7 @@ pub async fn filters(Extension(session): Extension<SessionState>, services: AppS
     if !shown {
         return Ok(Json(FiltersResponse { fields: false, correspondents: vec![], types: vec![] }).into_response());
     }
-    let (correspondents, types) = on_owner(&services, &share.owner_hash, move |c| {
+    let (correspondents, types) = on_owner(&services.base(), &share.owner_hash, move |c| {
         let ids: Vec<i64> = fdb::subtree_live(c, root.id, MAX_TREE)?.into_iter().filter(|f| !f.is_folder()).map(|f| f.id).collect();
         let docs = documents(c, &ids, true)?;
         let mut cs: Vec<String> = docs.values().filter_map(|d| d.correspondent.clone()).collect();
@@ -842,7 +842,7 @@ pub async fn zip(
         (None, folder) => vec![folder.unwrap_or(root.id)],
     };
     let (r, p) = (root.clone(), picked.clone());
-    let (entries, first) = on_owner(&services, &share.owner_hash, move |c| Ok((zip_entries(c, &r, &p)?, sh::within(c, r.id, p[0])?)))
+    let (entries, first) = on_owner(&services.base(), &share.owner_hash, move |c| Ok((zip_entries(c, &r, &p)?, sh::within(c, r.id, p[0])?)))
         .await
         .map_err(|_| share_not_found())?;
     let entries = entries.ok_or_else(too_large)?;
@@ -859,7 +859,7 @@ pub async fn zip(
     let store = store_of(&services, &share).await?;
     let (owner, sid) = (share.owner_hash.clone(), share.id.clone());
     let detail = session.is_external().then(|| format!("{} files={} \"{}\"", session.email, entries.len(), zip_name.replace('"', "'")));
-    let _ = server(&services, move |c| {
+    let _ = server(&services.base(), move |c| {
         sh::touch_share(c, &sid, now())?;
         if let Some(detail) = detail {
             sh::log(c, &owner, None, Some(&sid), "external_zip", Some(&detail), now());
@@ -1059,7 +1059,7 @@ pub async fn end_other_sessions(
 ) -> Result<Response, AppError> {
     let Some(u) = super::files_external::external_user(&services, &session).await? else { return Err(not_theirs()) };
     let uid = u.id.clone();
-    server(&services, move |c| ext::end_sessions(c, &uid, now())).await?;
+    server(&services.base(), move |c| ext::end_sessions(c, &uid, now())).await?;
     services.store.remove_user(&u.user_hash());
     let browser = super::auth::extract_browser_id(&headers).filter(|b| crate::auth::session::SessionStore::valid_browser_id(b));
     let on_listener = session.auth_method == crate::auth::session::AuthMethod::ExternalListener;

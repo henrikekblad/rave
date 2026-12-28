@@ -158,7 +158,7 @@ pub fn init(config: &crate::config::AppConfig) -> Result<(), String> {
 }
 
 /// The client for tests: private hosts on 127.0.0.1 allowed.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn install_for_tests() -> &'static Arc<Paperless> {
     GLOBAL.get_or_init(|| Arc::new(Paperless::new(PrivateHosts::parse_for("127.0.0.1/32", "FILES_IMPORT_ALLOWED_PRIVATE_HOSTS").unwrap(), &[6u8; 32]).unwrap()))
 }

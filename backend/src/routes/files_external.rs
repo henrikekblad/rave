@@ -202,7 +202,7 @@ async fn check_inviter(services: &AppServices, session: &SessionState) -> Result
         return Err(status(StatusCode::FORBIDDEN, codes::EXTERNAL_NOT_ALLOWED, "Not available to people outside Rave"));
     }
     let hash = session.user_hash.clone();
-    if server(services, move |c| sh::on_custom_server(c, &hash)).await? {
+    if server(&services.base(), move |c| sh::on_custom_server(c, &hash)).await? {
         return Err(status(StatusCode::FORBIDDEN, crate::routes::files_share::codes::CUSTOM_SERVER, "Sharing is only for accounts on this server's mail server"));
     }
     Ok(())
@@ -248,11 +248,11 @@ pub async fn invite(
     let Some(base) = public_base(&services) else {
         return Err(status(StatusCode::SERVICE_UNAVAILABLE, codes::EXTERNAL_DISABLED, "Rave's public address is not known (WEBAUTHN_RP_ORIGIN)"));
     };
-    let item = run(&services, &session, move |c| fdb::get_live(c, id)).await?;
+    let item = run(&services.base(), &session, move |c| fdb::get_live(c, id)).await?;
     let now = now();
     let (me, my_login) = (session.user_hash.clone(), session.email.clone());
     let (e, n) = (email.clone(), name.clone());
-    let invited = server(&services, move |c| ext::invite(c, &e, &n, &me, &my_login, now)).await?;
+    let invited = server(&services.base(), move |c| ext::invite(c, &e, &n, &me, &my_login, now)).await?;
     let Invited::Ok { user, new_account, new_inviter } = invited else {
         return Err(status(StatusCode::CONFLICT, codes::EXTERNAL_LIMIT, format!("At most {} people outside Rave", ext::MAX_PER_INVITER)));
     };
@@ -262,7 +262,7 @@ pub async fn invite(
     // Sharing again is wanting them to see it: a person this user had turned
     // off is on again.
     let (uid, me) = (user.id.clone(), session.user_hash.clone());
-    let reenabled = server(&services, move |c| {
+    let reenabled = server(&services.base(), move |c| {
         Ok(ext::inviter(c, &uid, &me)?.is_some_and(|i| i.disabled_at.is_some()) && ext::set_inviter_disabled(c, &uid, &me, None)?)
     })
     .await?;
@@ -277,7 +277,7 @@ pub async fn invite(
         last_access_at: None,
     };
     let s = share.clone();
-    let made = server(&services, move |c| {
+    let made = server(&services.base(), move |c| {
         let made = sh::create_share(c, &s)?;
         if let Created::New(n) = &made {
             sh::log(c, &n.owner_hash, None, Some(&n.id), "share_created", Some(&format!("file={} to={} external", n.file_id, n.recipient_login)), now);
@@ -400,7 +400,7 @@ fn seen_by(u: &ExternalUser, i: &Inviter, now: i64) -> Seen {
 /// The people the user invited, each with what they can see and did.
 async fn people_of(services: &AppServices, session: &SessionState) -> Result<Vec<Person>, AppError> {
     let me = session.user_hash.clone();
-    let (rows, shares, tags, log) = server(services, move |c| {
+    let (rows, shares, tags, log) = server(&services.base(), move |c| {
         let rows = ext::of_inviter(c, &me)?;
         let shares: Vec<Share> = sh::shares_of_owner(c, &me, None)?.into_iter().filter(|s| ext::is_external_hash(&s.recipient_hash)).collect();
         let mut tags = HashMap::new();
@@ -419,7 +419,7 @@ async fn people_of(services: &AppServices, session: &SessionState) -> Result<Vec
     let mut ids: Vec<i64> = shares.iter().map(|s| s.file_id).collect();
     ids.sort_unstable();
     ids.dedup();
-    let items = run(services, session, move |c| {
+    let items = run(&services.base(), session, move |c| {
         let mut m = HashMap::new();
         for id in ids {
             if let Ok(f) = fdb::get_live(c, id) {
@@ -516,7 +516,7 @@ pub async fn people(Extension(session): Extension<SessionState>, services: AppSe
 /// The user's row for a person they invited.
 async fn my_person(services: &AppServices, session: &SessionState, id: &str) -> Result<(ExternalUser, Inviter), AppError> {
     let (id, me) = (id.to_string(), session.user_hash.clone());
-    server(services, move |c| {
+    server(&services.base(), move |c| {
         let Some(u) = ext::by_id(c, &id)? else { return Ok(None) };
         Ok(ext::inviter(c, &id, &me)?.map(|i| (u, i)))
     })
@@ -529,7 +529,7 @@ async fn set_on(session: SessionState, services: AppServices, id: String, on: bo
     let (u, _) = my_person(&services, &session, &id).await?;
     let (uid, me) = (u.id.clone(), session.user_hash.clone());
     let at = if on { None } else { Some(now()) };
-    server(&services, move |c| ext::set_inviter_disabled(c, &uid, &me, at)).await?;
+    server(&services.base(), move |c| ext::set_inviter_disabled(c, &uid, &me, at)).await?;
     log_to(&services, vec![session.user_hash.clone()], None, if on { "external_enabled" } else { "external_disabled" }, u.email.clone()).await;
     // Sessions see it on their next request (`auth::middleware`); with no
     // inviter left on they are signed out there.
@@ -617,7 +617,7 @@ pub async fn remove(Extension(session): Extension<SessionState>, services: AppSe
     }
     let (u, _) = my_person(&services, &session, &id).await?;
     let (uid, me) = (u.id.clone(), session.user_hash.clone());
-    let removed = server(&services, move |c| ext::remove_inviter(c, &uid, &me)).await?.ok_or_else(not_found)?;
+    let removed = server(&services.base(), move |c| ext::remove_inviter(c, &uid, &me)).await?.ok_or_else(not_found)?;
     log_to(&services, vec![session.user_hash.clone()], None, "external_removed", format!("{} shares={} account_deleted={}", u.email, removed.shares, removed.account_deleted)).await;
     if removed.account_deleted {
         services.store.remove_user(&u.user_hash());
@@ -644,7 +644,7 @@ pub async fn put_share_tags(
     }
     let me = session.user_hash.clone();
     let sid = share.clone();
-    let s = server(&services, move |c| Ok(sh::shares_of_owner(c, &me, None)?.into_iter().find(|s| s.id == sid))).await?.ok_or_else(share_not_found)?;
+    let s = server(&services.base(), move |c| Ok(sh::shares_of_owner(c, &me, None)?.into_iter().find(|s| s.id == sid))).await?.ok_or_else(share_not_found)?;
     let mut ids = body.tag_ids;
     ids.sort();
     ids.dedup();
@@ -661,7 +661,7 @@ pub async fn put_share_tags(
         return Err(status(StatusCode::BAD_REQUEST, codes::EXTERNAL_BAD_INPUT, "No such tag"));
     }
     let (sid, ids2) = (s.id.clone(), ids.clone());
-    server(&services, move |c| ext::set_share_tags(c, &sid, &ids2)).await?;
+    server(&services.base(), move |c| ext::set_share_tags(c, &sid, &ids2)).await?;
     log_to(&services, vec![session.user_hash.clone()], Some(s.id.clone()), "share_tags", format!("tags={}", ids.join(","))).await;
     Ok(Json(serde_json::json!({ "tag_ids": ids })).into_response())
 }
@@ -686,9 +686,9 @@ pub async fn put_share_fields(
     }
     let me = session.user_hash.clone();
     let sid = share.clone();
-    let s = server(&services, move |c| Ok(sh::shares_of_owner(c, &me, None)?.into_iter().find(|s| s.id == sid))).await?.ok_or_else(share_not_found)?;
+    let s = server(&services.base(), move |c| Ok(sh::shares_of_owner(c, &me, None)?.into_iter().find(|s| s.id == sid))).await?.ok_or_else(share_not_found)?;
     let (sid, show) = (s.id.clone(), body.show);
-    server(&services, move |c| ext::set_fields_shown(c, &sid, show)).await?;
+    server(&services.base(), move |c| ext::set_fields_shown(c, &sid, show)).await?;
     log_to(&services, vec![session.user_hash.clone()], Some(s.id.clone()), "share_fields", format!("show={show}")).await;
     Ok(Json(serde_json::json!({ "show": show })).into_response())
 }
@@ -704,8 +704,8 @@ pub(crate) async fn recipient_share(services: &AppServices, session: &SessionSta
         return Err(share_not_found());
     }
     let me = session.user_hash.clone();
-    let share = server(services, move |c| sh::share_for_recipient(c, &id, &me)).await?.ok_or_else(share_not_found)?;
-    let root = share_root(services, &share).await.ok_or_else(share_not_found)?;
+    let share = server(&services.base(), move |c| sh::share_for_recipient(c, &id, &me)).await?.ok_or_else(share_not_found)?;
+    let root = share_root(&services.base(), &share).await.ok_or_else(share_not_found)?;
     Ok((share, root))
 }
 
@@ -721,7 +721,7 @@ pub struct ShareTag {
 /// the owner deleted is left out).
 async fn allowed_tags(services: &AppServices, share: &Share) -> Result<Vec<ShareTag>, AppError> {
     let sid = share.id.clone();
-    let ids: HashSet<String> = server(services, move |c| ext::share_tags(c, &sid)).await?.into_iter().collect();
+    let ids: HashSet<String> = server(&services.base(), move |c| ext::share_tags(c, &sid)).await?.into_iter().collect();
     if ids.is_empty() {
         return Ok(vec![]);
     }
@@ -755,7 +755,7 @@ pub(crate) async fn external_user(services: &AppServices, session: &SessionState
     if !session.is_external() {
         return Ok(None);
     }
-    server(services, move |c| ext::by_id(c, &id)).await
+    server(&services.base(), move |c| ext::by_id(c, &id)).await
 }
 
 /// `GET /api/files/shared-with-me/{share}/marks[?folder=]`: the share's
@@ -771,7 +771,7 @@ pub async fn marks(
     let allowed = allowed_tags(&services, &share).await?;
     let allowed_ids: HashSet<String> = allowed.iter().map(|t| t.id.clone()).collect();
     let folder = if root.is_folder() { q.folder.unwrap_or(root.id) } else { root.id };
-    let rows: Vec<FileRow> = on_owner(&services, &share.owner_hash, move |c| {
+    let rows: Vec<FileRow> = on_owner(&services.base(), &share.owner_hash, move |c| {
         let f = sh::within(c, root.id, folder)?;
         if f.is_folder() {
             Ok(fdb::list_children(c, Some(folder), fdb::Sort::Name, false, 0, 500)?.0)
@@ -785,7 +785,7 @@ pub async fn marks(
     let mut tags = HashMap::new();
     if !allowed_ids.is_empty() {
         let ids2 = ids.clone();
-        let all = on_owner(&services, &share.owner_hash, move |c| fdb::tags_of(c, &ids2)).await?;
+        let all = on_owner(&services.base(), &share.owner_hash, move |c| fdb::tags_of(c, &ids2)).await?;
         for (fid, ts) in all {
             let mine: Vec<String> = ts.into_iter().map(|t| t.id).filter(|t| allowed_ids.contains(t)).collect();
             if !mine.is_empty() {
@@ -796,7 +796,7 @@ pub async fn marks(
     let (mut new, mut seen, mut since) = (vec![], vec![], None);
     if let Some(u) = external_user(&services, &session).await? {
         let (uid, owner) = (u.id.clone(), share.owner_hash.clone());
-        let marked = server(&services, move |c| ext::seen_of(c, &uid, &owner)).await?;
+        let marked = server(&services.base(), move |c| ext::seen_of(c, &uid, &owner)).await?;
         since = u.previous_login_at;
         for r in &rows {
             if marked.contains(&r.id) {
@@ -824,9 +824,9 @@ pub async fn new_files(Extension(session): Extension<SessionState>, services: Ap
     let Some(u) = external_user(&services, &session).await? else { return Err(share_not_found()) };
     let (share, root) = recipient_share(&services, &session, id).await?;
     let since = u.previous_login_at;
-    let rows = on_owner(&services, &share.owner_hash, move |c| fdb::files_created_since(c, root.id, since.unwrap_or(0), 500)).await?;
+    let rows = on_owner(&services.base(), &share.owner_hash, move |c| fdb::files_created_since(c, root.id, since.unwrap_or(0), 500)).await?;
     let (uid, owner) = (u.id.clone(), share.owner_hash.clone());
-    let marked = server(&services, move |c| ext::seen_of(c, &uid, &owner)).await?;
+    let marked = server(&services.base(), move |c| ext::seen_of(c, &uid, &owner)).await?;
     let items = rows.iter().filter(|r| !marked.contains(&r.id)).map(shared_entry).collect();
     Ok(Json(NewResponse { since, items }).into_response())
 }
@@ -858,7 +858,7 @@ pub async fn set_seen(
         return Err(status(StatusCode::BAD_REQUEST, codes::EXTERNAL_BAD_INPUT, "At most 500 files at a time"));
     }
     let ids = body.file_ids.clone();
-    let ok = on_owner(&services, &share.owner_hash, move |c| {
+    let ok = on_owner(&services.base(), &share.owner_hash, move |c| {
         let mut ok = Vec::new();
         for f in ids {
             if sh::within(c, root.id, f).is_ok() {
@@ -870,7 +870,7 @@ pub async fn set_seen(
     .await?;
     let (uid, owner, n) = (u.id.clone(), share.owner_hash.clone(), ok.len());
     let seen = body.seen;
-    server(&services, move |c| ext::set_seen(c, &uid, &owner, &ok, seen, now())).await?;
+    server(&services.base(), move |c| ext::set_seen(c, &uid, &owner, &ok, seen, now())).await?;
     Ok(Json(serde_json::json!({ "ok": true, "count": n })).into_response())
 }
 
@@ -882,12 +882,12 @@ pub struct FileQuery {
 async fn tag(session: SessionState, services: AppServices, id: String, tag_id: String, file: i64, on: bool) -> Result<Response, AppError> {
     let (share, root) = recipient_share(&services, &session, id).await?;
     let sid = share.id.clone();
-    let allowed = server(&services, move |c| ext::share_tags(c, &sid)).await?;
+    let allowed = server(&services.base(), move |c| ext::share_tags(c, &sid)).await?;
     if !allowed.contains(&tag_id) {
         return Err(status(StatusCode::FORBIDDEN, codes::EXTERNAL_NOT_ALLOWED, "That tag cannot be set here"));
     }
     let t = tag_id.clone();
-    let (name, item) = on_owner(&services, &share.owner_hash, move |c| {
+    let (name, item) = on_owner(&services.base(), &share.owner_hash, move |c| {
         let f = sh::within(c, root.id, file)?;
         fdb::set_tag(c, f.id, &t, on)?;
         let name: String = c.query_row("SELECT name FROM tags WHERE id = ?1", [&t], |r| r.get(0)).unwrap_or_default();
@@ -978,7 +978,7 @@ pub async fn change_password(
     }
     let source = crate::mfa::totp::source_key(ip);
     let (uid, src) = (u.id.clone(), source.clone());
-    if server(&services, move |c| ext::locked(c, &uid, &src, now())).await? {
+    if server(&services.base(), move |c| ext::locked(c, &uid, &src, now())).await? {
         return Ok(super::auth::unauthorized_response());
     }
     let Ok(turn) = checks.turn().await else { return Ok(busy()) };
@@ -987,12 +987,12 @@ pub async fn change_password(
     let checked = turn.run(move || sh::verify_password(&stored, &current).then(|| sh::hash_password(&new))).await.ok_or_else(|| db_err("hashing failed".into()))?;
     let Some(hash) = checked else {
         let (uid, src) = (u.id.clone(), source);
-        let _ = server(&services, move |c| ext::record_failure(c, &uid, &src, now())).await;
+        let _ = server(&services.base(), move |c| ext::record_failure(c, &uid, &src, now())).await;
         return Ok(super::auth::unauthorized_response());
     };
     let hash = hash.map_err(db_err)?;
     let uid = u.id.clone();
-    server(&services, move |c| ext::set_password(c, &uid, &hash, now())).await?;
+    server(&services.base(), move |c| ext::set_password(c, &uid, &hash, now())).await?;
     let owners = live_inviters(&services, &u.id).await;
     log_to(&services, owners, None, "external_password_changed", u.email.clone()).await;
     services.store.remove_user(&u.user_hash());
@@ -1347,7 +1347,7 @@ async fn live_inviter_labels(services: &AppServices, id: &str) -> Vec<String> {
     let me = ext::hash_of(id);
     let mut out = Vec::new();
     for i in who.into_iter().filter(|i| i.disabled_at.is_none()) {
-        let l = owner_as_seen(services, &me, &i.inviter_hash, &i.inviter_login).await;
+        let l = owner_as_seen(&services.base(), &me, &i.inviter_hash, &i.inviter_login).await;
         if !out.contains(&l) {
             out.push(l);
         }
@@ -1443,7 +1443,7 @@ pub struct AdminInviter {
 /// `GET /api/admin/external-users`: every person outside Rave.
 pub async fn admin_list(services: AppServices) -> Result<Response, AppError> {
     let now = now();
-    let people = server(&services, move |c| {
+    let people = server(&services.base(), move |c| {
         let mut out = Vec::new();
         for u in ext::all(c)? {
             let who = ext::inviters(c, &u.id)?;
@@ -1470,7 +1470,7 @@ pub async fn admin_list(services: AppServices) -> Result<Response, AppError> {
 async fn admin_set(session: SessionState, services: AppServices, id: String, on: bool) -> Result<Response, AppError> {
     let at = if on { None } else { Some(now()) };
     let uid = id.clone();
-    let u = server(&services, move |c| {
+    let u = server(&services.base(), move |c| {
         let Some(u) = ext::by_id(c, &uid)? else { return Ok(None) };
         ext::set_disabled(c, &uid, at)?;
         Ok(Some(u))
@@ -1501,9 +1501,9 @@ pub async fn admin_enable(Extension(session): Extension<SessionState>, services:
 /// it and what is kept about it go.
 pub async fn admin_delete(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
     let uid = id.clone();
-    let u = server(&services, move |c| ext::by_id(c, &uid)).await?.ok_or_else(not_found)?;
+    let u = server(&services.base(), move |c| ext::by_id(c, &uid)).await?.ok_or_else(not_found)?;
     let uid = id.clone();
-    let who = server(&services, move |c| ext::delete(c, &uid)).await?;
+    let who = server(&services.base(), move |c| ext::delete(c, &uid)).await?;
     services.store.remove_user(&u.user_hash());
     log_to(&services, who.into_iter().map(|i| i.inviter_hash).collect(), None, "external_admin_removed", u.email.clone()).await;
     super::admin::log_action(&services, &session.email, "external_user_delete", &u.email).await;
