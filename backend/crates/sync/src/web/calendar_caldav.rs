@@ -366,7 +366,7 @@ pub async fn set_tasks(
     let user = session.user_hash.clone();
     svc.set_tasks(&user, id, body.enabled, body.keep).await.map_err(|e| match e {
         EnableError::Discovery(f) => AppError::BadRequest("No task lists were found for this account".to_string())
-            .with_code(crate::tasks::ops::codes::DISCOVERY)
+            .with_code(crate::tasks::codes::DISCOVERY)
             .with_detail(f.code),
         other => switch_refusal(other),
     })?;
@@ -393,7 +393,7 @@ pub async fn set_task_list(
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::{get, post, put};
 
