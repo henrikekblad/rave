@@ -51,7 +51,9 @@ a test on both sides.
   (session cookie plus `X-Requested-With`); copy a neighbouring route rather than inventing one.
 - **User-facing changes get a line in [CHANGELOG.md](CHANGELOG.md)** under `[Unreleased]`, written
   for users (what they will notice), not for developers: a bold lead and one or two plain
-  sentences on what changed and why, then a link to the docs and the issue. Leave the list of
+  sentences on what changed and why, then a link to the docs and the GitHub issue or pull request
+  as a full link (`([#123](https://github.com/henrikekblad/rave/issues/123))`), never a board card's
+  number: readers outside the board cannot open it, and a bare `#N` links to the wrong issue. Leave the list of
   every case, format and setting to the docs page. Update the matching page in `docs/` when
   behaviour or settings change. (Don't worry about getting it perfect: entries are edited for
   style before a release.)

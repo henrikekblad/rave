@@ -8,10 +8,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
-- **Simplified Chinese.** The web app, push notifications and the Android app are now in 简体中文, and OCR reads Chinese scans.
-- **Chat members and invites.** See who is in a chat and invite people, in Matrix chats and in bridged groups whose network allows it. See [Chat](docs/chat.md#what-you-can-do). (#285)
-- **Read, starred and answered from connected accounts.** Off by default, per account: what you mark in Gmail's own app or webmail now shows in Rave too. Turn on both directions to keep them in step. See [Other accounts](docs/other-accounts.md#bring-read-starred-and-answered-here). (#269)
-- **Blocked trackers are shown.** A message says how many tracking images Rave removed, and from which services. (#181)
+- **Simplified Chinese.** The web app, push notifications and the Android app are now in 简体中文, and OCR reads Chinese scans. ([#180](https://github.com/henrikekblad/rave/pull/180))
+- **Chat members and invites.** See who is in a chat and invite people, in Matrix chats and in bridged groups whose network allows it. See [Chat](docs/chat.md#what-you-can-do).
+- **Read, starred and answered from connected accounts.** Off by default, per account: what you mark in Gmail's own app or webmail now shows in Rave too. Turn on both directions to keep them in step. See [Other accounts](docs/other-accounts.md#bring-read-starred-and-answered-here).
+- **Blocked trackers are shown.** A message says how many tracking images Rave removed, and from which services. ([#181](https://github.com/henrikekblad/rave/issues/181))
 
 ### Changed
 
@@ -20,22 +20,22 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
-- **Delete and Archive work with Gmail as your mail server.** Rave now finds the trash and All Mail by their special-use flags instead of by name. (#55)
-- **Not junk for several messages at once** in the Spam folder. (#184)
-- **Long *Move to* menus** scroll inside the window instead of running off the bottom. (#185)
-- **Agent tokens can be given the notes permissions.** (#182)
-- **Changes a server refuses are retried, not counted as done**, both at connected accounts and in your own mailbox. (#274)
+- **Delete and Archive work with Gmail as your mail server.** Rave now finds the trash and All Mail by their special-use flags instead of by name. ([#55](https://github.com/henrikekblad/rave/issues/55))
+- **Not junk for several messages at once** in the Spam folder. ([#184](https://github.com/henrikekblad/rave/issues/184))
+- **Long *Move to* menus** scroll inside the window instead of running off the bottom. ([#185](https://github.com/henrikekblad/rave/issues/185))
+- **Agent tokens can be given the notes permissions.** ([#182](https://github.com/henrikekblad/rave/issues/182))
+- **Changes a server refuses are retried, not counted as done**, both at connected accounts and in your own mailbox.
 - **`BASE_PATH` with a trailing slash** opens Rave instead of *Not found*.
-- **Folders open faster:** one list request instead of two, and on wide screens the list no longer waits for the reading pane. (#281, #282)
+- **Folders open faster:** one list request instead of two, and on wide screens the list no longer waits for the reading pane.
 - **Notification pictures show again** for contacts with very large photos.
 
 ### Known issues
 
-- **A missed WhatsApp call gives no notification in Rave.** The bridge can't tell a missed call from an answered one; WhatsApp on the phone still shows it. (Board card #295)
-- **A connected account's folder with over 50,000 messages and widely spaced message numbers** is still checked with many searches. (Board card #296)
-- **The umbrelOS app has no document editors yet.** (Board card #297)
-- **Turning off a Google calendar with *Keep the events* a second time** makes a second copy. (Board card #298)
-- **Repeating events with extra dates (RDATE) from other apps** lose them when the repetition is changed in Rave or imported from `.ics`. (Board card #299)
+- **A missed WhatsApp call gives no notification in Rave.** The bridge can't tell a missed call from an answered one; WhatsApp on the phone still shows it. ([#186](https://github.com/henrikekblad/rave/issues/186))
+- **A connected account's folder with over 50,000 messages and widely spaced message numbers** is still checked with many searches. ([#187](https://github.com/henrikekblad/rave/issues/187))
+- **The umbrelOS app has no document editors yet.** ([#188](https://github.com/henrikekblad/rave/issues/188))
+- **Turning off a Google calendar with *Keep the events* a second time** makes a second copy. ([#189](https://github.com/henrikekblad/rave/issues/189))
+- **Repeating events with extra dates (RDATE) from other apps** lose them when the repetition is changed in Rave or imported from `.ics`. ([#190](https://github.com/henrikekblad/rave/issues/190))
 
 What Rave does not do on purpose is listed in [Limitations](docs/limitations.md), not here.
 
@@ -45,37 +45,37 @@ Shared mailboxes get assignments and "who is replying", the calendar gets bookin
 
 ### Added
 
-- **All Sent, All Drafts and All Archive.** One list each, under the Inbox, gathering that kind of folder from your own mailbox and every shared mailbox you are in. Each row says whose mail it is, and actions keep each message in its own mailbox. See [Mail](docs/mail.md#all-sent-all-drafts-and-all-archive). (#267)
-- **Warnings on risky attachments and misleading links.** Attachments often used in attacks (programs, scripts, disk images, HTML/SVG pages, Office files with macros, disguised names like `invoice.pdf.exe`) get a warning with the reason, and opening them asks first; nothing is blocked. A link whose text shows one site but goes to another, or to a look-alike domain, asks before it opens and shows both. See [Risky attachments and links](docs/privacy-security.md#risky-attachments-and-links). (#268)
-- **Drag events in the calendar.** Move an event to another time or day, or drag its edge to change its length; on a touch screen, press and hold first. Moving a meeting sends its guests one update a minute after you stop, not one per move. See [Calendar](docs/calendar.md#moving-and-resizing-events). (#270)
-- **Sign a PDF and reply with the signed copy.** Add your signature, initials and date to a PDF from mail or Files, then reply with it, forward it or save it. This is a picture of your signature, as on a signed printout, not a digital signature. See [Files](docs/files.md#signing-a-pdf). (#265)
-- **Booking pages and share links for calendars.** Let others book free time in your calendar, or fixed slots for a shared resource like a sauna or laundry room. Bookers confirm by mail and get an invitation they can cancel or move. Share links show a calendar read-only as a page or a feed. See [Calendar](docs/calendar.md#booking-pages-and-share-links). (#263)
-- **S/MIME signatures are checked.** Signed mail from Outlook, Apple Mail and many companies and agencies shows whether the signature holds: green, amber (unknown or self-signed certificate) or red (changed after signing). Click it for the certificate. See [Mail](docs/mail.md#smime). (#258)
-- **Encrypted S/MIME mail opens in Rave.** Import your certificate under Settings → Security; the private key is sealed with your passphrase in the browser, so the server cannot read it. Messages are decrypted in your browser. See [Mail](docs/mail.md#smime). (#258)
-- **Senders' S/MIME certificates are kept** when you open validly signed mail, ready for encrypting to them later. (#258)
-- **Revoked S/MIME certificates are shown as invalid.** Fetching revocation lists is off by default (`SMIME_CRL_FETCH`), since each fetch tells the authority you see its certificates. See [S/MIME revocation lists](docs/privacy-security.md#smime-revocation-lists). (#258)
-- **Shared mailboxes: who is reading, assignments and who answered.** So two people don't answer the same mail, you see who has a conversation open or is replying. Conversations can be assigned to a member, and replies show who sent them. See [Shared mailboxes](docs/shared-mailboxes.md#working-together). (#262)
-- **The filter editor explains your rule.** It restates the rule as a sentence and counts how many inbox messages it matches now, with a link to see them. See [Mail](docs/mail.md#filters-and-vacation). (#266)
-- **Contacts on your phone (CardDAV).** DAVx⁵, iPhone, Mac and Thunderbird sync Rave's contacts both ways, including your other accounts' address books. Turn it on for an app password under Settings → Apps & access. See [Contacts](docs/contacts.md#contacts-on-your-phone-carddav). (#15)
-- **Bookings found in mail go into the calendar.** Confirmations for flights, trains, hotels, tables, tickets and rental cars get a card with *Add to calendar*, in the right time zones. Rave reads only the data the sender put in the mail, on your server, with no AI. See [Calendar](docs/calendar.md#bookings-found-in-mail). (#264)
-- **Boarding passes, Wallet passes and more senders become bookings too.** Rave reads `.pkpass` files, boarding pass barcodes, rail ticket barcodes, and confirmations from a list of senders without booking data (SJ, several airlines, Booking.com and others). Administrators can add their own rules. See [Calendar](docs/calendar.md#boarding-passes-wallet-passes-and-senders-without-schemaorg). (#272)
-- **Read, starred and answered can go back to a connected account.** Off by default, per account: what you change in Rave is set at the source too. See [Other accounts](docs/other-accounts.md#send-read-starred-and-answered-back). (#176)
+- **All Sent, All Drafts and All Archive.** One list each, under the Inbox, gathering that kind of folder from your own mailbox and every shared mailbox you are in. Each row says whose mail it is, and actions keep each message in its own mailbox. See [Mail](docs/mail.md#all-sent-all-drafts-and-all-archive).
+- **Warnings on risky attachments and misleading links.** Attachments often used in attacks (programs, scripts, disk images, HTML/SVG pages, Office files with macros, disguised names like `invoice.pdf.exe`) get a warning with the reason, and opening them asks first; nothing is blocked. A link whose text shows one site but goes to another, or to a look-alike domain, asks before it opens and shows both. See [Risky attachments and links](docs/privacy-security.md#risky-attachments-and-links).
+- **Drag events in the calendar.** Move an event to another time or day, or drag its edge to change its length; on a touch screen, press and hold first. Moving a meeting sends its guests one update a minute after you stop, not one per move. See [Calendar](docs/calendar.md#moving-and-resizing-events).
+- **Sign a PDF and reply with the signed copy.** Add your signature, initials and date to a PDF from mail or Files, then reply with it, forward it or save it. This is a picture of your signature, as on a signed printout, not a digital signature. See [Files](docs/files.md#signing-a-pdf).
+- **Booking pages and share links for calendars.** Let others book free time in your calendar, or fixed slots for a shared resource like a sauna or laundry room. Bookers confirm by mail and get an invitation they can cancel or move. Share links show a calendar read-only as a page or a feed. See [Calendar](docs/calendar.md#booking-pages-and-share-links).
+- **S/MIME signatures are checked.** Signed mail from Outlook, Apple Mail and many companies and agencies shows whether the signature holds: green, amber (unknown or self-signed certificate) or red (changed after signing). Click it for the certificate. See [Mail](docs/mail.md#smime).
+- **Encrypted S/MIME mail opens in Rave.** Import your certificate under Settings → Security; the private key is sealed with your passphrase in the browser, so the server cannot read it. Messages are decrypted in your browser. See [Mail](docs/mail.md#smime).
+- **Senders' S/MIME certificates are kept** when you open validly signed mail, ready for encrypting to them later.
+- **Revoked S/MIME certificates are shown as invalid.** Fetching revocation lists is off by default (`SMIME_CRL_FETCH`), since each fetch tells the authority you see its certificates. See [S/MIME revocation lists](docs/privacy-security.md#smime-revocation-lists).
+- **Shared mailboxes: who is reading, assignments and who answered.** So two people don't answer the same mail, you see who has a conversation open or is replying. Conversations can be assigned to a member, and replies show who sent them. See [Shared mailboxes](docs/shared-mailboxes.md#working-together).
+- **The filter editor explains your rule.** It restates the rule as a sentence and counts how many inbox messages it matches now, with a link to see them. See [Mail](docs/mail.md#filters-and-vacation).
+- **Contacts on your phone (CardDAV).** DAVx⁵, iPhone, Mac and Thunderbird sync Rave's contacts both ways, including your other accounts' address books. Turn it on for an app password under Settings → Apps & access. See [Contacts](docs/contacts.md#contacts-on-your-phone-carddav).
+- **Bookings found in mail go into the calendar.** Confirmations for flights, trains, hotels, tables, tickets and rental cars get a card with *Add to calendar*, in the right time zones. Rave reads only the data the sender put in the mail, on your server, with no AI. See [Calendar](docs/calendar.md#bookings-found-in-mail).
+- **Boarding passes, Wallet passes and more senders become bookings too.** Rave reads `.pkpass` files, boarding pass barcodes, rail ticket barcodes, and confirmations from a list of senders without booking data (SJ, several airlines, Booking.com and others). Administrators can add their own rules. See [Calendar](docs/calendar.md#boarding-passes-wallet-passes-and-senders-without-schemaorg).
+- **Read, starred and answered can go back to a connected account.** Off by default, per account: what you change in Rave is set at the source too. See [Other accounts](docs/other-accounts.md#send-read-starred-and-answered-back). ([#176](https://github.com/henrikekblad/rave/issues/176))
 - **Chats on Android look like chats.** Chat notifications are Android conversations with the person's picture, and mail from contacts can be too. Needs Android 11 and app 0.28. See [Android app](docs/android.md#conversations).
 
 ### Changed
 
 - **One *Save to note…*** replaces *Save as note* and *Add to note…* in mail and chat menus. See [Notes](docs/notes.md#mail-and-shares-in-notes).
-- **More S/MIME signatures are trusted.** Rave now includes Mozilla's email authorities, and a valid S/MIME signature turns the sender check green. (#258)
-- **WebDAV keeps file modification times and offers checksums,** so `rclone bisync` with `vendor=owncloud` works without workarounds. See [Files](docs/files.md#working-offline-two-way-sync). (#261)
-- **Swipes and press-and-hold work on any touch screen,** not only in the phone layout. A mouse still drags and right-clicks. (#174)
+- **More S/MIME signatures are trusted.** Rave now includes Mozilla's email authorities, and a valid S/MIME signature turns the sender check green.
+- **WebDAV keeps file modification times and offers checksums,** so `rclone bisync` with `vendor=owncloud` works without workarounds. See [Files](docs/files.md#working-offline-two-way-sync).
+- **Swipes and press-and-hold work on any touch screen,** not only in the phone layout. A mouse still drags and right-clicks. ([#174](https://github.com/henrikekblad/rave/issues/174))
 - **Board columns follow your finger on a phone,** sliding like the calendar instead of jumping when you let go.
-- **For contributors: the backend is split into more crates** (`rave-db`, `rave-calendar`, `rave-chat`, `rave-files`, `rave-contacts`, `rave-mail`, `rave-tasks`, `rave-core` and more), so one crate's tests run without building the server. Nothing changes for installs. See [Development](docs/development.md#backend-layout). (#241)
-- **For contributors: database errors are typed** (`rave_db::DbError`) instead of strings. See [Development](docs/development.md#errors-in-database-code). (#273)
-- **For contributors: a faster, steadier test harness** with one `TestEnv::builder`, and no more flaky `sender_trust` tests. See [Development](docs/development.md#writing-a-backend-test). (#154)
+- **For contributors: the backend is split into more crates** (`rave-db`, `rave-calendar`, `rave-chat`, `rave-files`, `rave-contacts`, `rave-mail`, `rave-tasks`, `rave-core` and more), so one crate's tests run without building the server. Nothing changes for installs. See [Development](docs/development.md#backend-layout).
+- **For contributors: database errors are typed** (`rave_db::DbError`) instead of strings. See [Development](docs/development.md#errors-in-database-code).
+- **For contributors: a faster, steadier test harness** with one `TestEnv::builder`, and no more flaky `sender_trust` tests. See [Development](docs/development.md#writing-a-backend-test).
 
 ### Fixed
 
-- **The SSO redirect URI hint shows text again** instead of its message key. (#179)
+- **The SSO redirect URI hint shows text again** instead of its message key. ([#179](https://github.com/henrikekblad/rave/issues/179))
 - **The Files preview pane in narrow windows** no longer shrinks to a sliver.
 - **Attachment warnings and signed-mail checks apply to mail opened before the upgrade.**
 - **Signed OpenPGP and S/MIME mail shows only the signed part,** and search ignores anything added after the signature, so added content never appears under a good signature.
@@ -83,11 +83,11 @@ Shared mailboxes get assignments and "who is replying", the calendar gets bookin
 - **Moving a meeting and then changing it on a phone within the minute** no longer cancels the update to the other guests.
 - **Booking rules for a sender read only mail that really comes from it** (DMARC or DKIM checked), since anyone can write a From address.
 - **Connecting flights stay two bookings,** and late-forwarded boarding passes keep the flight's date.
-- **Starred, All mail and other searches without words show all their mail,** not only the newest 200. (#267)
+- **Starred, All mail and other searches without words show all their mail,** not only the newest 200.
 - **Changing one occurrence of a repeating event no longer fails on a busy server.**
-- **Deleting an event no longer shows its question on top of the Edit and Delete buttons.** (#271)
+- **Deleting an event no longer shows its question on top of the Edit and Delete buttons.**
 - **Signed messages no longer show a paperclip** when the signature is their only attachment.
-- **The Proxmox installer no longer stops after installing curl** when run from the Proxmox web shell. (#175)
+- **The Proxmox installer no longer stops after installing curl** when run from the Proxmox web shell. ([#175](https://github.com/henrikekblad/rave/issues/175))
 - **Resuming a *Make searchable* job as it stops** is no longer lost.
 - **Connected accounts whose server uses very large, widely spaced message numbers** can check for new mail and import again.
 
@@ -110,31 +110,31 @@ Merry Christmas Eve! 🎄 The inbox can now be split into tabs as in Gmail (off 
 
 ### Added
 
-- **Split inbox, as in Gmail.** Off by default: sort the inbox into Primary, Promotions, Social, Updates and Forums tabs. Sorting happens on your server from the mail's headers and whether you know the sender. *Move to tab* teaches Rave the sender. See [Mail](docs/mail.md#split-inbox). (#70)
-- **See who reacted to a chat message,** on a phone too: press and hold a reaction, or pick *Reactions* in the message's menu. (#252)
+- **Split inbox, as in Gmail.** Off by default: sort the inbox into Primary, Promotions, Social, Updates and Forums tabs. Sorting happens on your server from the mail's headers and whether you know the sender. *Move to tab* teaches Rave the sender. See [Mail](docs/mail.md#split-inbox). ([#70](https://github.com/henrikekblad/rave/issues/70))
+- **See who reacted to a chat message,** on a phone too: press and hold a reaction, or pick *Reactions* in the message's menu.
 - **Paperless-ngx date searches in Files:** `created:`, `added:` and `modified:` with dates, ranges and phrases like `"this month"`. See [Files](docs/files.md#working-with-files).
-- **A page for keyboard shortcuts, and a key for any palette command.** Settings → Keyboard shortcuts lists every action, lets you search, change and add keys, and picks the shortcut set. See [Keyboard shortcuts](docs/keyboard-shortcuts.md#your-own-keys). (#168)
-- **Payment details from Norwegian, Finnish, Danish and Swiss invoices,** each checked by its check digits, including the Swiss QR-bill. See [Files](docs/files.md#document-fields). (#237)
-- **AI agents in shared mailboxes.** An administrator allows it per mailbox, and members tick it on their agent tokens. An agent never gets more than its member has. See [Shared mailboxes](docs/shared-mailboxes.md#ai-agents). (#162)
-- **The command palette acts on what is open:** the open message's, the selection's or the open task's actions come first. See [Keyboard shortcuts](docs/keyboard-shortcuts.md). (#245, #167)
-- **Reply, Reply all and Forward in a message's menu,** so you can answer from the list without opening the message. (#171)
-- **Choose the buttons on mail notifications** under Settings → Mobile: up to three of Reply, Mark as read, Archive and Delete. (#170)
-- **Search contacts, notes and tasks from the command palette** with `@`, `#` and `!`. See [Search](docs/search.md). (#224)
-- **Pick a keyboard shortcut set when you join:** Gmail, Outlook, Thunderbird or none. (#250, #168)
-- **AI agents can do more palette actions and read your keys** (`list_shortcuts`). See [AI agents](docs/mcp.md#tools). (#251, #168)
+- **A page for keyboard shortcuts, and a key for any palette command.** Settings → Keyboard shortcuts lists every action, lets you search, change and add keys, and picks the shortcut set. See [Keyboard shortcuts](docs/keyboard-shortcuts.md#your-own-keys). ([#168](https://github.com/henrikekblad/rave/issues/168))
+- **Payment details from Norwegian, Finnish, Danish and Swiss invoices,** each checked by its check digits, including the Swiss QR-bill. See [Files](docs/files.md#document-fields).
+- **AI agents in shared mailboxes.** An administrator allows it per mailbox, and members tick it on their agent tokens. An agent never gets more than its member has. See [Shared mailboxes](docs/shared-mailboxes.md#ai-agents).
+- **The command palette acts on what is open:** the open message's, the selection's or the open task's actions come first. See [Keyboard shortcuts](docs/keyboard-shortcuts.md). ([#167](https://github.com/henrikekblad/rave/issues/167))
+- **Reply, Reply all and Forward in a message's menu,** so you can answer from the list without opening the message. ([#171](https://github.com/henrikekblad/rave/issues/171))
+- **Choose the buttons on mail notifications** under Settings → Mobile: up to three of Reply, Mark as read, Archive and Delete. ([#170](https://github.com/henrikekblad/rave/issues/170))
+- **Search contacts, notes and tasks from the command palette** with `@`, `#` and `!`. See [Search](docs/search.md).
+- **Pick a keyboard shortcut set when you join:** Gmail, Outlook, Thunderbird or none. ([#168](https://github.com/henrikekblad/rave/issues/168))
+- **AI agents can do more palette actions and read your keys** (`list_shortcuts`). See [AI agents](docs/mcp.md#tools). ([#168](https://github.com/henrikekblad/rave/issues/168))
 - **Files' saved views can be renamed and updated** from their ⋯ menu.
 
 ### Changed
 
-- **Save attachments to Files works with a server-side Sieve script,** as every bundled install uses. See [Mail](docs/mail.md#filters-and-vacation). (#244)
-- **The selection stays after marking read, starring or tagging,** as in Gmail, so you can do several things to the same messages. (#156)
-- **For contributors: the backend is a Cargo workspace** with its first crates (`rave-decode`, `rave-sieve`, `rave-doc-fields`), so builds and tests are faster. See [Development](docs/development.md#backend-layout). (#241, #154)
+- **Save attachments to Files works with a server-side Sieve script,** as every bundled install uses. See [Mail](docs/mail.md#filters-and-vacation).
+- **The selection stays after marking read, starring or tagging,** as in Gmail, so you can do several things to the same messages. ([#156](https://github.com/henrikekblad/rave/issues/156))
+- **For contributors: the backend is a Cargo workspace** with its first crates (`rave-decode`, `rave-sieve`, `rave-doc-fields`), so builds and tests are faster. See [Development](docs/development.md#backend-layout).
 
 ### Fixed
 
-- **AI agents see mail that arrived while Rave was closed.** Their read tools check the mail server first, and connected accounts keep Rave watching your mailbox in the background. See [AI agents](docs/mcp.md#fresh-results-without-a-rave-window). (#172)
-- **One *Sign in again* brings a whole Google account back,** mail, calendar, tasks, contacts and Drive import, also after a password change. (#173)
-- **Old chats a bridge brings in already read stay read.** (#69)
+- **AI agents see mail that arrived while Rave was closed.** Their read tools check the mail server first, and connected accounts keep Rave watching your mailbox in the background. See [AI agents](docs/mcp.md#fresh-results-without-a-rave-window). ([#172](https://github.com/henrikekblad/rave/issues/172))
+- **One *Sign in again* brings a whole Google account back,** mail, calendar, tasks, contacts and Drive import, also after a password change. ([#173](https://github.com/henrikekblad/rave/issues/173))
+- **Old chats a bridge brings in already read stay read.**
 - **Long tag names in a file's details** use the whole line before being cut.
 - **The Files search help lists the document field operators.**
 
@@ -176,22 +176,22 @@ Merry Christmas and happy holidays! 🎄 This one is mostly about Files: payment
 - **See the text Files read from a file** in its details. See [Files](docs/files.md#working-with-files).
 - **Select and copy text in PDF previews.**
 - **Document editors on the LXC, in the all-in-one image and on CasaOS,** off until turned on. See [Files](docs/files.md#editing-beta).
-- **A menu on each message in the list:** press and hold, right-click or Shift+F10. (#160)
-- **Selecting messages on a phone works as in Gmail:** once selecting, a tap adds or removes a row. (#166)
-- **Find and make tags from the tag menu** by typing. (#156)
-- **Buttons on notifications** for mail, chat, calendar and tasks: reply, mark as read, archive, snooze or done without opening Rave. See [Android app](docs/android.md#buttons-on-notifications). (#170)
-- **A command palette that searches, switches and remembers,** with `/` for mail search and recent commands first. See [Search](docs/search.md). (#167)
-- **Compact month view** for more events per day on a phone. See [Calendar](docs/calendar.md#what-it-does). (#161)
-- **AI agents can make tags** (`create_tag`), with daily limits. See [AI agents](docs/mcp.md#scopes). (#162)
+- **A menu on each message in the list:** press and hold, right-click or Shift+F10. ([#160](https://github.com/henrikekblad/rave/issues/160))
+- **Selecting messages on a phone works as in Gmail:** once selecting, a tap adds or removes a row. ([#166](https://github.com/henrikekblad/rave/issues/166))
+- **Find and make tags from the tag menu** by typing. ([#156](https://github.com/henrikekblad/rave/issues/156))
+- **Buttons on notifications** for mail, chat, calendar and tasks: reply, mark as read, archive, snooze or done without opening Rave. See [Android app](docs/android.md#buttons-on-notifications). ([#170](https://github.com/henrikekblad/rave/issues/170))
+- **A command palette that searches, switches and remembers,** with `/` for mail search and recent commands first. See [Search](docs/search.md). ([#167](https://github.com/henrikekblad/rave/issues/167))
+- **Compact month view** for more events per day on a phone. See [Calendar](docs/calendar.md#what-it-does). ([#161](https://github.com/henrikekblad/rave/issues/161))
+- **AI agents can make tags** (`create_tag`), with daily limits. See [AI agents](docs/mcp.md#scopes). ([#162](https://github.com/henrikekblad/rave/issues/162))
 
 ### Changed
 
 - **Document cards in Files show pages instead of size.**
 - **People outside Rave see Files itself, and Files lists show thumbnails.** See [Files](docs/files.md#people-outside-rave).
 - **Each part of Rave lists the tags used there,** so document tags no longer fill the mail sidebar. See [Mail](docs/mail.md#tags-and-the-archive).
-- **Gmail's system labels work in search:** `label:unread`, `label:inbox`, `label:sent` and the rest mean what they do in Gmail. See [Search](docs/search.md). (#169)
+- **Gmail's system labels work in search:** `label:unread`, `label:inbox`, `label:sent` and the rest mean what they do in Gmail. See [Search](docs/search.md). ([#169](https://github.com/henrikekblad/rave/issues/169))
 - **Paperless-ngx import brings documents whose content is elsewhere in Files,** and names files by title and date. See [Files](docs/files.md#import-from-paperless-ngx).
-- **Clicking Mail, Chat or Tasks again no longer opens the next unread** by default, which opened messages by accident. A setting brings it back. (#164)
+- **Clicking Mail, Chat or Tasks again no longer opens the next unread** by default, which opened messages by accident. A setting brings it back. ([#164](https://github.com/henrikekblad/rave/issues/164))
 
 ### Fixed
 
@@ -203,11 +203,11 @@ Merry Christmas and happy holidays! 🎄 This one is mostly about Files: payment
 - **New mail in an open folder shows in the list at the same time as in its count.**
 - **Live updates no longer stop for good after a reconnect.**
 - **A Paperless-ngx saved view is no longer listed as both made and deleted.**
-- **Gmail keys: the list's cursor is visible,** and Starred and All mail list like folders. (#156)
-- **Mail is listed by when it arrived,** not the time the sender's computer claims, so delayed mail lands in the right place. (#163)
-- **Whole-account imports use the account's delivery folder.** (#158)
-- **Proton Mail Bridge: folders with non-ASCII sender names load.** (#159)
-- **Live updates work with mail servers without CONDSTORE,** such as Proton Mail Bridge. (#159)
+- **Gmail keys: the list's cursor is visible,** and Starred and All mail list like folders. ([#156](https://github.com/henrikekblad/rave/issues/156))
+- **Mail is listed by when it arrived,** not the time the sender's computer claims, so delayed mail lands in the right place. ([#163](https://github.com/henrikekblad/rave/issues/163))
+- **Whole-account imports use the account's delivery folder.** ([#158](https://github.com/henrikekblad/rave/issues/158))
+- **Proton Mail Bridge: folders with non-ASCII sender names load.** ([#159](https://github.com/henrikekblad/rave/issues/159))
+- **Live updates work with mail servers without CONDSTORE,** such as Proton Mail Bridge. ([#159](https://github.com/henrikekblad/rave/issues/159))
 - **Invitations to people outside Rave go out without a server-wide SMTP server.** See [Files](docs/files.md#people-outside-rave).
 
 ### Known issues
