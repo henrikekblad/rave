@@ -19,7 +19,7 @@
 //!   (room and event) whose thumbnail is wanted. Nothing else can be named.
 //! - A thumbnail is the sender's thumbnail (decrypted in an encrypted room) or
 //!   the homeserver's of a plain picture, never the original
-//!   ([`crate::matrix::media::fetch_list_thumbnail`]). Everything is decoded
+//!   ([`rave_chat::media::fetch_list_thumbnail`]). Everything is decoded
 //!   and made again as a small JPEG (PNG with transparency) before it is
 //!   served, so only raster pixels leave the server.
 //! - The bytes are the sender's, so decoding is guarded as for the
@@ -48,7 +48,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 
 use crate::db;
-use crate::secret_box::SecretBox;
+use rave_core::secret_box::SecretBox;
 
 /// How long a signed path works: enough for a push to arrive and be shown,
 /// not to be kept.
@@ -151,7 +151,7 @@ impl Cache {
 
 /// Load (or make) the key at startup.
 pub fn init(data_dir: &str, db: Arc<db::pool::DbPoolManager>) -> Result<(), String> {
-    let secret = crate::link_proxy::load_or_create_key_file(data_dir, "push_img.key")?;
+    let secret = rave_core::key_file::load_or_create_key_file(data_dir, "push_img.key")?;
     let _ = STATE.set(State { sealer: sealer(&secret), db });
     Ok(())
 }
@@ -278,7 +278,7 @@ pub fn shrink(data: &[u8], avatar: bool) -> Option<(Vec<u8>, &'static str)> {
     use image::{DynamicImage, ImageFormat};
     let (side, max_side, max_pixels) =
         if avatar { (AVATAR_PX, AVATAR_MAX_SIDE, AVATAR_MAX_PIXELS) } else { (THUMB_PX, THUMB_MAX_SIDE, THUMB_MAX_PIXELS) };
-    let (img, _) = crate::files::image_edit::decode_within(data, max_side, max_pixels).ok()?;
+    let (img, _) = rave_decode::files::image_edit::decode_within(data, max_side, max_pixels).ok()?;
     let small = if img.width() > side || img.height() > side { img.thumbnail(side, side) } else { img };
     let mut out = std::io::Cursor::new(Vec::new());
     if small.color().has_alpha() {
@@ -336,18 +336,18 @@ async fn make(state: &State, user: &str, t: &Target) -> Pic {
 async fn fetch(state: &State, user: &str, t: &Target) -> Option<Vec<u8>> {
     match t {
         Target::MailAvatar { email } => {
-            let service = crate::avatars::global()?;
+            let service = rave_images::avatars::global()?;
             let list = db::pool::with_user_db(&state.db, user, db::display_preferences::sender_images).await.ok()?;
-            let sources = crate::avatars::Sources::from_list(&list);
-            let email = crate::avatars::normalize_email(email)?;
-            match service.lookup(user, &email, sources, crate::avatars::When::Delivery).await {
-                crate::avatars::Answer::Image { key, .. } => service.image(user, &key).await.map(|(b, _)| b),
+            let sources = rave_images::avatars::Sources::from_list(&list);
+            let email = rave_images::avatars::normalize_email(email)?;
+            match service.lookup(user, &email, sources, rave_images::avatars::When::Delivery).await {
+                rave_images::avatars::Answer::Image { key, .. } => service.image(user, &key).await.map(|(b, _)| b),
                 _ => None,
             }
         }
         Target::ContactPhoto { contact } => {
             let contact = contact.clone();
-            db::pool::with_user_db(&state.db, user, move |c| crate::contacts::address_books::contact_photo(c, &contact))
+            db::pool::with_user_db(&state.db, user, move |c| rave_contacts::address_books::contact_photo(c, &contact))
                 .await
                 .ok()
                 .flatten()
@@ -355,24 +355,24 @@ async fn fetch(state: &State, user: &str, t: &Target) -> Option<Vec<u8>> {
         }
         #[cfg(feature = "matrix")]
         Target::ChatAvatar { account, mxc } => {
-            if !crate::matrix::rooms::valid_mxc(mxc) {
+            if !rave_chat::rooms::valid_mxc(mxc) {
                 return None;
             }
-            let account = if account == "external" { crate::matrix::Account::External } else { crate::matrix::Account::Main };
-            let c = crate::matrix::global()?.get_account(user, account).await?;
-            crate::matrix::media::fetch_avatar(&c.client, mxc, AVATAR_PX, MAX_AVATAR_FILE).await.ok()
+            let account = if account == "external" { rave_chat::Account::External } else { rave_chat::Account::Main };
+            let c = rave_chat::global()?.get_account(user, account).await?;
+            rave_chat::media::fetch_avatar(&c.client, mxc, AVATAR_PX, MAX_AVATAR_FILE).await.ok()
         }
         #[cfg(feature = "matrix")]
         Target::ChatThumb { room, event } => {
-            let found = crate::routes::chat_media::message_content(user, room, event).await.ok()?;
+            let found = rave_chat::routes::attachments::message_content(user, room, event).await.ok()?;
             let msgtype = found.msgtype.as_deref()?;
             let content = &found.content;
-            let name = crate::matrix::media::content_name(content);
-            let heic = crate::files::kinds::is_heic(content["info"]["mimetype"].as_str().unwrap_or_default(), &name);
-            if !crate::search::chat::list_thumbnail(msgtype, content, heic) {
+            let name = rave_chat::media::content_name(content);
+            let heic = rave_files::kinds::is_heic(content["info"]["mimetype"].as_str().unwrap_or_default(), &name);
+            if !rave_chat::list_thumbnail(msgtype, content, heic) {
                 return None;
             }
-            crate::matrix::media::fetch_list_thumbnail(&found.client.client, msgtype, content, heic, THUMB_PX).await.ok().map(|(b, _)| b)
+            rave_chat::media::fetch_list_thumbnail(&found.client.client, msgtype, content, heic, THUMB_PX).await.ok().map(|(b, _)| b)
         }
         #[cfg(not(feature = "matrix"))]
         _ => None,
@@ -537,10 +537,10 @@ mod tests {
         const USER: &str = "cccccccccccccccccccccccccccccccc";
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().to_str().unwrap().to_string();
-        crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+        rave_db::user_data::provision_user_data(&dir, USER).unwrap();
         let db = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(60), 10));
         let (fits, too_wide) = (gray_png(AVATAR_PX * 3, AVATAR_PX * 2), gray_png(AVATAR_MAX_SIDE + 1, 1));
-        assert!(too_wide.len() < crate::contacts::vcard::MAX_PHOTO_BYTES, "stored as a photo");
+        assert!(too_wide.len() < rave_contacts::vcard::MAX_PHOTO_BYTES, "stored as a photo");
         db::pool::with_user_db(&db, USER, move |c| -> Result<(), db::DbError> {
             for (id, data) in [("fits", fits), ("too-wide", too_wide)] {
                 c.execute("INSERT INTO contacts (id, email, name, source, photo) VALUES (?1, ?1 || '@example.com', ?1, 'manual', 'v1')", [id])?;

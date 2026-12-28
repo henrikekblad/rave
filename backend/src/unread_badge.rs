@@ -108,6 +108,22 @@ pub async fn unread_with_rooms(pool: &crate::db::pool::DbPoolManager, user_hash:
     Ok((Unread { mail, chat }, rooms))
 }
 
+/// What pushes (rave-push) need of the server: the badge's count and the
+/// contact photo a mail sender has (`hosts::install_all` installs it).
+pub struct PushHost;
+
+impl rave_push::host::PushHost for PushHost {
+    fn sender_photo(&self, conn: &rusqlite::Connection, address: &str) -> Result<Option<String>, crate::db::DbError> {
+        crate::contacts::lookup::sender_photo(conn, address)
+    }
+    fn unread<'a>(&'a self, pool: &'a crate::db::pool::DbPoolManager, user: &'a str) -> futures::future::BoxFuture<'a, Result<u32, String>> {
+        Box::pin(async move { unread(pool, user).await.map(Unread::total) })
+    }
+    fn unread_with_rooms<'a>(&'a self, pool: &'a crate::db::pool::DbPoolManager, user: &'a str) -> futures::future::BoxFuture<'a, Result<rave_push::host::UnreadRooms, String>> {
+        Box::pin(async move { unread_with_rooms(pool, user).await.map(|(u, rooms)| (u.total(), rooms)) })
+    }
+}
+
 /// Unread chat messages as the Chat icon counts them, without networks and
 /// logins whose notifications are off (0 without chat).
 #[cfg(feature = "matrix")]

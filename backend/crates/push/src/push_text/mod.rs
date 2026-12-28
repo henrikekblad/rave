@@ -4,7 +4,7 @@
 //! binary (the server image has no frontend files).
 //!
 //! The language is the one the user picked under Settings → Appearance, else on
-//! "auto" the browser language last seen ([`crate::ocr::langs`]), else
+//! "auto" the browser language last seen (rave-search's `ocr::langs`), else
 //! English; it is cached per user and forgotten when either changes
 //! (`rave_core::lang`). A key a catalog lacks comes from English.
 
@@ -178,7 +178,7 @@ impl Texts {
         };
         match key {
             Some(k) => self.raw(k).to_string(),
-            None => crate::imap_utf7::decode(name),
+            None => rave_sieve::imap_utf7::decode(name),
         }
     }
 }
@@ -195,11 +195,11 @@ fn fill(template: &str, args: &[(&str, &str)]) -> String {
 /// A notice about the user's account ([`crate::web_push::WebPush::push_notice`]).
 pub enum Notice<'a> {
     /// A token, connection or app password was made (`kind`:
-    /// `crate::auth::app_tokens::kind`).
+    /// `rave_core::app_tokens::kind`).
     NewAccess { name: &'a str, kind: &'a str },
     /// One ends on `day` (a date in the user's zone).
     AccessEnds { name: &'a str, kind: &'a str, day: &'a str },
-    /// A webhook was turned off (`reason`: `crate::webhooks::reasons`).
+    /// A webhook was turned off (`reason`: `crate::reasons`).
     WebhookOff { name: &'a str, reason: &'a str },
 }
 
@@ -230,9 +230,9 @@ impl Notice<'_> {
             }
             Notice::WebhookOff { name, reason } => {
                 let key = match *reason {
-                    crate::webhooks::reasons::GONE => "webhook.gone",
-                    crate::webhooks::reasons::TOKEN_REVOKED => "webhook.tokenRevoked",
-                    crate::webhooks::reasons::TOKEN_EXPIRED => "webhook.tokenExpired",
+                    crate::reasons::GONE => "webhook.gone",
+                    crate::reasons::TOKEN_REVOKED => "webhook.tokenRevoked",
+                    crate::reasons::TOKEN_EXPIRED => "webhook.tokenExpired",
                     _ => "webhook.failing",
                 };
                 (tx.get("webhook.offTitle", &[("name", name)]), tx.get(key, &[]))
@@ -249,7 +249,7 @@ pub enum BoardNotice<'a> {
     Commented { by: &'a str, card: &'a str, preview: &'a str },
     Mentioned { by: &'a str, card: &'a str, preview: &'a str },
     /// A bundle of changes on the board.
-    Changes { board: &'a str, bundle: &'a crate::tasks::digest::Bundle },
+    Changes { board: &'a str, bundle: &'a rave_tasks::digest::Bundle },
 }
 
 impl BoardNotice<'_> {

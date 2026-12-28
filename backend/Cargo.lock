@@ -5193,7 +5193,6 @@ dependencies = [
  "flate2",
  "futures",
  "governor",
- "hkdf 0.12.4",
  "hmac 0.13.0",
  "html5ever 0.40.1",
  "http-body-util",
@@ -5234,6 +5233,7 @@ dependencies = [
  "rave-mcp",
  "rave-pgp",
  "rave-prefs",
+ "rave-push",
  "rave-search",
  "rave-sieve",
  "rave-smime",
@@ -5248,7 +5248,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1 0.10.6",
- "sha2 0.10.9",
  "sha2 0.11.3",
  "socket2",
  "tantivy",
@@ -5700,6 +5699,42 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "rave-push"
+version = "0.0.0"
+dependencies = [
+ "aes-gcm",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "hkdf 0.12.4",
+ "image",
+ "p256",
+ "rand 0.9.4",
+ "rave-calendar",
+ "rave-chat",
+ "rave-contacts",
+ "rave-core",
+ "rave-db",
+ "rave-decode",
+ "rave-files",
+ "rave-images",
+ "rave-mail",
+ "rave-sieve",
+ "rave-tasks",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
 ]
 
 [[package]]

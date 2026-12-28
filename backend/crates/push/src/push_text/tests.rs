@@ -113,7 +113,7 @@ fn notices_and_board_texts_in_the_users_language() {
     assert_eq!(title, "Ny åtkomst till din Rave: Laptop");
     assert!(body.starts_with("Ett nytt applösenord för Filer har skapats."), "{body}");
     assert!(body.contains("Inställningar → Appar och åtkomst"));
-    let (title, body) = Notice::WebhookOff { name: "CI", reason: crate::webhooks::reasons::GONE }.text(&Texts::EN);
+    let (title, body) = Notice::WebhookOff { name: "CI", reason: crate::reasons::GONE }.text(&Texts::EN);
     assert_eq!((title.as_str(), body.as_str()), ("Webhook CI was turned off", "The receiver said it is gone (410)."));
     let (title, body) = Notice::AccessEnds { name: "Bot", kind: "agent", day: "2027-01-05" }.text(&Texts::EN);
     assert_eq!(title, "Bot stops working on 2027-01-05");
@@ -134,14 +134,18 @@ async fn the_language_is_the_chosen_one_else_the_browsers_else_english() {
     let dir = tmp.path().to_str().unwrap().to_string();
     // Its own user: the cache is per process.
     let user = "c0ffee12";
-    crate::auth::user_data::provision_user_data(&dir, user).unwrap();
+    rave_db::user_data::provision_user_data(&dir, user).unwrap();
     let pool = Arc::new(db::pool::DbPoolManager::new(dir.clone(), 2, Duration::from_secs(600), 50));
     let server_db = db::server::ServerDb::open(&dir).unwrap();
 
     // "auto" and no browser seen: English.
     assert_eq!(lang_for(&pool, Some(&server_db), user).await, "en");
-    // The browser's language, once it is noted (which forgets the cached one).
-    crate::ocr::langs::note_browser_language(&server_db, user, "sv").await;
+    // The browser's language, once it is noted (which forgets the cached
+    // one), as rave-search's `ocr::langs::note_browser_language` notes it.
+    let key = rave_core::lang::meta_key(user);
+    let noted: Result<(), String> = db::server::with_server_db(&server_db, move |c| Ok(db::server::set_meta(c, &key, "sv")?)).await;
+    noted.unwrap();
+    forget(user);
     assert_eq!(lang_for(&pool, Some(&server_db), user).await, "sv");
     // A chosen language wins; changing it forgets the cached one.
     let change = db::display_preferences::UpdateDisplayPreferences { language: Some("de".into()), ..Default::default() };

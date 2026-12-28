@@ -81,10 +81,8 @@ mod shutdown;
 mod snooze;
 mod tasks;
 mod unread_badge;
-mod native_push;
-mod push_images;
-mod push_text;
-mod web_push;
+// Push notifications (rave-push): Web Push, the app's relay, pictures and texts.
+use rave_push::{native_push, push_images, push_text, web_push};
 mod webhooks;
 mod webdav;
 #[cfg(test)]
