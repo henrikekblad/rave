@@ -6,12 +6,16 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.29.0] – 2026-12-28
+
+Rave is now in Simplified Chinese, chat shows who is in a conversation and lets you invite people, and read, starred and answered can come back from your other accounts. With Gmail as your mail server, Delete and Archive now work, and messages show which trackers were blocked.
+
 ### Added
 
 - **Simplified Chinese.** The web app, push notifications and the Android app are now in 简体中文, and OCR reads Chinese scans. ([#180](https://github.com/henrikekblad/rave/pull/180))
 - **Chat members and invites.** See who is in a chat and invite people, in Matrix chats and in bridged groups whose network allows it. See [Chat](docs/chat.md#what-you-can-do).
-- **Read, starred and answered from connected accounts.** Off by default, per account: what you mark in Gmail's own app or webmail now shows in Rave too. Turn on both directions to keep them in step. See [Other accounts](docs/other-accounts.md#bring-read-starred-and-answered-here).
-- **Blocked trackers are shown.** A message says how many tracking images Rave removed, and from which services. ([#181](https://github.com/henrikekblad/rave/issues/181))
+- **Read, starred and answered from connected accounts.** Off by default, per account: what you mark in Gmail's own app or webmail now shows in Rave too. Turn on both directions to keep them in step. See [Other accounts](docs/other-accounts.md#bring-read-starred-and-answered-here). ([#176](https://github.com/henrikekblad/rave/issues/176))
+- **Blocked trackers are shown.** A message says how many tracking images Rave removed, and from which services. ([#181](https://github.com/henrikekblad/rave/issues/181), [#183](https://github.com/henrikekblad/rave/pull/183))
 
 ### Changed
 
@@ -38,6 +42,8 @@ version may change configuration or behaviour. Details of each change are in
 - **Repeating events with extra dates (RDATE) from other apps** lose them when the repetition is changed in Rave or imported from `.ics`. ([#190](https://github.com/henrikekblad/rave/issues/190))
 
 What Rave does not do on purpose is listed in [Limitations](docs/limitations.md), not here.
+
+Thanks to @wanzhao-ysy for Simplified Chinese and the blocked trackers (#180, #183), @turnipy for asking for flags both ways (#176), @jdwrhodes for notes in agent tokens (#182), @Slugger for the Spam and menu reports (#184, #185), and everyone else who opened issues.
 
 ## [0.28.0] – 2026-12-27
 

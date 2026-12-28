@@ -1,6 +1,6 @@
 [package]
 name = "rav-email-server"
-version = "0.28.0"
+version = "0.29.0"
 edition = "2024"
 
 # The server and the crates split out of it (crates/*, docs/development.md,
