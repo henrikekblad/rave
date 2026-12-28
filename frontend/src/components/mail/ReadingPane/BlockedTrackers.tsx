@@ -20,7 +20,8 @@ function byHost(trackers: BlockedTracker[]): Map<string, BlockedTracker[]> {
 
 /**
  * On the From line when the image proxy removed tracking images from the
- * message: how many, and their addresses on click. The addresses are text,
+ * message: how many (on phones only the icon, which leaves room for the date),
+ * and their addresses on click. The addresses are text,
  * never links: opening one would tell the sender what the proxy kept back.
  */
 export function BlockedTrackersMark({ trackers }: { trackers: BlockedTracker[] | undefined }) {
@@ -40,7 +41,7 @@ export function BlockedTrackersMark({ trackers }: { trackers: BlockedTracker[] |
           className="flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-md px-1 text-xs text-muted-foreground tabular-nums hover:bg-accent active:bg-accent/70"
         >
           <EyeOff className="size-4" />
-          {trackers.length}
+          <span className="hidden sm:inline">{trackers.length}</span>
         </button>
       </Popover.Trigger>
       <Popover.Portal>
