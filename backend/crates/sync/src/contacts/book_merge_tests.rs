@@ -1,5 +1,5 @@
 //! Linking with writes to the address books against the in-process fakes of
-//! a CardDAV server ((`rave_sync::contacts::fake_carddav`)) and Google's People API
+//! a CardDAV server ([`super::fake_carddav`]) and Google's People API
 //! ([`super::google::tests`]): fill in both, move into one book,
 //! read-only books, a partial run finished, and undo of each.
 
@@ -22,7 +22,7 @@ use crate::db;
 use crate::db::contacts::{Contact, Entry};
 use crate::calendar::google::GoogleCalendar;
 use crate::calendar::http::{CalendarHttp, PrivateHosts};
-use rave_sync::contacts::fake_carddav as dav_fake;
+use crate::contacts::fake_carddav as dav_fake;
 use crate::contacts::google::tests as google_fake;
 use crate::contacts::google::{GoogleContacts, Photos};
 use crate::db::contacts::Kind;
@@ -131,7 +131,10 @@ impl Fx {
     }
 
     pub(super) async fn sync_dav(&self, id: i64) {
-        self.svc.sync_once(USER, id).await.unwrap();
+        assert!(self.svc.claim(USER, id));
+        let r = self.svc.sync_claimed(USER, id).await;
+        self.svc.release(USER, id);
+        r.unwrap();
     }
 
     pub(super) async fn db<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> T {

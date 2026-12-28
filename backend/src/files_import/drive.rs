@@ -47,7 +47,8 @@ use crate::files::db::{self as fdb, FilesError, OnExisting};
 pub const API: &str = "https://www.googleapis.com/drive/v3";
 /// The Drive API in the Cloud console (enabling it).
 pub const DRIVE_SERVICE: &str = "drive.googleapis.com";
-pub use crate::calendar::google::DRIVE_SCOPE;
+/// Whether a grant holds Google Drive's scope (rave-sync's Google accounts), at its old path.
+pub use crate::calendar::google::has_drive_scope;
 
 const PAGE_SIZE: u32 = 1000;
 const LIST_FIELDS: &str = "nextPageToken,files(id,name,mimeType,parents,size,md5Checksum,modifiedTime)";
@@ -58,10 +59,6 @@ const BATCH: u32 = 50;
 pub const MAX_TRIES: i64 = 5;
 /// Levels of folders followed up to My Drive (a cycle stops there).
 const MAX_LEVELS: usize = 200;
-
-pub fn has_drive_scope(scopes: Option<&str>) -> bool {
-    scopes.is_some_and(|s| s.split_whitespace().any(|x| x == DRIVE_SCOPE))
-}
 
 const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 

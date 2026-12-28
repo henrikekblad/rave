@@ -4,15 +4,26 @@
 //! The server re-exports them as `crate::contacts::*`.
 
 pub mod address_books;
-mod books;
+pub mod books;
 pub mod carddav;
+pub mod google;
+pub mod lookup;
+pub mod write;
 
-/// A fake CardDAV server, for this crate's tests and the server's.
-#[cfg(any(test, feature = "test-support"))]
+/// A fake CardDAV server, for this crate's tests.
+#[cfg(test)]
 pub mod fake_carddav;
 
 /// vCards (rave-contacts), as `crate::contacts::vcard` like in the server.
 pub(crate) use rave_contacts::vcard;
-/// Linked people and duplicates (rave-contacts), for the tests, as in the server.
+/// Linked people (rave-contacts), as `crate::contacts::people` like in the server.
+pub(crate) use rave_contacts::people;
+/// Duplicates, merges and links between books (rave-contacts), for the tests, as in the server.
 #[cfg(test)]
-pub(crate) use rave_contacts::{duplicates, people};
+pub(crate) use rave_contacts::{book_merge, duplicates, merge};
+
+/// Linking with writes to the books, against the fakes of a CardDAV server
+/// and of Google's People API.
+#[cfg(test)]
+#[path = "book_merge_tests.rs"]
+mod book_merge_tests;

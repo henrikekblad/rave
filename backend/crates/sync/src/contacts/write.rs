@@ -1,5 +1,5 @@
 //! Saving and deleting a contact, for the web's contact form
-//! (`routes::contacts`) and AI agents (`crate::mcp`): a contact of an address
+//! (the server's `routes::contacts`) and AI agents (rave-mcp): a contact of an address
 //! book (CardDAV, Google) is written to its server first, and a clash with a
 //! change made there is a conflict.
 
@@ -293,14 +293,14 @@ pub async fn save_contact(
 }
 
 /// Who keeps the address book `book`.
-pub(crate) async fn owner_of(pool: &db::pool::DbPoolManager, user: &str, book: Option<i64>) -> Result<Option<BookOwner>, AppError> {
+pub async fn owner_of(pool: &db::pool::DbPoolManager, user: &str, book: Option<i64>) -> Result<Option<BookOwner>, AppError> {
     let Some(book) = book else { return Ok(None) };
     db::pool::with_user_db(pool, user, move |c| crate::contacts::address_books::book_owner(c, book))
         .await
         .map_err(|e| AppError::InternalError(format!("Database error: {e}")))
 }
 
-pub(crate) fn google_contacts() -> Result<crate::contacts::google::GoogleContacts<'static>, AppError> {
+pub fn google_contacts() -> Result<crate::contacts::google::GoogleContacts<'static>, AppError> {
     crate::calendar::google::global()
         .map(|g| crate::contacts::google::GoogleContacts::new(g))
         .ok_or_else(|| AppError::ServiceUnavailable("Google is not set up on this server".to_string()))
@@ -308,7 +308,7 @@ pub(crate) fn google_contacts() -> Result<crate::contacts::google::GoogleContact
 
 /// Store what stays in Rave only (the favourite mark) of a contact the
 /// address book's server has written.
-pub(crate) async fn save_local(pool: &db::pool::DbPoolManager, user: &str, contact: Contact) -> Result<Contact, AppError> {
+pub async fn save_local(pool: &db::pool::DbPoolManager, user: &str, contact: Contact) -> Result<Contact, AppError> {
     let contact = db::pool::with_user_db(pool, user, move |conn| {
         conn.execute("UPDATE contacts SET is_favorite = ?2 WHERE id = ?1", rusqlite::params![contact.id, contact.is_favorite])
             .map_err(|e| e.to_string())?;
@@ -320,7 +320,7 @@ pub(crate) async fn save_local(pool: &db::pool::DbPoolManager, user: &str, conta
 }
 
 /// A write to an address book that did not happen, as an API error.
-pub(crate) fn contact_refusal(e: crate::calendar::caldav_accounts::edit::EditError) -> AppError {
+pub fn contact_refusal(e: crate::calendar::caldav_accounts::edit::EditError) -> AppError {
     use crate::calendar::caldav_accounts::edit::EditError;
     match e {
         EditError::NotFound => AppError::NotFound("Contact or address book not found".to_string()),

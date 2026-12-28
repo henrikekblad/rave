@@ -34,6 +34,11 @@ pub use crate::db::google::{CALENDAR_SCOPE, CONTACTS_SCOPE, DRIVE_SCOPE, MAIL_SC
 // accounts' sign-in in rave-fetch uses too), at their old paths.
 pub use crate::db::google::{Extra, Features, Grant};
 
+/// Whether a grant's scopes hold Google Drive's (Files → Import).
+pub fn has_drive_scope(scopes: Option<&str>) -> bool {
+    scopes.is_some_and(|s| s.split_whitespace().any(|x| x == DRIVE_SCOPE))
+}
+
 /// The scopes `held` with those of `granted` added, each once (`held`
 /// NULL: an account connected before scopes were kept, for the calendar).
 /// Only for a grant whose scopes Google did not list: what was asked for is
@@ -79,7 +84,7 @@ impl ReturnTo {
 }
 
 /// How a connect was started: in the Android app (`app`, see
-/// `crate::routes::oauth_bounce`) and where to return to.
+/// the server's `routes::oauth_bounce`) and where to return to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Flow {
     pub app: bool,
@@ -146,7 +151,7 @@ pub fn init(config: &crate::config::AppConfig) -> Result<(), String> {
     ) else {
         return Ok(());
     };
-    let key = crate::link_proxy::load_or_create_key_file(&config.data_dir, "google_token.key")?;
+    let key = rave_core::key_file::load_or_create_key_file(&config.data_dir, "google_token.key")?;
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .build()
@@ -201,7 +206,7 @@ impl GoogleCalendar {
     /// [`cookie_value`]): an intercepted code cannot be exchanged without it.
     ///
     /// `flow.app`: started in the Android app, so a callback without the
-    /// cookie is bounced to the app (see `crate::routes::oauth_bounce`);
+    /// cookie is bounced to the app (see the server's `routes::oauth_bounce`);
     /// `flow.to`: where the browser returns to afterwards. Both, and what is
     /// asked for, travel in the sealed `state`.
     #[cfg(test)]
@@ -315,9 +320,9 @@ impl GoogleCalendar {
         &self.http
     }
 
-    /// A service against a local server (tests of other modules).
-    #[cfg(test)]
-    pub(crate) fn for_tests(api: &str) -> GoogleCalendar {
+    /// A service against a local server (tests of other modules and the server's).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn for_tests(api: &str) -> GoogleCalendar {
         GoogleCalendar {
             client_id: "id".into(),
             client_secret: "secret".into(),
@@ -728,7 +733,7 @@ pub fn list_accounts(conn: &Connection) -> DbResult<Vec<AccountView>> {
                     tasks: Default::default(),
                     contacts_scope: crate::contacts::google::has_contacts_scope(r.get::<_, Option<String>>(3)?.as_deref()),
                     contacts: Default::default(),
-                    drive_scope: crate::files_import::drive::has_drive_scope(r.get::<_, Option<String>>(3)?.as_deref()),
+                    drive_scope: has_drive_scope(r.get::<_, Option<String>>(3)?.as_deref()),
                     calendar_scope: has_calendar_scope(r.get::<_, Option<String>>(3)?.as_deref()),
                     calendar: r.get::<_, i64>(4)? != 0,
                     needs_sign_in: r.get::<_, i64>(5)? == REFUSED,
@@ -985,7 +990,7 @@ impl GoogleCalendar {
     }
 
     /// A valid access token for an account, renewed if it has expired.
-    pub(crate) async fn access_token(&self, pool: &db::pool::DbPoolManager, user_hash: &str, account_id: i64) -> Result<String, String> {
+    pub async fn access_token(&self, pool: &db::pool::DbPoolManager, user_hash: &str, account_id: i64) -> Result<String, String> {
         let (sealed, access, expires): (Vec<u8>, Option<String>, i64) = db::pool::with_user_db(pool, user_hash, move |conn| {
             conn.query_row(
                 "SELECT refresh_token_enc, access_token, access_expires FROM google_accounts WHERE id = ?1",

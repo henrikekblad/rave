@@ -164,7 +164,7 @@ pub fn disabled_url(message: &str) -> Option<String> {
     safe_console_url(url.trim())
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 /// Google's answer when the Tasks API is off in the client's project.
 pub const DISABLED_ANSWER: &str = r#"{"error":{"code":403,"message":"Google Tasks API has not been used in project 123456789012 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/tasks.googleapis.com/overview?project=123456789012 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"SERVICE_DISABLED","domain":"googleapis.com","metadata":{"service":"tasks.googleapis.com","activationUrl":"https://console.developers.google.com/apis/api/tasks.googleapis.com/overview?project=123456789012","consumer":"projects/123456789012","serviceTitle":"Google Tasks API","containerInfo":"123456789012"}},{"@type":"type.googleapis.com/google.rpc.LocalizedMessage","locale":"en-US","message":"Google Tasks API has not been used in project 123456789012 before or it is disabled."},{"@type":"type.googleapis.com/google.rpc.Help","links":[{"description":"Google developers console API activation","url":"https://console.developers.google.com/apis/api/tasks.googleapis.com/overview?project=123456789012"}]}]}}"#;
 

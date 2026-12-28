@@ -1,8 +1,7 @@
 //! A fake CardDAV server (with a calendar home too) in this process, at
 //! `127.0.0.1` (allowlisted by the tests): discovery through the principal,
 //! one address book with three cards, conditional writes, and switches for
-//! refusals and lost answers. For this crate's tests and the server's
-//! (feature `test-support`).
+//! refusals and lost answers. For this crate's tests.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

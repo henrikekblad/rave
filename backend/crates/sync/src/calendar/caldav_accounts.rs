@@ -942,16 +942,6 @@ impl CalDavAccounts {
         self.running.lock().unwrap().remove(&(user.to_string(), id));
     }
 
-    /// One sync of the account now, claimed and released as the scheduler
-    /// does (for the server's tests; panics when it is running already).
-    #[cfg(feature = "test-support")]
-    pub async fn sync_once(&self, user: &str, id: i64) -> Result<(), String> {
-        assert!(self.claim(user, id));
-        let r = self.sync_claimed(user, id).await;
-        self.release(user, id);
-        r
-    }
-
     /// "Refresh now": at once, at most once a minute. `Err`: busy.
     #[allow(clippy::result_unit_err)] // `Err(())`: busy, nothing more to say (as before the crate split).
     pub async fn refresh_now(self: &Arc<Self>, user: &str, id: i64) -> Result<Result<(), String>, ()> {

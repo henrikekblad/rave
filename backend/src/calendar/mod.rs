@@ -1,9 +1,6 @@
 pub mod errors;
 pub mod events;
 pub mod freebusy;
-pub mod google;
-pub mod graph;
-pub mod graph_accounts;
 /// The guarded HTTP client for calendar sources (rave-core), at its old path.
 pub use rave_core::http;
 pub mod invite;
@@ -17,9 +14,9 @@ pub use rave_calendar::store;
 // what an event's link may be: rave-calendar (crates/calendar), at their old paths.
 pub use rave_calendar::{ical_edit, ics, safe_link, tz};
 
-// CalDAV accounts and ICS subscriptions: rave-sync (crates/sync), at their
-// old paths.
-pub use rave_sync::calendar::{caldav_accounts, subscriptions};
+// CalDAV, Google and Microsoft accounts and ICS subscriptions: rave-sync
+// (crates/sync), at their old paths.
+pub use rave_sync::calendar::{caldav_accounts, google, graph_accounts, subscriptions};
 
 /// Tells the user's open Rave (every device) that own calendars changed,
 /// and every member of those of them shared with others: the calendar view

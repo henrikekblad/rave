@@ -6,12 +6,10 @@
 //! links, the shared boards' projection and outbox, comments, what others
 //! changed, the digests, the activity log and the webhooks' notes, and
 //! creating, changing, moving and deleting a task in whichever kind of list
-//! it is. The server keeps:
-//!
-//! - [`google`]: Google Tasks lists, which the crate writes through
-//!   (`GoogleTasksApi`). CalDAV task lists (`CalDavTasks`) are `rave-sync`'s
-//!   (crates/sync, `tasks::caldav`). [`install_backends`] installs both from
-//!   `hosts::install_all`.
+//! it is. Google Tasks lists ([`google`], rave-tasks' `GoogleTasksApi`) and
+//! CalDAV task lists (`CalDavTasks`) are `rave-sync`'s (crates/sync,
+//! `tasks::{google, caldav}`), re-exported here; [`install_backends`]
+//! installs both from `hosts::install_all`.
 //!
 //! Tasks, boards and comments as the web and AI agents change and read them,
 //! with the API's errors ([`ops`]), and the routes are `rave-boards`
@@ -20,54 +18,14 @@
 
 pub use rave_tasks::*;
 
-pub mod google;
+/// Google Tasks lists (rave-sync), at their old path; [`install_backends`]
+/// installs them and CalDAV's as rave-tasks' backends.
+pub use rave_sync::tasks::{google, install_backends};
 pub use rave_boards::ops;
 
 use futures::future::BoxFuture;
 
 use crate::db;
-use store::{RemoteRef, Stored};
-use vtodo::{Patch, Todo};
-
-/// Google Tasks, written as `tasks::google` does.
-impl GoogleTasksApi for google::GoogleTasks<'_> {
-    fn create<'a>(&'a self, pool: &'a db::pool::DbPoolManager, user: &'a str, account: i64, list: &'a str, todo: &'a Todo) -> BoxFuture<'a, Result<(RemoteRef, String, Todo, String), TaskError>> {
-        Box::pin(google::GoogleTasks::create(self, pool, user, account, list, todo))
-    }
-
-    fn update<'a>(&'a self, pool: &'a db::pool::DbPoolManager, user: &'a str, s: &'a Stored, patch: &'a Patch) -> BoxFuture<'a, Result<(RemoteRef, String, Todo, String), TaskError>> {
-        Box::pin(google::GoogleTasks::update(self, pool, user, s, patch))
-    }
-
-    fn delete<'a>(&'a self, pool: &'a db::pool::DbPoolManager, user: &'a str, s: &'a Stored) -> BoxFuture<'a, Result<(), TaskError>> {
-        Box::pin(google::GoogleTasks::delete(self, pool, user, s))
-    }
-}
-
-/// The server's CalDAV accounts and Google, as they are set up.
-fn backends() -> Backends<'static> {
-    Backends {
-        caldav: crate::calendar::caldav_accounts::global().map(|a| a.as_ref() as &dyn CalDavTasks),
-        google: crate::calendar::google::global().map(|g| Box::new(google::GoogleTasks::new(g)) as Box<dyn GoogleTasksApi>),
-    }
-}
-
-/// `Backends::global` from now on finds the server's CalDAV accounts and
-/// Google, whichever is set up (`hosts::install_all`).
-pub fn install_backends() {
-    rave_tasks::set_backends(backends);
-}
-
-/// Google Tasks switched on and off, as `tasks::google` does (rave-boards' routes).
-impl rave_boards::host::GoogleSwitch for google::GoogleTasks<'static> {
-    fn set_enabled<'a>(&'a self, pool: &'a db::pool::DbPoolManager, user: &'a str, account: i64, on: bool, keep: bool) -> BoxFuture<'a, Result<bool, TaskError>> {
-        Box::pin(google::GoogleTasks::set_enabled(self, pool, user, account, on, keep))
-    }
-
-    fn set_list<'a>(&'a self, pool: &'a db::pool::DbPoolManager, user: &'a str, account: i64, list: i64, on: bool, keep: bool) -> BoxFuture<'a, Result<bool, TaskError>> {
-        Box::pin(google::GoogleTasks::set_list(self, pool, user, account, list, on, keep))
-    }
-}
 
 /// The server's side of rave-boards (installed by `hosts::install_all`): who
 /// may read a mail folder, Google, the event bus, the chat routes' log.

@@ -303,7 +303,8 @@ rave-images = { workspace = true, features = ["test-support"] }
 rave-search = { workspace = true, features = ["test-support"] }
 # Other MCP limits (`McpState::with_limits`).
 rave-mcp = { workspace = true, features = ["test-support"] }
-# A fake CardDAV server (rave-sync's `fake_carddav`).
+# Google against a local server and its "API off" answer (rave-sync's
+# `GoogleCalendar::for_tests`, `api_error::DISABLED_ANSWER`).
 rave-sync = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single

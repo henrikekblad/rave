@@ -5,7 +5,7 @@ name = "rave-sync"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Rave's calendar, contact and task accounts at other servers: WebDAV for CalDAV and CardDAV, CalDAV accounts and their calendars, ICS subscriptions, address books, CalDAV task lists, and their routes"
+description = "Rave's calendar, contact and task accounts at other servers: WebDAV for CalDAV and CardDAV, CalDAV accounts and their calendars, ICS subscriptions, address books, CalDAV task lists, Google accounts (calendars, contacts, tasks), Microsoft calendars (Graph), the contact form's writes and lookups, and their routes"
 
 [lib]
 # Tests here run with `cargo test` in backend/ (the workspace).
@@ -28,6 +28,13 @@ rave-tasks = { workspace = true }
 rave-mail = { workspace = true }
 # XML text escaped as WebDAV's (crates/files).
 rave-files = { workspace = true }
+# Microsoft accounts' tokens (fetch accounts' OAuth sign-in) and whether
+# Google's sign-in is offered (crates/fetch).
+rave-fetch = { workspace = true }
+# Google Contacts' photos through the image proxy (crates/images).
+rave-images = { workspace = true }
+# Google refresh tokens sealed with the server's key (google_token.key).
+aes-gcm = "0.10"
 axum = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }
@@ -40,6 +47,7 @@ roxmltree = { workspace = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true }
@@ -49,8 +57,12 @@ uuid = { workspace = true }
 # A migrated user database per test (`db::pool::open_test_db`).
 rave-db = { workspace = true, features = ["test-support"] }
 rave-tasks = { workspace = true, features = ["test-support"] }
+# A fake fetch service for Microsoft accounts' tokens (`fetch::fake`).
+rave-fetch = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
 
 [features]
-# For the server's tests: a fake CardDAV server (`fake_carddav`).
+# For the server's tests: a Google service against a local server
+# (`GoogleCalendar::for_tests`) and Google's answer for an API that is off
+# (`api_error::DISABLED_ANSWER`).
 test-support = []

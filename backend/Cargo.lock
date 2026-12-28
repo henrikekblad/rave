@@ -5801,6 +5801,7 @@ dependencies = [
 name = "rave-sync"
 version = "0.0.0"
 dependencies = [
+ "aes-gcm",
  "axum",
  "base64 0.22.1",
  "chrono",
@@ -5812,7 +5813,9 @@ dependencies = [
  "rave-contacts",
  "rave-core",
  "rave-db",
+ "rave-fetch",
  "rave-files",
+ "rave-images",
  "rave-mail",
  "rave-tasks",
  "reqwest 0.12.28",
@@ -5820,6 +5823,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tracing",

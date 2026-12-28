@@ -54,7 +54,7 @@ pub fn has_tasks_scope(scopes: Option<&str>) -> bool {
 
 /// A Google account's tasks as Settings shows them (rave-boards, which the
 /// routes take it from).
-pub use rave_boards::host::GoogleTasksView;
+pub use rave_tasks::GoogleTasksView;
 
 pub fn view(conn: &Connection, account: i64) -> DbResult<GoogleTasksView> {
     let Some((mut v, refused)) = conn

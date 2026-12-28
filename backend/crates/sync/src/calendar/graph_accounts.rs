@@ -637,6 +637,7 @@ impl GraphAccounts {
     }
 
     /// "Sync now": at once, at most once a minute. `Err`: busy.
+    #[allow(clippy::result_unit_err)] // `Err(())`: busy, nothing more to say (as before the crate split).
     pub async fn refresh_now(self: &Arc<Self>, user: &str, id: i64) -> Result<Result<(), String>, ()> {
         {
             let mut manual = self.manual.lock().unwrap();

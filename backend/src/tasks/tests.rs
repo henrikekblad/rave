@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::*;
-use vtodo::{DueInput, MailLink};
+use vtodo::{DueInput, MailLink, Patch, Todo};
 
 const USER: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 

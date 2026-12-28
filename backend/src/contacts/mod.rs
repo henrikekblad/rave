@@ -22,22 +22,14 @@
 //! `vcard`, `csv`, `duplicates`, `merge`, `people`, `book_merge`,
 //! `chat_suggest`, what `address_books` keeps and the dispatch of `books`
 //! are `rave-contacts` (crates/contacts), re-exported here. CardDAV
-//! (`carddav`) and the address books' sync (`address_books`) are
-//! `rave-sync` (crates/sync), re-exported here too; Google's People API and
-//! the writes of the contact form and of AI agents stay in the server.
-
-pub mod books;
-pub mod google;
-pub mod lookup;
-pub mod write;
+//! (`carddav`), the address books' sync (`address_books`), the writes to
+//! the books with the services set up (`books`), Google's People API
+//! (`google`), the writes of the contact form and of AI agents (`write`) and
+//! the lookups (`lookup`) are `rave-sync` (crates/sync), re-exported here too.
 
 pub use rave_contacts::{book_merge, chat_suggest, csv, duplicates, merge, people, vcard};
 
-/// An account's address books (rave-sync), at their old path.
-pub use rave_sync::contacts::address_books;
-
-/// Linking with writes to the books, against the fakes of a CardDAV server
-/// and of Google's People API (the server's clients).
-#[cfg(test)]
-#[path = "book_merge_tests.rs"]
-mod book_merge_tests;
+/// An account's address books, the writes to a contact's book, Google
+/// Contacts, the contact form's and agents' saves and the lookups
+/// (rave-sync), at their old paths.
+pub use rave_sync::contacts::{address_books, books, google, lookup, write};

@@ -1,6 +1,6 @@
 //! Finding contacts: the Contacts list and address autocomplete. Here for
 //! every caller: the web (`routes::contacts`, `routes::search_all`) and AI
-//! agents (`crate::mcp`'s `lookup_contact`).
+//! agents (the server's MCP tool `lookup_contact`).
 
 use std::sync::Arc;
 
