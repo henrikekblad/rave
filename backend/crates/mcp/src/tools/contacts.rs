@@ -1,5 +1,5 @@
 //! Contact tools (`contacts.read`, `contacts.write`): they save through
-//! `crate::contacts::write`, as the web's contact form does, so a contact of an address book (CardDAV, Google) is written to
+//! rave-sync's `contacts::write`, as the web's contact form does, so a contact of an address book (CardDAV, Google) is written to
 //! its server first and a clash with a change made there is a conflict, as
 //! in the web's contact form. Contact details come from other people's
 //! cards and address books: results are wrapped as untrusted data.

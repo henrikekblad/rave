@@ -5,7 +5,7 @@ name = "rave-mcp"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Rave's MCP server for AI agents: the protocol, tokens and limits, the audit log, OAuth for MCP clients, the tool registry, and the tools of the tasks, boards, chat and keyboard shortcuts"
+description = "Rave's MCP server for AI agents: the protocol, tokens and limits, the audit log, OAuth for MCP clients, the tool registry, and the tools of the tasks, boards, contacts, chat and keyboard shortcuts"
 
 [lib]
 # Tests here run with `cargo test` in backend/ (the workspace).
@@ -29,8 +29,11 @@ rave-boards = { workspace = true }
 rave-chat = { workspace = true }
 # Chat search (crates/search, feature `matrix`).
 rave-search = { workspace = true }
-# A read-only calendar's error code (crates/sync).
+# A read-only calendar's error code, address books and the contact form's
+# writes (crates/sync).
 rave-sync = { workspace = true }
+# vCards and contact merges (crates/contacts).
+rave-contacts = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }

@@ -55,6 +55,7 @@ mod board;
 #[cfg(feature = "matrix")]
 mod chat;
 mod comments;
+mod contacts;
 mod marks;
 mod shortcuts;
 mod tasks;
@@ -241,6 +242,11 @@ pub static TOOLS: &[ToolDef] = &[
     comments::LIST_TASK_COMMENTS,
     comments::LIST_BOARD_ACTIVITY,
     comments::ADD_TASK_COMMENT,
+    contacts::SEARCH_CONTACTS,
+    contacts::GET_CONTACT,
+    contacts::CREATE_CONTACT,
+    contacts::UPDATE_CONTACT,
+    contacts::DELETE_CONTACT,
     shortcuts::LIST_SHORTCUTS,
     #[cfg(feature = "matrix")]
     chat::LIST_ROOMS,

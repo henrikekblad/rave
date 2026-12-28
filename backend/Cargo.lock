@@ -5653,6 +5653,7 @@ dependencies = [
  "rave-app",
  "rave-boards",
  "rave-chat",
+ "rave-contacts",
  "rave-core",
  "rave-db",
  "rave-mail",
