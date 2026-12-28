@@ -345,7 +345,7 @@ pub(super) struct SearchArgs {
 pub(super) async fn search_files(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, ToolError> {
     let limit = a.limit.unwrap_or(20).clamp(1, MAX_SEARCH);
     let offset = a.offset.unwrap_or(0);
-    let found = outcome(crate::files::ops::search(&ctx.services.base(), &ctx.session, &a.query, Some(offset), Some(limit)).await).await?;
+    let found = outcome(crate::files::ops::search(&ctx.services, &ctx.session, &a.query, Some(offset), Some(limit)).await).await?;
     let items: Vec<Value> = found
         .items
         .iter()

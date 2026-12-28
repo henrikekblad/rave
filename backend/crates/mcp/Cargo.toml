@@ -5,7 +5,7 @@ name = "rave-mcp"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Rave's MCP server for AI agents: the protocol, tokens and limits, the audit log, OAuth for MCP clients, the tool registry, and the tools of the tasks, boards, contacts, chat and keyboard shortcuts"
+description = "Rave's MCP server for AI agents: the protocol, tokens and limits, the audit log, OAuth for MCP clients, the tool registry, and the tools of the tasks, boards, contacts, calendar, Files, chat and keyboard shortcuts"
 
 [lib]
 # Tests here run with `cargo test` in backend/ (the workspace).
@@ -39,6 +39,8 @@ rave-calendar = { workspace = true }
 # The calendar's events, where they live, and who tells their guests
 # (crates/calendar-app).
 rave-calendar-app = { workspace = true }
+# The Files tools: a user's files, their text and document fields (crates/files-app).
+rave-files-app = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }

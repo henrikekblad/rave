@@ -141,7 +141,7 @@ pub(super) struct FolderArgs {
 
 pub(super) async fn create_folder(ctx: &ToolCtx, a: FolderArgs) -> Result<ToolOutput, ToolError> {
     check_name(&a.name)?;
-    let f = outcome(ops::create_folder(&ctx.services.base(), &ctx.session, a.parent_id, &a.name).await).await?;
+    let f = outcome(ops::create_folder(&ctx.services, &ctx.session, a.parent_id, &a.name).await).await?;
     Ok(done("Folder created:", &f))
 }
 
@@ -204,7 +204,7 @@ pub(super) async fn create_text_file(ctx: &ToolCtx, a: TextFileArgs) -> Result<T
         )
     })?;
     let by = format!("mcp:{}", ctx.token.id);
-    let f = outcome(ops::save_agent_file(&ctx.services.base(), &ctx.session, a.folder_id, &a.name, mime, a.text.into_bytes(), by).await).await?;
+    let f = outcome(ops::save_agent_file(&ctx.services, &ctx.session, a.folder_id, &a.name, mime, a.text.into_bytes(), by).await).await?;
     let summary = if f.name == a.name.trim() { "File saved:" } else { "File saved (the name was taken, so it got a new one):" };
     Ok(done(summary, &f))
 }
@@ -235,7 +235,7 @@ pub(super) async fn move_file(ctx: &ToolCtx, a: MoveArgs) -> Result<ToolOutput, 
     // Moving something in the trash would bring it back by the side door.
     let id = a.file_id;
     files_db(ctx, move |c| fdb::get_live(c, id)).await?;
-    let f = outcome(ops::rename_move(&ctx.services.base(), &ctx.session, id, a.name, a.folder_id).await).await?;
+    let f = outcome(ops::rename_move(&ctx.services, &ctx.session, id, a.name, a.folder_id).await).await?;
     Ok(done("Moved:", &f))
 }
 
@@ -275,7 +275,7 @@ pub(super) async fn file_tags(ctx: &ToolCtx, a: TagArgs, add: bool) -> Result<To
     ids.dedup();
     let mut last = None;
     for tag in ids {
-        last = Some(outcome(ops::set_tag(&ctx.services.base(), &ctx.session, id, tag, add).await).await?);
+        last = Some(outcome(ops::set_tag(&ctx.services, &ctx.session, id, tag, add).await).await?);
     }
     let last = last.ok_or_else(|| ToolError::from(format!("Give 1 to {MAX_TAGS} tags")))?;
     Ok(done(if add { "Tagged:" } else { "Untagged:" }, &last))

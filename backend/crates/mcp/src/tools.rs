@@ -58,6 +58,9 @@ mod chat;
 mod comments;
 mod contacts;
 mod events;
+mod files;
+mod files_docs;
+mod files_write;
 mod marks;
 mod shortcuts;
 mod tasks;
@@ -256,6 +259,18 @@ pub static TOOLS: &[ToolDef] = &[
     contacts::UPDATE_CONTACT,
     contacts::DELETE_CONTACT,
     shortcuts::LIST_SHORTCUTS,
+    files::LIST,
+    files::SEARCH,
+    files::GET,
+    files::READ_TEXT,
+    files::CONTENT,
+    files_docs::GET,
+    files_write::CREATE_FOLDER,
+    files_write::CREATE_TEXT_FILE,
+    files_write::MOVE_FILE,
+    files_write::ADD_TAGS,
+    files_write::REMOVE_TAGS,
+    files_docs::SET,
     #[cfg(feature = "matrix")]
     chat::LIST_ROOMS,
     #[cfg(feature = "matrix")]

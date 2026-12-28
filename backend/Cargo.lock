@@ -5738,6 +5738,7 @@ dependencies = [
  "rave-contacts",
  "rave-core",
  "rave-db",
+ "rave-files-app",
  "rave-mail",
  "rave-search",
  "rave-sync",

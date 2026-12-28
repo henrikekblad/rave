@@ -31,9 +31,9 @@
 //!
 //! This crate (#241) holds the protocol, the tokens' checks, the limits, the
 //! audit log, OAuth and the tool registry ([`tools`]), with the tools of the
-//! domains that live in crates (tasks and boards, contacts, chat, keyboard
-//! shortcuts). The server registers its own tools (mail, and for now
-//! calendar, Files and notes) with [`tools::install_server_tools`]; they run
+//! domains that live in crates (tasks and boards, contacts, calendar,
+//! Files, chat, keyboard shortcuts). The server registers its own tools
+//! (mail with answering an invitation, and for now notes and settings) with [`tools::install_server_tools`]; they run
 //! through the same checks ([`run_checked`]). What the protocol needs of
 //! the server goes through [`host::McpHost`]. The server re-exports this
 //! crate as `crate::mcp`.
@@ -70,6 +70,10 @@ pub(crate) mod contacts {
     pub use rave_contacts::{merge, vcard};
     pub use rave_sync::contacts::{address_books, write};
 }
+/// Files (rave-files-app), as `crate::files` in the server.
+pub(crate) use rave_files_app::files;
+/// Files' index (rave-search), as `crate::search` in the server.
+pub(crate) use rave_search as search;
 /// The tasks and boards (rave-tasks, rave-boards), as `crate::tasks` in the server.
 pub(crate) mod tasks {
     pub use rave_boards::ops;

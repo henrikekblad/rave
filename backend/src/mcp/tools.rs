@@ -1,6 +1,6 @@
 //! The server's MCP tools: mail (with answering an invitation mail), and
-//! for now Files, notes and settings (their domains are still in the
-//! server). rave-mcp's
+//! for now notes and settings (their domains are still in the server).
+//! rave-mcp's
 //! `tools` is the core every tool goes through (the registry and its order,
 //! the limits, the untrusted-data wrapper, a route's answer), re-exported
 //! here; [`SERVER_TOOLS`] is registered into it (`super::install_host`), so
@@ -54,9 +54,6 @@ macro_rules! run {
 mod attachments;
 mod draft_parts;
 mod events;
-mod files;
-mod files_docs;
-mod files_write;
 mod filters;
 mod mail_draft;
 mod mail_organize;
@@ -104,18 +101,6 @@ pub static SERVER_TOOLS: &[ToolDef] = &[
     filters::CREATE,
     filters::UPDATE,
     filters::DELETE,
-    files::LIST,
-    files::SEARCH,
-    files::GET,
-    files::READ_TEXT,
-    files::CONTENT,
-    files_docs::GET,
-    files_write::CREATE_FOLDER,
-    files_write::CREATE_TEXT_FILE,
-    files_write::MOVE_FILE,
-    files_write::ADD_TAGS,
-    files_write::REMOVE_TAGS,
-    files_docs::SET,
     notebook::LIST,
     notebook::SEARCH,
     notebook::GET,
