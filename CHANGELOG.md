@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- **Turning off a Google calendar with *Keep the events* a second time** updates the calendar kept the first time instead of making a second copy. Events you added to it stay. See [Other accounts](docs/other-accounts.md#google-tasks-contacts-and-drive). ([#189](https://github.com/henrikekblad/rave/issues/189))
+
 ## [0.29.0] – 2026-12-28
 
 Rave is now in Simplified Chinese, chat shows who is in a conversation and lets you invite people, and read, starred and answered can come back from your other accounts. With Gmail as your mail server, Delete and Archive now work, and messages show which trackers were blocked.

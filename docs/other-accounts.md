@@ -1128,7 +1128,10 @@ about a meeting someone else organizes. From then on it is an ordinary Rave cale
 share or delete, and it is no longer synced with Google. *Remove* takes the events out of Rave.
 Nothing changes at Google either way. Turning the switch on again syncs the account's calendars
 afresh (asking Google for the calendar scope if it was never granted) and leaves a kept calendar
-alone, so delete that one yourself if you do not want the events twice. An installation set
+alone, so its events show twice until the switch is off again. Turning it off with *Keep* once
+more brings the calendar kept before up to date instead of making a second one, even if you
+renamed it: each event from Google is replaced by Google's current version, new ones are added,
+and events you added to it yourself, or that Google no longer has, stay. An installation set
 up for calendars alone therefore needs, before its users pick tasks or contacts: the Tasks API
 and/or the People API enabled in the same Cloud project, and the `.../auth/tasks` and/or
 `.../auth/contacts` scopes added to the consent screen. Until an API is enabled, the account's
