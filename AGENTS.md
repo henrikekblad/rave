@@ -23,9 +23,14 @@ a test on both sides.
   reformat buries the real change in thousands of lines. Match the style around your edit.
 - **No AI attribution** in commits or pull requests: no `Co-Authored-By:` trailers for AI tools,
   no "Generated with …" lines. You (the human) own what you send.
-- **Commit messages:** English, one line that says what changed for the user and why, in the
+- **Commit messages:** English, one short line that says what changed for the user and why, in the
   repo's style (see `git log`), e.g. `Forward as attachment: 7bit also for messages with base64 parts`.
+  Say why, not every place you touched; details go in the body if they are needed at all.
   An area prefix (`Backend:`, `Roadmap:`, `docs:`) is fine for non-feature changes.
+- **Every special case needs a cause.** When you add handling for an edge case (a fallback, a
+  retry, a guard, an extra branch), say in the commit or a comment how that case actually arises:
+  which server, client, input or sequence of events produces it. If nobody can say, don't add it;
+  fix the root cause instead. Unexplained special cases pile up and nobody dares remove them later.
 - **Test data and docs use generic names only:** `alice`, `bob`, `example.com`, `mail.example.com`.
   Never real people, addresses, domains or hostnames, not even your own.
 - **Dates and times the user types use `DateTimeField`** (`components/shared/DateTimeField`),
@@ -45,8 +50,11 @@ a test on both sides.
 - **State-changing API calls** use the existing auth and CSRF pattern in `backend/src/routes`
   (session cookie plus `X-Requested-With`); copy a neighbouring route rather than inventing one.
 - **User-facing changes get a line in [CHANGELOG.md](CHANGELOG.md)** under `[Unreleased]`, written
-  for users (what they will notice), not for developers. Update the matching page in `docs/` when
-  behaviour or settings change.
+  for users (what they will notice), not for developers: a bold lead and one or two plain
+  sentences on what changed and why, then a link to the docs and the issue. Leave the list of
+  every case, format and setting to the docs page. Update the matching page in `docs/` when
+  behaviour or settings change. (Don't worry about getting it perfect: entries are edited for
+  style before a release.)
 - **Keep pull requests to one topic.** For anything larger than a fix, agree on the approach in
   [Discussions](https://github.com/henrikekblad/rave/discussions) (Ideas) first. Stacked PRs are
   fine; say which one goes first.
