@@ -22,20 +22,8 @@ use crate::tasks::store::{self, Filter};
 use crate::tasks::vtodo::{DueInput, MailLink, Patch};
 use crate::tasks::{self as tasks, TaskError};
 
-pub mod codes {
-    pub const CONFLICT: &str = "TASK_CONFLICT";
-    pub const READ_ONLY: &str = "TASK_READ_ONLY";
-    pub const GONE: &str = "TASK_GONE";
-    pub const MAIL_GONE: &str = "TASK_MAIL_GONE";
-    pub const LIST_REMOTE: &str = "TASK_LIST_REMOTE";
-    pub const UNAVAILABLE: &str = "TASKS_UNAVAILABLE";
-    pub const NEEDS_SCOPE: &str = "TASKS_NEEDS_SCOPE";
-    pub const LIMIT: &str = "TASK_LIMIT";
-    pub const SERVER: &str = "TASK_SERVER";
-    /// The task server could not be reached (no connection, or no answer in time).
-    pub const SERVER_UNREACHABLE: &str = "TASK_SERVER_UNREACHABLE";
-    pub const DISCOVERY: &str = "TASKS_DISCOVERY";
-}
+/// The tasks API's error codes (rave-tasks, which CalDAV task lists' routes name too).
+pub use crate::tasks::codes;
 
 pub fn task_error(e: TaskError) -> AppError {
     use crate::calendar::http::codes as http_codes;
