@@ -52,8 +52,8 @@ tempfile = { workspace = true, optional = true }
 zip = { workspace = true, optional = true }
 
 [features]
-# Shared code for chat search (Matrix), as the server's `matrix`.
-matrix = []
+# Chat search (Matrix, `chat_search`), as the server's `matrix`.
+matrix = ["rave-chat/matrix"]
 # Tesseract (rave-decode), as the server's `ocr`.
 ocr = ["rave-decode/ocr"]
 # HEIC/HEIF photos (rave-decode), as the server's `heic`.

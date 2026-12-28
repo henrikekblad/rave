@@ -11,7 +11,8 @@
 pub mod board_comments;
 pub mod board_digest;
 pub mod boards;
-pub mod chat_search;
+/// Chat search (rave-search), at its old path.
+pub use rave_search::chat_search;
 pub mod host;
 pub mod media;
 pub mod timing;
