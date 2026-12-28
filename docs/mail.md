@@ -195,7 +195,13 @@ an entry that gathers them, newest first:
   device has one) and, during a selection, adds or takes out the row as a tap does; the menu is
   then still a right-click or Shift+F10 away, and a swipe set to *Menu (more actions)* opens it.
   The selection can be archived, deleted, moved, marked read or unread, starred, snoozed, marked
-  as junk, and tagged or untagged (the minus next to a tag in the tag menu).
+  as junk, and tagged or untagged (the minus next to a tag in the tag menu). In the spam folder
+  (or a search that found mail there) *Not junk* takes the place of *Mark as junk*, as for one
+  message: each selected message in a spam folder goes back to its own mailbox's inbox (a shared
+  mailbox's to that mailbox's, never to yours), is reported to the spam filter as not spam, and
+  its sender is taken out of the *Spam senders* rule; *Undo* moves them back and reports them as
+  spam again. With *Select all N matching* it is offered in the spam folder's own list and moves
+  the whole list to the inbox, as *Mark as junk* over all matching moves without reporting.
 - A message's own menu, as in Gmail: press and hold a row with a finger, on a phone, a tablet or
   any other touch screen (unless *Press and hold* is set to *Select*), right-click it, or press Shift+F10 (or the menu key) on it. It has
   *Reply*, *Reply all* and *Forward* (not on drafts), which open the composer without opening the
