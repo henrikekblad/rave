@@ -3,7 +3,7 @@
  * #251, issue #168): the MCP tool `list_shortcuts` gives an agent the user's
  * actions with their keys, resolved as this app resolves them
  * (resolveBindings, withoutAdvanced). The sets live here in presets.ts; the
- * server reads backend/src/mcp/shortcuts.json, which is this table written
+ * server reads backend/crates/mcp/shortcuts.json, which is this table written
  * out. A test (shortcutTable.test.ts) fails when the two differ; run it with
  * UPDATE_SHORTCUT_TABLE=1 to write the file again.
  */

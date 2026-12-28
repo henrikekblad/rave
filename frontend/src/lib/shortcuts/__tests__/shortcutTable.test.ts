@@ -5,14 +5,14 @@ import { describe, expect, it } from "vitest";
 import { BINDABLE_ACTIONS, resolveBindings, withoutAdvanced } from "../presets";
 import { renderShortcutTable, shortcutTable } from "../shortcutTable";
 
-// The server's copy of the shortcut sets (backend/src/mcp/shortcuts.json,
+// The server's copy of the shortcut sets (backend/crates/mcp/shortcuts.json,
 // read by the MCP tool list_shortcuts) is this app's table written out: one
 // source, and this test fails when they drift (#251).
 const here = dirname(fileURLToPath(import.meta.url));
-const FILE = join(here, "../../../../../backend/src/mcp/shortcuts.json");
+const FILE = join(here, "../../../../../backend/crates/mcp/shortcuts.json");
 
 describe("the shortcut table for the server", () => {
-  it("is what backend/src/mcp/shortcuts.json holds (UPDATE_SHORTCUT_TABLE=1 writes it)", () => {
+  it("is what backend/crates/mcp/shortcuts.json holds (UPDATE_SHORTCUT_TABLE=1 writes it)", () => {
     if (process.env.UPDATE_SHORTCUT_TABLE === "1") writeFileSync(FILE, renderShortcutTable());
     expect(readFileSync(FILE, "utf8")).toBe(renderShortcutTable());
   });
