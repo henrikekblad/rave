@@ -717,7 +717,7 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         fetch: fetch_service,
         admin,
         office_preview,
-        mcp: Default::default(),
+        mcp: mcp::kept_logins(),
     };
     // People outside Rave: the nightly mail about new files shared with them.
     routes::files_external_digest::spawn(services.clone());

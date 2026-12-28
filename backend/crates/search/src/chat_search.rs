@@ -1,12 +1,15 @@
 //! Chat search (feature `matrix`): [`search`] over the chat index
 //! ([`crate::search::chat`]) for `GET /api/chat/search`, the agents'
-//! `chat_search` and the all-in-one search. See
-//! [`crate::routes::chat_search`] for the query syntax and the answer.
+//! `chat_search` (rave-mcp) and the all-in-one search. See the server's
+//! `routes::chat_search` for the query syntax and the answer. The server
+//! re-exports it as `crate::matrix::chat_search`.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::error::AppError;
+use rave_core::error::AppError;
+/// Chat (rave-chat), as `crate::matrix` in the server.
+use rave_chat as matrix;
 use crate::search::chat::{parse_query, ChatQuery, MAX_LIMIT};
 use crate::search::engine::SearchEngine;
 
@@ -64,12 +67,12 @@ pub async fn search(user: &str, engine: std::sync::Arc<SearchEngine>, p: SearchP
     let (mut hits, mut total) = if mail_only || !engine.has_chat_index(user) {
         (Vec::new(), 0)
     } else {
-        crate::matrix::timing::phase("index", tokio::task::spawn_blocking(move || engine.open_chat_index(&owner)?.search(&query)))
+        matrix::timing::phase("index", tokio::task::spawn_blocking(move || engine.open_chat_index(&owner)?.search(&query)))
             .await
             .map_err(|e| AppError::InternalError(e.to_string()))?
             .map_err(AppError::InternalError)?
     };
-    if !hits.is_empty() && let Some(manager) = crate::matrix::global() {
+    if !hits.is_empty() && let Some(manager) = matrix::global() {
         // Recheck hits from an index opened before a removal or built by a
         // previous version of the history filter.
         let before = hits.len();
@@ -78,9 +81,9 @@ pub async fn search(user: &str, engine: std::sync::Arc<SearchEngine>, p: SearchP
             let events: Vec<_> = hits.iter().filter(|hit| hit.account == account)
                 .map(|hit| hit.event_id.clone()).collect();
             if events.is_empty() { continue }
-            match crate::matrix::timing::phase("history", crate::matrix::history::for_events(user, &client.client, events)).await {
+            match matrix::timing::phase("history", matrix::history::for_events(user, &client.client, events)).await {
                 Ok(histories) => hits.retain(|hit| hit.account != account
-                    || crate::matrix::history::visible(histories.get(&hit.room), Some(&hit.event_id))),
+                    || matrix::history::visible(histories.get(&hit.room), Some(&hit.event_id))),
                 Err(error) => {
                     tracing::warn!(%error, "Chat: could not verify search visibility");
                     hits.retain(|hit| hit.account != account);
@@ -97,7 +100,7 @@ pub async fn search(user: &str, engine: std::sync::Arc<SearchEngine>, p: SearchP
 /// Hits from people linked to a contact (and chats with one) get the
 /// contact's name: the index keeps the names messages had when indexed.
 async fn linked_names(user: &str, mut hits: Vec<crate::search::chat::ChatHit>) -> Vec<crate::search::chat::ChatHit> {
-    let Some(m) = crate::matrix::global() else { return hits };
+    let Some(m) = matrix::global() else { return hits };
     let clients = m.all(user).await;
     for hit in &mut hits {
         let Some(c) = clients.iter().find(|c| c.account.as_str() == hit.account) else { continue };
@@ -119,12 +122,12 @@ async fn linked_names(user: &str, mut hits: Vec<crate::search::chat::ChatHit>) -
 
 /// Hits that are messages others deleted, kept by the user: marked.
 async fn mark_kept(user: &str, hits: &mut [crate::search::chat::ChatHit]) {
-    for account in [crate::matrix::Account::Main, crate::matrix::Account::External] {
+    for account in [matrix::Account::Main, matrix::Account::External] {
         let ids: Vec<String> = hits.iter().filter(|h| h.account == account.as_str()).map(|h| h.event_id.clone()).collect();
         if ids.is_empty() {
             continue;
         }
-        let kept = crate::matrix::index::kept_for(user, account, ids).await;
+        let kept = matrix::index::kept_for(user, account, ids).await;
         for h in hits.iter_mut().filter(|h| h.account == account.as_str()) {
             if let Some(k) = kept.get(&h.event_id) {
                 h.deleted = Some(k.kind.clone());

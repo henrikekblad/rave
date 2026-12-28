@@ -5216,6 +5216,7 @@ dependencies = [
  "r2d2",
  "r2d2_sqlite",
  "rand 0.9.4",
+ "rave-app",
  "rave-boards",
  "rave-calendar",
  "rave-chat",
@@ -5230,6 +5231,7 @@ dependencies = [
  "rave-images",
  "rave-itinerary",
  "rave-mail",
+ "rave-mcp",
  "rave-pgp",
  "rave-prefs",
  "rave-search",
@@ -5263,6 +5265,19 @@ dependencies = [
  "uuid",
  "webauthn-rs",
  "zip",
+]
+
+[[package]]
+name = "rave-app"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "rave-core",
+ "rave-db",
+ "rave-fetch",
+ "rave-mail",
+ "rave-search",
+ "reqwest 0.12.28",
 ]
 
 [[package]]
@@ -5622,6 +5637,35 @@ dependencies = [
  "tracing",
  "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "rave-mcp"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "idna",
+ "rand 0.9.4",
+ "rave-app",
+ "rave-boards",
+ "rave-chat",
+ "rave-core",
+ "rave-db",
+ "rave-mail",
+ "rave-search",
+ "rave-tasks",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "tower_governor",
+ "tracing",
+ "url",
 ]
 
 [[package]]

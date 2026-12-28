@@ -43,6 +43,9 @@ pub fn install_all() {
     crate::fetch::install_host();
     // Synced task lists (rave-tasks) are written through the server's CalDAV accounts and Google.
     crate::tasks::install_backends();
+    // MCP (rave-mcp) keeps the agents' mail logins alive, checks consent
+    // re-authentication and tells of new connections here, and runs the server's tools.
+    crate::mcp::install_host();
     // The chat routes' handlers (rave-chat) read the session and answer
     // errors as the routes here do.
     #[cfg(feature = "matrix")]
@@ -61,6 +64,7 @@ pub fn missing() -> Vec<&'static str> {
         ("rave-boards BoardsHost", rave_boards::host::installed),
         ("rave-fetch FetchHost", rave_fetch::host::installed),
         ("rave-tasks backends", rave_tasks::backends_installed),
+        ("rave-mcp McpHost and the server's tools", rave_mcp::host::installed),
         #[cfg(feature = "matrix")]
         ("rave-chat WebHost", rave_chat::web::installed),
     ];
@@ -76,6 +80,7 @@ mod tests {
         "crates/boards/src/host.rs",
         "crates/fetch/src/host.rs",
         "crates/tasks/src/lib.rs",
+        "crates/mcp/src/host.rs",
         "crates/chat/src/web.rs",
     ];
 

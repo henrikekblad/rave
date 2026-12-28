@@ -405,7 +405,7 @@ mod tests {
             fetch: None,
             admin: Default::default(),
             office_preview: None,
-            mcp: Default::default(),
+            mcp: crate::mcp::kept_logins(),
         });
 
         let response = app

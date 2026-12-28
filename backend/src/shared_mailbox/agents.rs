@@ -17,9 +17,9 @@
 //! agent next to the member.
 //!
 //! The reach is read from the server database at the start of every tool
-//! call ([`load`]), so a change (a mailbox unticked, agents turned off, a
+//! call (`rave_core::agents::load`), so a change (a mailbox unticked, agents turned off, a
 //! member removed) counts from the next call. The session carries it
-//! ([`AgentAccess`]); `messages::access` and the MCP tools ask it.
+//! (`rave_core::session::AgentAccess`); `messages::access` and the MCP tools ask it.
 
 use crate::auth::app_tokens;
 use crate::db;
@@ -27,10 +27,8 @@ use crate::db::DbError;
 use crate::db::shared_mailboxes as store;
 use crate::error::{AppError, codes};
 
-/// What an agent's session carries (rave-core, with the session).
-pub use rave_core::session::AgentAccess;
-
-/// The token's reach now, for a tool call (rave-core), at its old path.
+/// The token's reach now, for a tool call (rave-core, which rave-mcp calls), at its old path.
+#[cfg(test)]
 pub use rave_core::agents::load;
 
 /// The refusal of a shared mailbox an agent does not reach or may not send as.

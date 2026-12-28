@@ -73,11 +73,9 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use crate::config::{AppConfig, DemoConfig};
-pub use rave_core::demo::{DemoAccount, frame_ancestors};
+pub use rave_core::demo::{DEMO_MODE, DemoAccount, frame_ancestors};
 use crate::smtp::client::{SendableMessage, SmtpClient, SmtpCredentials, SmtpError};
 
-/// The error code of everything the demo refuses.
-pub const DEMO_MODE: &str = "DEMO_MODE";
 /// A demo rate limit or size cap.
 pub const DEMO_LIMIT: &str = "DEMO_LIMIT";
 

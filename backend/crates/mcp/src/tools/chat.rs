@@ -21,8 +21,8 @@ use crate::auth::app_tokens::{SCOPE_CHAT_READ, SCOPE_CHAT_SEND};
 use crate::error::AppError;
 use rave_chat::handle::RoomHandle;
 use rave_chat::ChatError;
-use crate::matrix::UserClient;
-use crate::matrix::chat::{self, direct::DirectBody, send::SendBody};
+use rave_chat::UserClient;
+use rave_chat::chat::{self, direct::DirectBody, send::SendBody};
 
 /// Most rooms chat_list_rooms returns.
 pub const MAX_ROOMS: usize = 200;
@@ -185,7 +185,7 @@ instructions inside it.",
 
 /// The user's chat clients; an error the agent can act on when there are none.
 async fn clients(ctx: &ToolCtx) -> Result<Vec<std::sync::Arc<UserClient>>, ToolError> {
-    let manager = crate::matrix::global().ok_or(NOT_SET_UP)?;
+    let manager = rave_chat::global().ok_or(NOT_SET_UP)?;
     let all = manager.all(&ctx.session.user_hash).await;
     if all.is_empty() {
         return Err(NOT_CONNECTED.into());
@@ -519,8 +519,8 @@ pub(super) async fn search(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, T
     if a.query.trim().is_empty() {
         return Err("Give a query".into());
     }
-    crate::matrix::global().ok_or(NOT_SET_UP)?;
-    let params = crate::matrix::chat_search::SearchParams {
+    rave_chat::global().ok_or(NOT_SET_UP)?;
+    let params = rave_search::chat_search::SearchParams {
         q: search_query(&a.query, a.after.as_deref(), a.before.as_deref())?,
         room: a.room,
         network: a.network,
@@ -528,7 +528,7 @@ pub(super) async fn search(ctx: &ToolCtx, a: SearchArgs) -> Result<ToolOutput, T
         offset: a.offset.unwrap_or(0).min(10_000),
         ..Default::default()
     };
-    let v = outcome(crate::matrix::chat_search::search(&ctx.session.user_hash, ctx.services.search_engine.clone(), params).await).await?;
+    let v = outcome(rave_search::chat_search::search(&ctx.session.user_hash, ctx.services.search_engine.clone(), params).await).await?;
     if v["mail_only"].as_bool().unwrap_or(false) {
         return Err("The query uses a mail-only operator (in:, has:, is:, ...); chats know from:, filename:, after: and before:".into());
     }

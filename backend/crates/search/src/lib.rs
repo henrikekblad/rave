@@ -5,7 +5,8 @@
 //! and transcodes, and Office previews through a converter.
 //!
 //! - [`engine`]: the mail index and the others it opens ([`chat`],
-//!   [`files`], [`notebook_index`]), with [`highlight`] for the snippets.
+//!   [`files`], [`notebook_index`]), with [`highlight`] for the snippets;
+//!   `chat_search` (feature `matrix`) searches the chat index.
 //! - [`extract`]: an attachment's text, through [`builtin`] (Rave's
 //!   readers; PDFs and the legacy Office files in the worker process) and
 //!   [`ocr`] (Tesseract, feature `ocr`; HEIC/HEIF photos with `heic`).
@@ -16,14 +17,16 @@
 //!
 //! The server re-exports these at their old paths (`crate::search::*`,
 //! `crate::ocr`, `crate::video_transcode`, `crate::office_preview`,
-//! `crate::notebook::index`) and keeps the mail search (`search::mail`),
-//! which reads the mail core, and what keeps the notebook's index in step
-//! with its database. The moved code is as it was: the modules below name
-//! the crates at the server's paths.
+//! `crate::notebook::index`, `crate::matrix::chat_search`) and keeps the
+//! mail search (`search::mail`), which reads the mail core, and what keeps
+//! the notebook's index in step with its database. The moved code is as it
+//! was: the modules below name the crates at the server's paths.
 
 pub mod attachments;
 pub mod builtin;
 pub mod chat;
+#[cfg(feature = "matrix")]
+pub mod chat_search;
 pub mod engine;
 pub mod extract;
 pub mod files;

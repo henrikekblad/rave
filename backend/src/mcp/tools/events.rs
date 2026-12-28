@@ -239,13 +239,8 @@ struct FreeArgs {
     max_results: Option<usize>,
 }
 
-pub(super) async fn user_zone(ctx: &ToolCtx, asked: Option<&str>) -> Result<chrono_tz::Tz, ToolError> {
-    if let Some(z) = asked {
-        return z.trim().parse::<chrono_tz::Tz>().map_err(|_| ToolError::from(format!("Unknown time zone: {z}")));
-    }
-    let saved = user_db(ctx, |c| Ok(db::calendar::saved_time_zone(c))).await?;
-    Ok(saved.and_then(|z| z.parse().ok()).unwrap_or(chrono_tz::UTC))
-}
+/// The time zone a tool works in (rave-mcp), at its old path.
+pub(super) use super::user_zone;
 
 async fn find_free_time(ctx: &ToolCtx, a: FreeArgs) -> Result<ToolOutput, ToolError> {
     use crate::mcp::free_time::{Window, free_slots, parse_time};

@@ -61,9 +61,9 @@ use crate::config::AppConfig;
 use crate::db::oauth as store;
 use crate::db::server::with_server_db;
 use crate::error::{AppError, codes};
-use crate::routes::admin::AdminState;
-use crate::app::AppServices;
-use crate::client_ip::ClientIp;
+use axum::http::Extensions;
+use rave_app::Services;
+use rave_core::client_ip::ClientIp;
 
 /// Access tokens: `rvat_` and 32 random bytes (rave-core's, which
 /// checks them), at their old path.
@@ -74,7 +74,7 @@ const CLIENT_PREFIX: &str = "rvc_";
 /// How long an access token works (seconds).
 pub const ACCESS_TTL: i64 = 3600;
 /// How long a refresh token works if unused: as long as an agent token does.
-pub(crate) const REFRESH_TTL: i64 = app_tokens::MCP_IDLE_EXPIRY_SECS;
+pub const REFRESH_TTL: i64 = app_tokens::MCP_IDLE_EXPIRY_SECS;
 /// How long a code may wait for its exchange.
 const CODE_TTL: i64 = 120;
 /// Registered clients at most (after pruning the unused ones).
@@ -324,7 +324,7 @@ fn registration_error(error: &str, description: &str) -> Response {
 
 /// `POST /api/oauth/register` (RFC 7591): no authentication, limited per
 /// address (requests by the router's rate limit, never-used registrations here).
-pub async fn register(ClientIp(ip): ClientIp, services: AppServices, body: Bytes) -> Response {
+pub async fn register(ClientIp(ip): ClientIp, services: Services, body: Bytes) -> Response {
     if !enabled(&services.config) {
         return not_offered();
     }
@@ -387,7 +387,7 @@ pub async fn register(ClientIp(ip): ClientIp, services: AppServices, body: Bytes
         created_at: now,
     };
     let row = client.clone();
-    let from = crate::client_ip::rate_limit_key(ip).to_string();
+    let from = rave_core::client_ip::rate_limit_key(ip).to_string();
     let stored = with_server_db(&services.server_db, move |c| store::register_client(c, &row, &from, MAX_CLIENTS, MAX_UNUSED_PER_ADDRESS)).await;
     match stored {
         Ok(store::Registered::Stored) => {}
@@ -519,7 +519,7 @@ async fn offered_for(config: &crate::config::AppConfig, user_hash: &str, offered
     let offered = offered.as_slice();
     #[cfg(feature = "matrix")]
     {
-        if offered.iter().any(|s| s.starts_with("chat.")) && !crate::matrix::chat::chat_available(user_hash).await {
+        if offered.iter().any(|s| s.starts_with("chat.")) && !rave_chat::chat::chat_available(user_hash).await {
             return offered.iter().copied().filter(|s| !s.starts_with("chat.")).collect();
         }
     }
@@ -555,7 +555,7 @@ fn frame_and_cache_headers(h: &mut HeaderMap) {
 /// `GET /api/oauth/authorize` (the authorization endpoint): check the
 /// request, then send the browser to the web app, which asks the user
 /// (signing in first if need be).
-pub async fn authorize(services: AppServices, RawQuery(raw): RawQuery) -> Response {
+pub async fn authorize(services: Services, RawQuery(raw): RawQuery) -> Response {
     let Some(issuer) = offered(&services.config) else {
         return error_page("Connecting apps with OAuth is turned off on this Rave server.");
     };
@@ -601,7 +601,7 @@ fn not_offered_to_user() -> AppError {
 /// `GET /api/oauth/consent?request=…` (session): what the consent dialog shows.
 pub async fn consent_info(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Query(q): Query<ConsentQuery>,
 ) -> Result<Response, AppError> {
     let Some(issuer) = offered(&services.config) else { return Err(not_offered_to_user()) };
@@ -664,8 +664,8 @@ fn answer_url(redirect_uri: &str, params: &[(&str, &str)], issuer: &str, state: 
 /// either way the answer is the address the web app sends the browser to.
 pub async fn consent(
     Extension(session): Extension<SessionState>,
-    Extension(admin): Extension<Arc<AdminState>>,
-    services: AppServices,
+    ext: Extensions,
+    services: Services,
     axum::Json(body): axum::Json<ConsentBody>,
 ) -> Result<Response, AppError> {
     let Some(issuer) = offered(&services.config) else { return Err(not_offered_to_user()) };
@@ -692,7 +692,7 @@ pub async fn consent(
     // Sending in the user's name or changing their files: only right after
     // they signed in again (as when a token is made with or gets more
     // permissions), so a stolen session cannot.
-    if app_tokens::needs_recent_sign_in(body.scopes.iter().map(String::as_str)) && !admin.session_recently_authenticated(&session)
+    if app_tokens::needs_recent_sign_in(body.scopes.iter().map(String::as_str)) && !crate::host::get().reauthenticated(&ext, &session)
     {
         return Ok(crate::error::json_error(StatusCode::UNAUTHORIZED, codes::REAUTH_REQUIRED, "Enter your password again to continue"));
     }
@@ -753,7 +753,7 @@ fn invalid_client(basic: bool) -> Response {
 /// The client of a token or revocation request, authenticated the way it
 /// registered: HTTP Basic (`client_secret_basic`), `client_secret` in the
 /// body (`client_secret_post`), or no secret at all (`none`, a public client).
-async fn authenticate(services: &AppServices, headers: &HeaderMap, p: &std::collections::HashMap<String, String>) -> Result<store::Client, Response> {
+async fn authenticate(services: &Services, headers: &HeaderMap, p: &std::collections::HashMap<String, String>) -> Result<store::Client, Response> {
     let basic = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -820,7 +820,7 @@ fn user_open(pool: &crate::db::pool::DbPoolManager, user_hash: &str, login: &str
 }
 
 /// Revoke a connection whose code or refresh token was presented twice.
-async fn revoke_on_replay(services: &AppServices, state: &AppTokenState, grant: Option<String>, what: &str) {
+async fn revoke_on_replay(services: &Services, state: &AppTokenState, grant: Option<String>, what: &str) {
     let Some(grant) = grant else { return };
     let id = grant.clone();
     match with_server_db(&services.server_db, move |c| store::revoke_grant(c, &id)).await {
@@ -855,7 +855,7 @@ fn token_answer(access: &str, refresh: &str, scope: &str, expires_in: i64) -> Re
 pub async fn token(
     headers: HeaderMap,
     Extension(state): Extension<Arc<AppTokenState>>,
-    services: AppServices,
+    services: Services,
     body: Bytes,
 ) -> Response {
     if !enabled(&services.config) {
@@ -878,7 +878,7 @@ pub async fn token(
 }
 
 async fn exchange_code(
-    services: &AppServices,
+    services: &Services,
     state: &AppTokenState,
     client: &store::Client,
     p: &std::collections::HashMap<String, String>,
@@ -950,7 +950,7 @@ async fn exchange_code(
             let pool = services.db_pool_manager.clone();
             let (user_hash, name, scope, id) = (code.user_hash.clone(), client.client_name.clone(), code.scope.clone(), grant_id.clone());
             tokio::spawn(async move {
-                crate::auth::new_access::announce(&pool, &user_hash, &crate::auth::new_access::Made { id: &id, name: &name, kind: "connection", scope: &scope }).await;
+                crate::host::get().connection_made(&pool, &user_hash, &id, &name, &scope).await;
             });
             token_answer(&access, &refresh, &code.scope, capped(now, ACCESS_TTL, code.grant_expires_at) - now)
         }
@@ -982,7 +982,7 @@ fn refresh_scope(asked: Option<&str>, granted: &str) -> Result<Option<String>, (
 }
 
 async fn refresh(
-    services: &AppServices,
+    services: &Services,
     state: &AppTokenState,
     client: &store::Client,
     p: &std::collections::HashMap<String, String>,
@@ -1038,7 +1038,7 @@ async fn refresh(
 }
 
 /// The answer to a refresh token that is not (or no longer) fresh.
-async fn refresh_refused(services: &AppServices, state: &AppTokenState, found: store::TakenRefresh) -> Response {
+async fn refresh_refused(services: &Services, state: &AppTokenState, found: store::TakenRefresh) -> Response {
     match found {
         store::TakenRefresh::Reused(g) => {
             revoke_on_replay(services, state, Some(g), "refresh token").await;
@@ -1058,7 +1058,7 @@ async fn refresh_refused(services: &AppServices, state: &AppTokenState, found: s
 pub async fn revoke(
     headers: HeaderMap,
     Extension(state): Extension<Arc<AppTokenState>>,
-    services: AppServices,
+    services: Services,
     body: Bytes,
 ) -> Response {
     if !enabled(&services.config) {

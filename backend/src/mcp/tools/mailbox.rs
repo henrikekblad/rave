@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 
 use super::{ToolCtx, ToolError, outcome, user_db, MAX_UIDS};
 use crate::db;
-use crate::folder_cipher::{FolderCipher, FolderId};
 use crate::messages::types::MessageDetailResponse;
 
 pub(super) fn folder_uid_props() -> Value {
@@ -32,9 +31,8 @@ pub(super) fn uids_schema(extra: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": props, "required": req })
 }
 
-pub(super) fn fid(ctx: &ToolCtx, folder: &str) -> FolderId {
-    FolderCipher::new(&ctx.session.folder_key).encrypt(folder)
-}
+/// A folder's id for the web's routes (rave-mcp), at its old path.
+pub(super) use super::fid;
 
 pub(super) fn check_uids(uids: &[u32]) -> Result<(), ToolError> {
     if uids.is_empty() {

@@ -13,6 +13,7 @@ const CRATES: &[(&str, &[(&str, bool)])] = &[
     ("rave-chat", rave_chat::FEATURES),
     ("rave-core", rave_core::FEATURES),
     ("rave-db", rave_db::FEATURES),
+    ("rave-mcp", rave_mcp::FEATURES),
     ("rave-decode", rave_decode::FEATURES),
     ("rave-prefs", rave_prefs::FEATURES),
     ("rave-search", rave_search::FEATURES),
