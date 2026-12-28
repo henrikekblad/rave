@@ -59,7 +59,7 @@ pub(crate) fn provider_can_invite(provider: &oidc::Provider) -> bool {
 pub(crate) async fn invite_providers(services: &AppServices) -> Vec<oidc::Provider> {
     if services.config.demo.mode
         || services.config.user_directory_command.is_none()
-        || super::public_url(&services.config).is_none()
+        || services.config.public_url().is_none()
         || !oidc::mailbox_available(&services.config)
     {
         return Vec::new();
@@ -327,7 +327,7 @@ pub(crate) async fn admin_create_invitation(
     if !crate::users::login_case::is_address(&login) {
         return json_error(StatusCode::BAD_REQUEST, codes::INVALID_LOGIN, "Invitations require an email address as the login");
     }
-    let Some(public_url) = super::public_url(&services.config) else {
+    let Some(public_url) = services.config.public_url() else {
         return json_error(
             StatusCode::CONFLICT,
             codes::SSO_PRECONDITION,
@@ -564,7 +564,7 @@ pub(crate) async fn admin_resend_invitation(
     services: AppServices,
     Path(id): Path<String>,
 ) -> Response {
-    let Some(public_url) = super::public_url(&services.config) else {
+    let Some(public_url) = services.config.public_url() else {
         return json_error(
             StatusCode::CONFLICT,
             codes::SSO_PRECONDITION,

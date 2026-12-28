@@ -92,12 +92,8 @@ fn frontend_base(config: &AppConfig) -> String {
     config.base_path.clone().unwrap_or_default()
 }
 
-pub(crate) fn public_url(config: &AppConfig) -> Option<String> {
-    config.public_url()
-}
-
 fn suggested_redirect_uri(config: &AppConfig, provider_id: &str) -> Option<String> {
-    Some(format!("{}/api/auth/oidc/{}/callback", public_url(config)?, provider_id))
+    Some(format!("{}/api/auth/oidc/{}/callback", config.public_url()?, provider_id))
 }
 
 fn error_json(status: StatusCode, message: &str) -> Response {

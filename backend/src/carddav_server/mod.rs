@@ -122,12 +122,6 @@ fn enc(s: &str) -> String {
     crate::webdav::path::encode(s).replace("%40", "@")
 }
 
-/// The address-book home of a login (the CalDAV server names it on the
-/// principal too).
-fn home_href(base: &str, login: &str) -> String {
-    crate::caldav_server::addressbook_home_href(base, login)
-}
-
 // ---------------------------------------------------------------------------
 // Errors
 // ---------------------------------------------------------------------------
@@ -341,7 +335,7 @@ impl Ctx {
     }
 
     fn home(&self) -> String {
-        home_href(&self.base, &self.login)
+        crate::caldav_server::addressbook_home_href(&self.base, &self.login)
     }
 
     fn coll_href(&self, coll: &str) -> String {

@@ -242,7 +242,7 @@ async fn policy_payload(services: &AppServices, session: &SessionState) -> Resul
     let qualifying = snapshot.qualifying_links(&services.config, Exclude::None);
     let qualifying_admins: HashSet<String> = qualifying.iter().map(|l| l.user_hash.clone()).collect();
     let session_qualified = current_session_qualified(services, session).await?;
-    let public_url = super::public_url(&services.config).is_some();
+    let public_url = services.config.public_url().is_some();
     let directory = services.config.user_directory_command.is_some();
     let mailbox_configured = oidc::mailbox_available(&services.config) && !services.config.demo.mode;
     let unlinked_admins = snapshot.unlinked_admins(&services.config);
@@ -337,7 +337,7 @@ pub(crate) async fn put_policy(
         };
     }
     if body.sso_only {
-        if services.config.user_directory_command.is_none() || super::public_url(&services.config).is_none() {
+        if services.config.user_directory_command.is_none() || services.config.public_url().is_none() {
             return json_error(
                 StatusCode::CONFLICT,
                 codes::SSO_PRECONDITION,

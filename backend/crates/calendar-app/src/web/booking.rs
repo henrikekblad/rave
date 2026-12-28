@@ -29,6 +29,7 @@ use crate::booking::mail::Sending;
 use crate::booking::store::{self, PageFields};
 use crate::booking::{self as bk, Audience, Mode, Rules, codes, limits};
 use rave_core::client_ip::ClientIp;
+use rave_core::error::status;
 use crate::db;
 use crate::error::AppError;
 
@@ -54,11 +55,6 @@ fn flow_error(e: FlowError) -> AppError {
         FlowError::Invalid(field) => err.with_detail(field),
         _ => err,
     }
-}
-
-/// An error with its code (as Files' `ops::status`), so a `detail` can be added.
-fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
-    AppError::Status { status, code, message: message.into() }.with_code(code)
 }
 
 fn db_err(e: impl std::fmt::Display) -> AppError {
@@ -118,7 +114,7 @@ pub async fn list_pages(Extension(session): Extension<SessionState>, services: S
         "links": links.into_iter().map(owner_link).collect::<Vec<_>>(),
         "public": flow::public_on(&services),
         "links_on": services.config.calendar_public_pages_on(),
-        "base": flow::public_url(&services),
+        "base": services.config.public_url(),
     }))
     .into_response())
 }

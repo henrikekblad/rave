@@ -49,7 +49,7 @@ pub async fn admin_list(services: AppServices) -> Result<Json<serde_json::Value>
     let providers: Vec<AdminProviderView> = records.into_iter().map(|r| provider_view(&services.config, r)).collect();
     Ok(Json(serde_json::json!({
         "providers": providers,
-        "suggestedRedirectUriTemplate": public_url(&services.config).map(|u| format!("{u}/api/auth/oidc/{{id}}/callback")),
+        "suggestedRedirectUriTemplate": services.config.public_url().map(|u| format!("{u}/api/auth/oidc/{{id}}/callback")),
     })))
 }
 

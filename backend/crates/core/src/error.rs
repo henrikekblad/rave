@@ -533,6 +533,12 @@ impl AppError {
     }
 }
 
+/// An error with its status and code, the code also set with `with_code` so a
+/// `detail` can be added (Files and the booking pages answer with these).
+pub fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
+    AppError::Status { status, code, message: message.into() }.with_code(code)
+}
+
 /// What the client sees for an internal error: no internal text, a
 /// reference that is also in the log entry.
 fn internal_message(reference: &str) -> String {

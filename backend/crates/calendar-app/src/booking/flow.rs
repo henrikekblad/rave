@@ -81,12 +81,7 @@ fn now() -> i64 {
 /// pages on (`CALENDAR_PUBLIC_PAGES`, never in the demo) and a public
 /// address for the links in mails (`WEBAUTHN_RP_ORIGIN`).
 pub fn public_on(services: &Services) -> bool {
-    services.config.calendar_public_pages_on() && public_url(services).is_some()
-}
-
-/// The address the links in mails point to (never the request's Host).
-pub fn public_url(services: &Services) -> Option<String> {
-    services.config.public_url()
+    services.config.calendar_public_pages_on() && services.config.public_url().is_some()
 }
 
 // ---------------------------------------------------------------------------
@@ -655,7 +650,7 @@ pub struct Links {
 
 impl Links {
     pub fn new(services: &Services, slug: &str) -> Links {
-        Links { base: public_url(services).unwrap_or_default(), slug: slug.to_string() }
+        Links { base: services.config.public_url().unwrap_or_default(), slug: slug.to_string() }
     }
 
     /// Opens the page and confirms the booking (the token in the fragment:

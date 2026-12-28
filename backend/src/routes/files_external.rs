@@ -73,7 +73,7 @@ fn share_not_found() -> AppError {
 /// choosing would hand them the one-time token of a person someone else
 /// shares with too (as SSO invitations, which need WEBAUTHN_RP_ORIGIN).
 pub(crate) fn public_base(services: &AppServices) -> Option<String> {
-    services.config.files_external_url().or_else(|| super::oidc::public_url(&services.config))
+    services.config.files_external_url().or_else(|| services.config.public_url())
 }
 
 /// Whether `email` is a mailbox here (any spelling a login has had, a login

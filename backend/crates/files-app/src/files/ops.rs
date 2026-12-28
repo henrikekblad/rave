@@ -63,9 +63,7 @@ pub mod codes {
 }
 
 /// An error with its code, so a `detail` (a name, a path) can be added.
-pub fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
-    AppError::Status { status, code, message: message.into() }.with_code(code)
-}
+pub use rave_core::error::status;
 
 pub fn files_error(e: FilesError) -> AppError {
     match e {
