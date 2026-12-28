@@ -35,6 +35,7 @@ import { useTranslations } from "@/lib/i18n";
 import { formatNumber } from "@/lib/i18n/format";
 import { formatFolderName } from "./FolderTree";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
+import { menuFitClass, useMenuFit, type MenuFit } from "@/hooks/useMenuFit";
 import { useBulkActions } from "./useBulkActions";
 import { TagFilterMenu } from "./TagFilterMenu";
 import { takeImplicitSelection } from "@/lib/shortcuts/handlers";
@@ -146,6 +147,11 @@ export function BulkActionBar() {
   useClickOutside(snoozeMenuRef, closeSnoozeMenu, snoozeMenuOpen);
   useMenuKeyboard(moveMenuRef, moveMenuOpen, closeMoveMenu);
   useMenuKeyboard(snoozeMenuRef, snoozeMenuOpen, closeSnoozeMenu);
+  // Long folder and tag lists scroll inside their menus, which fit in the window (#185).
+  const moveFit = useMenuFit(moveMenuRef, moveMenuOpen, { gap: 8 });
+  const tagFit = useMenuFit(tagMenuRef, tagMenuOpen, { gap: 8 });
+  const snoozeFit = useMenuFit(snoozeMenuRef, snoozeMenuOpen, { gap: 8 });
+  const fitClass = (fit: MenuFit | null) => menuFitClass(fit, { below: "top-full mt-2", above: "bottom-full mb-2" });
 
   const handleMoveTo = (folder: string) => {
     takeImplicitSelection();
@@ -329,7 +335,8 @@ export function BulkActionBar() {
             initial="initial"
             animate="animate"
             exit="exit"
-            className="absolute left-0 top-full z-50 mt-2 w-56 rounded-md border border-border bg-popover py-1 shadow-md"
+            className={cn("absolute left-0 z-50 w-56 rounded-md border border-border bg-popover py-1 shadow-md", fitClass(moveFit))}
+            style={moveFit?.style}
           >
             {folders
               .filter((f) => f.name !== activeFolder)
@@ -372,7 +379,7 @@ export function BulkActionBar() {
             </button>
           </ActionTooltip>
           {snoozeMenuOpen && (
-            <div className="absolute left-0 top-full z-50 mt-2 min-w-[220px] rounded-md border border-border bg-popover shadow-md">
+            <div className={cn("absolute left-0 z-50 min-w-[220px] rounded-md border border-border bg-popover shadow-md", fitClass(snoozeFit))} style={snoozeFit?.style}>
               <SnoozePicker
                 onPick={(at) => {
                   takeImplicitSelection();
@@ -450,7 +457,8 @@ export function BulkActionBar() {
             initial="initial"
             animate="animate"
             exit="exit"
-            className="absolute left-0 top-full z-50 mt-2 w-56 rounded-md border border-border bg-popover py-1 shadow-md"
+            className={cn("absolute left-0 z-50 w-56 rounded-md border border-border bg-popover py-1 shadow-md", fitClass(tagFit))}
+            style={tagFit?.style}
           >
             <TagFilterMenu
               tags={allTags}
