@@ -1,7 +1,6 @@
 //! Comment threads on the cards of shared boards (feature `matrix`; #241,
-//! from the server's `matrix::board_comments`, which keeps what the board
-//! worker does live and re-exports these at its old path): a card's thread
-//! root, sending a comment, reading a card's comments and its history.
+//! from the server's `matrix::board_comments`; what the board worker does
+//! live with them is [`crate::worker`]): a card's thread root, sending a comment, reading a card's comments and its history.
 
 use rave_chat::handle::{ClientHandle, RoomHandle};
 use serde_json::{json, Value};

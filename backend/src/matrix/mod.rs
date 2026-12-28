@@ -2,14 +2,12 @@
 //! (`crates/chat`) runs the clients, their sync, push and webhooks, external
 //! accounts and the chat index's filling; here is the server around it
 //! ([`host`]: events, Web Push, webhooks, the search index, secrets), its
-//! start ([`init`]), the shared task boards' rooms ([`boards`]) and chat
-//! search ([`chat_search`]).
+//! start ([`init`]), the shared task boards' worker ([`boards`], rave-boards')
+//! and chat search ([`chat_search`], rave-search's).
 //!
 //! rave-chat's modules and items are re-exported here at their old paths
 //! (`crate::matrix::rooms`, `crate::matrix::MatrixManager`, ...).
 
-pub mod board_comments;
-pub mod board_digest;
 pub mod boards;
 /// Chat search (rave-search), at its old path.
 pub use rave_search::chat_search;

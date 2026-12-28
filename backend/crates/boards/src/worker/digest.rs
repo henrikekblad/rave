@@ -1,12 +1,13 @@
-//! *Everything* on a shared board, live (feature `matrix`; the part without
-//! Matrix: [`crate::tasks::digest`]). The board worker passes other
+//! *Everything* on a shared board, live (feature `matrix`; #241, from the
+//! server's `matrix::board_digest`; the part without Matrix:
+//! [`crate::tasks::digest`]). The board worker passes other
 //! members' and agents' changes ([`note`]); after the wait the bundle goes
 //! out ([`send`]) as a `TaskNotify` (`reason` `board`) for the open Rave
 //! and a push, unless the board's level was lowered meanwhile.
 
 use serde_json::{json, Value};
 
-use super::board_comments::Live;
+use super::live::Live;
 use crate::db;
 use crate::realtime::events::MailEvent;
 use crate::tasks::comments::{self, Level};
@@ -37,7 +38,7 @@ pub async fn note(l: &Live<'_>, event: &str, by: &str, agent: bool, change: Chan
     .await;
     let Ok(Some((task, held))) = found else { return };
     let label = if held.is_empty() { label } else { held };
-    let name = super::board_comments::display_name(l.room, by).await;
+    let name = super::live::display_name(l.room, by).await;
     let item = Item { by: by.to_string(), name, agent, change, card: card.to_string(), label, task };
     let key = format!("{}:{}", l.user, l.list);
     let Some(wait) = DIGESTS.lock().unwrap_or_else(|e| e.into_inner()).add(&key, item, now_ms()) else { return };

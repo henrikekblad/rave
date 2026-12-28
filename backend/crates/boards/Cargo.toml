@@ -5,7 +5,7 @@ name = "rave-boards"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Rave's task boards around the data layer: the operations of the web and agents, the tasks' and boards' routes, and the shared boards' rooms, comment threads and activity log"
+description = "Rave's task boards around the data layer: the operations of the web and agents, the tasks' and boards' routes, and the shared boards' rooms, comment threads, activity log and worker"
 
 [lib]
 # Tests here run with `cargo test` in backend/ (the workspace).
@@ -22,6 +22,8 @@ rave-tasks = { workspace = true }
 rave-calendar = { workspace = true }
 # The board rooms' clients and rooms, and the chat routes' helpers (crates/chat, feature `matrix`).
 rave-chat = { workspace = true }
+# The board worker's pushes and their texts (crates/push, feature `matrix`).
+rave-push = { workspace = true, optional = true }
 axum = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
@@ -33,4 +35,8 @@ tracing = { workspace = true }
 
 [features]
 # Shared boards (Matrix rooms), as the server's `matrix`.
-matrix = ["rave-chat/matrix"]
+matrix = ["rave-chat/matrix", "rave-core/matrix", "dep:rave-push", "rave-push/matrix"]
+# Tesseract in rave-decode (through rave-push), as the server's `ocr`:
+# nothing here uses it, but this crate's test binaries link it then and
+# need the C++ runtime (build.rs).
+ocr = ["rave-push?/ocr"]

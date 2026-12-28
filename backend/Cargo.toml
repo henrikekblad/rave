@@ -266,7 +266,7 @@ matrix = ["rave-db/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-core
 # Built-in OCR (Tesseract) for the search index. Off in a plain cargo build (it
 # needs Leptonica and Tesseract from scripts/build-tesseract.sh and libclang);
 # the Dockerfile, and so the published image and release tarballs, build with it.
-ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr", "rave-push/ocr"]
+ocr = ["rave-decode/ocr", "rave-search/ocr", "rave-mcp/ocr", "rave-push/ocr", "rave-boards/ocr"]
 # HEIC/HEIF decoding (pure Rust, no system libraries). Off in a plain cargo
 # build; the Dockerfile, and so the published image and release tarballs,
 # build with it. HEVC may be covered by patents in some countries: whoever

@@ -1,5 +1,6 @@
-//! Comments on the cards of shared boards, in the board's room (feature
-//! `matrix`; the format and the parts without Matrix:
+//! Comments on the cards of shared boards, in the board's room, as the
+//! board worker sees them live (feature `matrix`; #241, from the server's
+//! `matrix::board_comments`; the format and the parts without Matrix:
 //! [`crate::tasks::comments`]; docs/tasks.md "Comments").
 //!
 //! - **The thread root**: at a card's first comment Rave sends the root
@@ -21,15 +22,15 @@
 //!   comments again, and the user is notified (in Rave and by push) of a
 //!   card assigned to them, a comment on their card and a mention of them;
 //!   on a board at level `all` everyone else's changes also go into a
-//!   bundle (`super::board_digest`).
+//!   bundle ([`super::digest`]).
 //!
 //! The roots, sending, reading and the history need no worker: they are
-//! `rave_boards::threads` (#241).
+//! [`crate::threads`].
 
 use rave_chat::handle::RoomHandle;
 use serde_json::{json, Value};
 
-use super::rooms::message_shown;
+use crate::matrix::rooms::message_shown;
 use crate::db;
 use crate::realtime::events::{EventBus, MailEvent};
 use crate::tasks::comments::{self, Reason};
@@ -198,8 +199,8 @@ pub async fn on_card_event(l: &Live<'_>, v: &Value, held: Held) {
     }
     if held.all && matches!(told, None | Some(Told::Held)) {
         let Some(change) = crate::tasks::digest::card_change(kind, &held.content, &held.place, &v["content"]) else { return };
-        let label = super::board_digest::label_of(&v["content"], &held.content);
-        super::board_digest::note(l, event, sender, crate::tasks::digest::by_agent(&v["content"]), change, card, label).await;
+        let label = super::digest::label_of(&v["content"], &held.content);
+        super::digest::note(l, event, sender, crate::tasks::digest::by_agent(&v["content"]), change, card, label).await;
     }
 }
 
@@ -228,7 +229,7 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
         // thread (or any other relation); a card keeps few roots.
         let in_thread = content.get("m.relates_to").is_some();
         let sender = v["sender"].as_str().unwrap_or_default();
-        let level = super::boards::member_level(l.room, sender).await;
+        let level = crate::rooms::member_level(l.room, sender).await;
         let (list, root) = (l.list, event.to_string());
         let _ = db::pool::with_user_db(l.pool, l.user, move |conn| comments::accept_root(conn, list, &root, &card, level, in_thread)).await;
         return;
@@ -263,7 +264,7 @@ pub async fn on_message(l: &Live<'_>, v: &Value, own: bool) {
         told = Some(notify(l, event, &card.task_id, &card.title, reason, sender, preview).await);
     }
     if matches!(told, None | Some(Told::Held)) {
-        super::board_digest::note(l, event, sender, agent, crate::tasks::digest::Change::Commented, &card_id, String::new()).await;
+        super::digest::note(l, event, sender, agent, crate::tasks::digest::Change::Commented, &card_id, String::new()).await;
     }
 }
 

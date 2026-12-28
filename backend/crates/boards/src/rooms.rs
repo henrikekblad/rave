@@ -1,6 +1,5 @@
 //! Shared boards' rooms (feature `matrix`; #241, from the server's
-//! `matrix::boards`, which keeps the board worker and re-exports these at
-//! its old path): waking a user's board workers when a change is queued,
+//! `matrix::boards`; the board worker is [`crate::worker`]): waking a user's board workers when a change is queued,
 //! the room's power levels as the board uses them, creating a board room,
 //! reading its whole state into its list, and who a card is assigned to on
 //! the homeserver.
@@ -43,7 +42,7 @@ fn wakers() -> &'static Wakers {
     })
 }
 
-/// The board worker's wake-up for the user (`matrix::boards::spawn` in the server).
+/// The board worker's wake-up for the user ([`crate::worker::spawn`]).
 pub fn register(user: &str, n: &Arc<Wake>) {
     let mut w = wakers().lock().unwrap();
     let list = w.entry(user.to_string()).or_default();
