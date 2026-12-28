@@ -1,5 +1,5 @@
 //! The server's MCP tools: mail (with answering an invitation mail), and
-//! for now notes and settings (their domains are still in the server).
+//! for now settings (their domain is still in the server).
 //! rave-mcp's
 //! `tools` is the core every tool goes through (the registry and its order,
 //! the limits, the untrusted-data wrapper, a route's answer), re-exported
@@ -8,7 +8,7 @@
 //!
 //! A tool's definition (name, scope, description, schema) sits next to its
 //! handler in a file per domain under `tools/`. They call the feature modules
-//! (`crate::calendar`, `crate::notebook`, ...) as the web's routes do; some
+//! (`crate::messages`, `crate::drafts`, ...) as the web's routes do; some
 //! still run a route handler with the request's session (`super::ToolCtx`)
 //! and read its JSON. Folders are plain names here (the web's ids are
 //! encrypted per session, see [`mailbox`]).
@@ -59,7 +59,6 @@ mod mail_draft;
 mod mail_organize;
 mod mail_read;
 mod mailbox;
-mod notebook;
 mod send;
 mod settings;
 mod shared_assign;
@@ -101,13 +100,6 @@ pub static SERVER_TOOLS: &[ToolDef] = &[
     filters::CREATE,
     filters::UPDATE,
     filters::DELETE,
-    notebook::LIST,
-    notebook::SEARCH,
-    notebook::GET,
-    notebook::GET_DAY,
-    notebook::CREATE,
-    notebook::UPDATE,
-    notebook::ADD_TO_DAY,
 ];
 
 /// The server's context for one of its tools: the request's `AppServices`

@@ -4,8 +4,8 @@
 //! rave-mcp (crates/mcp, #241), re-exported here at their old paths. The
 //! server keeps:
 //!
-//! - its tool set ([`tools`]: mail, and for now calendar, contacts, Files,
-//!   notes and settings), registered into rave-mcp's registry, so they run
+//! - its tool set ([`tools`]: mail with answering an invitation, and for
+//!   now settings), registered into rave-mcp's registry, so they run
 //!   through the same scope, limits and audit;
 //! - [`ToolCtx`], what its tools run as: the request's `AppServices`;
 //! - [`ServerMcp`], rave-mcp's host (the background watch's logins, the

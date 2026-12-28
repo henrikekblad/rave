@@ -5747,6 +5747,7 @@ dependencies = [
  "rave-db",
  "rave-files-app",
  "rave-mail",
+ "rave-notebook",
  "rave-search",
  "rave-sync",
  "rave-tasks",

@@ -8,8 +8,8 @@
 //! `super::run_checked` checks the scope and limits and writes the audit log
 //! before a tool runs.
 //!
-//! Tools call the feature modules (`crate::tasks`, the server's
-//! `crate::notebook`, ...) as the web's routes do; some of the server's
+//! Tools call the feature modules (`crate::tasks`, `crate::notebook`, the server's
+//! `crate::messages`, ...) as the web's routes do; some of the server's
 //! still run a route handler with the request's session and read its JSON.
 //! Folders are plain names here (the web's ids are encrypted per session,
 //! see [`fid`]).
@@ -62,6 +62,7 @@ mod files;
 mod files_docs;
 mod files_write;
 mod marks;
+mod notebook;
 mod shortcuts;
 mod tasks;
 
@@ -271,6 +272,13 @@ pub static TOOLS: &[ToolDef] = &[
     files_write::ADD_TAGS,
     files_write::REMOVE_TAGS,
     files_docs::SET,
+    notebook::LIST,
+    notebook::SEARCH,
+    notebook::GET,
+    notebook::GET_DAY,
+    notebook::CREATE,
+    notebook::UPDATE,
+    notebook::ADD_TO_DAY,
     #[cfg(feature = "matrix")]
     chat::LIST_ROOMS,
     #[cfg(feature = "matrix")]
