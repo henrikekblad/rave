@@ -93,12 +93,7 @@ fn frontend_base(config: &AppConfig) -> String {
 }
 
 pub(crate) fn public_url(config: &AppConfig) -> Option<String> {
-    let origin = config.webauthn_rp_origin.as_deref()?.trim().trim_end_matches('/');
-    if origin.is_empty() {
-        return None;
-    }
-    let base = config.base_path.as_deref().unwrap_or("").trim_end_matches('/');
-    Some(format!("{origin}{base}"))
+    config.public_url()
 }
 
 fn suggested_redirect_uri(config: &AppConfig, provider_id: &str) -> Option<String> {

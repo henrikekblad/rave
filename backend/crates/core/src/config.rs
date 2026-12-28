@@ -1626,6 +1626,18 @@ impl AppConfig {
     pub fn carddav_server_on(&self) -> bool {
         self.carddav_server_enabled && !self.demo.mode
     }
+
+    /// The address people reach Rave at (`WEBAUTHN_RP_ORIGIN` and
+    /// `BASE_PATH`, no trailing slash): links in mail (sign-in invitations,
+    /// booking pages) and the OIDC redirect URI. `None` without an origin.
+    pub fn public_url(&self) -> Option<String> {
+        let origin = self.webauthn_rp_origin.as_deref()?.trim().trim_end_matches('/');
+        if origin.is_empty() {
+            return None;
+        }
+        let base = self.base_path.as_deref().unwrap_or("").trim_end_matches('/');
+        Some(format!("{origin}{base}"))
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]

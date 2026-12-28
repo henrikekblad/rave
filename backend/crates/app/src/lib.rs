@@ -3,7 +3,10 @@
 //! keeps `AppServices` (with its own fields: the session store, the IDLE,
 //! sync and outbox workers, MFA, the drafts' locks, the administrators'
 //! state, MCP), and `AppServices::base()` gives the server's code these
-//! for the crates' feature functions that take [`Services`].
+//! for the crates' feature functions that take [`Services`]. What a crate
+//! needs of the server's own fields comes through a trait here: the outbox
+//! worker's bell ([`OutboxBell`]) and the users' mail logins
+//! ([`MailLogins`]).
 //!
 //! Route handlers in crates take [`Services`] as the server's take
 //! `AppServices`: the same `Extension`s, layered in `routes::create_router`.
@@ -12,6 +15,8 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::http::Extensions;
+use futures::future::BoxFuture;
+use rave_core::app_tokens::VerifiedToken;
 use rave_core::config::AppConfig;
 use rave_core::events::EventBus;
 use rave_core::link_proxy::LinkProxySecret;
@@ -19,7 +24,7 @@ use rave_core::session::SessionState;
 use rave_db::pool::DbPoolManager;
 use rave_db::server::ServerDb;
 use rave_fetch::FetchService;
-use rave_mail::imap::client::ImapClient;
+use rave_mail::imap::client::{ImapClient, ImapCredentials};
 use rave_mail::mail_transport::MailTransport;
 use rave_mail::smtp::client::SmtpClient;
 use rave_search::engine::SearchEngine;
@@ -32,6 +37,27 @@ pub trait OutboxBell: Send + Sync {
     /// The user's worker (started with the session's login if none runs)
     /// looks at the outbox now.
     fn ring(&self, session: &SessionState);
+}
+
+/// The users' mail logins as the server holds them (its session store, the
+/// login its background work keeps, the agents' state), for mail a feature
+/// sends for a user who is not the one asking: a booking's owner, the
+/// meeting a CalDAV client wrote. Each `AppServices` has its own (the
+/// tests' stores and kept logins).
+pub trait MailLogins: Send + Sync {
+    /// The user's sessions signed in now (any client, agents' included).
+    fn signed_in(&self, user_hash: &str) -> Vec<SessionState>;
+    /// The login the server keeps for the user's background work.
+    fn kept_login(&self, user_hash: &str) -> Option<ImapCredentials>;
+    /// The kept login was used: it is not dropped as unused.
+    fn login_used<'a>(&'a self, user_hash: &'a str) -> BoxFuture<'a, ()>;
+    /// The session an app password acts as when it must send mail: the
+    /// user's kept login, as agents use it; `None` when there is none for
+    /// the configured server.
+    fn agent_session(&self, token: &VerifiedToken, config: &AppConfig) -> Option<SessionState>;
+    /// The session an app password plans mail with when there is no kept
+    /// login: the user and their login, no password (it never sends).
+    fn login_less_session(&self, token: &VerifiedToken, config: &AppConfig) -> SessionState;
 }
 
 /// The services every crate may use. Cheap to clone (all `Arc`s).
@@ -54,6 +80,9 @@ pub struct Services {
     pub link_proxy_secret: Option<Arc<LinkProxySecret>>,
     /// The outbox worker's bell, for mail a crate queues (invitations).
     pub outbox: Arc<dyn OutboxBell>,
+    /// The users' mail logins, for mail sent for someone else (bookings,
+    /// CalDAV clients' meetings).
+    pub logins: Arc<dyn MailLogins>,
 }
 
 impl Services {
@@ -74,6 +103,7 @@ impl Services {
             office_preview: ext.get::<Option<Arc<OfficePreview>>>()?.clone(),
             link_proxy_secret: ext.get::<Arc<LinkProxySecret>>().cloned(),
             outbox: ext.get::<Arc<dyn OutboxBell>>()?.clone(),
+            logins: ext.get::<Arc<dyn MailLogins>>()?.clone(),
         })
     }
 }
@@ -109,6 +139,7 @@ where
             fetch: ext!(Option<Arc<FetchService>>),
             office_preview: ext!(Option<Arc<OfficePreview>>),
             outbox: ext!(Arc<dyn OutboxBell>),
+            logins: ext!(Arc<dyn MailLogins>),
         })
     }
 }

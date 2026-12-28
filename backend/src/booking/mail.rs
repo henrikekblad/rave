@@ -44,18 +44,17 @@ impl Sending {
 pub fn sending_for(services: &AppServices, owner_hash: &str, owner_login: &str) -> Sending {
     let config = &services.config;
     let configured = |host: &str, port: u16, tls: bool| config.is_configured_server(host, port, tls);
-    let mut live: Vec<SessionState> = services
-        .store
-        .user_sessions(owner_hash)
+    let logins = services.logins();
+    let mut live: Vec<SessionState> = logins
+        .signed_in(owner_hash)
         .into_iter()
-        .filter_map(|s| services.store.get_session_for_account(&s.account_id))
         .filter(|s| !s.is_agent() && !s.is_external() && !s.password.is_empty() && configured(&s.imap_host, s.imap_port, s.imap_tls))
         .collect();
     live.sort_by_key(|s| std::cmp::Reverse(s.created_at));
     if let Some(s) = live.into_iter().next() {
         return Sending { session: s, now: true };
     }
-    let kept = crate::realtime::background::global().and_then(|w| w.creds(owner_hash)).filter(|c| configured(&c.host, c.port, c.tls));
+    let kept = logins.kept_login(owner_hash).filter(|c| configured(&c.host, c.port, c.tls));
     let session = session_of(services, owner_hash, owner_login, kept.as_ref());
     Sending { now: kept.is_some(), session }
 }
@@ -130,7 +129,7 @@ pub async fn kick(services: &AppServices, sending: &Sending, ids: &[String]) {
     if !sending.now || ids.is_empty() || services.config.demo.mode {
         return;
     }
-    services.outbox_worker_manager.ensure_worker(crate::send::SendCredentials::for_session(&sending.session)).notify_one();
+    rave_app::OutboxBell::ring(services.outbox_worker_manager.as_ref(), &sending.session);
     for id in ids {
         services
             .event_bus

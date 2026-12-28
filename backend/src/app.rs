@@ -54,7 +54,8 @@ pub struct AppServices {
 
 impl AppServices {
     /// What the crates' feature functions take (rave-app): the handles whose
-    /// types live in crates, and the outbox worker's bell. Cheap (`Arc`s).
+    /// types live in crates, the outbox worker's bell and the mail logins.
+    /// Cheap (`Arc`s).
     pub fn base(&self) -> rave_app::Services {
         rave_app::Services {
             config: self.config.clone(),
@@ -70,7 +71,14 @@ impl AppServices {
             office_preview: self.office_preview.clone(),
             link_proxy_secret: self.link_proxy_secret.clone(),
             outbox: self.outbox_worker_manager.clone(),
+            logins: self.logins(),
         }
+    }
+
+    /// The users' mail logins of these services (rave-app's `MailLogins`):
+    /// their session store and MCP state.
+    pub fn logins(&self) -> Arc<dyn rave_app::MailLogins> {
+        Arc::new(ServerLogins { store: self.store.clone(), mcp: self.mcp.clone() })
     }
 
     /// From a request's extensions, as `create_router` layers them (the
@@ -157,5 +165,39 @@ where
             office_preview: ext!(Option<Arc<crate::office_preview::OfficePreview>>),
             mcp: ext!(Arc<crate::mcp::McpState>),
         })
+    }
+}
+
+/// The users' mail logins as one `AppServices` holds them (rave-app's
+/// `MailLogins`): its session store, its MCP state (the kept login an app
+/// password acts with) and the background watch's kept logins.
+struct ServerLogins {
+    store: Arc<SessionStore>,
+    mcp: Arc<crate::mcp::McpState>,
+}
+
+impl rave_app::MailLogins for ServerLogins {
+    fn signed_in(&self, user_hash: &str) -> Vec<crate::auth::session::SessionState> {
+        self.store.user_sessions(user_hash).into_iter().filter_map(|s| self.store.get_session_for_account(&s.account_id)).collect()
+    }
+
+    fn kept_login(&self, user_hash: &str) -> Option<crate::imap::client::ImapCredentials> {
+        crate::realtime::background::global().and_then(|w| w.creds(user_hash))
+    }
+
+    fn login_used<'a>(&'a self, user_hash: &'a str) -> futures::future::BoxFuture<'a, ()> {
+        Box::pin(async move {
+            if let Some(watch) = crate::realtime::background::global() {
+                watch.touch(user_hash).await;
+            }
+        })
+    }
+
+    fn agent_session(&self, token: &crate::auth::app_tokens::VerifiedToken, config: &AppConfig) -> Option<crate::auth::session::SessionState> {
+        self.mcp.kept_session(token, config)
+    }
+
+    fn login_less_session(&self, token: &crate::auth::app_tokens::VerifiedToken, config: &AppConfig) -> crate::auth::session::SessionState {
+        self.mcp.login_less_session(token, config)
     }
 }

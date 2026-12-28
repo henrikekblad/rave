@@ -86,7 +86,7 @@ pub fn public_on(services: &AppServices) -> bool {
 
 /// The address the links in mails point to (never the request's Host).
 pub fn public_url(services: &AppServices) -> Option<String> {
-    crate::routes::oidc::public_url(&services.config)
+    services.config.public_url()
 }
 
 // ---------------------------------------------------------------------------

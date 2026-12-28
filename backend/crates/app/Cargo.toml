@@ -23,4 +23,6 @@ rave-fetch = { workspace = true }
 # The search engine and the Office previews (crates/search).
 rave-search = { workspace = true }
 axum = { workspace = true }
+# MailLogins::login_used.
+futures = { workspace = true }
 reqwest = { workspace = true }

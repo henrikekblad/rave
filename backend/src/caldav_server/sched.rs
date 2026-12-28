@@ -14,7 +14,7 @@
 //!   account; the event's state stays in the owner's database).
 //!
 //! Mail goes out with the user's kept login (as an agent's does,
-//! `McpState::kept_session`). Without one the messages are held until the
+//! `MailLogins::agent_session`). Without one the messages are held until the
 //! user's next sign-in (`scheduling::held`: coalesced per event, expired
 //! after 14 days); what is held goes out before a later change's. Either way
 //! the stored object's ATTENDEE lines get a SCHEDULE-STATUS (RFC 6638
@@ -77,7 +77,8 @@ pub async fn on_event_changed(services: &AppServices, token: &VerifiedToken, cha
         Place::Shared(s) => Some(s.clone()),
         Place::Own => None,
     };
-    let (session, mode) = match services.mcp.kept_session(token, &services.config) {
+    let logins = services.logins();
+    let (session, mode) = match logins.agent_session(token, &services.config) {
         Some(session) => {
             // What waits from earlier changes goes first; if some of it still
             // must wait (a limit), this change waits behind it.
@@ -88,7 +89,7 @@ pub async fn on_event_changed(services: &AppServices, token: &VerifiedToken, cha
         None => {
             tracing::info!("CalDAV: a meeting changed and no mail login is kept: its invitations wait for the next sign-in");
             held::settle(&base, &token.user_hash, None).await;
-            (services.mcp.login_less_session(token, &services.config), Mode::Hold { share })
+            (logins.login_less_session(token, &services.config), Mode::Hold { share })
         }
     };
     let me = crate::calendar::events::my_addresses(&services.db_pool_manager, &session).await;
@@ -104,11 +105,9 @@ pub async fn on_event_changed(services: &AppServices, token: &VerifiedToken, cha
             Err(_) => None,
         },
     };
-    if outcome.as_ref().is_some_and(|o| o.status == "queued")
-        && let Some(watch) = crate::realtime::background::global()
-    {
+    if outcome.as_ref().is_some_and(|o| o.status == "queued") {
         // The kept login was used: not dropped as unused.
-        watch.touch(&token.user_hash).await;
+        logins.login_used(&token.user_hash).await;
     }
     let status = match outcome.as_ref().map(|o| (o.status, o.guests)) {
         Some(("queued", _)) => STATUS_SENT,

@@ -368,6 +368,7 @@ pub fn create_external_router(svc: AppServices) -> Router {
 }
 
 fn build_router(svc: AppServices, external: bool) -> Router {
+    let logins = svc.logins();
     let AppServices {
         config,
         transport,
@@ -501,6 +502,7 @@ fn build_router(svc: AppServices, external: bool) -> Router {
         .layer(Extension(idle_manager))
         .layer(Extension(sync_worker_manager))
         .layer(Extension(outbox_worker_manager.clone() as Arc<dyn rave_app::OutboxBell>))
+        .layer(Extension(logins))
         .layer(Extension(outbox_worker_manager))
         .layer(Extension(event_bus))
         .layer(Extension(smtp_client))
