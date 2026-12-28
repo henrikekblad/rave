@@ -4638,6 +4638,10 @@
       "subject": "Betreff: {subject}",
       "to": "An: {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# Tracker blockiert} other {# Tracker blockiert}}",
+      "description": "Bilder, die dem Absender verraten können, wann du die Nachricht öffnest. Rave hat sie entfernt, ohne sie zu laden."
+    },
     "trust": {
       "title": "Absenderprüfung",
       "bannerTitle": "Vorsicht bei dieser Nachricht",

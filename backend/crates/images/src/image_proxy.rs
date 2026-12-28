@@ -3,7 +3,8 @@
 //!
 //! - `rewrite_html` points every remote `<img src>`, `background=` attribute and CSS
 //!   `url(...)` at `/api/img/...` on this server, and removes tracking pixels
-//!   (1x1/hidden images and well-known open-tracking URLs) altogether.
+//!   (1x1/hidden images and well-known open-tracking URLs) altogether. The reader
+//!   lists the removed ones; the list is worked out each time and never stored.
 //! - The proxy fetches the image itself: the sender never sees the reader's IP,
 //!   browser, cookies or referrer. Images are cached per user on disk.
 //! - `prefetch` fetches a new message's images when it is synced, before it is read.
@@ -18,11 +19,13 @@
 //! Outbound requests go through `net_guard::PrivateFilterResolver` and refuse IP
 //! literals in non-public ranges, so mail cannot make the server reach the LAN.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use regex::Regex;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
@@ -123,13 +126,37 @@ pub enum PageAnswer {
     Html(Vec<u8>),
 }
 
+/// A tracking image removed from a message, as the reader lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct BlockedTracker {
+    /// Its address, percent- and punycode-encoded. Only ever shown as text.
+    pub url: String,
+    /// The address's host; empty when it cannot be parsed.
+    pub host: String,
+    /// The mail service the host belongs to, when it is a known one.
+    pub service: Option<&'static str>,
+}
+
+impl BlockedTracker {
+    fn new(url: String) -> Self {
+        let Ok(parsed) = url::Url::parse(&url) else {
+            return Self { url, host: String::new(), service: None };
+        };
+        let host = parsed.host_str().unwrap_or_default().to_string();
+        let service = tracker_service(&host);
+        Self { url: parsed.into(), host, service }
+    }
+}
+
 /// Result of rewriting one message's HTML.
 pub struct Rewritten {
     pub html: String,
     /// Remote image URLs that now go through the proxy (deduplicated, in order).
     pub urls: Vec<String>,
-    /// Number of tracking images removed.
-    pub trackers_removed: usize,
+    /// Tracking images removed (deduplicated, in order).
+    pub trackers: Vec<BlockedTracker>,
 }
 
 impl ImageProxy {
@@ -561,6 +588,61 @@ const TRACKER_PATTERNS: &[&str] = &[
     "doubleclick.net",
 ];
 
+/// Hosts (with their subdomains) of services that send or track mail, and the
+/// name the reader shows for them. Only names what [`is_tracker`] found: a host
+/// here is not a tracker by itself.
+const TRACKER_SERVICES: &[(&str, &str)] = &[
+    ("awstrack.me", "Amazon SES"),
+    ("cmail19.com", "Campaign Monitor"),
+    ("cmail20.com", "Campaign Monitor"),
+    ("convertkit-mail.com", "Kit"),
+    ("convertkit-mail2.com", "Kit"),
+    ("createsend.com", "Campaign Monitor"),
+    ("createsend1.com", "Campaign Monitor"),
+    ("customer.io", "Customer.io"),
+    ("customeriomail.com", "Customer.io"),
+    ("doubleclick.net", "Google"),
+    ("emltrk.com", "Litmus"),
+    ("exacttarget.com", "Salesforce"),
+    ("facebook.com", "Facebook"),
+    ("getsidekick.com", "HubSpot"),
+    ("google-analytics.com", "Google Analytics"),
+    ("hubspot.com", "HubSpot"),
+    ("hubspotemail.net", "HubSpot"),
+    ("hubspotlinks.com", "HubSpot"),
+    ("klaviyomail.com", "Klaviyo"),
+    ("klclick.com", "Klaviyo"),
+    ("klclick1.com", "Klaviyo"),
+    ("klclick2.com", "Klaviyo"),
+    ("klclick3.com", "Klaviyo"),
+    ("linkedin.com", "LinkedIn"),
+    ("list-manage.com", "Mailchimp"),
+    ("mailchimp.com", "Mailchimp"),
+    ("mailfoogae.appspot.com", "Streak"),
+    ("mailtrack.io", "Mailtrack"),
+    ("mandrillapp.com", "Mailchimp"),
+    ("mjt.lu", "Mailjet"),
+    ("mlsend.com", "MailerLite"),
+    ("mltrk.io", "Mailtrack"),
+    ("pstmrk.it", "Postmark"),
+    ("rs6.net", "Constant Contact"),
+    ("sendgrid.com", "SendGrid"),
+    ("sendgrid.net", "SendGrid"),
+    ("sparkpostmail.com", "SparkPost"),
+    ("sparkpostmail2.com", "SparkPost"),
+    ("substack.com", "Substack"),
+    ("superhuman.com", "Superhuman"),
+    ("yesware.com", "Yesware"),
+];
+
+/// The service `host` (lowercase) belongs to, if it is a known one.
+fn tracker_service(host: &str) -> Option<&'static str> {
+    TRACKER_SERVICES
+        .iter()
+        .find(|(domain, _)| host.strip_suffix(domain).is_some_and(|sub| sub.is_empty() || sub.ends_with('.')))
+        .map(|&(_, name)| name)
+}
+
 /// Normalize an attribute value to an absolute http(s) URL, or None if it is not remote.
 fn remote_url(raw: &str) -> Option<String> {
     let v = raw
@@ -625,7 +707,8 @@ fn remember(u: &str, urls: &mut Vec<String>) {
 /// Rewrite remote image references with `proxy(url)`; trackers are removed.
 fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String) -> Rewritten {
     let mut urls: Vec<String> = Vec::new();
-    let mut trackers_removed = 0;
+    let mut trackers: Vec<BlockedTracker> = Vec::new();
+    let mut seen_trackers: HashSet<String> = HashSet::new();
 
     // Remote stylesheets and web fonts (e.g. Google Fonts) are dropped, as Gmail
     // does: they would load from the sender's side on every open, and the mail
@@ -641,7 +724,9 @@ fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String) -> Rewritten {
         let raw = src.get(2).or(src.get(3)).or(src.get(4)).map(|m| m.as_str()).unwrap_or("");
         let Some(url) = remote_url(raw) else { return tag.to_string() };
         if is_tracker(tag, &url) {
-            trackers_removed += 1;
+            if seen_trackers.insert(url.clone()) {
+                trackers.push(BlockedTracker::new(url));
+            }
             return String::new();
         }
         remember(&url, &mut urls);
@@ -671,7 +756,7 @@ fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String) -> Rewritten {
         None => caps[0].to_string(),
     });
 
-    Rewritten { html: html.into_owned(), urls, trackers_removed }
+    Rewritten { html: html.into_owned(), urls, trackers }
 }
 
 /// The image type of `bytes` by their signature (raster formats only; SVG is
@@ -738,15 +823,39 @@ mod tests {
             r#"<img src="https://sg.example.com/wf/open?upn=abc" width="600">"#,
             r#"<img src="https://cdn.example.com/hero.jpg" width="600" height="300">"#,
         ));
-        assert_eq!(r.trackers_removed, 4);
+        let hosts: Vec<&str> = r.trackers.iter().map(|t| t.host.as_str()).collect();
+        assert_eq!(hosts, ["t.example.com", "e.example.com", "u123.list-manage.com", "sg.example.com"]);
         assert_eq!(r.urls, vec!["https://cdn.example.com/hero.jpg"]);
         assert!(!r.html.contains("t.example.com"));
     }
 
     #[test]
+    fn lists_each_removed_address_once_with_its_service() {
+        let r = rw(concat!(
+            r#"<img src="https://U1.ct.sendgrid.net/wf/open?a=1&amp;b=2">"#,
+            r#"<img src="https://U1.ct.sendgrid.net/wf/open?a=1&amp;b=2">"#,
+            r#"<img src="//notsendgrid.net/wf/open">"#,
+            "<img src=\"https://t.example.com/\u{202e}gnp.x\" width=1 height=1>",
+            r#"<img src="https://[bad/o.gif">"#,
+        ));
+        let tracker = |url: &str, host: &str, service| BlockedTracker { url: url.into(), host: host.into(), service };
+        assert_eq!(
+            r.trackers,
+            [
+                tracker("https://u1.ct.sendgrid.net/wf/open?a=1&b=2", "u1.ct.sendgrid.net", Some("SendGrid")),
+                tracker("https://notsendgrid.net/wf/open", "notsendgrid.net", None),
+                // A character that would turn the shown text around is encoded.
+                tracker("https://t.example.com/%E2%80%AEgnp.x", "t.example.com", None),
+                tracker("https://[bad/o.gif", "", None),
+            ]
+        );
+        assert!(!r.html.contains("<img"), "{}", r.html);
+    }
+
+    #[test]
     fn keeps_thin_spacers_that_are_not_pixels() {
         let r = rw(r#"<img src="https://cdn.example.com/line.gif" width="600" height="1">"#);
-        assert_eq!(r.trackers_removed, 0);
+        assert!(r.trackers.is_empty());
         assert_eq!(r.urls.len(), 1);
     }
 

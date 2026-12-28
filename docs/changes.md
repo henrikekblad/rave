@@ -278,7 +278,10 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 - **Privacy image proxy** (`IMAGE_PROXY_ENABLED`): remote images load through the server, so senders
   never see the reader's IP, browser or cookies; tracking pixels are removed; images of new mail are
   prefetched on sync (like Apple Mail Privacy Protection), so opening a message reveals nothing.
-  Remote stylesheets and web fonts (e.g. Google Fonts) are dropped, as Gmail does.
+  Remote stylesheets and web fonts (e.g. Google Fonts) are dropped, as Gmail does. The removed
+  trackers are listed in the reading pane (#181): `rewrite_html` returns them
+  (`image_proxy::BlockedTracker`: address, host and the service from `TRACKER_SERVICES`), and the
+  message has them as `blocked_trackers` (optional). Nothing is stored.
 - **Android app push** (`NATIVE_PUSH_RELAY`, [android.md](android.md)): devices running the app get
   the Web Push payloads through a push relay and FCM, encrypted for the app's own key and padded to
   one size; OAuth sign-ins started in the app are bounced back to it from the Custom Tab.

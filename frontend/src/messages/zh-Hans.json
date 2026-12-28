@@ -4638,6 +4638,10 @@
       "subject": "主题：{subject}",
       "to": "收件人：{to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, other {已拦截 # 个追踪器}}",
+      "description": "这些图片会让发件人知道你何时打开了邮件。Rave 没有加载它们，已直接移除。"
+    },
     "trust": {
       "title": "发件人检查",
       "bannerTitle": "请谨慎对待这封邮件",

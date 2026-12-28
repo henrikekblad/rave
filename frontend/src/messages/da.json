@@ -4638,6 +4638,10 @@
       "subject": "Emne: {subject}",
       "to": "Til: {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# sporer blokeret} other {# sporere blokeret}}",
+      "description": "Billeder, der kan fortælle afsenderen, hvornår du åbner beskeden. Rave fjernede dem uden at hente dem."
+    },
     "trust": {
       "title": "Afsenderkontrol",
       "bannerTitle": "Vær forsigtig med denne besked",

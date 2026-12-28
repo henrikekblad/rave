@@ -4638,6 +4638,10 @@
       "subject": "Objet : {subject}",
       "to": "À : {to}"
     },
+    "trackers": {
+      "blocked": "{count, plural, one {# traqueur bloqué} other {# traqueurs bloqués}}",
+      "description": "Images qui peuvent indiquer à l'expéditeur quand vous ouvrez le message. Rave les a retirées sans les charger."
+    },
     "trust": {
       "title": "Vérification de l'expéditeur",
       "bannerTitle": "Soyez prudent avec ce message",
