@@ -1,5 +1,6 @@
-//! The server's MCP tools: mail, and for now the calendar, Files, notes and
-//! settings (their domains are still in the server). rave-mcp's
+//! The server's MCP tools: mail (with answering an invitation mail), and
+//! for now Files, notes and settings (their domains are still in the
+//! server). rave-mcp's
 //! `tools` is the core every tool goes through (the registry and its order,
 //! the limits, the untrusted-data wrapper, a route's answer), re-exported
 //! here; [`SERVER_TOOLS`] is registered into it (`super::install_host`), so
@@ -51,7 +52,6 @@ macro_rules! run {
 }
 
 mod attachments;
-mod calendars;
 mod draft_parts;
 mod events;
 mod files;
@@ -97,13 +97,7 @@ pub static SERVER_TOOLS: &[ToolDef] = &[
     shared_assign::GET_ASSIGNMENTS,
     shared_assign::ASSIGN,
     send::SEND_DRAFT,
-    events::LIST_EVENTS,
-    events::FIND_FREE_TIME,
-    calendars::LIST_CALENDARS,
-    events::CREATE_EVENT,
     events::RESPOND_TO_INVITATION,
-    events::UPDATE_EVENT,
-    events::DELETE_EVENT,
     settings::GET_VACATION,
     settings::LIST_FILTERS,
     settings::LIST_TAGS,

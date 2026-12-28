@@ -34,6 +34,11 @@ rave-search = { workspace = true }
 rave-sync = { workspace = true }
 # vCards and contact merges (crates/contacts).
 rave-contacts = { workspace = true }
+# The calendar's tables and free time (crates/calendar).
+rave-calendar = { workspace = true }
+# The calendar's events, where they live, and who tells their guests
+# (crates/calendar-app).
+rave-calendar-app = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }
@@ -53,9 +58,9 @@ url = { workspace = true }
 
 [features]
 # The chat tools and their send limits, as the server's `matrix`.
-matrix = ["rave-core/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-search/matrix"]
+matrix = ["rave-core/matrix", "rave-chat/matrix", "rave-boards/matrix", "rave-search/matrix", "rave-calendar-app/matrix"]
 # Tesseract (rave-search), as the server's `ocr`: only so this crate's test
 # binaries link the C++ runtime (build.rs).
-ocr = ["rave-search/ocr"]
+ocr = ["rave-search/ocr", "rave-calendar-app/ocr"]
 # For the server's tests: `McpState::with_limits`.
 test-support = []

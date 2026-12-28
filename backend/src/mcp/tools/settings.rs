@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
-use super::events::user_zone;
+use super::user_zone;
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, cut, outcome, user_configured, user_db};
 use crate::auth::app_tokens::SCOPE_SETTINGS_READ;
 use crate::db;

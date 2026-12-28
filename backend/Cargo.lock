@@ -5728,6 +5728,8 @@ dependencies = [
  "rand 0.9.4",
  "rave-app",
  "rave-boards",
+ "rave-calendar",
+ "rave-calendar-app",
  "rave-chat",
  "rave-contacts",
  "rave-core",

@@ -50,8 +50,13 @@ pub mod tools;
 pub(crate) use rave_core::error;
 /// The configuration (rave-core), as in the server.
 pub(crate) use rave_core::config;
-/// The databases (rave-db), as in the server.
-pub(crate) use rave_db as db;
+/// The databases (rave-db) and the calendar's tables (rave-calendar), as in the server.
+pub(crate) mod db {
+    pub use rave_calendar::db::{calendar, calendar_series, calendars};
+    pub use rave_db::*;
+}
+/// The calendar (rave-calendar-app), as `crate::calendar` in the server.
+pub(crate) use rave_calendar_app::calendar;
 /// This crate as `crate::mcp`, as in the server.
 pub(crate) use crate as mcp;
 /// The token and session types (rave-core), as `crate::auth` in the server.

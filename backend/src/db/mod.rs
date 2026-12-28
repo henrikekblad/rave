@@ -6,7 +6,9 @@
 
 pub use rave_db::*;
 
-pub use rave_calendar::db::{calendar, calendar_series, calendars};
+pub use rave_calendar::db::{calendar, calendars};
+#[cfg(test)]
+pub use rave_calendar::db::calendar_series;
 
 pub mod tag_jobs;
 

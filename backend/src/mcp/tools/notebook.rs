@@ -526,7 +526,7 @@ pub(super) async fn add_to_day_note(ctx: &ToolCtx, a: AddDayArgs) -> Result<Tool
     let date = match a.date.filter(|d| !d.trim().is_empty()) {
         Some(d) => d,
         // The user's today (the calendar's time zone), not the server's.
-        None => chrono::Utc::now().with_timezone(&super::events::user_zone(ctx, None).await?).format("%Y-%m-%d").to_string(),
+        None => chrono::Utc::now().with_timezone(&super::user_zone(ctx, None).await?).format("%Y-%m-%d").to_string(),
     };
     let (who, d, text) = (by(ctx), date.clone(), a.text);
     // All in one go on the user's database, so what is checked is what is written.

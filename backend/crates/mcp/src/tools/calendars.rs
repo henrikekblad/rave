@@ -324,7 +324,7 @@ ask it whether it does), {NEEDS_SEND}"
     };
     // Mail to the guests is a send of this token's.
     if plan.told != Some(false) {
-        ctx.services.mcp.take_send(&ctx.token.id).map_err(ToolError::from)?;
+        mcp_state(ctx)?.take_send(&ctx.token.id).map_err(ToolError::from)?;
     }
     Ok(Some(plan))
 }
@@ -344,8 +344,15 @@ pub(super) fn charge(ctx: &ToolCtx, told: Option<&Guests>, answer: &Value) {
     let mailed = matches!(answer["invitations"]["status"].as_str(), Some("queued" | "held")) && answer["invitations"]["guests"].as_u64().unwrap_or(0) > 0;
     if mailed && told.is_none_or(|t| t.told == Some(false)) {
         // The mail is out already: a send over the limit shows at the next one.
-        let _ = ctx.services.mcp.take_send(&ctx.token.id);
+        if let Ok(state) = mcp_state(ctx) {
+            let _ = state.take_send(&ctx.token.id);
+        }
     }
+}
+
+/// The request's MCP state (the token's send limit), as the server layers it.
+fn mcp_state(ctx: &ToolCtx) -> Result<std::sync::Arc<crate::McpState>, ToolError> {
+    ctx.ext.get::<std::sync::Arc<crate::McpState>>().cloned().ok_or_else(|| ToolError::from("Rave could not do this (internal error)"))
 }
 
 /// Most guests an agent puts on an event.

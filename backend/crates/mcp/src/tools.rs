@@ -52,10 +52,12 @@ macro_rules! run {
 }
 
 mod board;
+mod calendars;
 #[cfg(feature = "matrix")]
 mod chat;
 mod comments;
 mod contacts;
+mod events;
 mod marks;
 mod shortcuts;
 mod tasks;
@@ -227,6 +229,12 @@ pub static ORDER: &[&str] = &[
 
 /// This crate's tools (see [`ORDER`] for where they are listed).
 pub static TOOLS: &[ToolDef] = &[
+    events::LIST_EVENTS,
+    events::FIND_FREE_TIME,
+    calendars::LIST_CALENDARS,
+    events::CREATE_EVENT,
+    events::UPDATE_EVENT,
+    events::DELETE_EVENT,
     tasks::LIST_TASKS,
     tasks::GET_TASK,
     tasks::CREATE_TASK,
