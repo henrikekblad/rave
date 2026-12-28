@@ -10,13 +10,20 @@
 //!   ([`calendar::sharing`]), free/busy ([`calendar::freebusy`]), reminders
 //!   pushed ([`calendar::reminders`]) and the refusals as API errors
 //!   ([`calendar::errors`]).
-//! - [`web`]: the routes of `/api/calendar` ([`web::calendar`]).
+//! - [`booking`]: booking pages and calendar share links (#263): pages,
+//!   slots, bookings and their mails, the limits per page and address.
+//! - [`web`]: the routes of `/api/calendar` ([`web::calendar`]) and of
+//!   booking pages, share links and My bookings, with their public side
+//!   ([`web::booking`]).
 //! - [`host`]: what the calendar needs of the server ([`host::CalendarHost`]:
 //!   an answer mailed to the organizer). Mail queued in the outbox rings the
-//!   user's outbox worker through `rave_app::Services::outbox`.
+//!   user's outbox worker through `rave_app::Services::outbox`; mail sent
+//!   for a booking page's owner uses their login from
+//!   `rave_app::Services::logins`.
 //!
 //! The server re-exports these at their old paths (`crate::calendar`,
-//! `crate::routes::calendar`, merged in `app_routes`), installs the host
+//! `crate::booking`, `crate::routes::{calendar, booking}`, merged in
+//! `app_routes`), installs the host
 //! (`hosts::install_all`) and starts what runs in the background
 //! (`calendar::scheduling::configure`, `scheduling::shared::set_env`,
 //! `calendar::reminders::spawn`). Feature functions take
@@ -24,6 +31,7 @@
 //! moved code is as it was: the modules below name the crates at the
 //! server's paths.
 
+pub mod booking;
 pub mod calendar;
 pub mod host;
 pub mod web;

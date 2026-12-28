@@ -27,7 +27,7 @@ mod email_theme;
 use rave_core::folder_cipher;
 use rave_db::folder_kind;
 mod auto_empty;
-mod booking;
+use rave_calendar_app::booking;
 mod healthcheck;
 mod hosts;
 mod image_proxy;

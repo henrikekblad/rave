@@ -453,7 +453,7 @@ const FREE_MAIL_FAMILIES: &[&str] = &["gmx", "yahoo", "hotmail", "outlook", "liv
 /// list, so `a.example.com` and `b.example.com` are one; `None` for a big
 /// free-mail provider (not limited per domain).
 pub fn domain_key(domain: &str) -> Option<String> {
-    let site = crate::smtp::identity::registrable_domain(domain).unwrap_or_else(|| domain.to_string());
+    let site = rave_mail::domain::registrable_domain(domain).unwrap_or_else(|| domain.to_string());
     let family = site.split('.').next().unwrap_or("");
     let free = FREE_MAIL.contains(&site.as_str()) || FREE_MAIL_FAMILIES.contains(&family);
     (!free).then_some(site)

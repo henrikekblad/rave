@@ -71,7 +71,7 @@ fn non_booking_events(conn: &Connection, calendar: i64, from: DateTime<Utc>, to:
             continue;
         }
         let z = e.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(zone);
-        let (Some(s), Some(x)) = (crate::mcp::free_time::parse_time(&e.start_time, z), crate::mcp::free_time::parse_time(&e.end_time, z)) else { continue };
+        let (Some(s), Some(x)) = (rave_calendar::free_time::parse_time(&e.start_time, z), rave_calendar::free_time::parse_time(&e.end_time, z)) else { continue };
         if x > s && s < to && x > from {
             out.push((s, x));
         }
@@ -89,7 +89,7 @@ fn remote_busy(conn: &Connection, keys: &[&String], from: DateTime<Utc>, to: Dat
             continue;
         }
         let z = e.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(zone);
-        let (Some(s), Some(x)) = (crate::mcp::free_time::parse_time(&e.start_time, z), crate::mcp::free_time::parse_time(&e.end_time, z)) else { continue };
+        let (Some(s), Some(x)) = (rave_calendar::free_time::parse_time(&e.start_time, z), rave_calendar::free_time::parse_time(&e.end_time, z)) else { continue };
         if x > s && s < to && x > from {
             out.push((s, x));
         }

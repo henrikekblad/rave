@@ -20,7 +20,7 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use rusqlite::Connection;
 
-use crate::app::AppServices;
+use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::calendar::scheduling::{self, Message, Object, deliver, own};
 use crate::db;
@@ -41,10 +41,10 @@ impl Sending {
 /// The owner's way of sending: a live session of theirs on the configured
 /// server, else their kept login, else none (`now: false`, a session that
 /// only names them).
-pub fn sending_for(services: &AppServices, owner_hash: &str, owner_login: &str) -> Sending {
+pub fn sending_for(services: &Services, owner_hash: &str, owner_login: &str) -> Sending {
     let config = &services.config;
     let configured = |host: &str, port: u16, tls: bool| config.is_configured_server(host, port, tls);
-    let logins = services.logins();
+    let logins = &services.logins;
     let mut live: Vec<SessionState> = logins
         .signed_in(owner_hash)
         .into_iter()
@@ -60,7 +60,7 @@ pub fn sending_for(services: &AppServices, owner_hash: &str, owner_login: &str) 
 }
 
 /// A session for the owner's mail: their kept login, or (none) only their name.
-fn session_of(services: &AppServices, owner_hash: &str, owner_login: &str, creds: Option<&crate::imap::client::ImapCredentials>) -> SessionState {
+fn session_of(services: &Services, owner_hash: &str, owner_login: &str, creds: Option<&rave_mail::imap::client::ImapCredentials>) -> SessionState {
     let config = &services.config;
     SessionState {
         account_id: format!("booking:{owner_hash}"),
@@ -125,17 +125,17 @@ pub fn plain(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subj
 
 /// Starts the owner's outbox after plain mails were queued (when a login
 /// can send now; else their next sign-in does).
-pub async fn kick(services: &AppServices, sending: &Sending, ids: &[String]) {
+pub async fn kick(services: &Services, sending: &Sending, ids: &[String]) {
     if !sending.now || ids.is_empty() || services.config.demo.mode {
         return;
     }
-    rave_app::OutboxBell::ring(services.outbox_worker_manager.as_ref(), &sending.session);
+    services.outbox.ring(&sending.session);
     for id in ids {
         services
             .event_bus
             .publish(
                 &sending.session.user_hash,
-                crate::realtime::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
+                rave_core::events::MailEvent::OutboxStateChanged { id: id.clone(), state: "scheduled".to_string(), fail_reason: None },
             )
             .await;
     }
@@ -161,7 +161,7 @@ pub struct Words {
 
 /// Send iTIP messages of a booking (REQUEST or CANCEL) with the booking's
 /// own words, as the calendar's organizer.
-pub async fn send_itip(services: &AppServices, sending: &Sending, calendar: i64, mut messages: Vec<Message>, current: Option<Message>, target: &str, words: Words) -> deliver::Outcome {
+pub async fn send_itip(services: &Services, sending: &Sending, calendar: i64, mut messages: Vec<Message>, current: Option<Message>, target: &str, words: Words) -> deliver::Outcome {
     for m in &mut messages {
         m.subject = words.subject.clone();
         m.text = words.text.clone();
@@ -172,7 +172,7 @@ pub async fn send_itip(services: &AppServices, sending: &Sending, calendar: i64,
         c.text = words.text.clone();
         c
     });
-    deliver::send(&services.base(), &sending.session, deliver::SendAs::Calendar(calendar), (messages, current), guests, target, &sending.mode()).await
+    deliver::send(services, &sending.session, deliver::SendAs::Calendar(calendar), (messages, current), guests, target, &sending.mode()).await
 }
 
 /// The REQUEST for the booking's event as it is now (a new booking, or a

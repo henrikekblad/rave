@@ -26,8 +26,6 @@ use crate::auth::session::SessionState;
 pub use rave_mcp::{McpState, NO_LOGIN, ToolError, ToolOutput, ToolReply, oauth, public_routes, routes, suspend_user};
 #[cfg(test)]
 pub use rave_mcp::{McpLimits, PROTOCOL_VERSION};
-/// The free time between events (rave-calendar), at its old path.
-pub use rave_calendar::free_time;
 pub mod reply_identity;
 pub mod tools;
 

@@ -22,16 +22,15 @@ use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::AppServices;
+use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::booking::flow::{self, Actor, Booker, FlowError, Visit};
 use crate::booking::mail::Sending;
 use crate::booking::store::{self, PageFields};
 use crate::booking::{self as bk, Audience, Mode, Rules, codes, limits};
-use crate::client_ip::ClientIp;
+use rave_core::client_ip::ClientIp;
 use crate::db;
 use crate::error::AppError;
-use crate::files::ops::status;
 
 fn flow_error(e: FlowError) -> AppError {
     let (st, msg) = match &e {
@@ -57,6 +56,11 @@ fn flow_error(e: FlowError) -> AppError {
     }
 }
 
+/// An error with its code (as Files' `ops::status`), so a `detail` can be added.
+fn status(status: StatusCode, code: &'static str, message: impl Into<String>) -> AppError {
+    AppError::Status { status, code, message: message.into() }.with_code(code)
+}
+
 fn db_err(e: impl std::fmt::Display) -> AppError {
     AppError::InternalError(format!("Database error: {e}"))
 }
@@ -65,7 +69,7 @@ fn not_found() -> AppError {
     flow_error(FlowError::NotFound)
 }
 
-fn off(services: &AppServices) -> bool {
+fn off(services: &Services) -> bool {
     services.config.demo.mode
 }
 
@@ -102,7 +106,7 @@ fn owner_link(link: store::CalendarLink) -> OwnerLink {
 /// `GET /api/calendar/booking-pages`: the user's pages and share links, and
 /// what the server allows (`public`: people with a link may book and links
 /// answer; `base`: the public address the links are under).
-pub async fn list_pages(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn list_pages(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     if off(&services) {
         return Err(not_found());
     }
@@ -177,9 +181,9 @@ fn fields_of(body: PageBody, zone: &str) -> Result<PageFields, FlowError> {
 }
 
 /// Accounts on another mail server have no booking pages (as they share no calendars).
-async fn check_owner(services: &AppServices, session: &SessionState) -> Result<(), AppError> {
+async fn check_owner(services: &Services, session: &SessionState) -> Result<(), AppError> {
     let hash = session.user_hash.clone();
-    let custom = db::server::with_server_db(&services.server_db, move |c| crate::files::sharing::on_custom_server(c, &hash)).await.map_err(AppError::from)?;
+    let custom = db::server::with_server_db(&services.server_db, move |c| rave_db::sharing::on_custom_server(c, &hash)).await.map_err(AppError::from)?;
     if custom || session.is_agent() || session.is_external() {
         return Err(status(StatusCode::FORBIDDEN, codes::CUSTOM_SERVER, "Booking pages are not available for this account"));
     }
@@ -187,7 +191,7 @@ async fn check_owner(services: &AppServices, session: &SessionState) -> Result<(
 }
 
 /// `POST /api/calendar/booking-pages`: a new page for one of the user's calendars.
-pub async fn create_page(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<PageBody>) -> Result<Response, AppError> {
+pub async fn create_page(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<PageBody>) -> Result<Response, AppError> {
     if off(&services) {
         return Err(not_found());
     }
@@ -225,7 +229,7 @@ pub async fn create_page(Extension(session): Extension<SessionState>, services: 
 }
 
 /// `PUT /api/calendar/booking-pages/{id}`: change a page (all of it, as the form has it).
-pub async fn update_page(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<i64>, Json(body): Json<PageBody>) -> Result<Response, AppError> {
+pub async fn update_page(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>, Json(body): Json<PageBody>) -> Result<Response, AppError> {
     if off(&services) {
         return Err(not_found());
     }
@@ -249,7 +253,7 @@ pub async fn update_page(Extension(session): Extension<SessionState>, services: 
 
 /// `DELETE /api/calendar/booking-pages/{id}`: the page and its address go
 /// (its bookings' events stay in the calendar).
-pub async fn delete_page(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<i64>) -> Result<Response, AppError> {
+pub async fn delete_page(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>) -> Result<Response, AppError> {
     let slug = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| store::delete_page(c, id)).await.map_err(db_err)?;
     let Some(slug) = slug else { return Err(not_found()) };
     let hash = session.user_hash.clone();
@@ -258,14 +262,14 @@ pub async fn delete_page(Extension(session): Extension<SessionState>, services: 
 }
 
 /// The owner's page `id` as a visit (enabled or not).
-async fn own_visit(services: &AppServices, session: &SessionState, id: i64) -> Result<Visit, AppError> {
+async fn own_visit(services: &Services, session: &SessionState, id: i64) -> Result<Visit, AppError> {
     let page = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| store::page(c, id)).await.map_err(db_err)?;
     let page = page.ok_or_else(not_found)?;
     Ok(Visit { owner_hash: session.user_hash.clone(), owner_login: session.email.clone(), page })
 }
 
 /// `GET /api/calendar/booking-pages/{id}/bookings`: the page's bookings from yesterday on.
-pub async fn page_bookings(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<i64>) -> Result<Response, AppError> {
+pub async fn page_bookings(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>) -> Result<Response, AppError> {
     if off(&services) {
         return Err(not_found());
     }
@@ -277,7 +281,7 @@ pub async fn page_bookings(Extension(session): Extension<SessionState>, services
 /// `approve`, `decline` or `cancel` (the booker is told by mail).
 pub async fn booking_action(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path((id, booking, action)): Path<(i64, String, String)>,
 ) -> Result<Response, AppError> {
     if off(&services) || !bk::booking_id_ok(&booking) {
@@ -301,7 +305,7 @@ pub struct NewLink {
 }
 
 /// `POST /api/calendar/calendars/{id}/links`: a share link to the calendar.
-pub async fn create_link(Extension(session): Extension<SessionState>, services: AppServices, Path(calendar): Path<i64>, Json(body): Json<NewLink>) -> Result<Response, AppError> {
+pub async fn create_link(Extension(session): Extension<SessionState>, services: Services, Path(calendar): Path<i64>, Json(body): Json<NewLink>) -> Result<Response, AppError> {
     if !services.config.calendar_public_pages_on() {
         return Err(status(StatusCode::FORBIDDEN, codes::PUBLIC_OFF, "Public calendar links are off on this server"));
     }
@@ -332,7 +336,7 @@ pub async fn create_link(Extension(session): Extension<SessionState>, services: 
 }
 
 /// `DELETE /api/calendar/links/{id}`: the link stops answering at once.
-pub async fn delete_link(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<i64>) -> Result<Response, AppError> {
+pub async fn delete_link(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>) -> Result<Response, AppError> {
     let token = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| store::delete_link(c, id)).await.map_err(db_err)?;
     let Some(token) = token else { return Err(not_found()) };
     let hash = session.user_hash.clone();
@@ -362,7 +366,7 @@ fn range(q: &RangeQuery) -> (DateTime<Utc>, DateTime<Utc>) {
 }
 
 /// The page for a public request, limited per client and page (`limits`).
-async fn public_visit(services: &AppServices, slug: &str, client: &str, kind: limits::Kind) -> Result<Visit, AppError> {
+async fn public_visit(services: &Services, slug: &str, client: &str, kind: limits::Kind) -> Result<Visit, AppError> {
     let visit = flow::resolve(services, slug).await.map_err(flow_error)?;
     if !limits::take(slug, client, kind) {
         return Err(flow_error(FlowError::Busy));
@@ -372,7 +376,7 @@ async fn public_visit(services: &AppServices, slug: &str, client: &str, kind: li
 
 /// `GET /api/public/booking/{slug}?from=&to=&duration=`: the page and its
 /// free slots in the range (none when the page is for signed-in users).
-pub async fn public_page(ClientIp(ip): ClientIp, services: AppServices, Path(slug): Path<String>, Query(q): Query<RangeQuery>) -> Result<Response, AppError> {
+pub async fn public_page(ClientIp(ip): ClientIp, services: Services, Path(slug): Path<String>, Query(q): Query<RangeQuery>) -> Result<Response, AppError> {
     let visit = public_visit(&services, &slug, &limits::client_of_ip(ip), limits::Kind::View).await?;
     let (from, to) = range(&q);
     let view = flow::view(&services, &visit, None, q.duration, from, to).await.map_err(flow_error)?;
@@ -398,7 +402,7 @@ pub struct BookBody {
 
 /// `POST /api/public/booking/{slug}`: book as someone with the link; the
 /// booking holds its place until the address is confirmed.
-pub async fn public_book(ClientIp(ip): ClientIp, services: AppServices, Path(slug): Path<String>, Json(body): Json<BookBody>) -> Result<Response, AppError> {
+pub async fn public_book(ClientIp(ip): ClientIp, services: Services, Path(slug): Path<String>, Json(body): Json<BookBody>) -> Result<Response, AppError> {
     let client = limits::client_of_ip(ip);
     let visit = public_visit(&services, &slug, &client, limits::Kind::Book).await?;
     let start = instant(&body.start).ok_or_else(|| flow_error(FlowError::Invalid("start")))?;
@@ -424,7 +428,7 @@ fn split(body: &RefBody) -> Result<(String, String), AppError> {
 }
 
 /// `POST /api/public/booking/{slug}/verify`: the address confirmation link was opened.
-pub async fn public_verify(ClientIp(ip): ClientIp, services: AppServices, Path(slug): Path<String>, Json(body): Json<RefBody>) -> Result<Response, AppError> {
+pub async fn public_verify(ClientIp(ip): ClientIp, services: Services, Path(slug): Path<String>, Json(body): Json<RefBody>) -> Result<Response, AppError> {
     let visit = public_visit(&services, &slug, &limits::client_of_ip(ip), limits::Kind::Link).await?;
     let (id, token) = split(&body)?;
     let booked = flow::verify(&services, &visit, &id, &token).await.map_err(flow_error)?;
@@ -432,21 +436,21 @@ pub async fn public_verify(ClientIp(ip): ClientIp, services: AppServices, Path(s
 }
 
 /// `POST /api/public/booking/{slug}/manage`: the booking a manage link is for.
-pub async fn public_manage(ClientIp(ip): ClientIp, services: AppServices, Path(slug): Path<String>, Json(body): Json<RefBody>) -> Result<Response, AppError> {
+pub async fn public_manage(ClientIp(ip): ClientIp, services: Services, Path(slug): Path<String>, Json(body): Json<RefBody>) -> Result<Response, AppError> {
     let visit = public_visit(&services, &slug, &limits::client_of_ip(ip), limits::Kind::Link).await?;
     let (id, token) = split(&body)?;
     Ok(Json(flow::managed(&services, &visit, &id, &token).await.map_err(flow_error)?).into_response())
 }
 
 /// `POST /api/public/booking/{slug}/cancel`: cancel with the manage link.
-pub async fn public_cancel(ClientIp(ip): ClientIp, services: AppServices, Path(slug): Path<String>, Json(body): Json<RefBody>) -> Result<Response, AppError> {
+pub async fn public_cancel(ClientIp(ip): ClientIp, services: Services, Path(slug): Path<String>, Json(body): Json<RefBody>) -> Result<Response, AppError> {
     let visit = public_visit(&services, &slug, &limits::client_of_ip(ip), limits::Kind::Link).await?;
     let (id, token) = split(&body)?;
     Ok(Json(flow::cancel(&services, &visit, &id, Actor::Token(token), None).await.map_err(flow_error)?).into_response())
 }
 
 /// `POST /api/public/booking/{slug}/move`: move with the manage link.
-pub async fn public_move(ClientIp(ip): ClientIp, services: AppServices, Path(slug): Path<String>, Json(body): Json<RefBody>) -> Result<Response, AppError> {
+pub async fn public_move(ClientIp(ip): ClientIp, services: Services, Path(slug): Path<String>, Json(body): Json<RefBody>) -> Result<Response, AppError> {
     let visit = public_visit(&services, &slug, &limits::client_of_ip(ip), limits::Kind::Link).await?;
     let (id, token) = split(&body)?;
     let start = body.start.as_deref().and_then(instant).ok_or_else(|| flow_error(FlowError::Invalid("start")))?;
@@ -456,7 +460,7 @@ pub async fn public_move(ClientIp(ip): ClientIp, services: AppServices, Path(slu
 /// `GET /api/my-bookings/pages/{slug}`: the page as the signed-in user sees
 /// it (an account on a mail server of its own sees it as anyone with the
 /// link does: `Booker::signed_in`).
-pub async fn signed_in_page(Extension(session): Extension<SessionState>, services: AppServices, Path(slug): Path<String>, Query(q): Query<RangeQuery>) -> Result<Response, AppError> {
+pub async fn signed_in_page(Extension(session): Extension<SessionState>, services: Services, Path(slug): Path<String>, Query(q): Query<RangeQuery>) -> Result<Response, AppError> {
     let booker = Booker::signed_in(&services, &session).await.map_err(flow_error)?;
     let visit = public_visit(&services, &slug, &limits::client_of_user(&session.user_hash), limits::Kind::View).await?;
     let (from, to) = range(&q);
@@ -465,7 +469,7 @@ pub async fn signed_in_page(Extension(session): Extension<SessionState>, service
 }
 
 /// The signed-in user's name for a booking: their default identity's, else the login.
-async fn my_name(services: &AppServices, session: &SessionState) -> String {
+async fn my_name(services: &Services, session: &SessionState) -> String {
     let login = session.email.clone();
     db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| {
         Ok(db::identities::get_default_identity(c)?.map(|i| i.display_name).filter(|n| !n.trim().is_empty()).unwrap_or(login))
@@ -475,7 +479,7 @@ async fn my_name(services: &AppServices, session: &SessionState) -> String {
 }
 
 /// `POST /api/my-bookings/pages/{slug}`: book as the signed-in user (no mail step).
-pub async fn signed_in_book(Extension(session): Extension<SessionState>, services: AppServices, Path(slug): Path<String>, Json(body): Json<BookBody>) -> Result<Response, AppError> {
+pub async fn signed_in_book(Extension(session): Extension<SessionState>, services: Services, Path(slug): Path<String>, Json(body): Json<BookBody>) -> Result<Response, AppError> {
     // An account on a mail server of its own books with the link, as anyone.
     let Some(booker) = Booker::signed_in(&services, &session).await.map_err(flow_error)? else { return Err(flow_error(FlowError::NotAllowed)) };
     let client = limits::client_of_user(&session.user_hash);
@@ -488,7 +492,7 @@ pub async fn signed_in_book(Extension(session): Extension<SessionState>, service
 }
 
 /// `GET /api/my-bookings`: My bookings.
-pub async fn my_bookings(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn my_bookings(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     if off(&services) {
         return Err(not_found());
     }
@@ -497,7 +501,7 @@ pub async fn my_bookings(Extension(session): Extension<SessionState>, services: 
 }
 
 /// `DELETE /api/my-bookings/{id}`: cancel one of My bookings.
-pub async fn cancel_mine(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn cancel_mine(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let visit = flow::visit_of_mine(&services, &session.user_hash, &id).await.map_err(flow_error)?;
     Ok(Json(flow::cancel(&services, &visit, &id, Actor::Booker(session.user_hash.clone()), None).await.map_err(flow_error)?).into_response())
 }
@@ -511,7 +515,7 @@ pub struct MoveBody {
 }
 
 /// `POST /api/my-bookings/{id}/move`: move one of My bookings.
-pub async fn move_mine(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Json(body): Json<MoveBody>) -> Result<Response, AppError> {
+pub async fn move_mine(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>, Json(body): Json<MoveBody>) -> Result<Response, AppError> {
     let visit = flow::visit_of_mine(&services, &session.user_hash, &id).await.map_err(flow_error)?;
     let start = instant(&body.start).ok_or_else(|| flow_error(FlowError::Invalid("start")))?;
     Ok(Json(flow::move_booking(&services, &visit, &id, Actor::Booker(session.user_hash.clone()), start, body.duration).await.map_err(flow_error)?).into_response())
@@ -526,7 +530,7 @@ fn link_not_found() -> AppError {
 }
 
 /// `GET /api/public/calendar/{token}?from=&to=`: what the link shows in the range.
-pub async fn public_calendar(ClientIp(ip): ClientIp, services: AppServices, Path(token): Path<String>, Query(q): Query<RangeQuery>) -> Result<Response, AppError> {
+pub async fn public_calendar(ClientIp(ip): ClientIp, services: Services, Path(token): Path<String>, Query(q): Query<RangeQuery>) -> Result<Response, AppError> {
     let Some(r) = crate::booking::links::resolve(&services, &token).await else { return Err(link_not_found()) };
     if !limits::take(&token, &limits::client_of_ip(ip), limits::Kind::View) {
         return Err(flow_error(FlowError::Busy));
@@ -543,7 +547,7 @@ pub async fn public_calendar(ClientIp(ip): ClientIp, services: AppServices, Path
 }
 
 /// `GET /api/public/calendar/{token}/calendar.ics`: the link as a feed.
-pub async fn public_feed(ClientIp(ip): ClientIp, services: AppServices, Path(token): Path<String>) -> Result<Response, AppError> {
+pub async fn public_feed(ClientIp(ip): ClientIp, services: Services, Path(token): Path<String>) -> Result<Response, AppError> {
     let Some(r) = crate::booking::links::resolve(&services, &token).await else { return Err(link_not_found()) };
     if !limits::take(&token, &limits::client_of_ip(ip), limits::Kind::Feed) {
         return Err(flow_error(FlowError::Busy));
@@ -568,7 +572,7 @@ pub async fn public_feed(ClientIp(ip): ClientIp, services: AppServices, Path(tok
 // ---------------------------------------------------------------------------
 
 /// The owner's and the signed-in booker's routes: session and CSRF; never in the demo.
-pub(crate) fn routes(limits: &crate::routes::RateLimits) -> crate::routes::Routes {
+pub fn routes(limits: &rave_core::rate_limits::RateLimits) -> crate::routes::Routes {
     use std::time::Duration as D;
 
     use axum::routing::{delete, get, post, put};
@@ -599,15 +603,17 @@ pub(crate) fn routes(limits: &crate::routes::RateLimits) -> crate::routes::Route
 }
 
 /// The public side (no session): limited per address, the POSTs more (and
-/// with the CSRF header). Every answer is no-store, no-referrer and noindex.
-pub(crate) fn public_routes(limits: &crate::routes::RateLimits) -> crate::routes::Routes {
+/// with the CSRF header). Every answer is no-store, no-referrer and noindex:
+/// the server layers its public links' headers over these
+/// (`files_share::public_layer`, in `app_routes`).
+pub fn public_routes(limits: &rave_core::rate_limits::RateLimits) -> crate::routes::Routes {
     use std::time::Duration as D;
 
     use axum::middleware;
     use axum::routing::{get, post};
     use tower_governor::GovernorLayer;
 
-    use crate::auth::csrf::csrf_protection;
+    use rave_core::csrf::csrf_protection;
     use crate::routes::Routes;
 
     Routes::new()
@@ -625,5 +631,4 @@ pub(crate) fn public_routes(limits: &crate::routes::RateLimits) -> crate::routes
                 .layer(middleware::from_fn(csrf_protection))
                 .layer(GovernorLayer::new(limits.config(D::from_secs(6), 10))),
         )
-        .layer(middleware::from_fn(crate::routes::files_share::public_layer))
 }

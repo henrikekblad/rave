@@ -90,13 +90,13 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
         let (start, end, all_day, s_inst, e_inst) = if e.all_day {
             let Some((s, _)) = db::calendar::parse_stored_time(&e.start_time) else { continue };
             let first = s.date();
-            let after: NaiveDate = crate::caldav_server::ical_map::all_day_last(first, &e.end_time).succ_opt().unwrap_or(first);
+            let after: NaiveDate = rave_calendar::ical_map::all_day_last(first, &e.end_time).succ_opt().unwrap_or(first);
             let mid = |d: NaiveDate| crate::booking::slots::local(zone, d, 0);
             let (Some(a), Some(b)) = (mid(first), mid(after)) else { continue };
             (first.format("%Y-%m-%d").to_string(), after.format("%Y-%m-%d").to_string(), true, a, b)
         } else {
             let z = e.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(zone);
-            let (Some(s), Some(x)) = (crate::mcp::free_time::parse_time(&e.start_time, z), crate::mcp::free_time::parse_time(&e.end_time, z)) else { continue };
+            let (Some(s), Some(x)) = (rave_calendar::free_time::parse_time(&e.start_time, z), rave_calendar::free_time::parse_time(&e.end_time, z)) else { continue };
             (utc(s), utc(x), false, s, x)
         };
         if e_inst <= from || s_inst >= to {
@@ -250,13 +250,13 @@ pub struct Reached {
 
 /// The link with this token while it answers (see the module); anything
 /// else is `None`, answered as the one 404.
-pub async fn resolve(services: &crate::app::AppServices, token: &str) -> Option<Reached> {
+pub async fn resolve(services: &rave_app::Services, token: &str) -> Option<Reached> {
     if !services.config.calendar_public_pages_on() || !super::token_shape_ok(token, super::LINK_LEN) {
         return None;
     }
     let t = token.to_string();
     let (owner_hash, _) = db::server::with_server_db(&services.server_db, move |c| store::owner_of(c, &t, "calendar")).await.ok()??;
-    if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(&services.base()), &owner_hash).await {
+    if !crate::calendar::sharing::owner_usable(&crate::calendar::sharing::Env::of(services), &owner_hash).await {
         return None;
     }
     let t = token.to_string();

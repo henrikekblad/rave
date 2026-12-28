@@ -40,7 +40,7 @@ pub mod avatars;
 #[cfg(feature = "matrix")]
 pub use rave_boards::web::boards;
 pub mod mfa;
-pub mod booking;
+pub use rave_calendar_app::web::booking;
 // The calendar's routes (rave-calendar-app), at their old path.
 pub use rave_calendar_app::web::calendar;
 // Calendar subscriptions, CalDAV accounts and Microsoft calendars (rave-sync), at their old paths.
@@ -168,7 +168,8 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(health::routes())
         .merge(setup::routes(&limits))
         .merge(files_share::public_routes(&limits))
-        .merge(booking::public_routes(&limits))
+        // The public headers over the booking routes, as over Files' public links.
+        .merge(booking::public_routes(&limits).layer(middleware::from_fn(files_share::public_layer)))
         .merge(files_external::public_routes(&limits))
         .merge(files_external_digest::public_routes(&limits))
         .merge(image_proxy::routes())

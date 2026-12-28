@@ -80,7 +80,7 @@ const WINDOW: Duration = Duration::from_secs(60);
 
 /// The key a client is limited by: its IP address (IPv6 by its /64).
 pub fn client_of_ip(ip: IpAddr) -> String {
-    crate::client_ip::rate_limit_key(ip).to_string()
+    rave_core::client_ip::rate_limit_key(ip).to_string()
 }
 
 /// The key a signed-in user is limited by (not their address: people behind

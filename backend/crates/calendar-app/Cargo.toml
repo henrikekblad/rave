@@ -5,7 +5,7 @@ name = "rave-calendar-app"
 version = "0.0.0"
 edition = "2024"
 publish = false
-description = "Rave's calendar as a feature: events in every kind of calendar, invitations sent, held and answered, calendars shared between users, free/busy, reminders, and the calendar's routes"
+description = "Rave's calendar as a feature: events in every kind of calendar, invitations sent, held and answered, calendars shared between users, free/busy, reminders, booking pages and share links, and the calendar's routes"
 
 [lib]
 # Tests here run with `cargo test` in backend/ (the workspace).
@@ -13,10 +13,11 @@ doctest = false
 
 [dependencies]
 # The shared services the feature functions and routes take, the outbox's
-# bell (crates/app).
+# bell, the users' mail logins (crates/app).
 rave-app = { workspace = true }
 # The API's errors, the signed-in session, route registration, the event
-# bus, sharing lookups' misses (crates/core).
+# bus, sharing lookups' misses, client addresses and rate limits, the CSRF
+# check (crates/core).
 rave-core = { workspace = true }
 # The per-user and server databases (crates/db).
 rave-db = { workspace = true }
@@ -31,9 +32,12 @@ rave-push = { workspace = true }
 rave-tasks = { workspace = true }
 # The user's activity log (crates/fetch).
 rave-fetch = { workspace = true }
-# A message's body as IMAP gives it, for its invitation (crates/mail).
+# A message's body as IMAP gives it, for its invitation; a booker's mail
+# domain; a kept login (crates/mail).
 rave-mail = { workspace = true }
 axum = { workspace = true }
+# Booking pages' slugs and links' tokens.
+base64 = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 futures = { workspace = true }
@@ -47,6 +51,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true }
+# The rate limits of the booking routes.
+tower_governor = "0.8"
 tracing = { workspace = true }
 uuid = { workspace = true }
 
