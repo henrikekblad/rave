@@ -60,7 +60,7 @@ pub enum MailEvent {
     /// "Select all N matching") moved on or ended: the job as
     /// `GET /api/tag-jobs` lists it.
     JobProgress { job: rave_db::tag_jobs::TagJob },
-    /// A shared task board changed (the server's `matrix::boards`): `kind` `changed`
+    /// A shared task board changed (rave-boards' `worker`): `kind` `changed`
     /// (cards or settings; `cards` the card ids when known), `conflict`
     /// (the user's change to `cards` lost to someone else's at the same
     /// time), `move_lost` (the user's move of the card in `cards` lost to

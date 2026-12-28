@@ -1,8 +1,8 @@
 //! *Everything* on a shared board (docs/tasks.md "Notifications"; design:
 //! docs/design/board-changes.md step 4): other members' and agents' changes,
 //! told in bundles, at most one per board every [`GAP_MS`]. This module is
-//! the part without Matrix; the server's `matrix::board_digest` feeds it from the
-//! board worker and sends the bundles.
+//! the part without Matrix; rave-boards' board worker feeds it and sends the
+//! bundles.
 //!
 //! - **What counts** ([`card_change`]): a card added, changed, moved to
 //!   another column, archived or brought back, deleted, and a comment. A

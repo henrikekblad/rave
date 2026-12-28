@@ -181,8 +181,8 @@ pub trait ChatHost: Send + Sync {
     fn is_heic(&self, mime: &str, name: &str) -> bool;
     /// The chat search index, when search is set up.
     fn search(&self) -> Option<&dyn ChatSearch>;
-    /// Start looking after the shared task boards of one client (the
-    /// server's `matrix::boards`): its tasks, to abort when it stops.
+    /// Start looking after the shared task boards of one client
+    /// (rave-boards' `worker::spawn`): its tasks, to abort when it stops.
     fn spawn_boards(&self, client: crate::handle::ClientHandle, user: &str, account: crate::Account) -> Vec<tokio::task::JoinHandle<()>>;
     /// The user's board rooms changed (an invite joined elsewhere).
     fn boards_rooms_changed(&self, user: &str);

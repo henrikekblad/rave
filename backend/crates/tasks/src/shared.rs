@@ -3,7 +3,7 @@
 //! Matrix room of type [`ROOM_TYPE`]. This module is the part without
 //! Matrix: the event format, the projection of the room's state into the
 //! user's database, the outbox of the user's changes, and the change
-//! notices. the server's `matrix::boards` moves events between it and the room.
+//! notices. rave-boards' `worker` moves events between it and the room.
 //!
 //! - **The room's state is the board.** The board event ([`BOARD_EVENT`],
 //!   state key "") holds the columns and settings in the shape of a list's
@@ -31,7 +31,7 @@
 //! - The card content is plain text to the members' homeservers (decision
 //!   1); the shapes stay those MSC4362's encrypted state would carry.
 
-// The room side lives in the server's `matrix::boards` (feature `matrix`).
+// The room side lives in rave-boards' `worker` (feature `matrix`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -2603,7 +2603,7 @@ pub fn pending_tasks(conn: &Connection, list_id: i64) -> Result<HashSet<String>,
 type Waker = Box<dyn Fn(&str) + Send + Sync>;
 static WAKER: std::sync::OnceLock<Waker> = std::sync::OnceLock::new();
 
-/// Set how a change wakes the user's writer (the server's `matrix::boards`).
+/// Set how a change wakes the user's writer (rave-boards' `worker`).
 pub fn set_waker(f: Waker) {
     let _ = WAKER.set(f);
 }

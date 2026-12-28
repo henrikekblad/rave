@@ -21,8 +21,8 @@
 //! The server re-exports these at their old paths (`crate::tasks::*`). The
 //! CalDAV and Google sync (`tasks::caldav`, `tasks::google`) are rave-sync's,
 //! the web's and agents' operations with the API's errors (`tasks::ops`), the
-//! routes and the MCP tools rave-boards' and rave-mcp's, and the board rooms'
-//! side (`matrix::boards`, `board_*`) stays in the server: synced lists are
+//! routes, the board rooms' side and their worker (`rooms`, `threads`,
+//! `worker`) rave-boards', and the MCP tools rave-mcp's: synced lists are
 //! written through [`CalDavTasks`] and [`GoogleTasksApi`] ([`set_backends`]),
 //! webhooks hear of changes through [`hooks::set_toucher`] and the room's
 //! writer through [`shared::set_waker`].
