@@ -12,42 +12,15 @@ use axum::middleware::Next;
 use axum::response::Response;
 use futures::future::BoxFuture;
 use rusqlite::Connection;
-use serde::Serialize;
 
 use crate::auth::session::SessionState;
 use crate::db::DbResult;
 use crate::db::pool::DbPoolManager;
 use crate::error::AppError;
-use crate::tasks::TaskError;
-use crate::tasks::store::CardList;
 
-/// A Google account's tasks as Settings shows them.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
-pub struct GoogleTasksView {
-    pub enabled: bool,
-    /// pending | ok | error | needs_scope (null while off)
-    pub status: Option<String>,
-    pub error: Option<String>,
-    /// `api_disabled`: the Tasks API is not enabled in the Google Cloud
-    /// project of Rave's OAuth client; `error_detail` is the console page
-    /// that enables it. `sign_in`: Google refused the account's sign-in;
-    /// signing in again fixes it. Read from `error` (no column of its own).
-    pub error_code: Option<String>,
-    pub error_detail: Option<String>,
-    pub last_ok_at: Option<i64>,
-    pub lists: Vec<CardList>,
-}
-
-/// Google Tasks of a Google account switched on and off (the server's
-/// `tasks::google::GoogleTasks`).
-pub trait GoogleSwitch: Send + Sync {
-    /// Google Tasks on or off for the account (`keep`: switched off, its
-    /// tasks stay as a list of Rave's own). True: the account still needs
-    /// the Tasks scope.
-    fn set_enabled<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, account: i64, on: bool, keep: bool) -> BoxFuture<'a, Result<bool, TaskError>>;
-    /// One of the account's task lists on or off. False: no such list.
-    fn set_list<'a>(&'a self, pool: &'a DbPoolManager, user: &'a str, account: i64, list: i64, on: bool, keep: bool) -> BoxFuture<'a, Result<bool, TaskError>>;
-}
+/// A Google account's tasks as Settings shows them, and Google Tasks
+/// switched on and off (rave-tasks), at their old paths.
+pub use crate::tasks::{GoogleSwitch, GoogleTasksView};
 
 /// The server's side of the board code.
 pub trait BoardsHost: Send + Sync {
