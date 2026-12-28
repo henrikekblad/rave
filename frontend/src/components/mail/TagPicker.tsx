@@ -9,6 +9,7 @@ import { ActionTooltip } from "./ActionTooltip";
 import { TagFilterMenu } from "./TagFilterMenu";
 import { useTranslations } from "@/lib/i18n";
 import { useClickOutside } from "@/hooks/useClickOutside";
+import { menuFitClass, useMenuFit } from "@/hooks/useMenuFit";
 import { useUiStore } from "@/stores/useUiStore";
 import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
 import { createFadeSlideVariants } from "@/lib/motion/variants";
@@ -60,6 +61,8 @@ export function TagPicker({ folder, uid, open, onOpenChange, showLabel = true, t
 
   const closeMenu = useCallback(() => setIsOpen(false), [setIsOpen]);
   useClickOutside(menuRef, closeMenu, isOpen);
+  // A long tag list fits in the window and scrolls inside (#185).
+  const fit = useMenuFit(menuRef, isOpen);
 
   const handleToggle = (tagId: string) => {
     if (appliedTagIds.has(tagId)) {
@@ -96,9 +99,11 @@ export function TagPicker({ folder, uid, open, onOpenChange, showLabel = true, t
           animate="animate"
           exit="exit"
           className={cn(
-            "absolute top-full z-50 mt-1 w-56 rounded-md border border-border bg-popover py-1 shadow-md",
+            "absolute z-50 w-56 rounded-md border border-border bg-popover py-1 shadow-md",
+            menuFitClass(fit),
             hideButton ? "right-0" : "left-0",
           )}
+          style={fit?.style}
         >
           <TagFilterMenu
             tags={allTags}

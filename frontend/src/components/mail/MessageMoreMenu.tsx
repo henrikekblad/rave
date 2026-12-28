@@ -8,6 +8,7 @@ import { DemoLockedMenuItem, useDemo } from "@/components/shared/DemoLocked";
 import { SnoozePicker } from "./SnoozeMenu";
 import { FOLLOW_UP_DAYS, type FollowUp } from "@/hooks/useFollowUps";
 import { useMenuKeyboard } from "@/hooks/useMenuKeyboard";
+import { menuFitClass, useMenuFit } from "@/hooks/useMenuFit";
 import { useTranslations } from "@/lib/i18n";
 import { shortcutHint, useShortcutBindings } from "@/lib/shortcuts/useShortcutBindings";
 import { useShortcutHandlers } from "@/lib/shortcuts/handlers";
@@ -143,6 +144,8 @@ export function MessageMoreMenu({
   useMenuKeyboard(daysRef, daysOpen, closeAndFocus);
 
   const pickerOpen = snoozeOpen && !snoozeDisabled && !disabled;
+  // The menus fit in the window and scroll inside when they are taller (#185).
+  const fit = useMenuFit(ref, menuOpen || daysOpen || pickerOpen);
   useEffect(() => {
     if (!menuOpen && !pickerOpen && !daysOpen) return;
     function onDown(e: MouseEvent) {
@@ -206,7 +209,8 @@ export function MessageMoreMenu({
           ref={menuRef}
           role="menu"
           aria-label={label}
-          className="absolute right-0 top-full z-50 mt-1 w-max min-w-[200px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover py-1 shadow-md"
+          className={`absolute right-0 z-50 w-max min-w-[200px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover py-1 shadow-md ${menuFitClass(fit)}`}
+          style={fit?.style}
         >
           {extraItems.map((item) => (
             <button key={item.key} type="button" role="menuitem" data-menu-item data-overflow-item={item.key} onClick={() => run(item.onSelect)} className={ITEM_CLASS}>
@@ -319,7 +323,8 @@ export function MessageMoreMenu({
           ref={daysRef}
           role="menu"
           aria-label={tf("remindIfNoReply")}
-          className="absolute right-0 top-full z-50 mt-1 w-max min-w-[220px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover py-1 shadow-md"
+          className={`absolute right-0 z-50 w-max min-w-[220px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover py-1 shadow-md ${menuFitClass(fit)}`}
+          style={fit?.style}
         >
           <div className="px-3 pb-1 pt-0.5 text-xs font-medium text-muted-foreground">{tf("remindIfNoReply")}</div>
           {FOLLOW_UP_DAYS.map((d) => (
@@ -341,7 +346,7 @@ export function MessageMoreMenu({
       )}
 
       {pickerOpen && (
-        <div className="absolute right-0 top-full z-50 mt-1 w-max min-w-[220px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover shadow-md">
+        <div className={`absolute right-0 z-50 w-max min-w-[220px] max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover shadow-md ${menuFitClass(fit)}`} style={fit?.style}>
           <SnoozePicker
             onPick={(at) => {
               onSnoozeOpenChange(false);
