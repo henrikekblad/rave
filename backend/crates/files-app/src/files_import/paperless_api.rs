@@ -192,7 +192,7 @@ impl Paperless {
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(CONNECT_TIMEOUT)
                 .min_tls_version(reqwest::tls::Version::TLS_1_2)
-                .user_agent(concat!("Rave/", env!("CARGO_PKG_VERSION")));
+                .user_agent(format!("Rave/{}", rave_core::version::server()));
             b = match timeout {
                 Some(t) => b.timeout(t),
                 None => b.read_timeout(READ_TIMEOUT),
