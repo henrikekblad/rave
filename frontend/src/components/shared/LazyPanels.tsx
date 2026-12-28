@@ -118,14 +118,69 @@ export function GlobalSearch() {
   return opened ? <GlobalSearchImpl /> : null;
 }
 
-/** Fetch the lazy panels' code once the page has settled. */
-export function usePreloadLazyPanels(delayMs = 4000): void {
+/** How long after a click or a key press the preloading waits (the work it set off, such as a folder opening, comes first). */
+const PRELOAD_QUIET_MS = 2000;
+/** A part that has not arrived by then (offline: retryImport keeps trying) does not hold up the next. */
+const PRELOAD_NEXT_AFTER_MS = 10_000;
+
+/**
+ * Fetch the lazy panels' code once the page has settled: one part at a time,
+ * while the browser is idle and not within `quietMs` of the last click or key
+ * press. Setting up a part's code (the composer's TipTap above all) is a long
+ * task; all of them at once on a fixed timer landed in the middle of opening
+ * a folder and its newest message (#282).
+ */
+export function usePreloadLazyPanels(delayMs = 4000, quietMs = PRELOAD_QUIET_MS): void {
   useEffect(() => {
-    const timer = setTimeout(() => {
-      for (const load of [loadCompose, loadPalette, loadGlobalSearch, loadCalendar, loadContacts, loadTasks, loadSettings]) {
-        void load().catch(() => {});
+    const queue = [loadCompose, loadPalette, loadGlobalSearch, loadCalendar, loadContacts, loadTasks, loadSettings];
+    let lastInput = -Infinity;
+    const onInput = () => {
+      lastInput = performance.now();
+    };
+    const opts = { capture: true, passive: true } as const;
+    window.addEventListener("pointerdown", onInput, opts);
+    window.addEventListener("keydown", onInput, opts);
+    const whenIdle = (cb: () => void): (() => void) => {
+      if (typeof window.requestIdleCallback === "function") {
+        const id = window.requestIdleCallback(cb, { timeout: 2000 });
+        return () => window.cancelIdleCallback(id);
       }
-    }, delayMs);
-    return () => clearTimeout(timer);
-  }, [delayMs]);
+      const id = setTimeout(cb, 1);
+      return () => clearTimeout(id);
+    };
+    let stopped = false;
+    let cancel = () => {};
+    const next = () => {
+      if (stopped || queue.length === 0) return;
+      const wait = lastInput + quietMs - performance.now();
+      if (wait > 0) {
+        const t = setTimeout(next, wait);
+        cancel = () => clearTimeout(t);
+        return;
+      }
+      cancel = whenIdle(() => {
+        // Clicked or typed while waiting for idle time: wait again.
+        if (lastInput + quietMs > performance.now()) return next();
+        const load = queue.shift()!;
+        let t: ReturnType<typeof setTimeout> | undefined;
+        void Promise.race([
+          load().catch(() => {}),
+          new Promise<void>((resolve) => {
+            t = setTimeout(resolve, PRELOAD_NEXT_AFTER_MS);
+          }),
+        ]).then(() => {
+          clearTimeout(t);
+          next();
+        });
+      });
+    };
+    const start = setTimeout(next, delayMs);
+    return () => {
+      stopped = true;
+      clearTimeout(start);
+      cancel();
+      window.removeEventListener("pointerdown", onInput, opts);
+      window.removeEventListener("keydown", onInput, opts);
+    };
+  }, [delayMs, quietMs]);
 }
