@@ -19,12 +19,13 @@
 //! lists, and a synced list that goes away carries on as a list of Rave's own.
 //!
 //! The server re-exports these at their old paths (`crate::tasks::*`). The
-//! CalDAV and Google sync (`tasks::caldav`, `tasks::google`), the web's and
-//! agents' operations with the API's errors (`tasks::ops`), the board rooms'
-//! side (`matrix::boards`, `board_*`), the routes and the MCP tools stay
-//! there: synced lists are written through [`CalDavTasks`] and
-//! [`GoogleTasksApi`] ([`set_backends`]), webhooks hear of changes through
-//! [`hooks::set_toucher`] and the room's writer through [`shared::set_waker`].
+//! CalDAV and Google sync (`tasks::caldav`, `tasks::google`) are rave-sync's,
+//! the web's and agents' operations with the API's errors (`tasks::ops`), the
+//! routes and the MCP tools rave-boards' and rave-mcp's, and the board rooms'
+//! side (`matrix::boards`, `board_*`) stays in the server: synced lists are
+//! written through [`CalDavTasks`] and [`GoogleTasksApi`] ([`set_backends`]),
+//! webhooks hear of changes through [`hooks::set_toucher`] and the room's
+//! writer through [`shared::set_waker`].
 
 /// The per-user database (`rave-db`) and the calendar's tables
 /// (`rave-calendar`), as `crate::db` like in the server.
