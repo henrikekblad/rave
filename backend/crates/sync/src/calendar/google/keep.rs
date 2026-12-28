@@ -1,9 +1,17 @@
 //! A Google account's calendar turned off without disconnecting the account
-//! (V157 `google_accounts.calendar`): its events are kept in a new calendar
-//! of the user's own, or removed from Rave. Either way the account's Google
+//! (V157 `google_accounts.calendar`): its events are kept in a calendar of
+//! the user's own, or removed from Rave. Either way the account's Google
 //! calendars and their synced copy go, and the calendar is no longer synced
 //! until it is turned on again (which syncs it afresh and leaves a kept copy
 //! alone).
+//!
+//! Turned off with keep again later, the events go into the calendar kept the
+//! first time, if it is still there: it is found by its uid, made from the
+//! account's address ([`kept_calendar_uid`]), so a rename does not lose it.
+//! Each event copied from Google has a uid made from where it came from
+//! ([`kept_uid`]), so the second copy replaces the first one's version of an
+//! event instead of adding it again. Events the user added to the kept
+//! calendar stay, and so do those Google no longer has (they were the user's).
 //!
 //! The kept copy is the user's from then on: editable, never written to
 //! Google. Times are kept as they were; a series keeps its rule (from its
@@ -17,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Duration, NaiveDateTime, TimeZone};
 use rusqlite::{params, Connection, OptionalExtension};
+use sha2::{Digest, Sha256};
 
 use crate::db;
 use crate::db::DbError;
@@ -27,6 +36,7 @@ use crate::db::DbResult;
 /// One synced Google event, as `google_events` keeps it.
 struct Synced {
     calendar_id: String,
+    event_id: String,
     summary: String,
     description: String,
     location: String,
@@ -90,7 +100,7 @@ pub(crate) fn is_on(conn: &Connection, account_id: i64) -> DbResult<bool> {
 
 fn load(conn: &Connection, account_id: i64) -> Result<Vec<Synced>, DbError> {
     conn.prepare(
-        "SELECT e.calendar_id, e.summary, e.description, e.location, e.start_time, e.end_time, e.all_day, e.organizer,
+        "SELECT e.calendar_id, e.event_id, e.summary, e.description, e.location, e.start_time, e.end_time, e.all_day, e.organizer,
                 e.attendees, e.meeting_url, COALESCE(e.reminders, c.default_reminders), e.recurring_event_id, e.original_start
          FROM google_events e JOIN google_calendars c ON c.account_id = e.account_id AND c.calendar_id = e.calendar_id
          WHERE e.account_id = ?1 AND e.status != 'cancelled'
@@ -100,18 +110,19 @@ fn load(conn: &Connection, account_id: i64) -> Result<Vec<Synced>, DbError> {
         st.query_map([account_id], |r| {
             Ok(Synced {
                 calendar_id: r.get(0)?,
-                summary: r.get(1)?,
-                description: r.get(2)?,
-                location: r.get(3)?,
-                start: r.get(4)?,
-                end: r.get(5)?,
-                all_day: r.get::<_, i64>(6)? != 0,
-                organizer: r.get(7)?,
-                attendees: r.get(8)?,
-                meeting_url: r.get(9)?,
-                reminders: r.get(10)?,
-                series: r.get(11)?,
-                original_start: r.get(12)?,
+                event_id: r.get(1)?,
+                summary: r.get(2)?,
+                description: r.get(3)?,
+                location: r.get(4)?,
+                start: r.get(5)?,
+                end: r.get(6)?,
+                all_day: r.get::<_, i64>(7)? != 0,
+                organizer: r.get(8)?,
+                attendees: r.get(9)?,
+                meeting_url: r.get(10)?,
+                reminders: r.get(11)?,
+                series: r.get(12)?,
+                original_start: r.get(13)?,
             })
         })?
         .collect()
@@ -124,23 +135,37 @@ fn calendar_name(email: &str) -> String {
     format!("Google – {email}").chars().take(db::calendars::MAX_NAME).collect()
 }
 
-/// Copy the account's synced events into a new calendar of the user's own
-/// (none made when there are no events).
+fn hex16(text: &str) -> String {
+    Sha256::digest(text.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect()
+}
+
+/// The uid of the calendar an account's events are kept in: 16 bytes hex,
+/// as Rave's random ones, but the same each time for the same account.
+fn kept_calendar_uid(email: &str) -> String {
+    hex16(&format!("google-kept\n{}", email.to_lowercase()))
+}
+
+/// The uid of an event kept from a Google event (a series: its id), the same
+/// each time it is kept. Not Google's iCalUID: incoming invitation mail
+/// finds events by that and would then change the kept copy.
+fn kept_uid(email: &str, calendar_id: &str, event_id: &str) -> String {
+    format!("{}@rave", hex16(&format!("{}\n{calendar_id}\n{event_id}", email.to_lowercase())))
+}
+
+/// Copy the account's synced events into the calendar kept for it before, or
+/// a new calendar of the user's own (none made when there are no events).
 fn keep_events(conn: &Connection, account_id: i64, email: &str) -> Result<Option<(i64, usize)>, CalendarsError> {
     let events = load(conn, account_id)?;
     if events.is_empty() {
         return Ok(None);
     }
-    let color: Option<String> = conn
-        .query_row(
-            "SELECT color FROM google_calendars WHERE account_id = ?1 ORDER BY is_primary DESC, summary LIMIT 1",
-            [account_id],
-            |r| r.get(0),
-        )
-        .optional()?
-        .flatten();
-    let color = color.as_deref().map_or("blue", crate::calendar::store::nearest_color);
-    let calendar = db::calendars::create(conn, &calendar_name(email), color)?;
+    let uid = kept_calendar_uid(email);
+    let before: Option<i64> = conn.query_row("SELECT id FROM calendars WHERE uid = ?1", [&uid], |r| r.get(0)).optional()?;
+    let calendar = match before {
+        Some(id) => id,
+        None => new_calendar(conn, account_id, email, &uid)?,
+    };
+    let keep = Keep { conn, calendar, email };
     let zone = db::calendar::saved_time_zone(conn);
 
     let mut singles = Vec::new();
@@ -153,7 +178,7 @@ fn keep_events(conn: &Connection, account_id: i64, email: &str) -> Result<Option
     }
     let mut copied = 0;
     for e in &singles {
-        add(conn, calendar.id, plain(e))?;
+        keep.add(e, plain(e))?;
         copied += 1;
     }
     for ((_, series_id), instances) in series {
@@ -162,21 +187,53 @@ fn keep_events(conn: &Connection, account_id: i64, email: &str) -> Result<Option
             .optional()?
             .flatten();
         copied += match rule {
-            Some(rule) => keep_series(conn, calendar.id, &rule, &instances, zone.as_deref())?,
+            Some(rule) => keep_series(&keep, &series_id, &rule, &instances, zone.as_deref())?,
             None => {
                 for e in &instances {
-                    add(conn, calendar.id, plain(e))?;
+                    keep.add(e, plain(e))?;
                 }
                 instances.len()
             }
         };
     }
-    Ok(Some((calendar.id, copied)))
+    Ok(Some((calendar, copied)))
 }
 
-fn add(conn: &Connection, calendar: i64, mut data: CreateEvent) -> Result<String, DbError> {
-    db::calendar_series::prepare_new_rule(&mut data).map_err(DbError::invalid)?;
-    Ok(db::calendar::create_event_in(conn, &data, Some(calendar))?.id)
+fn new_calendar(conn: &Connection, account_id: i64, email: &str, uid: &str) -> Result<i64, CalendarsError> {
+    let color: Option<String> = conn
+        .query_row(
+            "SELECT color FROM google_calendars WHERE account_id = ?1 ORDER BY is_primary DESC, summary LIMIT 1",
+            [account_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let color = color.as_deref().map_or("blue", crate::calendar::store::nearest_color);
+    Ok(db::calendars::create_as(conn, Some(uid), &calendar_name(email), color)?.id)
+}
+
+/// Where the events are being kept.
+struct Keep<'a> {
+    conn: &'a Connection,
+    calendar: i64,
+    email: &'a str,
+}
+
+impl Keep<'_> {
+    /// Add `data`, copied from the Google event (or series) `event_id`, in
+    /// place of the copy an earlier keep made of it (with the occurrences
+    /// the user changed in it since).
+    fn add_as(&self, calendar_id: &str, event_id: &str, mut data: CreateEvent) -> Result<String, DbError> {
+        let uid = kept_uid(self.email, calendar_id, event_id);
+        self.conn.execute("DELETE FROM calendar_events WHERE calendar_id = ?1 AND uid = ?2", params![self.calendar, uid])?;
+        data.source_uid = Some(uid);
+        db::calendar_series::prepare_new_rule(&mut data).map_err(DbError::invalid)?;
+        Ok(db::calendar::create_event_in(self.conn, &data, Some(self.calendar))?.id)
+    }
+
+    fn add(&self, e: &Synced, data: CreateEvent) -> Result<String, DbError> {
+        self.add_as(&e.calendar_id, &e.event_id, data)
+    }
 }
 
 /// The guests and the organizer, as lines after the description.
@@ -250,14 +307,15 @@ fn master_time(s: &str, all_day: bool, zone: Option<chrono_tz::Tz>) -> Option<(N
 /// A Google series as one of Rave's: the rule from its first occurrence;
 /// occurrences Google no longer lists (removed) left out, and those that
 /// were changed left out of the rule and kept as events of their own.
-fn keep_series(conn: &Connection, calendar: i64, rule: &str, instances: &[Synced], zone: Option<&str>) -> Result<usize, DbError> {
+fn keep_series(keep: &Keep<'_>, series_id: &str, rule: &str, instances: &[Synced], zone: Option<&str>) -> Result<usize, DbError> {
+    let conn = keep.conn;
     let tz: Option<chrono_tz::Tz> = zone.and_then(|z| z.parse().ok());
     let first = &instances[0];
     let all_day = first.all_day;
     let original = |e: &Synced| master_time(e.original_start.as_deref().unwrap_or(&e.start), all_day, tz);
     let (Some((start, form)), Some((first_end, _))) = (original(first), master_time(&first.end, all_day, tz)) else {
         for e in instances {
-            add(conn, calendar, plain(e))?;
+            keep.add(e, plain(e))?;
         }
         return Ok(instances.len());
     };
@@ -274,7 +332,7 @@ fn keep_series(conn: &Connection, calendar: i64, rule: &str, instances: &[Synced
     master.end_time = end_s;
     master.recurrence_rule = Some(rule.to_string());
     master.time_zone = if form == TimeForm::Floating && !all_day { zone.map(str::to_string) } else { None };
-    let id = add(conn, calendar, master)?;
+    let id = keep.add_as(&first.calendar_id, series_id, master)?;
     let stored_rule: Option<String> = conn
         .query_row("SELECT recurrence_rule FROM calendar_events WHERE id = ?1", [&id], |r| r.get(0))?;
     let Some(stored_rule) = stored_rule else { return Ok(1) };
@@ -295,7 +353,7 @@ fn keep_series(conn: &Connection, calendar: i64, rule: &str, instances: &[Synced
             present.insert(orig);
         } else {
             // Changed at Google: an event of its own, out of the rule.
-            add(conn, calendar, plain(e))?;
+            keep.add(e, plain(e))?;
             copied += 1;
         }
     }

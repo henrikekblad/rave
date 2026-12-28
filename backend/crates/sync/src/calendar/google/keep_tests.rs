@@ -1,13 +1,20 @@
 use super::*;
+use std::collections::BTreeSet;
 
 /// An account with one calendar: a meeting with guests, an all-day event, a
 /// cancelled one and a weekly series of four (the 11th removed at Google, the
 /// 18th moved an hour later).
 fn fixture() -> Connection {
     let conn = db::pool::open_test_db();
+    conn.execute("INSERT INTO google_accounts (id, email, refresh_token_enc) VALUES (1, 'alice@example.com', x'00')", []).unwrap();
+    synced(&conn);
+    conn
+}
+
+/// What a sync of the fixture's account stores.
+fn synced(conn: &Connection) {
     conn.execute_batch(
-        "INSERT INTO google_accounts (id, email, refresh_token_enc) VALUES (1, 'alice@example.com', x'00');
-         INSERT INTO google_calendars (account_id, calendar_id, summary, color, selected, access_role, is_primary, default_reminders)
+        "INSERT INTO google_calendars (account_id, calendar_id, summary, color, selected, access_role, is_primary, default_reminders)
            VALUES (1, 'primary', 'Alice', '#d50000', 1, 'owner', 1, '[10]');
          INSERT INTO google_events (account_id, calendar_id, event_id, summary, description, location, start_time, end_time, all_day,
              organizer, attendees, status, reminders)
@@ -22,7 +29,6 @@ fn fixture() -> Connection {
                   (1, 'primary', 'ser1_d', 'Standup', '2027-01-25T08:00:00Z', '2027-01-25T08:15:00Z', 'ser1', '2027-01-25T08:00:00Z');",
     )
     .unwrap();
-    conn
 }
 
 struct Kept {
@@ -154,6 +160,74 @@ fn turning_it_on_again_leaves_the_kept_copy_alone() {
     assert!(is_on(&conn, 1).unwrap());
     assert_eq!(kept(&conn, calendar).len(), 4);
     assert!(!turn_on(&conn, 99).unwrap(), "no such account");
+}
+
+#[test]
+fn keeping_again_updates_the_calendar_kept_before() {
+    let conn = fixture();
+    let calendar = release(&conn, 1, true).unwrap().calendar_id.unwrap();
+    // The user renames the kept calendar and adds an event of their own to it.
+    conn.execute("UPDATE calendars SET name = 'Old work' WHERE id = ?1", [calendar]).unwrap();
+    conn.execute(
+        "INSERT INTO calendar_events (id, title, start_time, end_time, calendar_id, uid)
+         VALUES ('own1', 'Dentist', '2027-01-08T10:00:00Z', '2027-01-08T11:00:00Z', ?1, 'own1@rave')",
+        [calendar],
+    )
+    .unwrap();
+
+    // On again: synced afresh, the meeting renamed at Google meanwhile and a new event there.
+    assert!(turn_on(&conn, 1).unwrap());
+    synced(&conn);
+    conn.execute_batch(
+        "UPDATE google_events SET summary = 'Planning (moved room)', location = 'Room 3' WHERE event_id = 'm1';
+         INSERT INTO google_events (account_id, calendar_id, event_id, summary, start_time, end_time)
+           VALUES (1, 'primary', 'n1', 'Review', '2027-01-12T13:00:00Z', '2027-01-12T14:00:00Z');",
+    )
+    .unwrap();
+    let before: i64 = conn.query_row("SELECT COUNT(*) FROM calendars", [], |r| r.get(0)).unwrap();
+
+    let released = release(&conn, 1, true).unwrap();
+    assert_eq!(released.calendar_id, Some(calendar), "the same calendar");
+    assert_eq!(released.events, 5);
+    assert_eq!(conn.query_row("SELECT COUNT(*) FROM calendars", [], |r| r.get::<_, i64>(0)).unwrap(), before);
+    let name: String = conn.query_row("SELECT name FROM calendars WHERE id = ?1", [calendar], |r| r.get(0)).unwrap();
+    assert_eq!(name, "Old work", "the user's name stays");
+
+    let mut titles: Vec<String> = kept(&conn, calendar).into_iter().map(|e| e.title).collect();
+    titles.sort();
+    assert_eq!(titles, ["Dentist", "Planning (moved room)", "Review", "Standup", "Standup", "Trip"]);
+    let exdates: Option<String> =
+        conn.query_row("SELECT exdates FROM calendar_events WHERE calendar_id = ?1 AND recurrence_rule IS NOT NULL", [calendar], |r| r.get(0)).unwrap();
+    assert_eq!(serde_json::from_str::<Vec<String>>(&exdates.unwrap()).unwrap().len(), 2);
+}
+
+#[test]
+fn keeping_again_after_the_kept_calendar_was_deleted_makes_a_new_one() {
+    let conn = fixture();
+    let first = release(&conn, 1, true).unwrap().calendar_id.unwrap();
+    db::calendars::delete(&conn, first).unwrap();
+    turn_on(&conn, 1).unwrap();
+    synced(&conn);
+    let second = release(&conn, 1, true).unwrap().calendar_id.unwrap();
+    assert_ne!(first, second);
+    assert_eq!(kept(&conn, second).len(), 4);
+}
+
+#[test]
+fn kept_events_do_not_take_google_ids() {
+    let conn = fixture();
+    conn.execute("UPDATE google_events SET ical_uid = 'm1@example.com' WHERE event_id = 'm1'", []).unwrap();
+    let calendar = release(&conn, 1, true).unwrap().calendar_id.unwrap();
+    let uids: Vec<String> = conn
+        .prepare("SELECT uid FROM calendar_events WHERE calendar_id = ?1")
+        .unwrap()
+        .query_map([calendar], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(uids.len(), 4);
+    assert!(uids.iter().all(|u| u != "m1@example.com"), "invitation mail for the meeting must not find the kept copy");
+    assert_eq!(uids.iter().collect::<BTreeSet<_>>().len(), 4, "one uid per kept event");
 }
 
 #[test]
