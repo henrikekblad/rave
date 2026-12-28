@@ -33,6 +33,8 @@ zip = { workspace = true }
 flate2 = { workspace = true }
 # Uploads stream in as `Bytes` (axum's body type is this one).
 bytes = "1"
+# The responses of `untrusted` (headers, a body).
+axum = { workspace = true }
 futures = { workspace = true }
 # Names compared and stored in Unicode NFC (a name typed on a Mac and one
 # from Windows are the same name); already in the tree via the Matrix SDK.

@@ -12,6 +12,7 @@
 //!   a Paperless-ngx server; jobs that resume after a restart.
 //! - [`immich`]: an Immich server's photos, browsed and saved to Files.
 //! - [`webdav`]: the handlers of `/dav/files/`.
+//! - [`web`]: the previews' answers the server's routes share.
 //!
 //! The server re-exports these at their old paths (`crate::files::*` with
 //! its filter action `files::filter_save`, `crate::files_import`,
@@ -27,6 +28,7 @@
 pub mod files;
 pub mod files_import;
 pub mod immich;
+pub mod web;
 pub mod webdav;
 
 /// Which of the server's features this crate was built with (the server's

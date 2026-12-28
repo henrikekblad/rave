@@ -5566,6 +5566,7 @@ dependencies = [
 name = "rave-files"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "bytes",
  "cfb",
  "chrono",

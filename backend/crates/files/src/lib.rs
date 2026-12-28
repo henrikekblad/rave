@@ -25,6 +25,8 @@
 //!   (its name, its real type, a zip's entries, Office macros).
 //! - [`webdav`]: WebDAV's paths, XML, locks, ownCloud properties and
 //!   clients' scratch files.
+//! - [`untrusted`]: responses that carry files someone else made (`nosniff`,
+//!   a sandboxing CSP, only plain types inline), with [`disposition`].
 //!
 //! The server re-exports these at their old paths (`crate::files::db`,
 //! `crate::webdav::xml`, `crate::files_import::db`, …); the routes, the
@@ -47,6 +49,7 @@ pub mod retention_lock;
 pub mod scan_folders;
 pub mod searchable;
 pub mod store;
+pub mod untrusted;
 pub mod webdav;
 
 use std::time::Duration;

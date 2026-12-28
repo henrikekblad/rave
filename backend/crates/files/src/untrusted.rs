@@ -1,6 +1,6 @@
 //! Responses that carry files someone else made (mail attachments, files
 //! added to a draft): their bytes and content type come from the sender, and
-//! the API is served without the app's CSP (see `crate::csp`). An SVG or HTML
+//! the API is served without the app's CSP (the server's `csp`). An SVG or HTML
 //! file opened in its own tab must not run script with this origin, so every
 //! such response gets `nosniff` and a sandboxing CSP, and only a few plain
 //! types are shown inline; everything else is a download.
@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 
 /// No script, no plugins, no requests; a unique origin.
-pub(crate) const SANDBOX_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+pub const SANDBOX_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 /// Types a browser may show in a tab of its own. Not SVG, HTML, XML or
 /// anything else that can carry script.
@@ -20,12 +20,12 @@ fn base_type(content_type: &str) -> String {
 }
 
 /// Whether a file of this type may be served `inline`.
-pub(crate) fn may_show_inline(content_type: &str) -> bool {
+pub fn may_show_inline(content_type: &str) -> bool {
     INLINE_TYPES.contains(&base_type(content_type).as_str())
 }
 
 /// `nosniff` and the sandboxing CSP.
-pub(crate) fn harden(headers: &mut HeaderMap) {
+pub fn harden(headers: &mut HeaderMap) {
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(SANDBOX_CSP));
 }
@@ -34,7 +34,7 @@ pub(crate) fn harden(headers: &mut HeaderMap) {
 /// `inline` only for the types in [`INLINE_TYPES`], `attachment` otherwise.
 /// Previews (`<img>`, `<video>`, `fetch`, pdf.js) do not depend on the
 /// disposition.
-pub(crate) fn file_response(data: Vec<u8>, content_type: &str, filename: &str) -> Response {
+pub fn file_response(data: Vec<u8>, content_type: &str, filename: &str) -> Response {
     let mut res = axum::body::Body::from(data).into_response();
     let h = res.headers_mut();
     let (ct, kind) = match HeaderValue::from_str(content_type) {
@@ -42,7 +42,7 @@ pub(crate) fn file_response(data: Vec<u8>, content_type: &str, filename: &str) -
         Err(_) => (HeaderValue::from_static("application/octet-stream"), "attachment"),
     };
     h.insert(header::CONTENT_TYPE, ct);
-    if let Ok(v) = HeaderValue::from_str(&super::messages::inline_image::disposition(kind, filename)) {
+    if let Ok(v) = HeaderValue::from_str(&crate::disposition(kind, filename)) {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
     harden(h);

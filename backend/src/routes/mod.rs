@@ -120,7 +120,8 @@ pub mod spam;
 pub mod bulk_jobs;
 pub mod tag_admin;
 pub mod tags;
-pub(crate) mod untrusted;
+/// Responses that carry files someone else made (rave-files), at its old path.
+pub(crate) use rave_files::untrusted;
 pub mod auto_empty;
 pub mod webhooks;
 
