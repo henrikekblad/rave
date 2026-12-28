@@ -140,3 +140,33 @@ export function newYearTzOffset(now: Date = new Date()): number {
 export function withYear(title: string, year: number | null): string {
   return year === null ? title : `${title} · ${year}`;
 }
+
+/**
+ * The senders of the selected rows, as the loaded folder lists and search
+ * results have them (lower-cased, each once). A row not loaded (gone
+ * already) has none.
+ */
+export function cachedSenders(queryClient: QueryClient, refs: readonly { folder: string; uid: number }[]): string[] {
+  const key = (folder: string, uid: number) => `${folder}\n${uid}`;
+  const want = new Set(refs.map(({ folder, uid }) => key(folder, uid)));
+  const senders = new Set<string>();
+  const take = (rows: unknown) => {
+    if (!Array.isArray(rows)) return;
+    for (const row of rows as { uid?: number; folder_name?: string; from_address?: string }[]) {
+      if (row?.from_address && row.folder_name !== undefined && row.uid !== undefined && want.has(key(row.folder_name, row.uid))) {
+        senders.add(row.from_address.toLowerCase());
+      }
+    }
+  };
+  for (const queryKey of [["messages"], ["search"], ["search-server"]]) {
+    for (const [, data] of queryClient.getQueriesData<unknown>({ queryKey })) {
+      const d = data as { pages?: unknown[]; messages?: unknown; results?: unknown } | undefined;
+      for (const page of d?.pages ?? [d]) {
+        const p = page as { messages?: unknown; results?: unknown } | undefined;
+        take(p?.messages);
+        take(p?.results);
+      }
+    }
+  }
+  return Array.from(senders);
+}

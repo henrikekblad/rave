@@ -151,6 +151,17 @@ export function findSpecialFolder(all: readonly FolderLike[], kind: SpecialKind,
 }
 
 /**
+ * The inbox of the mailbox `from` belongs to: a shared mailbox's own inbox
+ * (`shared.kind`, null when it has none), else the user's INBOX (as the
+ * account names it; IMAP's INBOX is case-insensitive).
+ */
+export function findInbox(all: readonly FolderLike[], from?: string | null): string | null {
+  const mailbox = from ? all.find((f) => f.name === from)?.shared?.mailbox_id : undefined;
+  if (mailbox != null) return all.find((f) => f.shared?.mailbox_id === mailbox && f.shared.kind === "inbox")?.name ?? null;
+  return all.find((f) => !f.shared && f.name.toUpperCase() === "INBOX")?.name ?? "INBOX";
+}
+
+/**
  * Whether `folder` is the trash or the spam folder, which can be emptied in
  * one go: its special-use attribute, or else one of a few whole names when no
  * folder of the account (`folders`) carries that attribute (a leftover plain

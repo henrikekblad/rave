@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost, apiPut, apiDelete } from "@/lib/api";
+import { cachedSenders } from "@/lib/messageLists";
 import type {
   FilterRule,
   FiltersResponse,
@@ -82,6 +83,26 @@ export function useApplyFilters() {
  * Server-side Sieve mode: add (`blocked`) or remove a sender in the "Spam senders"
  * rule, which files their mail as junk and is kept first in the script.
  */
+/**
+ * Not junk over a selection (#184): the selected rows' senders (from the
+ * loaded lists, `sendersOf`) no longer sent to Spam. `unblock` answers with
+ * the addresses that were blocked (the others were left alone).
+ */
+export function useUnblockSenders() {
+  const queryClient = useQueryClient();
+  const junkSender = useJunkSender();
+  return {
+    sendersOf: (refs: readonly { folder: string; uid: number }[]) => cachedSenders(queryClient, refs),
+    unblock: async (senders: readonly string[]): Promise<string[]> => {
+      const results = await Promise.allSettled(senders.map((address) => junkSender.mutateAsync({ address, blocked: false })));
+      return senders.filter((_, i) => {
+        const r = results[i];
+        return r.status === "fulfilled" && r.value.changed;
+      });
+    },
+  };
+}
+
 export function useJunkSender() {
   const queryClient = useQueryClient();
   return useMutation({
