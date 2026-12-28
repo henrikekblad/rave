@@ -32,7 +32,7 @@ mailbox of 2,000 messages, nothing to sign up for. It resets every hour.
   <img src="docs/screenshots/desktop-calendar-week.webp" alt="Calendar week view in the dark theme" width="73%">
 </p>
 
-**Status:** 0.x, MIT licensed, a fork of [Rav](https://github.com/naust-mail/rav). Used daily by its
+**Status:** 0.x, MIT licensed, a fork of [Rav](https://github.com/naust-mail/rav). Developed with heavy use of AI coding agents: see [AI_DISCLOSURE.md](AI_DISCLOSURE.md). Used daily by its
 author on a 125,000-message archive; expect configuration changes between minor versions.
 
 ## Features
