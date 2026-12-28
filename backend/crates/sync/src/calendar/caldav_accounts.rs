@@ -103,7 +103,7 @@ pub async fn init(config: &crate::config::AppConfig, pool: Arc<db::pool::DbPoolM
         return Ok(());
     }
     let policy = PrivateHosts::parse(&config.calendar_allowed_private_hosts)?;
-    let key = crate::link_proxy::load_or_create_key_file(&config.data_dir, "calendar_source.key")?;
+    let key = rave_core::key_file::load_or_create_key_file(&config.data_dir, "calendar_source.key")?;
     let svc = Arc::new(CalDavAccounts::new(CalendarHttp::new(policy)?, SecretBox::derive(&key, "calendar-source-secret", false), pool));
     let _ = GLOBAL.set(Arc::clone(&svc));
     svc.start(&config.data_dir).await;
@@ -942,7 +942,18 @@ impl CalDavAccounts {
         self.running.lock().unwrap().remove(&(user.to_string(), id));
     }
 
+    /// One sync of the account now, claimed and released as the scheduler
+    /// does (for the server's tests; panics when it is running already).
+    #[cfg(feature = "test-support")]
+    pub async fn sync_once(&self, user: &str, id: i64) -> Result<(), String> {
+        assert!(self.claim(user, id));
+        let r = self.sync_claimed(user, id).await;
+        self.release(user, id);
+        r
+    }
+
     /// "Refresh now": at once, at most once a minute. `Err`: busy.
+    #[allow(clippy::result_unit_err)] // `Err(())`: busy, nothing more to say (as before the crate split).
     pub async fn refresh_now(self: &Arc<Self>, user: &str, id: i64) -> Result<Result<(), String>, ()> {
         {
             let mut manual = self.manual.lock().unwrap();

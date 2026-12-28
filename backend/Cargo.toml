@@ -50,6 +50,7 @@ rave-images = { path = "crates/images" }
 rave-search = { path = "crates/search" }
 rave-app = { path = "crates/app" }
 rave-mcp = { path = "crates/mcp" }
+rave-sync = { path = "crates/sync" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -167,6 +168,9 @@ rave-app = { workspace = true }
 # the tool registry and the tools of the domains in crates; the server's own
 # tools are in src/mcp/.
 rave-mcp = { workspace = true }
+# Calendars, address books and task lists at other servers (crates/sync):
+# WebDAV, CalDAV accounts, ICS subscriptions, CardDAV, CalDAV task lists.
+rave-sync = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }
@@ -296,6 +300,8 @@ rave-images = { workspace = true, features = ["test-support"] }
 rave-search = { workspace = true, features = ["test-support"] }
 # Other MCP limits (`McpState::with_limits`).
 rave-mcp = { workspace = true, features = ["test-support"] }
+# A fake CardDAV server (rave-sync's `fake_carddav`).
+rave-sync = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).

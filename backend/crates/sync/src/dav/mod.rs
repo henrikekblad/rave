@@ -288,11 +288,11 @@ pub fn may_join(origins: &[String], to: &url::Url) -> bool {
     if to.scheme() != "https" {
         return false;
     }
-    let Some(domain) = to.host_str().and_then(crate::smtp::identity::registrable_domain) else {
+    let Some(domain) = to.host_str().and_then(rave_mail::domain::registrable_domain) else {
         return false;
     };
     origins.iter().filter_map(|o| url::Url::parse(o).ok()).any(|o| {
-        o.scheme() == "https" && o.host_str().and_then(crate::smtp::identity::registrable_domain).is_some_and(|d| d == domain)
+        o.scheme() == "https" && o.host_str().and_then(rave_mail::domain::registrable_domain).is_some_and(|d| d == domain)
     })
 }
 

@@ -302,6 +302,6 @@ mod tests {
         assert!(text.contains("DTSTART;VALUE=DATE:20270302\r\nDTEND;VALUE=DATE:20270303\r\n"));
         assert!(text.contains("SUMMARY:Trip\\, with\\; commas\r\n"));
         assert!(!text.contains("ATTENDEE") && !text.contains("ORGANIZER"));
-        assert!(crate::calendar::feed::parse_feed(&text, Utc::now(), None).is_ok());
+        assert!(rave_calendar::feed::parse_feed(&text, Utc::now(), None).is_ok());
     }
 }

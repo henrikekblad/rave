@@ -1,0 +1,56 @@
+[package]
+name = "rave-sync"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's calendar, contact and task accounts at other servers: WebDAV for CalDAV and CardDAV, CalDAV accounts and their calendars, ICS subscriptions, address books, CalDAV task lists, and their routes"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The configuration, the guarded HTTP client for calendar sources, sealed
+# secrets and their key files, the API's errors, the signed-in session,
+# route registration (crates/core).
+rave-core = { workspace = true }
+# The per-user databases and their calendar, contact and task tables (crates/db).
+rave-db = { workspace = true }
+# iCalendar read and edited, feeds, the remote events' store, the palette (crates/calendar).
+rave-calendar = { workspace = true }
+# vCards and what the address books keep (crates/contacts).
+rave-contacts = { workspace = true }
+# The tasks' store, VTODOs and the backends CalDAV task lists are written through (crates/tasks).
+rave-tasks = { workspace = true }
+# A domain's registrable part and SRV lookups (crates/mail).
+rave-mail = { workspace = true }
+# XML text escaped as WebDAV's (crates/files).
+rave-files = { workspace = true }
+axum = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+futures = { workspace = true }
+md-5 = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+roxmltree = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+# A migrated user database per test (`db::pool::open_test_db`).
+rave-db = { workspace = true, features = ["test-support"] }
+rave-tasks = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+
+[features]
+# For the server's tests: a fake CardDAV server (`fake_carddav`).
+test-support = []

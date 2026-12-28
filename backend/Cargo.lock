@@ -5237,6 +5237,7 @@ dependencies = [
  "rave-search",
  "rave-sieve",
  "rave-smime",
+ "rave-sync",
  "rave-tasks",
  "rave-text",
  "regex",
@@ -5758,6 +5759,36 @@ dependencies = [
  "openssl-sys",
  "serde",
  "ts-rs",
+]
+
+[[package]]
+name = "rave-sync"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "futures",
+ "md-5 0.10.6",
+ "rand 0.9.4",
+ "rave-calendar",
+ "rave-contacts",
+ "rave-core",
+ "rave-db",
+ "rave-files",
+ "rave-mail",
+ "rave-tasks",
+ "reqwest 0.12.28",
+ "roxmltree 0.20.0",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]

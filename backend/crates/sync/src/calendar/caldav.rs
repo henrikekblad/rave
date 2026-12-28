@@ -232,7 +232,7 @@ pub async fn probe(http: &CalendarHttp, email: &str) -> Option<(String, &'static
     if let Some(url) = provider_for_domain(&domain) {
         return Some((url.to_string(), "provider"));
     }
-    if let Some((host, port)) = crate::fetch::autoconfig::srv::lookup(&format!("_caldavs._tcp.{domain}")).await {
+    if let Some((host, port)) = rave_mail::fetch::autoconfig::srv::lookup(&format!("_caldavs._tcp.{domain}")).await {
         let url = if port == 443 { format!("https://{host}/") } else { format!("https://{host}:{port}/") };
         if http.check_url(&url).is_ok() {
             return Some((url, "srv"));

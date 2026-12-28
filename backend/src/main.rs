@@ -8,7 +8,8 @@ mod carddav_server;
 use rave_core::client_ip;
 use rave_core::config;
 mod contacts;
-mod dav;
+/// WebDAV for the CalDAV and CardDAV clients (rave-sync), at its old path.
+use rave_sync::dav;
 mod csp;
 mod data_lock;
 mod drafts;

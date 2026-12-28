@@ -1,5 +1,3 @@
-pub mod caldav;
-pub mod caldav_accounts;
 pub mod errors;
 pub mod events;
 pub mod freebusy;
@@ -14,11 +12,14 @@ pub mod scheduling;
 pub mod sharing;
 /// Other calendars' events through the `remote_events` view (rave-calendar), at its old path.
 pub use rave_calendar::store;
-pub mod subscriptions;
 
-// The iCalendar reading and editing, time zones, .ics files and feeds, and
+// The iCalendar reading and editing, time zones, .ics files, and
 // what an event's link may be: rave-calendar (crates/calendar), at their old paths.
-pub use rave_calendar::{feed, ical_edit, ics, safe_link, tz};
+pub use rave_calendar::{ical_edit, ics, safe_link, tz};
+
+// CalDAV accounts and ICS subscriptions: rave-sync (crates/sync), at their
+// old paths.
+pub use rave_sync::calendar::{caldav_accounts, subscriptions};
 
 /// Tells the user's open Rave (every device) that own calendars changed,
 /// and every member of those of them shared with others: the calendar view

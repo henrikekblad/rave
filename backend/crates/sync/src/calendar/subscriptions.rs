@@ -101,7 +101,7 @@ pub async fn init(config: &crate::config::AppConfig, pool: Arc<db::pool::DbPoolM
     if !policy.is_empty() {
         tracing::info!("Calendar subscriptions may reach the private hosts in CALENDAR_ALLOWED_PRIVATE_HOSTS");
     }
-    let key = crate::link_proxy::load_or_create_key_file(&config.data_dir, "calendar_source.key")?;
+    let key = rave_core::key_file::load_or_create_key_file(&config.data_dir, "calendar_source.key")?;
     let svc = Arc::new(Subscriptions::new(CalendarHttp::new(policy)?, SecretBox::derive(&key, "calendar-source-secret", false), pool));
     let _ = GLOBAL.set(Arc::clone(&svc));
     svc.start(&config.data_dir).await;
@@ -550,6 +550,7 @@ impl Subscriptions {
 
     /// "Refresh now": at once, at most once a minute per source. `Err`:
     /// refused as busy; `Ok(Err)`: the fetch failed (also recorded).
+    #[allow(clippy::result_unit_err)] // `Err(())`: busy, nothing more to say (as before the crate split).
     pub async fn refresh_now(self: &Arc<Self>, user: &str, id: i64) -> Result<Result<Synced, String>, ()> {
         {
             let mut manual = self.manual.lock().unwrap();

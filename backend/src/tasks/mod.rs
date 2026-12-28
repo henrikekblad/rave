@@ -8,9 +8,10 @@
 //! creating, changing, moving and deleting a task in whichever kind of list
 //! it is. The server keeps:
 //!
-//! - [`caldav`], [`google`]: the two kinds of synced lists, which the crate
-//!   writes through (`CalDavTasks`, `GoogleTasksApi`, installed by
-//!   [`install_backends`] from `hosts::install_all`).
+//! - [`google`]: Google Tasks lists, which the crate writes through
+//!   (`GoogleTasksApi`). CalDAV task lists (`CalDavTasks`) are `rave-sync`'s
+//!   (crates/sync, `tasks::caldav`). [`install_backends`] installs both from
+//!   `hosts::install_all`.
 //!
 //! Tasks, boards and comments as the web and AI agents change and read them,
 //! with the API's errors ([`ops`]), and the routes are `rave-boards`
@@ -19,31 +20,14 @@
 
 pub use rave_tasks::*;
 
-pub mod caldav;
 pub mod google;
 pub use rave_boards::ops;
 
 use futures::future::BoxFuture;
 
-use crate::calendar::caldav_accounts::CalDavAccounts;
 use crate::db;
-use store::{ListTarget, RemoteRef, Stored};
+use store::{RemoteRef, Stored};
 use vtodo::{Patch, Todo};
-
-/// The CalDAV accounts' task lists, written as `tasks::caldav` does.
-impl CalDavTasks for CalDavAccounts {
-    fn put_new_task<'a>(&'a self, user: &'a str, list: &'a ListTarget, raw: &'a str) -> BoxFuture<'a, Result<(RemoteRef, String), TaskError>> {
-        Box::pin(CalDavAccounts::put_new_task(self, user, list, raw))
-    }
-
-    fn update_task<'a>(&'a self, user: &'a str, s: &'a Stored, patch: &'a Patch, zone: chrono_tz::Tz) -> BoxFuture<'a, Result<(RemoteRef, String), TaskError>> {
-        Box::pin(CalDavAccounts::update_task(self, user, s, patch, zone))
-    }
-
-    fn delete_task<'a>(&'a self, user: &'a str, s: &'a Stored) -> BoxFuture<'a, Result<(), TaskError>> {
-        Box::pin(CalDavAccounts::delete_task(self, user, s))
-    }
-}
 
 /// Google Tasks, written as `tasks::google` does.
 impl GoogleTasksApi for google::GoogleTasks<'_> {
