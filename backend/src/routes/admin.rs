@@ -1411,7 +1411,7 @@ pub(crate) fn routes(limits: &crate::routes::RateLimits) -> crate::routes::Route
         .demo_hidden()
         .merge(super::shared_mailboxes::admin_routes())
         .merge(super::files_external::admin_routes())
-        .merge(super::files_retention::admin_routes())
+        .merge(super::files_retention_admin::admin_routes())
         .route("/sso/policy", get(oidc::get_policy).put(oidc::put_policy))
         .demo_hidden()
         .route("/invitations", get(oidc::admin_list_invitations).post(oidc::admin_create_invitation))

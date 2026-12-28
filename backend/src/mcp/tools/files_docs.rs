@@ -76,11 +76,11 @@ pub(super) struct GetArgs {
 pub(super) async fn get_fields(ctx: &ToolCtx, a: GetArgs) -> Result<ToolOutput, ToolError> {
     match a.file_id {
         Some(id) => {
-            let d = outcome(drun(&ctx.services, &ctx.session, move |c| ds::document(c, id)).await).await?;
+            let d = outcome(drun(&ctx.services.base(), &ctx.session, move |c| ds::document(c, id)).await).await?;
             Ok(ToolOutput { text: untrusted("The file's document fields:", &document_view(&d)), count: Some(1), detail: Some(json!({ "file_id": id })) })
         }
         None => {
-            let l = outcome(drun(&ctx.services, &ctx.session, ds::lists).await).await?;
+            let l = outcome(drun(&ctx.services.base(), &ctx.session, ds::lists).await).await?;
             // With how many files (not in the trash) use each.
             let data = json!({
                 "document_types": l.types.iter().map(|t| json!({ "name": t.name, "files": t.count })).collect::<Vec<_>>(),
@@ -130,7 +130,7 @@ pub(super) async fn set_fields(ctx: &ToolCtx, a: SetArgs) -> Result<ToolOutput, 
     let id = a.file_id;
     let by = format!("mcp:{}", ctx.token.id);
     let now = crate::files::now();
-    let done = drun(&ctx.services, &ctx.session, move |c| {
+    let done = drun(&ctx.services.base(), &ctx.session, move |c| {
         let type_id = match a.document_type {
             None => None,
             Some(None) => Some(None),

@@ -23,7 +23,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
-use super::AppServices;
+use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::db::DbContext;
 use crate::error::AppError;
@@ -34,12 +34,12 @@ fn status(status: StatusCode, code: &'static str, message: impl Into<String>) ->
     AppError::Status { status, code, message: message.into() }.with_code(code)
 }
 
-fn env(services: &AppServices) -> fi::Env {
+fn env(services: &Services) -> fi::Env {
     fi::Env::new(services.config.clone(), services.db_pool_manager.clone(), services.server_db.clone(), services.event_bus.clone())
 }
 
 async fn db<T: Send + 'static>(
-    services: &AppServices,
+    services: &Services,
     session: &SessionState,
     f: impl FnOnce(&rusqlite::Connection) -> Result<T, crate::db::DbError> + Send + 'static,
 ) -> Result<T, AppError> {
@@ -69,7 +69,7 @@ fn folder_name(raw: Option<&str>, default: String) -> Result<String, AppError> {
 /// Make `files/import` (marks the user for the resume at start), never the
 /// user's directory itself, nor theirs in a `FILES_DIR` that is not there
 /// ([`crate::files::store::Store::ensure_root`]).
-async fn ensure_import_dir(services: &AppServices, session: &SessionState) {
+async fn ensure_import_dir(services: &Services, session: &SessionState) {
     if let Some(store) = crate::files::store::Store::of(&services.config, &session.user_hash)
         && store.ensure_root().await.is_ok()
     {
@@ -77,7 +77,7 @@ async fn ensure_import_dir(services: &AppServices, session: &SessionState) {
     }
 }
 
-async fn view_of(services: &AppServices, session: &SessionState, id: i64) -> Result<FilesImportView, AppError> {
+async fn view_of(services: &Services, session: &SessionState, id: i64) -> Result<FilesImportView, AppError> {
     db(services, session, move |c| match idb::job(c, id)? {
         Some(j) => fi::view(c, &j).map(Some),
         None => Ok(None),
@@ -102,7 +102,7 @@ pub struct FilesImportListResponse {
     pub paperless_private_hosts: bool,
 }
 
-pub async fn list(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn list(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     let jobs = db(&services, &session, fi::views).await?;
     Ok(Json(FilesImportListResponse {
         jobs,
@@ -146,7 +146,7 @@ pub struct FilesImportStartResponse {
 
 /// `POST /api/files/import/drive`: import a connected Google account's
 /// Drive, or run its import again (only what is new or changed comes).
-pub async fn start_drive(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<DriveImportBody>) -> Result<Response, AppError> {
+pub async fn start_drive(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<DriveImportBody>) -> Result<Response, AppError> {
     if crate::calendar::google::global().is_none() {
         return Err(status(StatusCode::SERVICE_UNAVAILABLE, codes::NO_GOOGLE, "Google accounts are not set up on this server"));
     }
@@ -186,7 +186,7 @@ pub struct TakeoutQuery {
 /// the background.
 pub async fn takeout(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Query(q): Query<TakeoutQuery>,
     headers: HeaderMap,
     body: Body,
@@ -312,7 +312,7 @@ fn paperless_try(user: &str) -> Result<(), AppError> {
 /// with the server, then start the import (or the dry run) in the
 /// background. A server imported before is run again: only the documents
 /// not brought yet come.
-pub async fn start_paperless(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<PaperlessImportBody>) -> Result<Response, AppError> {
+pub async fn start_paperless(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<PaperlessImportBody>) -> Result<Response, AppError> {
     use fi::paperless_api::{self as pa, ApiError};
     let pl = pa::global().ok_or_else(|| status(StatusCode::SERVICE_UNAVAILABLE, pa::codes::UNAVAILABLE, "Paperless-ngx import is not offered on this server"))?;
     let token = body.token.trim().to_string();
@@ -382,7 +382,7 @@ fn parse_id(raw: &str) -> Result<i64, AppError> {
     raw.parse::<i64>().ok().filter(|id| *id > 0).ok_or_else(not_found)
 }
 
-pub async fn stop(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn stop(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let now = fi::now();
     db(&services, &session, move |c| idb::stop(c, id, now)).await?;
@@ -390,7 +390,7 @@ pub async fn stop(Extension(session): Extension<SessionState>, services: AppServ
     Ok(Json(view_of(&services, &session, id).await?).into_response())
 }
 
-pub async fn resume(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn resume(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let now = fi::now();
     let job = db(&services, &session, move |c| {
@@ -415,7 +415,7 @@ pub async fn resume(Extension(session): Extension<SessionState>, services: AppSe
     Ok(Json(view_of(&services, &session, id).await?).into_response())
 }
 
-pub async fn delete(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn delete(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     if !db(&services, &session, move |c| idb::delete_job(c, id)).await? {
         return Err(status(StatusCode::CONFLICT, codes::BUSY, "Stop the import first, or it is gone"));
@@ -428,7 +428,7 @@ pub async fn delete(Extension(session): Extension<SessionState>, services: AppSe
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF, and 404 FILES_DISABLED unless FILES_ENABLED (`files::guard`).
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::{get, post};
 
@@ -440,6 +440,6 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .route("/files/import/{id}", axum::routing::delete(self::delete))
         .route("/files/import/{id}/stop", post(stop))
         .route("/files/import/{id}/resume", post(resume))
-        .layer(axum::middleware::from_fn(crate::routes::files::guard))
+        .layer(axum::middleware::from_fn(super::files::guard))
         .authed()
 }

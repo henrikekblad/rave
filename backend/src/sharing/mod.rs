@@ -10,8 +10,6 @@
 
 use serde::Serialize;
 
-/// Lookups that could not be shared with, per user (rave-core), at its old path.
-pub use rave_core::lookup_misses;
 pub mod overview;
 pub mod people;
 

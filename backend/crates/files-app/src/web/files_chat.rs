@@ -25,7 +25,7 @@ use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::AppServices;
+use rave_app::Services;
 use crate::files::kinds::is_heic;
 use crate::search::chat::list_thumbnail;
 use crate::auth::session::SessionState;
@@ -165,7 +165,7 @@ fn fallback_name(msgtype: &str, mime: &str) -> String {
 
 /// The listed file of an indexed message, or `None` for one that is not a
 /// file to list (a voice message, content without a file).
-pub(crate) fn item_of(d: &ChatDoc) -> Option<ChatFileItem> {
+pub fn item_of(d: &ChatDoc) -> Option<ChatFileItem> {
     let media: Value = serde_json::from_str(&d.media).ok()?;
     if media.get("url").is_none() && media.get("file").is_none() {
         return None;
@@ -208,10 +208,10 @@ fn plan(q: &ChatFilesQuery) -> (query::FileQuery, FileScan, Option<String>) {
     if let Some(t) = q.file_type.as_deref().filter(|t| !t.is_empty() && *t != "all") {
         parsed.kinds.push(kinds::parse_kind(t).unwrap_or("none"));
     }
-    if let Some(a) = q.after.as_deref().and_then(crate::search::mail::parse_date_start) {
+    if let Some(a) = q.after.as_deref().and_then(crate::search::query_syntax::parse_date_start) {
         parsed.after = Some(parsed.after.map_or(a, |p| p.max(a)));
     }
-    if let Some(b) = q.before.as_deref().and_then(crate::search::mail::parse_date_start) {
+    if let Some(b) = q.before.as_deref().and_then(crate::search::query_syntax::parse_date_start) {
         parsed.before = Some(parsed.before.map_or(b, |p| p.min(b)));
     }
     let nonempty = |v: &Option<String>| v.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
@@ -232,7 +232,7 @@ fn plan(q: &ChatFilesQuery) -> (query::FileQuery, FileScan, Option<String>) {
 
 /// One page of the files among `docs` (newest first) that match, and
 /// whether there are more; stops reading once the page is full.
-pub(crate) fn page(docs: impl IntoIterator<Item = ChatDoc>, q: &ChatFilesQuery) -> (Vec<ChatFileItem>, bool) {
+pub fn page(docs: impl IntoIterator<Item = ChatDoc>, q: &ChatFilesQuery) -> (Vec<ChatFileItem>, bool) {
     let (parsed, _, only_plain) = plan(q);
     let chat = q.chat.as_deref().map(|c| c.trim().to_lowercase()).filter(|c| !c.is_empty());
     let (offset, limit) = (q.offset.unwrap_or(0) as usize, q.limit.unwrap_or(100).clamp(1, MAX_LIMIT) as usize);
@@ -277,7 +277,7 @@ pub(crate) fn page(docs: impl IntoIterator<Item = ChatDoc>, q: &ChatFilesQuery) 
 }
 
 /// Items by chat, the chat with the newest file first.
-pub(crate) fn grouped(items: Vec<ChatFileItem>) -> Vec<ChatFileGroup> {
+pub fn grouped(items: Vec<ChatFileItem>) -> Vec<ChatFileGroup> {
     let mut groups: Vec<ChatFileGroup> = Vec::new();
     for item in items {
         match groups.iter_mut().find(|g| g.account == item.account && g.room_id == item.room_id) {
@@ -298,7 +298,7 @@ pub(crate) fn grouped(items: Vec<ChatFileItem>) -> Vec<ChatFileGroup> {
 /// An account (`main`, `external`) and what it hides: the rooms' history
 /// visibility and the removed (room, event) pairs; `None` when unreadable.
 #[cfg(feature = "matrix")]
-pub(crate) type AccountCheck = (String, Option<(std::collections::HashMap<String, crate::matrix::history::Visibility>, crate::matrix::index::Removed)>);
+pub type AccountCheck = (String, Option<(std::collections::HashMap<String, crate::matrix::history::Visibility>, crate::matrix::index::Removed)>);
 
 /// Items the user may still see: not removed by them (the hide list), not
 /// from before a removal of their chat's history (#82). Per account:
@@ -307,7 +307,7 @@ pub(crate) type AccountCheck = (String, Option<(std::collections::HashMap<String
 /// it with (chat off on the server, not started, no room for more
 /// clients), shows nothing.
 #[cfg(feature = "matrix")]
-pub(crate) fn visible_items(
+pub fn visible_items(
     items: Vec<ChatFileItem>,
     checks: &[AccountCheck],
 ) -> Vec<ChatFileItem> {
@@ -327,7 +327,7 @@ pub(crate) fn visible_items(
 /// Whether chat is set up for the user: an account connected, or its
 /// index on disk.
 #[cfg(feature = "matrix")]
-async fn chat_available(services: &AppServices, user: &str) -> bool {
+async fn chat_available(services: &Services, user: &str) -> bool {
     if let Some(m) = crate::matrix::global()
         && !m.all(user).await.is_empty()
     {
@@ -338,15 +338,15 @@ async fn chat_available(services: &AppServices, user: &str) -> bool {
 
 /// Without chat (feature `matrix`) there are no chat files.
 #[cfg(not(feature = "matrix"))]
-async fn chat_available(_services: &AppServices, _user: &str) -> bool {
+async fn chat_available(_services: &Services, _user: &str) -> bool {
     false
 }
 
 /// The visibility state of each of the user's connected accounts.
 #[cfg(feature = "matrix")]
 async fn visibility_checks(user: &str, items: &[ChatFileItem]) -> Vec<AccountCheck> {
-    #[cfg(test)]
-    if let Some(accounts) = tests::RUNNING.lock().unwrap().get(user) {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(accounts) = test_support::RUNNING.lock().unwrap().get(user) {
         return accounts.iter().map(|a| (a.clone(), Some((Default::default(), Default::default())))).collect();
     }
     let mut out = Vec::new();
@@ -373,7 +373,7 @@ async fn visibility_checks(user: &str, items: &[ChatFileItem]) -> Vec<AccountChe
 
 /// `GET /api/files/sources/chat-files`: the files posted in the user's
 /// chats, newest first (see the module).
-pub async fn list(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<ChatFilesQuery>) -> Result<Response, AppError> {
+pub async fn list(Extension(session): Extension<SessionState>, services: Services, Query(q): Query<ChatFilesQuery>) -> Result<Response, AppError> {
     let user = session.user_hash.clone();
     let available = chat_available(&services, &user).await;
     if !available || !services.search_engine.has_chat_index(&user) {
@@ -405,27 +405,32 @@ pub async fn list(Extension(session): Extension<SessionState>, services: AppServ
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF, and 404 FILES_DISABLED unless FILES_ENABLED (`files::guard`).
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::get;
 
     Routes::new()
         .route("/files/sources/chat-files", get(list))
-        .layer(axum::middleware::from_fn(crate::routes::files::guard))
+        .layer(axum::middleware::from_fn(super::files::guard))
         .authed()
 }
 
+/// For the server's tests: chat clients that run as it were.
+#[cfg(all(feature = "matrix", any(test, feature = "test-support")))]
+pub mod test_support {
+    use std::collections::HashMap;
+
+    /// Per user, the accounts whose chat clients run as it were, with
+    /// nothing removed.
+    pub static RUNNING: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(Default::default);
+}
+
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
     use serde_json::json;
     #[cfg(feature = "matrix")]
     use std::collections::{HashMap, HashSet};
-
-    /// Tests: per user, the accounts whose chat clients run as it were, with
-    /// nothing removed.
-    #[cfg(feature = "matrix")]
-    pub(crate) static RUNNING: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Vec<String>>>> = std::sync::LazyLock::new(Default::default);
 
     fn doc(event: &str, ts: i64, room: &str, media: Value) -> ChatDoc {
         let filename = media["filename"].as_str().or(media["body"].as_str()).unwrap_or_default().to_string();

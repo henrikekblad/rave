@@ -36,7 +36,7 @@ use axum::response::Response;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
-use super::AppServices;
+use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::error::{AppError, codes};
 use crate::files::image_edit::ImageOp;
@@ -195,7 +195,7 @@ fn coded(status: StatusCode, code: &'static str, message: &str) -> AppError {
 }
 
 /// A failure as the API answers it (never the address or the key).
-pub(crate) fn fail_error(f: Fail) -> AppError {
+pub fn fail_error(f: Fail) -> AppError {
     match f {
         Fail::Url(detail) => coded(StatusCode::BAD_REQUEST, codes::IMMICH_URL_REFUSED, "This address cannot be used for Immich").with_detail(detail),
         Fail::BadKey => coded(StatusCode::BAD_REQUEST, codes::IMMICH_BAD_KEY, "Immich does not accept the API key"),
@@ -215,12 +215,12 @@ fn service() -> Result<&'static std::sync::Arc<Immich>, AppError> {
     immich::global().ok_or_else(|| AppError::NotFound("Immich is not available on this server".into()))
 }
 
-async fn stored(services: &AppServices, user: &str) -> Result<Option<Stored>, AppError> {
+async fn stored(services: &Services, user: &str) -> Result<Option<Stored>, AppError> {
     crate::db::pool::with_user_db(&services.db_pool_manager, user, |c| immich::load(c).map_err(|e| e.to_string())).await.map_err(AppError::InternalError)
 }
 
 /// The user's connection and what the key may do.
-pub(crate) async fn connection(services: &AppServices, user: &str) -> Result<(&'static Immich, Conn, Stored), AppError> {
+pub async fn connection(services: &Services, user: &str) -> Result<(&'static Immich, Conn, Stored), AppError> {
     let svc = service()?;
     let s = stored(services, user).await?.ok_or_else(not_connected)?;
     // An address no longer allowed (the administrator's list changed), or a
@@ -229,7 +229,7 @@ pub(crate) async fn connection(services: &AppServices, user: &str) -> Result<(&'
     Ok((svc.as_ref(), conn, s))
 }
 
-pub(crate) fn needs(stored: &Stored, permission: &str) -> Result<(), AppError> {
+pub fn needs(stored: &Stored, permission: &str) -> Result<(), AppError> {
     if immich::may(&stored.permissions, permission) { Ok(()) } else { Err(fail_error(Fail::Missing(permission.to_string()))) }
 }
 
@@ -237,7 +237,7 @@ pub(crate) fn needs(stored: &Stored, permission: &str) -> Result<(), AppError> {
 /// whether it works as stored (`problem`): it opens and its address is
 /// still allowed; with `check=1` (Settings) Immich is also asked, briefly,
 /// whether the key still works.
-pub async fn account(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<AccountQuery>) -> Result<Json<ImmichAccountResponse>, AppError> {
+pub async fn account(Extension(session): Extension<SessionState>, services: Services, Query(q): Query<AccountQuery>) -> Result<Json<ImmichAccountResponse>, AppError> {
     let Some(svc) = immich::global() else {
         return Ok(Json(ImmichAccountResponse { available: false, allows_private: false, account: None, problem: None }));
     };
@@ -252,7 +252,7 @@ pub async fn account(Extension(session): Extension<SessionState>, services: AppS
 
 /// `PUT /api/files/sources/immich/account`: check the address and the key
 /// with Immich, then store them (replacing the account there was).
-pub async fn connect(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<ImmichConnectBody>) -> Result<Json<ImmichAccountResponse>, AppError> {
+pub async fn connect(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<ImmichConnectBody>) -> Result<Json<ImmichAccountResponse>, AppError> {
     let svc = service()?;
     let key = body.api_key.trim();
     if key.is_empty() || key.len() > immich::MAX_KEY_LEN || key.chars().any(|c| c.is_control() || c.is_whitespace()) {
@@ -287,7 +287,7 @@ pub async fn connect(Extension(session): Extension<SessionState>, services: AppS
 }
 
 /// `DELETE /api/files/sources/immich/account`: forget the server and the key.
-pub async fn disconnect(Extension(session): Extension<SessionState>, services: AppServices) -> Result<StatusCode, AppError> {
+pub async fn disconnect(Extension(session): Extension<SessionState>, services: Services) -> Result<StatusCode, AppError> {
     service()?;
     crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, |c| immich::delete(c).map_err(|e| e.to_string()))
         .await
@@ -296,7 +296,7 @@ pub async fn disconnect(Extension(session): Extension<SessionState>, services: A
 }
 
 /// `GET /api/files/sources/immich/assets`
-pub async fn assets(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<ImmichAssetsQuery>) -> Result<Json<ImmichAssetsResponse>, AppError> {
+pub async fn assets(Extension(session): Extension<SessionState>, services: Services, Query(q): Query<ImmichAssetsQuery>) -> Result<Json<ImmichAssetsResponse>, AppError> {
     // An album that is not an id is refused, not searched as the whole timeline.
     if let Some(a) = &q.album {
         immich::checked_id(a).map_err(|_| AppError::BadRequest("album is an Immich id".into()))?;
@@ -329,7 +329,7 @@ fn people_of(raw: Option<&str>) -> Result<Vec<String>, AppError> {
 }
 
 /// `GET /api/files/sources/immich/timeline`
-pub async fn timeline(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<ImmichTimelineQuery>) -> Result<Json<ImmichTimelineResponse>, AppError> {
+pub async fn timeline(Extension(session): Extension<SessionState>, services: Services, Query(q): Query<ImmichTimelineQuery>) -> Result<Json<ImmichTimelineResponse>, AppError> {
     for id in [&q.album, &q.person].into_iter().flatten() {
         immich::checked_id(id).map_err(|_| AppError::BadRequest("album and person are Immich ids".into()))?;
     }
@@ -345,26 +345,26 @@ pub async fn timeline(Extension(session): Extension<SessionState>, services: App
 }
 
 /// `GET /api/files/sources/immich/people`
-pub async fn people(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Json<ImmichPeopleResponse>, AppError> {
+pub async fn people(Extension(session): Extension<SessionState>, services: Services) -> Result<Json<ImmichPeopleResponse>, AppError> {
     let (svc, conn, s) = connection(&services, &session.user_hash).await?;
     needs(&s, immich::PEOPLE)?;
     Ok(Json(ImmichPeopleResponse { items: svc.people(&conn).await.map_err(fail_error)? }))
 }
 
 /// `GET /api/files/sources/immich/people/{id}/thumb`
-pub async fn person_thumb(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn person_thumb(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     immich::checked_id(&id).map_err(fail_error)?;
     let (svc, conn, s) = connection(&services, &session.user_hash).await?;
     needs(&s, immich::PEOPLE)?;
     let _slot = THUMB_SLOTS.slot(&session.user_hash).await;
     let (bytes, mime) = svc.person_thumbnail(&conn, &id).await.map_err(fail_error)?;
-    let mut res = super::untrusted::file_response(bytes, &mime, "person");
+    let mut res = rave_files::untrusted::file_response(bytes, &mime, "person");
     res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
     Ok(res)
 }
 
 /// `GET /api/files/sources/immich/albums`
-pub async fn albums(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Json<ImmichAlbumsResponse>, AppError> {
+pub async fn albums(Extension(session): Extension<SessionState>, services: Services) -> Result<Json<ImmichAlbumsResponse>, AppError> {
     let (svc, conn, s) = connection(&services, &session.user_hash).await?;
     needs(&s, immich::ALBUMS)?;
     Ok(Json(ImmichAlbumsResponse { items: svc.albums(&conn).await.map_err(fail_error)? }))
@@ -377,7 +377,7 @@ pub const THUMBS_PER_USER: usize = 6;
 static THUMB_SLOTS: crate::files::mail_thumbs::UserGate = crate::files::mail_thumbs::UserGate::new(THUMBS_PER_USER);
 
 /// `GET /api/files/sources/immich/assets/{id}/thumb`
-pub async fn thumb(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Query(q): Query<ThumbQuery>) -> Result<Response, AppError> {
+pub async fn thumb(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>, Query(q): Query<ThumbQuery>) -> Result<Response, AppError> {
     let size = ThumbSize::parse(q.size.as_deref()).ok_or_else(|| AppError::BadRequest("size is thumbnail or preview".into()))?;
     immich::checked_id(&id).map_err(fail_error)?;
     let (svc, conn, _) = connection(&services, &session.user_hash).await?;
@@ -385,7 +385,7 @@ pub async fn thumb(Extension(session): Extension<SessionState>, services: AppSer
     // at once, and does not hold up the mail attachments' thumbnails.
     let _slot = THUMB_SLOTS.slot(&session.user_hash).await;
     let (bytes, mime) = svc.thumbnail(&conn, &id, size).await.map_err(fail_error)?;
-    let mut res = super::untrusted::file_response(bytes, &mime, if size == ThumbSize::Preview { "preview" } else { "thumbnail" });
+    let mut res = rave_files::untrusted::file_response(bytes, &mime, if size == ThumbSize::Preview { "preview" } else { "thumbnail" });
     // The URL carries the picture's version (`v`): the same URL is the same picture.
     res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
     Ok(res)
@@ -394,7 +394,7 @@ pub async fn thumb(Extension(session): Extension<SessionState>, services: AppSer
 /// `GET /api/files/sources/immich/assets/{id}/original`
 pub async fn original(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(q): Query<OriginalQuery>,
     headers: HeaderMap,
@@ -421,7 +421,7 @@ pub async fn original(
     let body = Body::from_stream(immich::body_stream(resp));
     // Headers as for any untrusted file: inline only for plain types, a
     // download with `download=1`.
-    let mut res = super::untrusted::file_response(Vec::new(), &mime, &name);
+    let mut res = rave_files::untrusted::file_response(Vec::new(), &mime, &name);
     *res.body_mut() = body;
     *res.status_mut() = status;
     let h = res.headers_mut();
@@ -429,7 +429,7 @@ pub async fn original(
         h.insert(k, v);
     }
     if q.download.as_deref().is_some_and(|d| d == "1" || d == "true")
-        && let Ok(v) = HeaderValue::from_str(&super::messages::inline_image::disposition("attachment", &name))
+        && let Ok(v) = HeaderValue::from_str(&rave_files::disposition("attachment", &name))
     {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
@@ -453,7 +453,7 @@ pub const MAX_EDIT_BYTES: u64 = 256 << 20;
 /// fetched; then it streams into Files (never whole in memory), within the
 /// upload limit and the quota. With quick edits the picture is edited in
 /// memory, at most [`MAX_EDIT_BYTES`].
-pub async fn save(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<ImmichSaveBody>) -> Result<Response, AppError> {
+pub async fn save(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<ImmichSaveBody>) -> Result<Response, AppError> {
     immich::checked_id(&body.asset_id).map_err(fail_error)?;
     if let Some(ops) = &body.image_ops {
         super::files::check_image_ops(ops)?;
@@ -494,7 +494,7 @@ pub async fn save(Extension(session): Extension<SessionState>, services: AppServ
 
 
 /// This module's routes (`routes::registry`): signed in, with CSRF, and 404 FILES_DISABLED unless FILES_ENABLED (`files::guard`).
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::{get, post};
 
@@ -508,7 +508,7 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .route("/files/sources/immich/assets/{id}/thumb", get(thumb))
         .route("/files/sources/immich/assets/{id}/original", get(original))
         .route("/files/sources/immich/save", post(save))
-        .layer(axum::middleware::from_fn(crate::routes::files::guard))
+        .layer(axum::middleware::from_fn(super::files::guard))
         .authed()
 }
 

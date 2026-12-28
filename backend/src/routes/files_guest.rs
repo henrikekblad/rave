@@ -126,7 +126,7 @@ async fn item_in(services: &AppServices, share: &Share, root: &FileRow, file: i6
 }
 
 async fn store_of(services: &AppServices, share: &Share) -> Result<Store, AppError> {
-    owner_store(services, &share.owner_hash).await.ok_or_else(crate::files::ops::storage_unavailable)
+    owner_store(&services.base(), &share.owner_hash).await.ok_or_else(crate::files::ops::storage_unavailable)
 }
 
 /// A file's document fields as the recipient sees them (no ids, no notes).
@@ -336,8 +336,8 @@ pub async fn text(
 ) -> Result<Response, AppError> {
     let (share, root, _) = the_share(&services, &session, id).await?;
     let (f, v) = item_in(&services, &share, &root, q.file).await?;
-    let text = super::files_text::text_of(&services, &share.owner_hash, &f, &v).await;
-    super::files_share::log_view(&services, &session, &share, &f).await;
+    let text = super::files_text::text_of(&services.base(), &share.owner_hash, &f, &v).await;
+    super::files_share::log_view(&services.base(), &session, &share, &f).await;
     Ok(Json(text).into_response())
 }
 
@@ -911,7 +911,7 @@ pub async fn preview_pdf(
     let (share, root, _) = the_share(&services, &session, id).await?;
     let (f, v) = item_in(&services, &share, &root, q.file).await?;
     let store = store_of(&services, &share).await?;
-    let res = super::files::preview_pdf_of(&services, &converter, &share.owner_hash, &store, &f, &v).await?;
+    let res = super::files::preview_pdf_of(&services.base(), &converter, &share.owner_hash, &store, &f, &v).await?;
     viewed(&services, &session, &share, &f, res.status()).await;
     Ok(res)
 }
@@ -954,7 +954,7 @@ pub async fn video(
 /// a view in the owner's log for a person outside Rave; thumbnails are not.
 async fn viewed(services: &AppServices, session: &SessionState, share: &Share, f: &FileRow, answer: StatusCode) {
     if answer == StatusCode::OK || answer == StatusCode::PARTIAL_CONTENT {
-        super::files_share::log_view(services, session, share, f).await;
+        super::files_share::log_view(&services.base(), session, share, f).await;
     }
 }
 
@@ -971,7 +971,7 @@ pub async fn thumb(
     let (f, v) = item_in(&services, &share, &root, q.file).await?;
     let store = store_of(&services, &share).await?;
     let lasting = q.v.as_deref() == Some(f.etag.as_str());
-    super::files::thumb_of(&services, &share.owner_hash, &store, &f, &v, lasting, &headers).await
+    super::files::thumb_of(&services.base(), &share.owner_hash, &store, &f, &v, lasting, &headers).await
 }
 
 // ---------------------------------------------------------------------------

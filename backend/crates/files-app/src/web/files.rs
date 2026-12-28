@@ -18,7 +18,7 @@ use futures::StreamExt;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::AppServices;
+use rave_app::Services;
 use crate::files::etag_listed;
 use crate::auth::session::SessionState;
 use crate::config::AppConfig;
@@ -38,7 +38,7 @@ use crate::folder_cipher::FolderCipher;
 /// The default folder of *Save to Files* from mail.
 pub const SAVED_FROM_MAIL: &str = "Saved from mail";
 /// A JSON body that may be left out (or empty).
-fn optional_json<T: serde::de::DeserializeOwned + Default>(body: &[u8]) -> Result<T, AppError> {
+pub fn optional_json<T: serde::de::DeserializeOwned + Default>(body: &[u8]) -> Result<T, AppError> {
     if body.iter().all(u8::is_ascii_whitespace) {
         return Ok(T::default());
     }
@@ -51,7 +51,7 @@ fn optional_json<T: serde::de::DeserializeOwned + Default>(body: &[u8]) -> Resul
 /// ([`crate::files::check_placement`]), so Files is never
 /// shown without its contents nor written to the wrong place.
 pub async fn guard(req: Request, next: Next) -> Response {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if crate::routes::probe::passes(&req, "files") {
         return next.run(req).await;
     }
@@ -69,7 +69,7 @@ pub async fn guard(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-pub(crate) fn parse_id(raw: &str) -> Result<i64, AppError> {
+pub fn parse_id(raw: &str) -> Result<i64, AppError> {
     raw.parse::<i64>().ok().filter(|id| *id > 0).ok_or_else(|| files_error(FilesError::NotFound))
 }
 
@@ -226,7 +226,7 @@ fn crumbs(path: Vec<FileRow>) -> Vec<FileCrumb> {
 }
 
 /// `GET /api/files?parent=&sort=&order=&offset=&limit=`
-pub async fn list(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<FileListQuery>) -> Result<Response, AppError> {
+pub async fn list(Extension(session): Extension<SessionState>, services: Services, Query(q): Query<FileListQuery>) -> Result<Response, AppError> {
     let sort = fdb::Sort::parse(q.sort.as_deref()).ok_or_else(|| AppError::BadRequest("sort is name, modified, size, type or date".into()))?;
     let desc = match q.order.as_deref() {
         None | Some("asc") => false,
@@ -235,7 +235,7 @@ pub async fn list(Extension(session): Extension<SessionState>, services: AppServ
     };
     let cipher = cipher(&session);
     let (offset, limit) = (q.offset.unwrap_or(0), q.limit.unwrap_or(200).clamp(1, MAX_LIMIT));
-    let resp = run(&services.base(), &session, move |c| {
+    let resp = run(&services, &session, move |c| {
         let parent = fdb::live_folder(c, q.parent)?;
         let (folder, path) = match parent {
             Some(id) => {
@@ -252,10 +252,10 @@ pub async fn list(Extension(session): Extension<SessionState>, services: AppServ
 }
 
 /// `GET /api/files/{id}`
-pub async fn get(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn get(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let cipher = cipher(&session);
-    let resp = run(&services.base(), &session, move |c| {
+    let resp = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
         let mut path = fdb::path_of(c, id)?;
         path.pop();
@@ -266,9 +266,9 @@ pub async fn get(Extension(session): Extension<SessionState>, services: AppServi
 }
 
 /// `GET /api/files/trash`: what the user put in the trash, newest first.
-pub async fn trash_list(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn trash_list(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     let cipher = cipher(&session);
-    let resp = run(&services.base(), &session, move |c| {
+    let resp = run(&services, &session, move |c| {
         let rows = fdb::list_trash(c)?;
         let total = rows.len() as i64;
         Ok(FileItemsResponse { items: entries(c, rows, &cipher)?, total })
@@ -278,9 +278,9 @@ pub async fn trash_list(Extension(session): Extension<SessionState>, services: A
 }
 
 /// `GET /api/files/usage`
-pub async fn usage(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
-    let quota = quota(&services.base(), &session).await?;
-    let u = run(&services.base(), &session, fdb::usage).await?;
+pub async fn usage(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
+    let quota = quota(&services, &session).await?;
+    let u = run(&services, &session, fdb::usage).await?;
     Ok(Json(usage_of(&services.config, u, quota)).into_response())
 }
 
@@ -314,17 +314,17 @@ pub struct FilesSettingsBody {
 }
 
 /// `GET /api/files/settings`.
-pub async fn settings(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn settings(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     let (searchable_pdf, scan_folders) =
-        run(&services.base(), &session, |c| Ok((crate::files::searchable::enabled(c)?, crate::files::scan_folders::list(c)?))).await?;
+        run(&services, &session, |c| Ok((crate::files::searchable::enabled(c)?, crate::files::scan_folders::list(c)?))).await?;
     Ok(Json(FilesSettings { searchable_pdf, ocr: crate::ocr::global().is_some(), scan_folders }).into_response())
 }
 
 /// `PUT /api/files/settings`: a scan folder list that does not check out
 /// (too many, a bad name, a folder or tag that is not there) is refused
 /// with 400 and nothing changes.
-pub async fn put_settings(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<FilesSettingsBody>) -> Result<Response, AppError> {
-    let refused = run(&services.base(), &session, move |c| {
+pub async fn put_settings(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<FilesSettingsBody>) -> Result<Response, AppError> {
+    let refused = run(&services, &session, move |c| {
         fdb::tx(c, |c| {
             if let Some(list) = body.scan_folders
                 && let Err(e) = crate::files::scan_folders::save(c, list)?
@@ -389,8 +389,8 @@ pub struct FileSearchQuery {
 /// `crate::search::files`): name matches first, newest change first, then
 /// text matches, best first, each with a snippet of the text. Without free
 /// text, newest change first.
-pub async fn search(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<FileSearchQuery>) -> Result<Response, AppError> {
-    Ok(Json(ops::search(&services.base(), &session, &q.q, q.offset, q.limit).await?).into_response())
+pub async fn search(Extension(session): Extension<SessionState>, services: Services, Query(q): Query<FileSearchQuery>) -> Result<Response, AppError> {
+    Ok(Json(ops::search(&services, &session, &q.q, q.offset, q.limit).await?).into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -409,8 +409,8 @@ pub struct CreateFolderBody {
 }
 
 /// `POST /api/files/folders`
-pub async fn create_folder(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<CreateFolderBody>) -> Result<Response, AppError> {
-    let f = ops::create_folder(&services.base(), &session, body.parent_id, &body.name).await?;
+pub async fn create_folder(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<CreateFolderBody>) -> Result<Response, AppError> {
+    let f = ops::create_folder(&services, &session, body.parent_id, &body.name).await?;
     Ok((StatusCode::CREATED, Json(f)).into_response())
 }
 
@@ -434,28 +434,28 @@ pub struct PatchFileBody {
 }
 
 /// `PATCH /api/files/{id}`: rename and/or move.
-pub async fn patch(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Json(body): Json<PatchFileBody>) -> Result<Response, AppError> {
+pub async fn patch(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>, Json(body): Json<PatchFileBody>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    Ok(Json(ops::rename_move(&services.base(), &session, id, body.name, body.parent_id).await?).into_response())
+    Ok(Json(ops::rename_move(&services, &session, id, body.name, body.parent_id).await?).into_response())
 }
 
 /// `DELETE /api/files/{id}`: into the trash (with what is inside).
-pub async fn delete(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn delete(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let cipher = cipher(&session);
     let now = crate::files::now();
-    let f = run(&services.base(), &session, move |c| { let f = fdb::trash(c, id, now)?; one(c, f, &cipher) }).await?;
-    publish(&services.base(), &session, vec![f.parent_id.unwrap_or(0), TRASH], vec![id]).await;
+    let f = run(&services, &session, move |c| { let f = fdb::trash(c, id, now)?; one(c, f, &cipher) }).await?;
+    publish(&services, &session, vec![f.parent_id.unwrap_or(0), TRASH], vec![id]).await;
     Ok(Json(f).into_response())
 }
 
 /// `POST /api/files/{id}/restore`: out of the trash.
-pub async fn restore(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn restore(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let cipher = cipher(&session);
     let now = crate::files::now();
-    let f = run(&services.base(), &session, move |c| { let f = fdb::restore(c, id, now)?; one(c, f, &cipher) }).await?;
-    publish(&services.base(), &session, vec![f.parent_id.unwrap_or(0), TRASH], vec![id]).await;
+    let f = run(&services, &session, move |c| { let f = fdb::restore(c, id, now)?; one(c, f, &cipher) }).await?;
+    publish(&services, &session, vec![f.parent_id.unwrap_or(0), TRASH], vec![id]).await;
     Ok(Json(f).into_response())
 }
 
@@ -471,20 +471,20 @@ pub struct EmptyTrashBody {
 
 /// Remove rows and then the blobs no one uses, under the user's lock.
 async fn removing<T: Send + 'static>(
-    services: &AppServices,
+    services: &Services,
     session: &SessionState,
     f: impl FnOnce(&Connection) -> fdb::R<(T, Vec<String>)> + Send + 'static,
 ) -> Result<T, AppError> {
-    let store = store_for(&services.base(), session).await?;
+    let store = store_for(services, session).await?;
     let lock = store::lock(&session.user_hash);
     let _held = lock.lock().await;
-    let (out, gone) = run(&services.base(), session, f).await?;
+    let (out, gone) = run(services, session, f).await?;
     tokio::task::spawn_blocking(move || store::remove_blobs(&store, &gone)).await.map_err(|e| AppError::InternalError(e.to_string()))?;
     Ok(out)
 }
 
 /// `POST /api/files/trash/empty` (body optional): delete for good.
-pub async fn empty_trash(Extension(session): Extension<SessionState>, services: AppServices, body: axum::body::Bytes) -> Result<Response, AppError> {
+pub async fn empty_trash(Extension(session): Extension<SessionState>, services: Services, body: axum::body::Bytes) -> Result<Response, AppError> {
     let only = optional_json::<EmptyTrashBody>(&body)?.ids;
     let all = only.is_none();
     let (removed, left) = removing(&services, &session, move |c| {
@@ -494,7 +494,7 @@ pub async fn empty_trash(Extension(session): Extension<SessionState>, services: 
         Ok(((before - after, after), gone))
     })
     .await?;
-    publish(&services.base(), &session, vec![TRASH], Vec::new()).await;
+    publish(&services, &session, vec![TRASH], Vec::new()).await;
     // `kept`: what a retention lock holds stays when everything is emptied.
     let kept = if all { left } else { 0 };
     Ok(Json(serde_json::json!({ "removed": removed, "kept": kept })).into_response())
@@ -504,18 +504,18 @@ pub async fn empty_trash(Extension(session): Extension<SessionState>, services: 
 // Tags
 // ---------------------------------------------------------------------------
 
-async fn tag(session: SessionState, services: AppServices, id: String, tag_id: String, on: bool) -> Result<Response, AppError> {
+async fn tag(session: SessionState, services: Services, id: String, tag_id: String, on: bool) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    Ok(Json(ops::set_tag(&services.base(), &session, id, tag_id, on).await?).into_response())
+    Ok(Json(ops::set_tag(&services, &session, id, tag_id, on).await?).into_response())
 }
 
 /// `PUT /api/files/{id}/tags/{tag_id}`
-pub async fn add_tag(Extension(session): Extension<SessionState>, services: AppServices, Path((id, tag_id)): Path<(String, String)>) -> Result<Response, AppError> {
+pub async fn add_tag(Extension(session): Extension<SessionState>, services: Services, Path((id, tag_id)): Path<(String, String)>) -> Result<Response, AppError> {
     tag(session, services, id, tag_id, true).await
 }
 
 /// `DELETE /api/files/{id}/tags/{tag_id}`
-pub async fn remove_tag(Extension(session): Extension<SessionState>, services: AppServices, Path((id, tag_id)): Path<(String, String)>) -> Result<Response, AppError> {
+pub async fn remove_tag(Extension(session): Extension<SessionState>, services: Services, Path((id, tag_id)): Path<(String, String)>) -> Result<Response, AppError> {
     tag(session, services, id, tag_id, false).await
 }
 
@@ -524,9 +524,9 @@ pub async fn remove_tag(Extension(session): Extension<SessionState>, services: A
 // ---------------------------------------------------------------------------
 
 /// `GET /api/files/{id}/versions`: newest first.
-pub async fn versions(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn versions(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    let resp = run(&services.base(), &session, move |c| {
+    let resp = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
         let versions = fdb::versions(c, id)?.into_iter().map(|v| version_entry(v, f.current_version_id)).collect();
         Ok(FileVersionsResponse { versions })
@@ -541,12 +541,12 @@ fn parse_ids(id: &str, v: &str) -> Result<(i64, i64), AppError> {
 
 /// `POST /api/files/{id}/versions/{v}/restore`: that version's bytes become
 /// a new current version.
-pub async fn restore_version(Extension(session): Extension<SessionState>, services: AppServices, Path((id, v)): Path<(String, String)>) -> Result<Response, AppError> {
+pub async fn restore_version(Extension(session): Extension<SessionState>, services: Services, Path((id, v)): Path<(String, String)>) -> Result<Response, AppError> {
     let (id, v) = parse_ids(&id, &v)?;
     let cipher = cipher(&session);
     let now = crate::files::now();
-    let f = run(&services.base(), &session, move |c| { let f = fdb::restore_version(c, id, v, "web", now)?; one(c, f, &cipher) }).await?;
-    publish(&services.base(), &session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
+    let f = run(&services, &session, move |c| { let f = fdb::restore_version(c, id, v, "web", now)?; one(c, f, &cipher) }).await?;
+    publish(&services, &session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
     Ok(Json(f).into_response())
 }
 
@@ -560,12 +560,12 @@ pub struct PinVersionBody {
 /// `PUT /api/files/{id}/versions/{v}/pin`: kept whatever its age.
 pub async fn pin_version(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path((id, v)): Path<(String, String)>,
     Json(body): Json<PinVersionBody>,
 ) -> Result<Response, AppError> {
     let (id, v) = parse_ids(&id, &v)?;
-    let resp = run(&services.base(), &session, move |c| {
+    let resp = run(&services, &session, move |c| {
         let f = fdb::get_live(c, id)?;
         Ok(version_entry(fdb::pin_version(c, id, v, body.pinned)?, f.current_version_id))
     })
@@ -594,13 +594,13 @@ fn quoted(etag: &str) -> Option<HeaderValue> {
 /// download (`attachment`, `nosniff`, sandboxed), with `Range` support.
 pub async fn content(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(q): Query<FileContentQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    let (f, v) = run(&services.base(), &session, move |c| {
+    let (f, v) = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
         let vid = q.version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
         let v = fdb::version(c, id, vid)?;
@@ -609,7 +609,7 @@ pub async fn content(
         Ok((f, v))
     })
     .await?;
-    let store = store_for(&services.base(), &session).await?;
+    let store = store_for(&services, &session).await?;
     let path = store.blob_path(&v.sha256);
     let etag = if Some(v.id) == f.current_version_id { f.etag.clone() } else { fdb::etag_for(v.id, &v.sha256) };
 
@@ -647,7 +647,7 @@ pub async fn content(
 /// for what [`crate::files::sharing::inline_picture`] lets through) with its
 /// name, `nosniff` and the sandboxing CSP; the part `range` asks for, when
 /// given. No `Last-Modified` (a restored version has an older blob).
-pub(crate) async fn blob_response(path: &std::path::Path, f: &FileRow, range: Option<&HeaderValue>, disposition: &str) -> Result<Response, AppError> {
+pub async fn blob_response(path: &std::path::Path, f: &FileRow, range: Option<&HeaderValue>, disposition: &str) -> Result<Response, AppError> {
     let mut req = Request::builder().method("GET").uri("/");
     if let Some(range) = range {
         req = req.header(header::RANGE, range);
@@ -663,10 +663,10 @@ pub(crate) async fn blob_response(path: &std::path::Path, f: &FileRow, range: Op
     h.remove(header::LAST_MODIFIED);
     let ct = HeaderValue::from_str(&f.mime).ok().filter(|_| !f.mime.is_empty()).unwrap_or(HeaderValue::from_static("application/octet-stream"));
     h.insert(header::CONTENT_TYPE, ct);
-    if let Ok(v) = HeaderValue::from_str(&super::messages::inline_image::disposition(disposition, &f.name)) {
+    if let Ok(v) = HeaderValue::from_str(&rave_files::disposition(disposition, &f.name)) {
         h.insert(header::CONTENT_DISPOSITION, v);
     }
-    super::untrusted::harden(h);
+    rave_files::untrusted::harden(h);
     Ok(res)
 }
 
@@ -675,7 +675,7 @@ pub(crate) async fn blob_response(path: &std::path::Path, f: &FileRow, range: Op
 /// attachments (`OFFICE_CONVERTER_URL`, `OFFICE_CLI_URL`, capability `office_preview`).
 pub async fn preview_pdf(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(q): Query<FileContentQuery>,
 ) -> Result<Response, AppError> {
@@ -683,28 +683,28 @@ pub async fn preview_pdf(
         return Err(AppError::NotFound("Office previews are not enabled on this server".into()));
     };
     let id = parse_id(&id)?;
-    let (f, v) = run(&services.base(), &session, move |c| {
+    let (f, v) = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
         let vid = q.version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
         Ok((f.clone(), fdb::version(c, id, vid)?))
     })
     .await?;
-    let store = store_for(&services.base(), &session).await?;
+    let store = store_for(&services, &session).await?;
     preview_pdf_of(&services, &converter, &session.user_hash, &store, &f, &v).await
 }
 
 /// The office preview (PDF) of version `v` of `f` in `store`, converted (and
 /// cached) for `user` (the files' owner): the owner's own preview, and that
 /// of a share's recipient (`routes::files_guest`).
-pub(crate) async fn preview_pdf_of(
-    services: &AppServices,
+pub async fn preview_pdf_of(
+    services: &Services,
     converter: &crate::office_preview::OfficePreview,
     user: &str,
     store: &Store,
     f: &FileRow,
     v: &VersionRow,
 ) -> Result<Response, AppError> {
-    use super::messages::office_preview::{busy, converted_pdf, pdf_stem, status as preview_status};
+    use super::preview::{busy, converted_pdf, pdf_stem, status as preview_status};
     use crate::office_preview::{looks_like, office_extension};
     let id = f.id;
     let Some(ext) = office_extension(&f.mime, Some(&f.name)).filter(|e| converter.handles(e)) else {
@@ -737,13 +737,13 @@ pub(crate) async fn preview_pdf_of(
 /// version's ETag.
 pub async fn preview_jpg(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(q): Query<FileContentQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    let (f, v) = run(&services.base(), &session, move |c| {
+    let (f, v) = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
         let vid = q.version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
         Ok((f.clone(), fdb::version(c, id, vid)?))
@@ -752,16 +752,16 @@ pub async fn preview_jpg(
     if f.is_folder() {
         return Err(AppError::NotFound("Not a file".into()));
     }
-    let store = store_for(&services.base(), &session).await?;
+    let store = store_for(&services, &session).await?;
     preview_jpg_of(&session.user_hash, &store, &f, &v, &headers).await
 }
 
 /// The JPEG preview of a HEIC, PSD or JPEG 2000 picture (version `v` of
 /// `f` in `store`) for `user` (the files' owner): the owner's own preview,
 /// and that of a share's recipient (`routes::files_guest`).
-pub(crate) async fn preview_jpg_of(user: &str, store: &Store, f: &FileRow, v: &VersionRow, headers: &HeaderMap) -> Result<Response, AppError> {
-    use super::messages::heic_preview::heic_jpeg;
-    use super::messages::office_preview::pdf_stem;
+pub async fn preview_jpg_of(user: &str, store: &Store, f: &FileRow, v: &VersionRow, headers: &HeaderMap) -> Result<Response, AppError> {
+    use super::preview::heic_jpeg;
+    use super::preview::pdf_stem;
     let id = f.id;
     let etag = format!("p-{}", v.sha256);
     if let Some(inm) = headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok())
@@ -775,7 +775,7 @@ pub(crate) async fn preview_jpg_of(user: &str, store: &Store, f: &FileRow, v: &V
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         return Ok(res);
     }
-    let too_large = || super::messages::office_preview::status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview");
+    let too_large = || super::preview::status(StatusCode::PAYLOAD_TOO_LARGE, "PREVIEW_TOO_LARGE", "The picture is too large to preview");
     let blob = store.blob_path(&v.sha256);
     let missing = |e: std::io::Error| {
         tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
@@ -811,8 +811,8 @@ pub struct FileThumbQuery {
 
 /// 503 `PREVIEW_BUSY` with `Retry-After`: the office converter is busy, a
 /// thumbnail may come when asked again (Files and mail attachments).
-pub(crate) fn thumb_busy() -> Response {
-    super::messages::office_preview::busy(StatusCode::SERVICE_UNAVAILABLE, "The office converter is busy", crate::files::thumbs::BUSY_RETRY_AFTER)
+pub fn thumb_busy() -> Response {
+    super::preview::busy(StatusCode::SERVICE_UNAVAILABLE, "The office converter is busy", crate::files::thumbs::BUSY_RETRY_AFTER)
 }
 
 /// `GET /api/files/{id}/thumb[?version=][&v=etag]`: a picture's thumbnail,
@@ -825,14 +825,14 @@ pub(crate) fn thumb_busy() -> Response {
 /// asks again); 404 for a folder or another user's file, as the content.
 pub async fn thumb(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(q): Query<FileThumbQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let version = q.version;
-    let (f, v) = run(&services.base(), &session, move |c| {
+    let (f, v) = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
         let vid = version.or(f.current_version_id).ok_or(FilesError::NotFound)?;
         let v = fdb::version(c, id, vid)?;
@@ -841,7 +841,7 @@ pub async fn thumb(
     })
     .await?;
     let lasting = q.version.is_none() && q.v.as_deref() == Some(f.etag.as_str());
-    let store = store_for(&services.base(), &session).await?;
+    let store = store_for(&services, &session).await?;
     thumb_of(&services, &session.user_hash, &store, &f, &v, lasting, &headers).await
 }
 
@@ -849,7 +849,7 @@ pub async fn thumb(
 /// `user` (the files' owner); `lasting`: the answer may be cached for good
 /// (the address names the current version). The owner's own thumbnails,
 /// and those of a share's recipient (`routes::files_guest`).
-pub(crate) async fn thumb_of(services: &AppServices, user: &str, store: &Store, f: &FileRow, v: &VersionRow, lasting: bool, headers: &HeaderMap) -> Result<Response, AppError> {
+pub async fn thumb_of(services: &Services, user: &str, store: &Store, f: &FileRow, v: &VersionRow, lasting: bool, headers: &HeaderMap) -> Result<Response, AppError> {
     use crate::files::thumbs;
     let id = f.id;
     let no_thumb = || status(StatusCode::UNSUPPORTED_MEDIA_TYPE, codes::NO_THUMBNAIL, "This file has no thumbnail");
@@ -890,7 +890,7 @@ pub(crate) async fn thumb_of(services: &AppServices, user: &str, store: &Store, 
         h.insert(header::ETAG, e);
     }
     h.insert(header::CACHE_CONTROL, cache);
-    super::untrusted::harden(h);
+    rave_files::untrusted::harden(h);
     Ok(res)
 }
 
@@ -937,7 +937,7 @@ fn client_of(raw: Option<&str>) -> Result<String, AppError> {
 /// kept as a version marked conflict and answered 412 with the current etag.
 pub async fn put_content(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(q): Query<PutContentQuery>,
     headers: HeaderMap,
@@ -949,11 +949,11 @@ pub async fn put_content(
     let Some(expected) = if_match(&headers) else {
         return Err(status(StatusCode::PRECONDITION_REQUIRED, codes::IF_MATCH_REQUIRED, "Send If-Match with the etag the save is based on"));
     };
-    let current = run(&services.base(), &session, move |c| fdb::get_live(c, id)).await?;
+    let current = run(&services, &session, move |c| fdb::get_live(c, id)).await?;
     if current.is_folder() {
         return Err(files_error(FilesError::NotAFolder));
     }
-    let mut ingest = ingest(&services.base(), &session).await?;
+    let mut ingest = ingest(&services, &session).await?;
     let replace = q.replace == Some(true) && created_by == "editor";
     // A save that may replace the current version may use its room too (the
     // transaction checks the quota exactly).
@@ -978,7 +978,7 @@ struct VersionSave {
     replace: bool,
 }
 
-async fn save_version(services: &AppServices, session: &SessionState, ingest: &mut Ingest, save: VersionSave) -> Result<Response, AppError> {
+async fn save_version(services: &Services, session: &SessionState, ingest: &mut Ingest, save: VersionSave) -> Result<Response, AppError> {
     let VersionSave { id, staged, content, expected, replace } = save;
     let quota = ingest.quota();
     let cipher = cipher(session);
@@ -1005,7 +1005,7 @@ async fn save_version(services: &AppServices, session: &SessionState, ingest: &m
         .await
         .map_err(ingest_error)?;
     services.db_pool_manager.stats().file_changed(&session.user_hash, false);
-    publish(&services.base(), session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
+    publish(services, session, vec![f.parent_id.unwrap_or(0)], vec![id]).await;
     if conflict {
         let etag = quoted(&f.etag);
         let body = FileConflictResponse {
@@ -1044,7 +1044,7 @@ pub struct ImageEditBody {
     pub ops: Vec<image_edit::ImageOp>,
 }
 
-fn image_edit_error(e: image_edit::EditError) -> AppError {
+pub fn image_edit_error(e: image_edit::EditError) -> AppError {
     use image_edit::EditError;
     match e {
         EditError::Unsupported => status(StatusCode::UNSUPPORTED_MEDIA_TYPE, codes::IMAGE_UNSUPPORTED, "Not a picture this server can edit"),
@@ -1062,7 +1062,7 @@ fn image_edit_error(e: image_edit::EditError) -> AppError {
 }
 
 /// Edit picture bytes (at most the upload limit) on the server.
-async fn edit_picture(services: &AppServices, data: Vec<u8>, ops: Vec<image_edit::ImageOp>) -> Result<image_edit::Edited, AppError> {
+pub async fn edit_picture(services: &Services, data: Vec<u8>, ops: Vec<image_edit::ImageOp>) -> Result<image_edit::Edited, AppError> {
     if data.len() as u64 > crate::files::max_upload_bytes(&services.config) {
         return Err(files_error(FilesError::TooLarge));
     }
@@ -1079,7 +1079,7 @@ async fn edit_picture(services: &AppServices, data: Vec<u8>, ops: Vec<image_edit
 /// when the etag names no version of the file.
 pub async fn image_edit(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     headers: HeaderMap,
     Json(body): Json<ImageEditBody>,
@@ -1090,7 +1090,7 @@ pub async fn image_edit(
         return Err(status(StatusCode::PRECONDITION_REQUIRED, codes::IF_MATCH_REQUIRED, "Send If-Match with the etag the edit is based on"));
     };
     let wanted = expected.clone();
-    let (current, base) = run(&services.base(), &session, move |c| {
+    let (current, base) = run(&services, &session, move |c| {
         let f = fdb::get_live(c, id)?;
         if f.is_folder() {
             return Err(FilesError::NotAFolder);
@@ -1110,15 +1110,15 @@ pub async fn image_edit(
     if base.size as u64 > crate::files::max_upload_bytes(&services.config) {
         return Err(files_error(FilesError::TooLarge));
     }
-    let store = store_for(&services.base(), &session).await?;
+    let store = store_for(&services, &session).await?;
     let data = tokio::fs::read(store.blob_path(&base.sha256)).await.map_err(|e| {
         tracing::error!(file = id, error = %e, "Files: a version's blob could not be read");
         AppError::InternalError("The file's content is missing".into())
     })?;
     let edited = edit_picture(&services, data, body.ops).await?;
 
-    let quota = quota(&services.base(), &session).await?;
-    let mut ingest = begin_ingest(&services.base(), &session, store, quota)?;
+    let quota = quota(&services, &session).await?;
+    let mut ingest = begin_ingest(&services, &session, store, quota)?;
     let (converted, mime, ext) = (edited.converted, edited.mime().to_string(), edited.extension());
     let staged = ingest.stage_bytes(edited.bytes).await.map_err(ingest_error)?;
     if !converted {
@@ -1138,7 +1138,7 @@ pub async fn image_edit(
         })
         .await
         .map_err(ingest_error)?;
-    publish(&services.base(), &session, vec![parent.unwrap_or(0)], vec![f.id]).await;
+    publish(&services, &session, vec![parent.unwrap_or(0)], vec![f.id]).await;
     Ok((StatusCode::CREATED, Json(f)).into_response())
 }
 
@@ -1333,7 +1333,7 @@ mod form {
 /// file is written on its own: when one fails, those before it stay.
 pub async fn upload(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Query(q): Query<UploadQuery>,
     headers: HeaderMap,
     body: Body,
@@ -1349,10 +1349,10 @@ pub async fn upload(
         Some("allow") => false,
         Some(_) => return Err(AppError::BadRequest("duplicates is check or allow".into())),
     };
-    let mut ingest = ingest(&services.base(), &session).await?;
+    let mut ingest = ingest(&services, &session).await?;
     let quota = ingest.quota();
     let parent = q.parent;
-    run(&services.base(), &session, move |c| fdb::live_folder(c, parent)).await?;
+    run(&services, &session, move |c| fdb::live_folder(c, parent)).await?;
     let cipher = cipher(&session);
 
     let mut files: Vec<FileEntry> = Vec::new();
@@ -1402,7 +1402,7 @@ pub async fn upload(
                         }
                     };
                     let now = crate::files::now();
-                    let made = run(&services.base(), &session, {
+                    let made = run(&services, &session, {
                         let cipher = cipher.clone();
                         move |c| {
                             fdb::tx(c, |c| {
@@ -1502,7 +1502,7 @@ pub async fn upload(
 
     if !files.is_empty() || !folders.is_empty() {
         let ids = files.iter().chain(folders.iter()).map(|f| f.id).collect();
-        publish(&services.base(), &session, touched, ids).await;
+        publish(&services, &session, touched, ids).await;
     }
     outcome?;
     if let Some(existing) = duplicate {
@@ -1514,207 +1514,12 @@ pub async fn upload(
     Ok((StatusCode::CREATED, Json(FileUploadResponse { files, folders })).into_response())
 }
 
-// ---------------------------------------------------------------------------
-// Save a mail attachment to Files
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Deserialize, Default)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts-export", ts(export))]
-pub struct SaveToFilesBody {
-    /// The folder; absent: *Saved from mail* at the top (made when missing).
-    #[serde(default)]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub parent_id: Option<i64>,
-    /// Another name; absent: the attachment's (made storable).
-    #[serde(default)]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub name: Option<String>,
-    /// A picture edited first (#107): the copy saved is the edit (as
-    /// `POST /api/files/{id}/image-edit`; a GIF as `name.png`).
-    #[serde(default)]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub image_ops: Option<Vec<image_edit::ImageOp>>,
-    /// Save even when the same bytes are a file in My files already
-    /// (else 409 `FILES_DUPLICATE` with that file as `existing`).
-    #[serde(default)]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub allow_duplicate: Option<bool>,
-}
-
-/// `POST /api/messages/{folder}/{uid}/attachments/{id}/save-to-files`: the
-/// attachment as a new file (a numbered name when the name is taken), with
-/// a link back to the message and the message's tags. The same bytes saved
-/// twice share one blob.
-pub async fn save_attachment(
-    Extension(session): Extension<SessionState>,
-    services: AppServices,
-    Path((folder_id, uid, attachment_id)): Path<(crate::folder_cipher::FolderId, u32, String)>,
-    body: axum::body::Bytes,
-) -> Result<Response, AppError> {
-    if !services.config.files_enabled {
-        return Err(status(StatusCode::NOT_FOUND, codes::DISABLED, "Files are not enabled on this server"));
-    }
-    let body: SaveToFilesBody = optional_json(&body)?;
-    if let Some(ops) = &body.image_ops {
-        image_edit::check_ops(ops).map_err(image_edit_error)?;
-    }
-    let folder = cipher(&session).decrypt(&folder_id)?;
-    super::messages::may_read(&session, &folder)?;
-    let (index, mut attachment) = super::messages::fetch_attachment(&session, &services.imap_client, &services.db_pool_manager, &folder_id, uid, &attachment_id).await?;
-    let fallback = format!("attachment_{index}");
-    let mut name = match body.name.as_deref() {
-        Some(n) => names::clean_name(n).map_err(|e| files_error(FilesError::BadName(e)))?,
-        None => names::sanitize(attachment.filename.as_deref().unwrap_or(&fallback), &fallback),
-    };
-    let mut ct = super::messages::attachment_content_type(&attachment.content_type, Some(&name), &attachment.data);
-    if let Some(ops) = body.image_ops {
-        let edited = edit_picture(&services, std::mem::take(&mut attachment.data), ops).await?;
-        if edited.converted {
-            name = image_edit::converted_name(&name, edited.extension());
-        }
-        ct = edited.mime().to_string();
-        attachment.data = edited.bytes;
-    }
-    let mime = kinds::mime_for(&name, Some(&ct));
-    let saved = Saved { parent: body.parent_id, name, mime, source: format!("attachment:{folder}/{uid}/{index}"), default_folder: Some(SAVED_FROM_MAIL), tags_of: Some((uid, folder)), dedupe: body.allow_duplicate != Some(true) };
-    save_copy(&services, &session, saved, attachment.data).await
-}
-
-// ---------------------------------------------------------------------------
-// Save a picture in a mail's text to Files
-// ---------------------------------------------------------------------------
-
-/// The largest request body of [`save_body_image`]: a `data:` picture of
-/// [`crate::image_proxy::MAX_BYTES`] in base64, and the rest of the JSON.
-pub const BODY_IMAGE_REQUEST_LIMIT: usize = crate::image_proxy::MAX_BYTES / 3 * 4 + 64 * 1024;
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts-export", ts(export))]
-pub struct SaveBodyImageBody {
-    /// The picture's address as the message shows it: a remote picture's
-    /// image proxy address (`.../api/img/...`), or a `data:image/...;base64,`
-    /// URI the sender wrote into the mail. (Inline `cid:` pictures are
-    /// attachments: `.../attachments/{id}/save-to-files`.)
-    pub src: String,
-    /// The folder; absent: *Saved from mail* at the top (made when missing).
-    #[serde(default)]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub parent_id: Option<i64>,
-    /// Another name; absent: the picture's (from its address, else `image.<ext>`).
-    #[serde(default)]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub name: Option<String>,
-    /// Save even when the same bytes are a file in My files already
-    /// (else 409 `FILES_DUPLICATE` with that file as `existing`).
-    #[serde(default)]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub allow_duplicate: Option<bool>,
-}
-
-/// `POST /api/messages/{folder}/{uid}/images/save-to-files`: a picture in
-/// the message's text as a new file, linked back to the message and with
-/// its tags, like an attachment. A remote picture comes through the image
-/// proxy (its signed address, for this user only), so its guards hold: public
-/// addresses only, image types, at most [`crate::image_proxy::MAX_BYTES`],
-/// and its cache. Nothing else is fetched.
-pub async fn save_body_image(
-    Extension(session): Extension<SessionState>,
-    services: AppServices,
-    Path((folder_id, uid)): Path<(crate::folder_cipher::FolderId, u32)>,
-    Json(body): Json<SaveBodyImageBody>,
-) -> Result<Response, AppError> {
-    if !services.config.files_enabled {
-        return Err(status(StatusCode::NOT_FOUND, codes::DISABLED, "Files are not enabled on this server"));
-    }
-    let folder = cipher(&session).decrypt(&folder_id)?;
-    super::messages::may_read(&session, &folder)?;
-    let picture = body_image(&session.user_hash, &body.src).await?;
-    let name = match body.name.as_deref() {
-        Some(n) => names::clean_name(n).map_err(|e| files_error(FilesError::BadName(e)))?,
-        None => names::sanitize(&picture.name, "image"),
-    };
-    let mime = kinds::mime_for(&name, Some(&picture.content_type));
-    let source = format!("attachment:{folder}/{uid}/image");
-    let saved = Saved { parent: body.parent_id, name, mime, source, default_folder: Some(SAVED_FROM_MAIL), tags_of: Some((uid, folder)), dedupe: body.allow_duplicate != Some(true) };
-    save_copy(&services, &session, saved, picture.data).await
-}
-
-/// A picture of a mail's text, with its type and a name for it.
-struct BodyImage {
-    data: Vec<u8>,
-    content_type: String,
-    name: String,
-}
-
-fn image_unavailable(status_code: StatusCode, message: &str) -> AppError {
-    status(status_code, codes::IMAGE_UNAVAILABLE, message.to_string())
-}
-
-/// The picture at `src` ([`SaveBodyImageBody::src`]).
-async fn body_image(user_hash: &str, src: &str) -> Result<BodyImage, AppError> {
-    let src = src.trim();
-    if src.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:")) {
-        return data_image(&src[5..]);
-    }
-    let Some((_, path)) = src.split_once("/api/img/") else {
-        return Err(AppError::BadRequest("Only pictures shown through this server or embedded in the mail can be saved".into()));
-    };
-    let path = path.split(['?', '#']).next().unwrap_or("");
-    let parts: Vec<&str> = path.split('/').collect();
-    let [user, exp, sig, u] = parts.as_slice() else {
-        return Err(image_unavailable(StatusCode::NOT_FOUND, "Not an image proxy address"));
-    };
-    // Signed for this user only (the address is in the user's own mail).
-    if *user != user_hash {
-        return Err(image_unavailable(StatusCode::NOT_FOUND, "Not an image proxy address"));
-    }
-    let proxy = crate::image_proxy::global().ok_or_else(|| image_unavailable(StatusCode::NOT_FOUND, "The image proxy is not enabled"))?;
-    let exp: i64 = exp.parse().map_err(|_| image_unavailable(StatusCode::NOT_FOUND, "Not an image proxy address"))?;
-    let url = crate::link_proxy::verify(proxy.secret(), u, exp, sig, user)
-        .map_err(|_| image_unavailable(StatusCode::NOT_FOUND, "The picture's address has expired; open the message again"))?;
-    let (data, content_type) = proxy.get(user_hash, &url).await.map_err(|e| {
-        tracing::debug!(error = %e, "Files: a picture of a mail could not be loaded");
-        image_unavailable(StatusCode::BAD_GATEWAY, "The picture could not be loaded")
-    })?;
-    let name = super::image_proxy::filename_from_url(&url, &content_type);
-    Ok(BodyImage { data, content_type, name })
-}
-
-/// A `data:` URI's picture (`rest` is what follows `data:`): base64, a
-/// raster type by its bytes (never SVG, which can carry script), at most
-/// [`crate::image_proxy::MAX_BYTES`].
-fn data_image(rest: &str) -> Result<BodyImage, AppError> {
-    use base64::Engine;
-    let not_a_picture = || status(StatusCode::UNSUPPORTED_MEDIA_TYPE, codes::IMAGE_UNSUPPORTED, "Not a picture");
-    let too_large = || status(StatusCode::PAYLOAD_TOO_LARGE, codes::TOO_LARGE, "The picture is too large");
-    let (meta, payload) = rest.split_once(',').ok_or_else(not_a_picture)?;
-    let meta = meta.to_ascii_lowercase();
-    if !meta.starts_with("image/") || !meta.ends_with(";base64") {
-        return Err(not_a_picture());
-    }
-    let max = crate::image_proxy::MAX_BYTES;
-    let clean: String = payload.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-    let clean = clean.trim_end_matches('=');
-    if clean.len() / 4 * 3 > max {
-        return Err(too_large());
-    }
-    let data = base64::engine::general_purpose::STANDARD_NO_PAD.decode(clean).map_err(|_| not_a_picture())?;
-    if data.len() > max {
-        return Err(too_large());
-    }
-    let content_type = crate::image_proxy::sniff_image_type(&data).ok_or_else(not_a_picture)?.to_string();
-    let name = format!("image.{}", super::messages::inline_image::extension_for(&content_type));
-    Ok(BodyImage { data, content_type, name })
-}
-
 /// Store `data` as a new file (a numbered name when the name is taken)
 /// within the quota; the same bytes saved twice share one blob. Answers
 /// 201 with the file, or (with `Saved::dedupe`) 409 `FILES_DUPLICATE` with
 /// the file that has the same bytes.
-async fn save_copy(services: &AppServices, session: &SessionState, saved: Saved, data: Vec<u8>) -> Result<Response, AppError> {
-    Ok(saved_answer(save_copy_as(&services.base(), session, saved, data, "web".into()).await?))
+pub async fn save_copy(services: &Services, session: &SessionState, saved: Saved, data: Vec<u8>) -> Result<Response, AppError> {
+    Ok(saved_answer(save_copy_as(services, session, saved, data, "web".into()).await?))
 }
 
 /// 201 with the new file, or 409 with the one already there.
@@ -1746,12 +1551,12 @@ pub struct NewFileBody {
 /// open in its editor. A taken name gets a number, as with uploads; the
 /// quota and the upload slots count as for an upload. Answers 201 with the
 /// file.
-pub async fn create_new(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<NewFileBody>) -> Result<Response, AppError> {
+pub async fn create_new(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<NewFileBody>) -> Result<Response, AppError> {
     let kind = Blank::parse(&body.kind).ok_or_else(|| AppError::BadRequest("type is document, spreadsheet or presentation".into()))?;
     let name = names::clean_name(&kind.file_name(&body.name)).map_err(|e| files_error(FilesError::BadName(e)))?;
     let parent = body.parent_id;
     // A missing or trashed folder before anything is stored.
-    run(&services.base(), &session, move |c| fdb::live_folder(c, parent)).await?;
+    run(&services, &session, move |c| fdb::live_folder(c, parent)).await?;
     let saved = Saved { parent, name, mime: kind.mime().to_string(), source: "new".into(), default_folder: None, tags_of: None, dedupe: false };
     save_copy(&services, &session, saved, kind.bytes()).await
 }
@@ -1786,10 +1591,10 @@ pub struct SaveChatFileBody {
 /// `POST /api/files/sources/chat-files/save`: a file posted in one of the
 /// user's chats (one they may see) as a new file, linked back to its
 /// message (`source` `chat`). 404 without chat.
-pub async fn save_chat_file(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<SaveChatFileBody>) -> Result<Response, AppError> {
+pub async fn save_chat_file(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<SaveChatFileBody>) -> Result<Response, AppError> {
     #[cfg(feature = "matrix")]
     {
-        let file = super::chat_media::chat_file(&session.user_hash, &body.room_id, &body.event_id).await?;
+        let file = crate::host::host().chat_file(&session.user_hash, &body.room_id, &body.event_id).await?;
         let name = match body.name.as_deref() {
             Some(n) => names::clean_name(n).map_err(|e| files_error(FilesError::BadName(e)))?,
             None => names::sanitize(&file.name, "file"),
@@ -1813,7 +1618,7 @@ pub const SAVED_FROM_IMMICH: &str = "Saved from Immich";
 /// file: `name` as the user typed it, else `fallback` made storable; with
 /// `image_ops` the picture as edited (a GIF as PNG). `default_folder` at the
 /// top when no folder is chosen. Answers 201 with the file.
-pub(crate) struct FromElsewhere {
+pub struct FromElsewhere {
     pub parent: Option<i64>,
     /// As the user typed it; `None`: `fallback` made storable.
     pub name: Option<String>,
@@ -1828,7 +1633,7 @@ pub(crate) struct FromElsewhere {
     pub dedupe: bool,
 }
 
-pub(crate) async fn save_from_elsewhere(services: &AppServices, session: &SessionState, what: FromElsewhere, mut data: Vec<u8>) -> Result<Response, AppError> {
+pub async fn save_from_elsewhere(services: &Services, session: &SessionState, what: FromElsewhere, mut data: Vec<u8>) -> Result<Response, AppError> {
     let FromElsewhere { parent, name, fallback, sent_mime, image_ops, source, default_folder, dedupe } = what;
     let sent_mime = sent_mime.as_str();
     let fallback = fallback.as_str();
@@ -1851,7 +1656,7 @@ pub(crate) async fn save_from_elsewhere(services: &AppServices, session: &Sessio
 
 /// A file from elsewhere checked before its bytes are fetched
 /// ([`check_incoming`]), to save as it streams in ([`save_streamed`]).
-pub(crate) struct Incoming {
+pub struct Incoming {
     store: Store,
     saved: Saved,
     quota: Option<u64>,
@@ -1864,19 +1669,19 @@ pub(crate) struct Incoming {
 /// leaves. A file that cannot be kept is refused here, before a byte of it
 /// is read. `what.image_ops` is not used (edits are made in memory, with
 /// [`save_from_elsewhere`]).
-pub(crate) async fn check_incoming(services: &AppServices, session: &SessionState, what: FromElsewhere, size: u64) -> Result<Incoming, AppError> {
+pub async fn check_incoming(services: &Services, session: &SessionState, what: FromElsewhere, size: u64) -> Result<Incoming, AppError> {
     let FromElsewhere { parent, name, fallback, sent_mime, image_ops: _, source, default_folder, dedupe } = what;
     let name = match name.as_deref() {
         Some(n) => names::clean_name(n).map_err(|e| files_error(FilesError::BadName(e)))?,
         None => names::sanitize(&fallback, "file"),
     };
     let mime = kinds::mime_for(&name, Some(sent_mime.as_str()).filter(|m| !m.is_empty()));
-    run(&services.base(), session, move |c| fdb::live_folder(c, parent)).await?;
+    run(services, session, move |c| fdb::live_folder(c, parent)).await?;
     if size > crate::files::max_upload_bytes(&services.config) {
         return Err(files_error(FilesError::TooLarge));
     }
-    let store = store_for(&services.base(), session).await?;
-    let (quota, room) = quota_and_room(&services.base(), session).await?;
+    let store = store_for(services, session).await?;
+    let (quota, room) = quota_and_room(services, session).await?;
     if size > room {
         return Err(files_error(FilesError::OverQuota));
     }
@@ -1888,28 +1693,28 @@ pub(crate) async fn check_incoming(services: &AppServices, session: &SessionStat
 /// staged in the store's `tmp/` a chunk at a time (never the whole file in
 /// memory), stopped at the upload limit or what the quota leaves. A body
 /// that breaks off is `broke`'s error. Answers 201 with the file.
-pub(crate) async fn save_streamed<S, E>(services: &AppServices, session: &SessionState, incoming: Incoming, body: S, broke: impl FnOnce(String) -> AppError) -> Result<Response, AppError>
+pub async fn save_streamed<S, E>(services: &Services, session: &SessionState, incoming: Incoming, body: S, broke: impl FnOnce(String) -> AppError) -> Result<Response, AppError>
 where
     S: futures::Stream<Item = Result<axum::body::Bytes, E>> + Unpin,
     E: std::fmt::Display,
 {
     let Incoming { store, saved, quota, room } = incoming;
-    let mut ingest = begin_ingest(&services.base(), session, store, quota)?;
+    let mut ingest = begin_ingest(services, session, store, quota)?;
     let staged = match ingest.stage_in(body, room).await {
         Ok(s) => s,
         Err(IngestError::Stage(StageError::Body(e))) => return Err(broke(e)),
         Err(e) => return Err(ingest_error(e)),
     };
-    Ok(saved_answer(save_staged(&services.base(), session, &mut ingest, saved, staged, "web".into()).await?))
+    Ok(saved_answer(save_staged(services, session, &mut ingest, saved, staged, "web".into()).await?))
 }
 
 /// A file over the upload limit (`FILES_TOO_LARGE`).
-pub(crate) fn too_large() -> AppError {
+pub fn too_large() -> AppError {
     files_error(FilesError::TooLarge)
 }
 
 /// The steps of a quick edit, checked before anything is fetched.
-pub(crate) fn check_image_ops(ops: &[image_edit::ImageOp]) -> Result<(), AppError> {
+pub fn check_image_ops(ops: &[image_edit::ImageOp]) -> Result<(), AppError> {
     image_edit::check_ops(ops).map_err(image_edit_error)
 }
 
@@ -2037,10 +1842,10 @@ fn mail_attachments(conn: &Connection, cipher: &FolderCipher, q: &MailAttachment
     if let Some(f) = q.from.as_deref().filter(|f| !f.is_empty()) {
         parsed.from = Some(f.to_lowercase());
     }
-    if let Some(a) = q.after.as_deref().and_then(crate::search::mail::parse_date_start) {
+    if let Some(a) = q.after.as_deref().and_then(crate::search::query_syntax::parse_date_start) {
         parsed.after = Some(a);
     }
-    if let Some(b) = q.before.as_deref().and_then(crate::search::mail::parse_date_start) {
+    if let Some(b) = q.before.as_deref().and_then(crate::search::query_syntax::parse_date_start) {
         parsed.before = Some(b);
     }
     let (offset, limit) = (q.offset.unwrap_or(0) as usize, q.limit.unwrap_or(100).clamp(1, MAX_LIMIT) as usize);
@@ -2162,32 +1967,12 @@ fn mail_attachments(conn: &Connection, cipher: &FolderCipher, q: &MailAttachment
 /// `GET /api/files/sources/mail-attachments`: the attachments of cached
 /// messages (newest first), read-only, without mail machinery. Messages
 /// whose body is not cached yet are not listed.
-pub async fn list_mail_attachments(Extension(session): Extension<SessionState>, services: AppServices, Query(q): Query<MailAttachmentsQuery>) -> Result<Response, AppError> {
+pub async fn list_mail_attachments(Extension(session): Extension<SessionState>, services: Services, Query(q): Query<MailAttachmentsQuery>) -> Result<Response, AppError> {
     let cipher = cipher(&session);
     let reader = session.clone();
-    let readable = move |f: &str| crate::routes::messages::may_read(&reader, f).is_ok();
-    let resp = run(&services.base(), &session, move |c| mail_attachments(c, &cipher, &q, readable)).await?;
+    let readable = move |f: &str| crate::host::host().may_read_mail(&reader, f).is_ok();
+    let resp = run(&services, &session, move |c| mail_attachments(c, &cipher, &q, readable)).await?;
     Ok(Json(resp).into_response())
-}
-
-
-/// This module's routes (`routes::registry`): signed in, with CSRF; outside `guard` (it checks FILES_ENABLED itself).
-pub(crate) fn save_routes() -> crate::routes::Routes {
-    use crate::routes::Routes;
-    use axum::routing::post;
-
-    Routes::new()
-        // Files (#79): 404 FILES_DISABLED unless FILES_ENABLED (checked inside).
-        .route(
-            "/messages/{folder}/{uid}/attachments/{attachment_id}/save-to-files",
-            post(save_attachment).layer(axum::extract::DefaultBodyLimit::max(crate::files::image_edit::REQUEST_LIMIT)),
-        )
-        // A picture in a message's text (image proxy or data: URI).
-        .route(
-            "/messages/{folder}/{uid}/images/save-to-files",
-            post(save_body_image).layer(axum::extract::DefaultBodyLimit::max(BODY_IMAGE_REQUEST_LIMIT)),
-        )
-        .authed()
 }
 
 
@@ -2195,7 +1980,7 @@ pub(crate) fn save_routes() -> crate::routes::Routes {
 /// FILES_DISABLED unless FILES_ENABLED (`guard`). Uploads and saves stream
 /// to disk and check FILES_MAX_UPLOAD_MB and the quota themselves, so the
 /// body limit is off on those.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::{Demo, Routes};
     use axum::http::Method;
     use axum::routing::{get, post, put};

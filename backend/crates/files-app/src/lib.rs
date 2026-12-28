@@ -12,21 +12,28 @@
 //!   a Paperless-ngx server; jobs that resume after a restart.
 //! - [`immich`]: an Immich server's photos, browsed and saved to Files.
 //! - [`webdav`]: the handlers of `/dav/files/`.
-//! - [`web`]: the previews' answers the server's routes share.
+//! - [`web`]: Files' routes (`/api/files` and the rest a signed-in user
+//!   has, public links' `/api/public/files`), with the previews' answers.
+//! - [`host`]: what the routes need of the server (`FilesHost`): who may
+//!   read a mail folder, a recent re-authentication, a chat's file.
 //!
 //! The server re-exports these at their old paths (`crate::files::*` with
 //! its filter action `files::filter_save`, `crate::files_import`,
-//! `crate::immich`), starts them from `main` as before (`files::spawn_sweep`,
-//! `files::sharing::spawn_prune`, `files::text::spawn`,
-//! `files_import::spawn_resume`, `files::docs::auto::init`,
-//! `files::searchable::init`, `files::searchable_job::init`, `immich::init`,
-//! `files_import::paperless_api::init`, `files::relocate::cli`), and keeps
-//! the routes and the `/dav` dispatcher, which checks the app password and
-//! hands `/dav/files/` to [`webdav::files`]. The moved code is as it was:
-//! the modules below name the crates at the server's paths.
+//! `crate::immich`, `crate::routes::files*`), starts them from `main` as
+//! before (`files::spawn_sweep`, `files::sharing::spawn_prune`,
+//! `files::text::spawn`, `files_import::spawn_resume`,
+//! `files::docs::auto::init`, `files::searchable::init`,
+//! `files::searchable_job::init`, `immich::init`,
+//! `files_import::paperless_api::init`, `files::relocate::cli`), merges the
+//! routes in `app_routes`, installs the host, and keeps saving from mail,
+//! the administrators' retention routes, the routes of people outside Rave
+//! and the `/dav` dispatcher, which checks the app password and hands
+//! `/dav/files/` to [`webdav::files`]. The moved code is as it was: the
+//! modules below name the crates at the server's paths.
 
 pub mod files;
 pub mod files_import;
+pub mod host;
 pub mod immich;
 pub mod web;
 pub mod webdav;
@@ -53,9 +60,26 @@ pub(crate) use rave_sieve::tag_keywords;
 pub(crate) use rave_mail::net_guard;
 /// Search and its readers (rave-search), as in the server.
 pub(crate) use rave_search as search;
-pub(crate) use rave_search::{ocr, office_preview};
+pub(crate) use rave_search::{ocr, office_preview, video_transcode};
 /// The usage counters (rave-db), as in the server.
 pub(crate) use rave_db::internal_stats;
+/// Mail folders' kinds (rave-db), as in the server.
+pub(crate) use rave_db::folder_kind;
+/// Other accounts' sources (rave-fetch), as `crate::fetch` like in the server.
+pub(crate) use rave_fetch as fetch;
+/// Chat (rave-chat), as `crate::matrix` like in the server.
+#[cfg(feature = "matrix")]
+pub(crate) use rave_chat as matrix;
+
+/// A mail attachment's risks (rave-files), as `crate::messages` like in the server.
+pub(crate) mod messages {
+    pub(crate) use rave_files::attachment_risk;
+}
+
+/// Sharing lookups that missed (rave-core), as `crate::sharing` like in the server.
+pub(crate) mod sharing {
+    pub(crate) use rave_core::lookup_misses;
+}
 
 /// The per-user and server databases (rave-db), as `crate::db` like in
 /// the server.
@@ -85,6 +109,7 @@ pub(crate) mod db {
 /// The signed-in session (rave-core) and the user's data directory
 /// (rave-db), as `crate::auth::*` like in the server.
 pub(crate) mod auth {
+    pub(crate) use rave_core::csrf;
     pub(crate) use rave_core::session;
     #[cfg(test)]
     pub(crate) use rave_db::user_data;
@@ -110,12 +135,18 @@ pub(crate) mod webhooks {
 /// The language of a user's texts (rave-core), as `crate::push_text` like
 /// in the server.
 pub(crate) mod push_text {
-    pub(crate) use rave_core::lang::lang_for;
+    pub(crate) use rave_core::lang::{lang_for, supported};
 }
 
-/// The saved searches' table (rave-prefs), as `crate::routes` like in the server.
+/// The saved searches' table (rave-prefs), route registration and the
+/// per-address rate limits (rave-core), as `crate::routes` like in the server.
 pub(crate) mod routes {
+    pub(crate) use rave_core::rate_limits::RateLimits;
+    pub(crate) use rave_core::routes::{Demo, Routes};
     pub(crate) use rave_prefs::saved_searches;
+    /// The route table's probes (rave-core's `test-support`).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) use rave_core::probe;
 }
 
 /// The real-time event bus (rave-core), as `crate::realtime` like in the server.

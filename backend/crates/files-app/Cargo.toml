@@ -38,6 +38,8 @@ rave-prefs = { workspace = true }
 rave-sieve = { workspace = true }
 # The guarded client for servers users name (crates/mail).
 rave-mail = { workspace = true }
+# The files posted in chats and what of them a user may still see (crates/chat, feature `matrix`).
+rave-chat = { workspace = true, optional = true }
 argon2 = "0.5"
 axum = { workspace = true }
 base64 = { workspace = true }
@@ -48,6 +50,8 @@ futures = { workspace = true }
 hmac = "0.13.0"
 image = { workspace = true }
 mime_guess = { workspace = true }
+# Uploads (multipart forms, streamed to the store).
+multer = "3"
 rand = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true }
@@ -59,6 +63,8 @@ tokio = { workspace = true }
 # WebDAV's GET (a file's bytes with ranges).
 tower = "0.5"
 tower-http = { version = "0.7", features = ["fs"] }
+# Public links' rate limits per address (`web::files_share::public_routes`).
+tower_governor = "0.8"
 tracing = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
@@ -81,8 +87,9 @@ rave-sync = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
 
 [features]
-# Chat video posters (`files::mail_thumbs::chat_video_key`), as the server's `matrix`.
-matrix = ["rave-core/matrix", "rave-db/matrix"]
+# Chat video posters (`files::mail_thumbs::chat_video_key`) and the files
+# posted in chats (`web::files_chat`, saving one), as the server's `matrix`.
+matrix = ["rave-core/matrix", "rave-db/matrix", "dep:rave-chat", "rave-chat/matrix"]
 # Tesseract in rave-decode (through rave-search), as the server's `ocr`: this
 # crate's test binaries link it then and need the C++ runtime (build.rs).
 ocr = ["rave-search/ocr"]
@@ -90,6 +97,7 @@ ocr = ["rave-search/ocr"]
 ts-export = ["dep:ts-rs", "rave-db/ts-export", "rave-files/ts-export", "rave-core/ts-export"]
 # For the server's tests: the test timings and hooks of the background work
 # (`searchable_job::set_test_env`, `text::Indexer::settle`, ...), the PDF
-# worker faked (`files::thumbs::test_support`) and the Immich stand-in
-# (`immich::test_support`).
-test-support = ["dep:tempfile", "rave-search/test-support"]
+# worker faked (`files::thumbs::test_support`), the Immich stand-in
+# (`immich::test_support`), chat clients as if running
+# (`web::files_chat::test_support`) and the route table's probes.
+test-support = ["dep:tempfile", "rave-search/test-support", "rave-core/test-support"]

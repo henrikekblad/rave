@@ -240,13 +240,9 @@ fn fetch_error(e: FetchError) -> AppError {
     }
 }
 
-/// A chat file as Files saves or converts it: bytes, type, a clean name.
-pub(crate) struct ChatFile {
-    pub data: Vec<u8>,
-    pub mime: String,
-    pub name: String,
-    pub account: crate::matrix::Account,
-}
+/// A chat file as Files saves or converts it (rave-files-app's): bytes,
+/// type, a clean name.
+pub(crate) use rave_files_app::host::ChatFile;
 
 /// The file of an image, file, video or audio message (not a sticker) the
 /// user may see.

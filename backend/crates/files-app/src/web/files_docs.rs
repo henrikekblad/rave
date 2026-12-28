@@ -13,14 +13,14 @@ use axum::{Extension, Json};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::AppServices;
+use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::error::AppError;
 use crate::files::db as fdb;
 use crate::files::docs::rules::{self, DocRule, DocRuleBody};
 use crate::files::docs::store::{self as ds, DocChange, DocError, DocLists, FileDocument, List, RegexWhy};
 use crate::files::ops::{self, publish};
-use crate::routes::files::parse_id;
+use super::files::parse_id;
 
 pub mod codes {
     pub const NOT_FOUND: &str = "DOC_NOT_FOUND";
@@ -33,7 +33,7 @@ pub mod codes {
     pub const REGEX_GROUP: &str = "DOC_REGEX_GROUP";
 }
 
-pub(crate) fn doc_error(e: DocError) -> AppError {
+pub fn doc_error(e: DocError) -> AppError {
     match e {
         DocError::NotFound => ops::status(StatusCode::NOT_FOUND, codes::NOT_FOUND, "Not found"),
         DocError::Taken(name) => ops::status(StatusCode::CONFLICT, codes::NAME_TAKEN, "That name is already used").with_detail(name),
@@ -48,8 +48,8 @@ pub(crate) fn doc_error(e: DocError) -> AppError {
 }
 
 /// Run `f` on the user's database, in one transaction.
-pub(crate) async fn drun<T: Send + 'static>(
-    services: &AppServices,
+pub async fn drun<T: Send + 'static>(
+    services: &Services,
     session: &SessionState,
     f: impl FnOnce(&Connection) -> ds::R<T> + Send + 'static,
 ) -> Result<T, AppError> {
@@ -76,7 +76,7 @@ pub(crate) async fn drun<T: Send + 'static>(
 // ---------------------------------------------------------------------------
 
 /// `GET /api/files/document-fields`
-pub async fn lists(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn lists(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     Ok(Json(drun(&services, &session, ds::lists).await?).into_response())
 }
 
@@ -95,15 +95,15 @@ fn list_of(kind: &str) -> Result<List, AppError> {
     }
 }
 
-async fn changed_lists(services: &AppServices, session: &SessionState) -> Result<Response, AppError> {
+async fn changed_lists(services: &Services, session: &SessionState) -> Result<Response, AppError> {
     let l: DocLists = drun(services, session, ds::lists).await?;
     // Lists show names: a rename or delete changes what the files show.
-    publish(&services.base(), session, Vec::new(), Vec::new()).await;
+    publish(services, session, Vec::new(), Vec::new()).await;
     Ok(Json(l).into_response())
 }
 
 /// `POST /api/files/document-fields/{types|correspondents}`
-pub async fn add_named(Extension(session): Extension<SessionState>, services: AppServices, Path(kind): Path<String>, Json(body): Json<DocNameBody>) -> Result<Response, AppError> {
+pub async fn add_named(Extension(session): Extension<SessionState>, services: Services, Path(kind): Path<String>, Json(body): Json<DocNameBody>) -> Result<Response, AppError> {
     let list = list_of(&kind)?;
     let now = crate::files::now();
     drun(&services, &session, move |c| ds::add_named(c, list, &body.name, now)).await?;
@@ -113,7 +113,7 @@ pub async fn add_named(Extension(session): Extension<SessionState>, services: Ap
 /// `PATCH /api/files/document-fields/{types|correspondents}/{id}`: rename.
 pub async fn rename_named(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path((kind, id)): Path<(String, String)>,
     Json(body): Json<DocNameBody>,
 ) -> Result<Response, AppError> {
@@ -123,7 +123,7 @@ pub async fn rename_named(
 }
 
 /// `DELETE /api/files/document-fields/{types|correspondents}/{id}`
-pub async fn delete_named(Extension(session): Extension<SessionState>, services: AppServices, Path((kind, id)): Path<(String, String)>) -> Result<Response, AppError> {
+pub async fn delete_named(Extension(session): Extension<SessionState>, services: Services, Path((kind, id)): Path<(String, String)>) -> Result<Response, AppError> {
     let (list, id) = (list_of(&kind)?, parse_id(&id)?);
     drun(&services, &session, move |c| ds::delete_named(c, list, id)).await?;
     changed_lists(&services, &session).await
@@ -143,7 +143,7 @@ pub struct DocFieldBody {
 }
 
 /// `POST /api/files/document-fields/fields`
-pub async fn add_field(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<DocFieldBody>) -> Result<Response, AppError> {
+pub async fn add_field(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<DocFieldBody>) -> Result<Response, AppError> {
     let now = crate::files::now();
     drun(&services, &session, move |c| ds::add_field(c, &body.name, &body.kind, &body.options, &body.currency, now)).await?;
     changed_lists(&services, &session).await
@@ -163,14 +163,14 @@ pub struct DocFieldPatch {
 }
 
 /// `PATCH /api/files/document-fields/fields/{id}` (the kind stays).
-pub async fn update_field(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Json(body): Json<DocFieldPatch>) -> Result<Response, AppError> {
+pub async fn update_field(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>, Json(body): Json<DocFieldPatch>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     drun(&services, &session, move |c| ds::update_field(c, id, body.name.as_deref(), body.options.as_deref(), body.currency.as_deref())).await?;
     changed_lists(&services, &session).await
 }
 
 /// `DELETE /api/files/document-fields/fields/{id}`: with its values.
-pub async fn delete_field(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn delete_field(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     drun(&services, &session, move |c| ds::delete_field(c, id)).await?;
     changed_lists(&services, &session).await
@@ -184,7 +184,7 @@ pub struct NextAsnResponse {
 }
 
 /// `GET /api/files/document-fields/next-asn`: one more than the highest.
-pub async fn next_asn(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn next_asn(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     let asn = drun(&services, &session, ds::next_asn).await?;
     Ok(Json(NextAsnResponse { asn }).into_response())
 }
@@ -193,19 +193,19 @@ pub async fn next_asn(Extension(session): Extension<SessionState>, services: App
 // A file's document
 // ---------------------------------------------------------------------------
 
-async fn publish_file(services: &AppServices, session: &SessionState, id: i64) {
-    let parent = ops::run(&services.base(), session, move |c| fdb::get(c, id).map(|f| f.parent_id.unwrap_or(0))).await.unwrap_or(0);
-    publish(&services.base(), session, vec![parent], vec![id]).await;
+async fn publish_file(services: &Services, session: &SessionState, id: i64) {
+    let parent = ops::run(services, session, move |c| fdb::get(c, id).map(|f| f.parent_id.unwrap_or(0))).await.unwrap_or(0);
+    publish(services, session, vec![parent], vec![id]).await;
 }
 
 /// `GET /api/files/{id}/document`
-pub async fn document(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn document(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     Ok(Json(drun(&services, &session, move |c| ds::document(c, id)).await?).into_response())
 }
 
 /// `PATCH /api/files/{id}/document`: date, correspondent, type, ASN, custom fields.
-pub async fn patch_document(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Json(body): Json<DocChange>) -> Result<Response, AppError> {
+pub async fn patch_document(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>, Json(body): Json<DocChange>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let now = crate::files::now();
     let doc: FileDocument = drun(&services, &session, move |c| {
@@ -218,7 +218,7 @@ pub async fn patch_document(Extension(session): Extension<SessionState>, service
 }
 
 /// The file's text as the Files search read it (empty: none, or not yet).
-async fn file_text(services: &AppServices, session: &SessionState, id: i64) -> String {
+async fn file_text(services: &Services, session: &SessionState, id: i64) -> String {
     let user = session.user_hash.clone();
     let engine = services.search_engine.clone();
     if !engine.has_files_index(&user) {
@@ -230,7 +230,7 @@ async fn file_text(services: &AppServices, session: &SessionState, id: i64) -> S
 /// `POST /api/files/{id}/document/read-date`: the date read from the
 /// file's text again (replacing one set before). 422 `DOC_NO_DATE` when
 /// the text has none (or is not read yet).
-pub async fn read_date(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn read_date(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let text = file_text(&services, &session, id).await;
     let Some(date) = crate::files::docs::date::extract_iso(&text) else {
@@ -262,7 +262,7 @@ pub struct ReadPaymentBody {
 /// 422 `DOC_NO_PAYMENT` when nothing is found.
 pub async fn read_payment(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Json(body): Json<ReadPaymentBody>,
 ) -> Result<Response, AppError> {
@@ -307,7 +307,7 @@ pub async fn read_payment(
 /// its details: kept from when its text was read, or read now (its QR codes
 /// too, once per content) and kept. Nothing is written to its fields; an
 /// empty list when nothing is found.
-pub async fn payment_details(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn payment_details(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     use crate::files::docs::payment;
     let id = parse_id(&id)?;
     // A folder or a file gone: as the document's own answer.
@@ -326,7 +326,7 @@ pub struct DocNoteBody {
 }
 
 /// `POST /api/files/{id}/notes`
-pub async fn add_note(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Json(body): Json<DocNoteBody>) -> Result<Response, AppError> {
+pub async fn add_note(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>, Json(body): Json<DocNoteBody>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     let (author, now) = (session.email.clone(), crate::files::now());
     let doc = drun(&services, &session, move |c| {
@@ -339,7 +339,7 @@ pub async fn add_note(Extension(session): Extension<SessionState>, services: App
 }
 
 /// `DELETE /api/files/{id}/notes/{note}`
-pub async fn delete_note(Extension(session): Extension<SessionState>, services: AppServices, Path((id, note)): Path<(String, String)>) -> Result<Response, AppError> {
+pub async fn delete_note(Extension(session): Extension<SessionState>, services: Services, Path((id, note)): Path<(String, String)>) -> Result<Response, AppError> {
     let (id, note) = (parse_id(&id)?, parse_id(&note)?);
     let doc = drun(&services, &session, move |c| {
         ds::delete_note(c, id, note)?;
@@ -374,7 +374,7 @@ pub struct DocBulkResponse {
 
 /// `POST /api/files/documents/bulk`: a type, correspondent or date on many
 /// files at once (the ASN, unique, is not set this way).
-pub async fn bulk(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<DocBulkBody>) -> Result<Response, AppError> {
+pub async fn bulk(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<DocBulkBody>) -> Result<Response, AppError> {
     if body.ids.is_empty() || body.ids.len() > MAX_BULK {
         return Err(doc_error(DocError::Invalid(format!("Give 1 to {MAX_BULK} files"))));
     }
@@ -400,7 +400,7 @@ pub async fn bulk(Extension(session): Extension<SessionState>, services: AppServ
     .await?;
     let n = updated.len();
     if n > 0 {
-        publish(&services.base(), &session, folders, updated).await;
+        publish(&services, &session, folders, updated).await;
     }
     Ok(Json(DocBulkResponse { updated: n }).into_response())
 }
@@ -417,25 +417,25 @@ pub struct DocRulesResponse {
 }
 
 /// `GET /api/files/document-rules`
-pub async fn list_rules(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn list_rules(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     let rules = drun(&services, &session, rules::list).await?;
     Ok(Json(DocRulesResponse { rules }).into_response())
 }
 
 /// `POST /api/files/document-rules`
-pub async fn create_rule(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<DocRuleBody>) -> Result<Response, AppError> {
+pub async fn create_rule(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<DocRuleBody>) -> Result<Response, AppError> {
     let now = crate::files::now();
     Ok(Json(drun(&services, &session, move |c| rules::create(c, &body, now)).await?).into_response())
 }
 
 /// `PUT /api/files/document-rules/{id}`
-pub async fn update_rule(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>, Json(body): Json<DocRuleBody>) -> Result<Response, AppError> {
+pub async fn update_rule(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>, Json(body): Json<DocRuleBody>) -> Result<Response, AppError> {
     let (id, now) = (parse_id(&id)?, crate::files::now());
     Ok(Json(drun(&services, &session, move |c| rules::update(c, id, &body, now)).await?).into_response())
 }
 
 /// `DELETE /api/files/document-rules/{id}`
-pub async fn delete_rule(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn delete_rule(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
     drun(&services, &session, move |c| rules::delete(c, id)).await?;
     list_rules(Extension(session), services).await
@@ -449,14 +449,14 @@ pub struct DocRulesOrder {
 }
 
 /// `PUT /api/files/document-rules/order`
-pub async fn reorder_rules(Extension(session): Extension<SessionState>, services: AppServices, Json(body): Json<DocRulesOrder>) -> Result<Response, AppError> {
+pub async fn reorder_rules(Extension(session): Extension<SessionState>, services: Services, Json(body): Json<DocRulesOrder>) -> Result<Response, AppError> {
     drun(&services, &session, move |c| rules::reorder(c, &body.ids)).await?;
     list_rules(Extension(session), services).await
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF, and 404
 /// FILES_DISABLED unless FILES_ENABLED (`files::guard`).
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::{get, post, put};
 
@@ -477,6 +477,6 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .route("/files/{id}/document/read-payment", post(read_payment))
         .route("/files/{id}/notes", post(add_note))
         .route("/files/{id}/notes/{note}", axum::routing::delete(delete_note))
-        .layer(axum::middleware::from_fn(crate::routes::files::guard))
+        .layer(axum::middleware::from_fn(super::files::guard))
         .authed()
 }

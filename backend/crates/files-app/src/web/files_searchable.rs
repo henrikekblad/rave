@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
-use super::AppServices;
+use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::db::tag_jobs::{self as jobs, state};
 use crate::error::AppError;
@@ -26,7 +26,7 @@ fn env() -> Result<sj::Env, AppError> {
 }
 
 async fn db<T: Send + 'static>(
-    services: &AppServices,
+    services: &Services,
     session: &SessionState,
     f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static,
 ) -> Result<T, AppError> {
@@ -36,7 +36,7 @@ async fn db<T: Send + 'static>(
     crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, f).await.map_err(AppError::InternalError)
 }
 
-async fn view_of(services: &AppServices, session: &SessionState, id: String) -> Result<JobView, AppError> {
+async fn view_of(services: &Services, session: &SessionState, id: String) -> Result<JobView, AppError> {
     db(services, session, move |c| sj::job(c, &id)).await?.ok_or_else(|| status(StatusCode::NOT_FOUND, NOT_FOUND, "No such job"))
 }
 
@@ -102,7 +102,7 @@ pub struct JobsResponse {
 
 /// `GET /api/files/searchable/jobs`: the user's jobs, newest first (a job
 /// a restart left running is resumed).
-pub async fn list(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn list(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     let env = sj::env();
     if let Some(env) = &env {
         sj::resume_pending(env, &session.user_hash).await;
@@ -113,7 +113,7 @@ pub async fn list(Extension(session): Extension<SessionState>, services: AppServ
 
 /// `POST /api/files/searchable/jobs`: make these files searchable, in the
 /// background (added to the job that runs, if one does).
-pub async fn start(Extension(session): Extension<SessionState>, services: AppServices, Json(scope): Json<Scope>) -> Result<Response, AppError> {
+pub async fn start(Extension(session): Extension<SessionState>, services: Services, Json(scope): Json<Scope>) -> Result<Response, AppError> {
     let env = env()?;
     let id = db(&services, &session, move |c| {
         let title = match &scope {
@@ -141,7 +141,7 @@ fn name_of(c: &rusqlite::Connection, id: i64) -> Result<String, String> {
 
 /// `POST /api/files/searchable/jobs/{id}/stop`: stop after the files being
 /// made (it can be resumed).
-pub async fn stop(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn stop(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let job = id.clone();
     let known = db(&services, &session, move |c| match sj::job(c, &job)? {
         Some(_) => jobs::request_cancel(c, &job).map(|_| true).map_err(String::from),
@@ -157,7 +157,7 @@ pub async fn stop(Extension(session): Extension<SessionState>, services: AppServ
 /// `POST /api/files/searchable/jobs/{id}/resume`: go on with a stopped or
 /// failed job where it stood, its failed files tried again (*Try the failed
 /// ones again* on a done job).
-pub async fn resume(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn resume(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let env = env()?;
     let job = id.clone();
     // One write, as the worker's end is: a job still stopping goes on, one
@@ -192,7 +192,7 @@ pub async fn resume(Extension(session): Extension<SessionState>, services: AppSe
 }
 
 /// `DELETE /api/files/searchable/jobs/{id}`: forget a job that has ended.
-pub async fn delete(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn delete(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let deleted = db(&services, &session, move |c| match sj::job(c, &id)? {
         Some(v) if v.state != state::RUNNING => jobs::delete_job(c, &id).map_err(String::from),
         _ => Ok(false),
@@ -204,7 +204,7 @@ pub async fn delete(Extension(session): Extension<SessionState>, services: AppSe
     Ok(Json(serde_json::json!({ "status": "ok" })).into_response())
 }
 
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::{delete, get, post};
 
@@ -215,6 +215,6 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .route("/files/searchable/jobs/{id}", delete(self::delete))
         .route("/files/searchable/jobs/{id}/stop", post(stop))
         .route("/files/searchable/jobs/{id}/resume", post(resume))
-        .layer(axum::middleware::from_fn(crate::routes::files::guard))
+        .layer(axum::middleware::from_fn(super::files::guard))
         .authed()
 }

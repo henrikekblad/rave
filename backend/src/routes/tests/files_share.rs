@@ -521,7 +521,7 @@ async fn logins_that_cannot_be_shared_with_answer_alike_and_are_limited() {
         assert_eq!(share(ALICE).await.0, StatusCode::CREATED);
     }
     // ... misses are, and past the limit every lookup waits.
-    for i in 2..crate::sharing::lookup_misses::MISSES {
+    for i in 2..rave_core::lookup_misses::MISSES {
         assert_eq!(share(&format!("nobody{i}@example.com")).await.0, StatusCode::NOT_FOUND);
     }
     let (status, v) = share(ALICE).await;

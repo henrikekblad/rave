@@ -1,4 +1,4 @@
-//! COOKIE_SECURE (routes::secure_cookies) and the first-run page
+//! COOKIE_SECURE (client_ip::secure_cookies) and the first-run page
 //! (routes/setup.rs), through the real router: the sign-in's fake IMAP
 //! server (`second_factor::Env`) and a user directory helper that keeps its
 //! users in a file next to it.
@@ -93,7 +93,7 @@ fn secure_cookies_per_mode_and_header() {
         }
         m
     };
-    let secure = |c: &AppConfig, trusted: bool, pairs: &[(&str, &str)]| crate::routes::secure_cookies(c, trusted, &h(pairs));
+    let secure = |c: &AppConfig, trusted: bool, pairs: &[(&str, &str)]| crate::client_ip::secure_cookies(c, trusted, &h(pairs));
 
     // auto (the default)
     assert_eq!(config.cookie_secure, "auto");

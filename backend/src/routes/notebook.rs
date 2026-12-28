@@ -883,7 +883,7 @@ async fn attach_file(services: &AppServices, session: &SessionState, id: String,
 async fn attach_immich(services: &AppServices, session: &SessionState, id: String, asset: &str, by: String) -> Result<ndb::AttachmentRow, AppError> {
     use super::files_immich as fi;
     crate::immich::checked_id(asset).map_err(fi::fail_error)?;
-    let (svc, conn, s) = fi::connection(services, &session.user_hash).await?;
+    let (svc, conn, s) = fi::connection(&services.base(), &session.user_hash).await?;
     let a = svc.asset(&conn, asset).await.map_err(fi::fail_error)?;
     let stem = a.filename.rsplit_once('.').map_or(a.filename.as_str(), |(s, _)| s).to_string();
     if a.media == "image" && !web_picture(&a.content_type) {

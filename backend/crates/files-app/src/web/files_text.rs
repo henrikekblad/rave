@@ -10,12 +10,12 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::Serialize;
 
-use super::AppServices;
+use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::error::AppError;
 use crate::files::db::{self as fdb, FileRow, VersionRow};
 use crate::files::ops::run;
-use crate::routes::files::parse_id;
+use super::files::parse_id;
 use crate::search::files::{DONE, FileDoc, NONE};
 
 /// Most of a text sent, in bytes (the rest is cut, `truncated`).
@@ -99,9 +99,9 @@ fn answer(doc: Option<FileDoc>, sha: &str, trashed: bool) -> TextResponse {
 
 /// `GET /api/files/{id}/text`: the text the Files search read from the
 /// file's current version. A folder, or a file without content: `none`.
-pub async fn text(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn text(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    let (f, v) = run(&services.base(), &session, move |c| {
+    let (f, v) = run(&services, &session, move |c| {
         let f = fdb::get(c, id)?;
         let v = match f.current_version_id {
             Some(vid) if !f.is_folder() => Some(fdb::version(c, id, vid)?),
@@ -117,7 +117,7 @@ pub async fn text(Extension(session): Extension<SessionState>, services: AppServ
 /// The text `user`'s Files index read from the file `f` at its current
 /// version `v` (also for the recipient of a share: `routes::files_guest`,
 /// from the owner's index).
-pub(crate) async fn text_of(services: &AppServices, user: &str, f: &FileRow, v: &VersionRow) -> TextResponse {
+pub async fn text_of(services: &Services, user: &str, f: &FileRow, v: &VersionRow) -> TextResponse {
     let engine = services.search_engine.clone();
     let (user, id) = (user.to_string(), f.id);
     let doc = if engine.has_files_index(&user) {
@@ -136,11 +136,11 @@ pub(crate) async fn text_of(services: &AppServices, user: &str, f: &FileRow, v: 
 /// This module's routes (`routes::registry`): signed in, and 404
 /// FILES_DISABLED unless FILES_ENABLED (`files::guard`). Reading only, so
 /// the demo serves it as it does the file's content.
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::get;
 
-    Routes::new().route("/files/{id}/text", get(text)).layer(axum::middleware::from_fn(crate::routes::files::guard)).authed()
+    Routes::new().route("/files/{id}/text", get(text)).layer(axum::middleware::from_fn(super::files::guard)).authed()
 }
 
 #[cfg(test)]

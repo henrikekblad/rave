@@ -58,15 +58,12 @@ pub mod display_preferences;
 pub mod drafts;
 pub mod export_notice;
 pub mod fetch_accounts;
-pub mod files;
-pub mod files_chat;
-pub mod files_docs;
-pub mod files_immich;
-pub mod files_import;
-pub mod files_retention;
-pub mod files_searchable;
-pub mod files_share;
-pub mod files_text;
+/// Files' routes (rave-files-app), at their old paths.
+pub use rave_files_app::web::{files, files_chat, files_docs, files_immich, files_import, files_retention, files_searchable, files_share, files_text};
+/// Saving from mail to Files (the mail core's side).
+pub mod files_save;
+/// The administrators' side of Files' retention locks.
+pub mod files_retention_admin;
 pub mod files_external;
 pub mod files_guest;
 pub mod files_external_digest;
@@ -151,7 +148,7 @@ use crate::imap::client::ImapClient;
 use crate::smtp::client::SmtpClient;
 pub(crate) use registry::{Demo, RateLimits, Routes};
 
-pub(crate) use crate::client_ip::{ClientIp, ClientIpRule, FromTrustedProxy, RealIpKeyExtractor, SecureCookies, secure_cookies};
+pub(crate) use crate::client_ip::{ClientIp, ClientIpRule, RealIpKeyExtractor, SecureCookies};
 pub use crate::client_ip::log_cookie_mode;
 
 pub use crate::app::AppServices;
@@ -187,7 +184,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         // Signed in (session and CSRF), and in Settings → Security
         // re-authentication and rate limits for changes to signing in.
         .merge(mfa::routes(&limits))
-        .merge(files::save_routes())
+        .merge(files_save::routes())
         .merge(folders::routes())
         .merge(messages::routes())
         .merge(spam::routes())

@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 
-use super::AppServices;
+use rave_app::Services;
 use super::files::parse_id;
 use crate::sharing::lookup_misses;
 use crate::files::ops::{run, status};
@@ -58,7 +58,7 @@ fn db_err(e: String) -> AppError {
 }
 
 /// The owner's store, when their data is there and where `FILES_DIR` says.
-pub(crate) async fn owner_store(services: &AppServices, owner: &str) -> Option<Store> {
+pub async fn owner_store(services: &Services, owner: &str) -> Option<Store> {
     if services.db_pool_manager.gate().is_deleted(owner) {
         return None;
     }
@@ -87,7 +87,7 @@ pub struct SharingSettings {
     pub default_days: u32,
 }
 
-fn settings(services: &AppServices) -> SharingSettings {
+fn settings(services: &Services) -> SharingSettings {
     let c = &services.config;
     let max = c.files_public_link_max_days.min(sh::MAX_EXPIRY_DAYS);
     SharingSettings {
@@ -106,11 +106,11 @@ pub struct ItemSharingResponse {
 }
 
 /// `GET /api/files/{id}/sharing`: the item's live links and its shares.
-pub async fn item_sharing(Extension(session): Extension<SessionState>, services: AppServices, Path(id): Path<String>) -> Result<Response, AppError> {
+pub async fn item_sharing(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let id = parse_id(&id)?;
-    run(&services.base(), &session, move |c| fdb::get_live(c, id)).await?;
+    run(&services, &session, move |c| fdb::get_live(c, id)).await?;
     let owner = session.user_hash.clone();
-    let (links, shares) = server(&services.base(), move |c| Ok((sh::links_of(c, &owner, Some(id))?, sh::shares_of_owner(c, &owner, Some(id))?))).await?;
+    let (links, shares) = server(&services, move |c| Ok((sh::links_of(c, &owner, Some(id))?, sh::shares_of_owner(c, &owner, Some(id))?))).await?;
     let now = now();
     Ok(Json(ItemSharingResponse {
         settings: settings(&services),
@@ -135,9 +135,9 @@ pub struct CreateLinkBody {
 /// Refused for links and shares: the demo, and users whose data is bound to
 /// another mail server (anyone with a mailbox anywhere could otherwise host
 /// files here for the world, or reach this server's users).
-async fn check_sharer(services: &AppServices, session: &SessionState) -> Result<(), AppError> {
+async fn check_sharer(services: &Services, session: &SessionState) -> Result<(), AppError> {
     let hash = session.user_hash.clone();
-    if server(&services.base(), move |c| sh::on_custom_server(c, &hash)).await? {
+    if server(services, move |c| sh::on_custom_server(c, &hash)).await? {
         return Err(status(StatusCode::FORBIDDEN, codes::CUSTOM_SERVER, "Sharing is only for accounts on this server's mail server"));
     }
     Ok(())
@@ -146,7 +146,7 @@ async fn check_sharer(services: &AppServices, session: &SessionState) -> Result<
 /// `POST /api/files/{id}/links`: a new public link to a file or folder.
 pub async fn create_link(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     checks: crate::files::password_checks::Checks,
     Path(id): Path<String>,
     Json(body): Json<CreateLinkBody>,
@@ -173,7 +173,7 @@ pub async fn create_link(
         }
         None => None,
     };
-    let item = run(&services.base(), &session, move |c| fdb::get_live(c, id)).await?;
+    let item = run(&services, &session, move |c| fdb::get_live(c, id)).await?;
     let link = Link {
         id: sh::new_id(),
         token: sh::new_token(),
@@ -191,7 +191,7 @@ pub async fn create_link(
         revoked_at: None,
     };
     let l = link.clone();
-    let made = server(&services.base(), move |c| {
+    let made = server(&services, move |c| {
         let made = sh::create_link(c, &l)?;
         if made {
             let detail = format!("file={} expires={} password={} max={}", l.file_id, l.expires_at.unwrap_or(0), l.password_hash.is_some(), l.max_downloads.unwrap_or(0));
@@ -208,10 +208,10 @@ pub async fn create_link(
 }
 
 /// `DELETE /api/files/links/{link}`: revoke one of the user's links.
-pub async fn revoke_link(Extension(session): Extension<SessionState>, services: AppServices, Path(link): Path<String>) -> Result<Response, AppError> {
+pub async fn revoke_link(Extension(session): Extension<SessionState>, services: Services, Path(link): Path<String>) -> Result<Response, AppError> {
     let owner = session.user_hash.clone();
     let now = now();
-    let gone = server(&services.base(), move |c| {
+    let gone = server(&services, move |c| {
         let l = sh::revoke_link(c, &owner, &link, now)?;
         if let Some(l) = &l {
             sh::log(c, &owner, Some(&l.id), None, "link_revoked", None, now);
@@ -239,7 +239,7 @@ pub struct CreateShareBody {
 /// user of this server.
 pub async fn create_share(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Json(body): Json<CreateShareBody>,
 ) -> Result<Response, AppError> {
@@ -260,8 +260,8 @@ pub async fn create_share(
         lookup_misses::note(&session.user_hash);
         return Err(not_found());
     }
-    let item = run(&services.base(), &session, move |c| fdb::get_live(c, id)).await?;
-    let found = server(&services.base(), move |c| sh::recipient(c, &login)).await?;
+    let item = run(&services, &session, move |c| fdb::get_live(c, id)).await?;
+    let found = server(&services, move |c| sh::recipient(c, &login)).await?;
     let Some((recipient_hash, recipient_login)) = found else {
         lookup_misses::note(&session.user_hash);
         return Err(not_found());
@@ -281,7 +281,7 @@ pub async fn create_share(
         last_access_at: None,
     };
     let s = share.clone();
-    let made = server(&services.base(), move |c| {
+    let made = server(&services, move |c| {
         let made = sh::create_share(c, &s)?;
         if let Created::New(n) = &made {
             sh::log(c, &n.owner_hash, None, Some(&n.id), "share_created", Some(&format!("file={} to={}", n.file_id, n.recipient_login)), now);
@@ -303,10 +303,10 @@ pub async fn create_share(
 
 /// `DELETE /api/files/shares/{share}`: the owner stops sharing, or the
 /// recipient takes it off their list.
-pub async fn remove_share(Extension(session): Extension<SessionState>, services: AppServices, Path(share): Path<String>) -> Result<Response, AppError> {
+pub async fn remove_share(Extension(session): Extension<SessionState>, services: Services, Path(share): Path<String>) -> Result<Response, AppError> {
     let me = session.user_hash.clone();
     let now = now();
-    let gone = server(&services.base(), move |c| {
+    let gone = server(&services, move |c| {
         let s = sh::remove_share(c, &share, &me)?;
         if let Some(s) = &s {
             let by = if s.owner_hash == me { "owner" } else { "recipient" };
@@ -330,8 +330,8 @@ pub struct SharedByMeResponse {
 
 /// `GET /api/files/sharing`: every live link and share the user made, with
 /// their items (none for an item gone or in the trash).
-pub async fn shared_by_me(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
-    let (links, shares) = views::shared_by_me(&services.base(), &session).await?;
+pub async fn shared_by_me(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
+    let (links, shares) = views::shared_by_me(&services, &session).await?;
     Ok(Json(SharedByMeResponse { settings: settings(&services), links, shares }).into_response())
 }
 
@@ -346,11 +346,11 @@ pub struct SharedWithMeResponse {
 
 /// `GET /api/files/shared-with-me`: what others shared with the user (live
 /// items only).
-pub async fn shared_with_me(Extension(session): Extension<SessionState>, services: AppServices) -> Result<Response, AppError> {
+pub async fn shared_with_me(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
     if !services.config.files_sharing_on() {
         return Ok(Json(SharedWithMeResponse { items: vec![] }).into_response());
     }
-    let items = views::shared_with_me(&services.base(), &session.user_hash).await?;
+    let items = views::shared_with_me(&services, &session.user_hash).await?;
     Ok(Json(SharedWithMeResponse { items }).into_response())
 }
 
@@ -359,13 +359,13 @@ fn share_not_found() -> AppError {
 }
 
 /// The recipient's share by id with its live root item.
-async fn my_share(services: &AppServices, session: &SessionState, id: String) -> Result<(Share, FileRow), AppError> {
+async fn my_share(services: &Services, session: &SessionState, id: String) -> Result<(Share, FileRow), AppError> {
     if !services.config.files_sharing_on() {
         return Err(share_not_found());
     }
     let me = session.user_hash.clone();
-    let share = server(&services.base(), move |c| sh::share_for_recipient(c, &id, &me)).await?.ok_or_else(share_not_found)?;
-    let root = share_root(&services.base(), &share).await.ok_or_else(share_not_found)?;
+    let share = server(services, move |c| sh::share_for_recipient(c, &id, &me)).await?.ok_or_else(share_not_found)?;
+    let root = share_root(services, &share).await.ok_or_else(share_not_found)?;
     Ok((share, root))
 }
 
@@ -384,7 +384,7 @@ pub struct SharedListQuery {
 
 /// How long a view of a file by a person outside Rave is not noted again
 /// (the preview loads a file again as they step back and forth).
-pub(crate) const VIEW_LOG_SECS: i64 = 600;
+pub const VIEW_LOG_SECS: i64 = 600;
 
 /// The detail of a file's entry in the owner's sharing log: who, which file.
 fn file_detail(session: &SessionState, f: &FileRow) -> String {
@@ -395,12 +395,12 @@ fn file_detail(session: &SessionState, f: &FileRow) -> String {
 /// text or a preview made of it (PDF, JPEG, video; not a thumbnail). An
 /// `external_preview` in the owner's log, at most once in
 /// [`VIEW_LOG_SECS`] per file and person. Nothing for anyone else.
-pub(crate) async fn log_view(services: &AppServices, session: &SessionState, share: &Share, f: &FileRow) {
+pub async fn log_view(services: &Services, session: &SessionState, share: &Share, f: &FileRow) {
     if !session.is_external() {
         return;
     }
     let (owner, sid, detail) = (share.owner_hash.clone(), share.id.clone(), file_detail(session, f));
-    let _ = server(&services.base(), move |c| {
+    let _ = server(services, move |c| {
         if !sh::logged_since(c, &owner, &sid, "external_preview", &detail, now() - VIEW_LOG_SECS)? {
             sh::log(c, &owner, None, Some(&sid), "external_preview", Some(&detail), now());
         }
@@ -434,20 +434,20 @@ fn folder_listing(c: &rusqlite::Connection, root: i64, folder: i64) -> fdb::R<(V
 /// folder its items (the first 500), for a folder inside it that one's.
 pub async fn shared_folder(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(q): Query<SharedListQuery>,
 ) -> Result<Response, AppError> {
     let (share, root) = my_share(&services, &session, id).await?;
     let (path, items, total) = if root.is_folder() {
         let folder = q.folder.unwrap_or(root.id);
-        on_owner(&services.base(), &share.owner_hash, move |c| folder_listing(c, root.id, folder)).await.map_err(|_| share_not_found())?
+        on_owner(&services, &share.owner_hash, move |c| folder_listing(c, root.id, folder)).await.map_err(|_| share_not_found())?
     } else {
         (vec![SharedCrumb { id: root.id, name: root.name.clone() }], vec![], 0)
     };
     let sid = share.id.clone();
-    let _ = server(&services.base(), move |c| sh::touch_share(c, &sid, now())).await;
-    let owner = views::owner_as_seen(&services.base(), &session.user_hash, &share.owner_hash, &share.owner_login).await;
+    let _ = server(&services, move |c| sh::touch_share(c, &sid, now())).await;
+    let owner = views::owner_as_seen(&services, &session.user_hash, &share.owner_hash, &share.owner_login).await;
     Ok(Json(SharedFolderResponse { owner, item: shared_entry(&root), path, items, total }).into_response())
 }
 
@@ -456,7 +456,7 @@ pub async fn shared_folder(
 /// Anything else (no header, from the start, a suffix such as `bytes=-N`
 /// that can be the whole file, several ranges, a spelling such as
 /// `bytes=00-`) counts as a download of its own, so none goes unlogged.
-pub(crate) fn continues_download(range: Option<&HeaderValue>) -> bool {
+pub fn continues_download(range: Option<&HeaderValue>) -> bool {
     let Some(spec) = range.and_then(|r| r.to_str().ok()).and_then(|r| r.trim().strip_prefix("bytes=")) else { return false };
     let Some((start, end)) = spec.split_once('-') else { return false };
     let start = start.trim();
@@ -469,14 +469,14 @@ pub(crate) fn continues_download(range: Option<&HeaderValue>) -> bool {
 /// download.
 pub async fn shared_content(
     Extension(session): Extension<SessionState>,
-    services: AppServices,
+    services: Services,
     Path(id): Path<String>,
     Query(q): Query<SharedListQuery>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (share, root) = my_share(&services, &session, id).await?;
     let file = q.file.unwrap_or(root.id);
-    let (f, v) = on_owner(&services.base(), &share.owner_hash, move |c| {
+    let (f, v) = on_owner(&services, &share.owner_hash, move |c| {
         let f = sh::within(c, root.id, file)?;
         let vid = f.current_version_id.ok_or(FilesError::NotFound)?;
         Ok((f.clone(), fdb::version(c, f.id, vid)?))
@@ -496,7 +496,7 @@ pub async fn shared_content(
     // page shows it (`view=1`): what the request says cannot make it less.
     let first = !continues_download(headers.get(header::RANGE));
     let download = (session.is_external() && first && res.status().is_success()).then(|| (share.owner_hash.clone(), file_detail(&session, &f)));
-    let _ = server(&services.base(), move |c| {
+    let _ = server(&services, move |c| {
         sh::touch_share(c, &sid, now())?;
         // Once per file and person in [`VIEW_LOG_SECS`]: their preview loads
         // the file again as they step back and forth.
@@ -528,7 +528,7 @@ pub fn public_headers(h: &mut HeaderMap) {
 
 /// Middleware for the public routes and the page: [`public_headers`].
 pub async fn public_layer(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if crate::routes::probe::passes(&req, "public_file") {
         return next.run(req).await;
     }
@@ -550,13 +550,13 @@ fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 
 /// The link a visit is for, while it may be used: public links on, the link
 /// usable, its owner active, and its item live. Anything else: the one 404.
-async fn usable_link(services: &AppServices, token: &str) -> Result<(Link, FileRow), AppError> {
+async fn usable_link(services: &Services, token: &str) -> Result<(Link, FileRow), AppError> {
     if !services.config.files_public_links_on() {
         return Err(not_found());
     }
     let token = token.to_string();
     let now = now();
-    let found = server(&services.base(), move |c| {
+    let found = server(services, move |c| {
         let Some(l) = sh::link_by_token(c, &token)? else { return Ok(None) };
         if !l.usable(now) || !sh::owner_active(c, &l.owner_hash)? || sh::on_custom_server(c, &l.owner_hash)? {
             return Ok(None);
@@ -569,7 +569,7 @@ async fn usable_link(services: &AppServices, token: &str) -> Result<(Link, FileR
         return Err(not_found());
     }
     let id = link.file_id;
-    let root = on_owner(&services.base(), &link.owner_hash, move |c| fdb::get_live(c, id)).await.map_err(|_| not_found())?;
+    let root = on_owner(services, &link.owner_hash, move |c| fdb::get_live(c, id)).await.map_err(|_| not_found())?;
     Ok((link, root))
 }
 
@@ -615,7 +615,7 @@ pub struct PublicQuery {
 
 /// `GET /api/public/files/{token}[?folder=]`: the shared item; a folder's
 /// items. With a password and no unlock: only `password_required`.
-pub async fn public_get(services: AppServices, Path(token): Path<String>, Query(q): Query<PublicQuery>, headers: HeaderMap) -> Result<Response, AppError> {
+pub async fn public_get(services: Services, Path(token): Path<String>, Query(q): Query<PublicQuery>, headers: HeaderMap) -> Result<Response, AppError> {
     let (link, root) = usable_link(&services, &token).await?;
     let now = now();
     if !unlocked(&link, &headers, now) {
@@ -624,12 +624,12 @@ pub async fn public_get(services: AppServices, Path(token): Path<String>, Query(
     }
     let (path, items, total) = if root.is_folder() {
         let folder = q.folder.unwrap_or(root.id);
-        on_owner(&services.base(), &link.owner_hash, move |c| folder_listing(c, root.id, folder)).await.map_err(|_| not_found())?
+        on_owner(&services, &link.owner_hash, move |c| folder_listing(c, root.id, folder)).await.map_err(|_| not_found())?
     } else {
         (vec![], vec![], 0)
     };
     let l = link.clone();
-    let _ = server(&services.base(), move |c| {
+    let _ = server(&services, move |c| {
         if sh::touch_link(c, &l, now)? {
             sh::log(c, &l.owner_hash, Some(&l.id), None, "link_opened", None, now);
         }
@@ -660,7 +660,7 @@ pub struct UnlockBody {
 /// [`sh::UNLOCK_SECS`]. Every ten wrong ones in a row lock the link, the
 /// first time for 15 min, then for an hour each time ([`sh::LOCK_STEPS`]).
 pub async fn public_unlock(
-    services: AppServices,
+    services: Services,
     super::FromTrustedProxy(trusted): super::FromTrustedProxy,
     checks: crate::files::password_checks::Checks,
     Path(token): Path<String>,
@@ -683,7 +683,7 @@ pub async fn public_unlock(
     // Counted before it is checked: guesses sent together cannot all pass
     // the lock.
     let id = link.id.clone();
-    let attempt = server(&services.base(), move |c| sh::unlock_attempt(c, &id, now)).await?;
+    let attempt = server(&services, move |c| sh::unlock_attempt(c, &id, now)).await?;
     let sh::Attempt::Counted { locks } = attempt else { return Err(locked()) };
     let pw = body.password;
     let h = hash.clone();
@@ -691,7 +691,7 @@ pub async fn public_unlock(
     let id = link.id.clone();
     let owner = link.owner_hash.clone();
     if !right {
-        server(&services.base(), move |c| {
+        server(&services, move |c| {
             sh::log(c, &owner, Some(&id), None, if locks { "link_locked" } else { "link_unlock_failed" }, None, now);
             Ok(())
         })
@@ -702,7 +702,7 @@ pub async fn public_unlock(
         }
         return Err(status(StatusCode::FORBIDDEN, codes::LINK_WRONG_PASSWORD, "Wrong password"));
     }
-    server(&services.base(), move |c| sh::unlock_succeeded(c, &id)).await?;
+    server(&services, move |c| sh::unlock_succeeded(c, &id)).await?;
     let exp = sh::unlock_until(&link, now);
     let base = services.config.base_path.as_deref().unwrap_or("").trim_end_matches('/');
     let secure = if super::secure_cookies(&services.config, trusted, &headers) { "; Secure" } else { "" };
@@ -721,13 +721,13 @@ pub async fn public_unlock(
 
 /// The file a public request is for: the shared file, or `file` inside the
 /// shared folder; with its current version.
-async fn public_file(services: &AppServices, token: &str, file: Option<i64>, headers: &HeaderMap) -> Result<(Link, FileRow, fdb::VersionRow), AppError> {
+async fn public_file(services: &Services, token: &str, file: Option<i64>, headers: &HeaderMap) -> Result<(Link, FileRow, fdb::VersionRow), AppError> {
     let (link, root) = usable_link(services, token).await?;
     if !unlocked(&link, headers, now()) {
         return Err(password_required());
     }
     let file = file.unwrap_or(root.id);
-    let (f, v) = on_owner(&services.base(), &link.owner_hash, move |c| {
+    let (f, v) = on_owner(services, &link.owner_hash, move |c| {
         let f = sh::within(c, root.id, file)?;
         let vid = f.current_version_id.ok_or(FilesError::NotFound)?;
         Ok((f.clone(), fdb::version(c, f.id, vid)?))
@@ -754,7 +754,7 @@ fn from_the_start(range: Option<&HeaderValue>) -> bool {
 /// download manager or a mail gateway may send first, is not a download);
 /// with a limit, `Range` is not honoured, so parts cannot get around it.
 pub async fn public_content(
-    services: AppServices,
+    services: Services,
     method: axum::http::Method,
     Path(token): Path<String>,
     Query(q): Query<PublicQuery>,
@@ -768,7 +768,7 @@ pub async fn public_content(
         let now = now();
         let l = link.clone();
         let fid = f.id;
-        let counted = server(&services.base(), move |c| {
+        let counted = server(&services, move |c| {
             let ok = sh::count_download(c, &l.id, now)?;
             if ok {
                 sh::log(c, &l.owner_hash, Some(&l.id), None, "link_downloaded", Some(&format!("file={fid}")), now);
@@ -788,7 +788,7 @@ pub async fn public_content(
 /// WebP picture for the page's `<img>` (by its type and its first bytes),
 /// `inline` and sandboxed. Anything else, and any link with a download
 /// limit: 404.
-pub async fn public_preview(services: AppServices, Path(token): Path<String>, Query(q): Query<PublicQuery>, headers: HeaderMap) -> Result<Response, AppError> {
+pub async fn public_preview(services: Services, Path(token): Path<String>, Query(q): Query<PublicQuery>, headers: HeaderMap) -> Result<Response, AppError> {
     let (link, f, v) = public_file(&services, &token, q.file, &headers).await?;
     if link.max_downloads.is_some() {
         return Err(not_found());
@@ -813,7 +813,7 @@ pub async fn public_preview(services: AppServices, Path(token): Path<String>, Qu
 }
 
 /// This module's routes (`routes::registry`): signed in, with CSRF, and 404 FILES_DISABLED unless FILES_ENABLED (`files::guard`).
-pub(crate) fn routes() -> crate::routes::Routes {
+pub fn routes() -> crate::routes::Routes {
     use crate::routes::Routes;
     use axum::routing::{get, post};
 
@@ -828,14 +828,14 @@ pub(crate) fn routes() -> crate::routes::Routes {
         .route("/files/{id}/sharing", get(item_sharing))
         .route("/files/{id}/links", post(create_link))
         .route("/files/{id}/shares", post(create_share))
-        .layer(axum::middleware::from_fn(crate::routes::files::guard))
+        .layer(axum::middleware::from_fn(super::files::guard))
         .authed()
 }
 
 /// Public links to files (#118, `routes::registry`): no session, so limited
 /// per address; the password more (as sign-in). The unlock is a POST with
 /// the CSRF header. Every answer is no-store, no-referrer and noindex.
-pub(crate) fn public_routes(limits: &crate::routes::RateLimits) -> crate::routes::Routes {
+pub fn public_routes(limits: &crate::routes::RateLimits) -> crate::routes::Routes {
     use std::time::Duration;
 
     use axum::middleware;
