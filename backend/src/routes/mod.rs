@@ -42,9 +42,8 @@ pub use rave_boards::web::boards;
 pub mod mfa;
 pub mod booking;
 pub mod calendar;
-pub mod calendar_graph;
-// Calendar subscriptions and CalDAV accounts (rave-sync), at their old paths.
-pub use rave_sync::web::{calendar_caldav, calendar_subscriptions};
+// Calendar subscriptions, CalDAV accounts and Microsoft calendars (rave-sync), at their old paths.
+pub use rave_sync::web::{calendar_caldav, calendar_graph, calendar_subscriptions};
 // A user's settings and saved things (rave-prefs), at their old paths.
 pub use rave_prefs::{notification_preferences, pdf_signatures, recent_searches, relay_senders, saved_searches, templates, vacation};
 #[cfg(feature = "stickers")]

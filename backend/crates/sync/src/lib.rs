@@ -18,13 +18,14 @@
 //! - [`tasks`]: CalDAV task lists ([`tasks::caldav`]) and Google Tasks
 //!   ([`tasks::google`]), the backends rave-tasks writes such lists through
 //!   ([`tasks::install_backends`]).
-//! - [`web`]: the routes of subscriptions and CalDAV accounts.
+//! - [`web`]: the routes of subscriptions, CalDAV accounts and Microsoft
+//!   calendars.
 //!
 //! The server re-exports what its code uses at the old paths (`crate::dav`,
 //! `crate::calendar::{caldav_accounts, subscriptions, google, graph_accounts}`,
 //! `crate::contacts::{address_books, books, google, write, lookup}`,
 //! `crate::tasks::google`, `crate::routes::{calendar_subscriptions,
-//! calendar_caldav}`, merged in `app_routes`), starts the
+//! calendar_caldav, calendar_graph}`, merged in `app_routes`), starts the
 //! services (`subscriptions::init`, `caldav_accounts::init`, `google::init`,
 //! `graph_accounts::init`) and installs the task backends. Google's OAuth
 //! callback (`routes::google_calendar`) stays in the server: it shares the
