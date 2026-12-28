@@ -1,0 +1,100 @@
+//! The application's shared services as the crates take them (#241): the
+//! part of the server's `AppServices` whose types live in crates. The server
+//! keeps `AppServices` (with its own fields: the session store, the IDLE,
+//! sync and outbox workers, MFA, the drafts' locks, the administrators'
+//! state, MCP). The first crate whose feature functions take [`Services`]
+//! from server code gets `AppServices::base()` with it.
+//!
+//! Route handlers in crates take [`Services`] as the server's take
+//! `AppServices`: the same `Extension`s, layered in `routes::create_router`.
+
+use std::sync::Arc;
+
+use axum::Extension;
+use axum::http::Extensions;
+use rave_core::config::AppConfig;
+use rave_core::events::EventBus;
+use rave_core::link_proxy::LinkProxySecret;
+use rave_db::pool::DbPoolManager;
+use rave_db::server::ServerDb;
+use rave_fetch::FetchService;
+use rave_mail::imap::client::ImapClient;
+use rave_mail::mail_transport::MailTransport;
+use rave_mail::smtp::client::SmtpClient;
+use rave_search::engine::SearchEngine;
+use rave_search::office_preview::OfficePreview;
+
+/// The services every crate may use. Cheap to clone (all `Arc`s).
+#[derive(Clone)]
+pub struct Services {
+    pub config: Arc<AppConfig>,
+    pub transport: Arc<MailTransport>,
+    pub imap_client: Arc<dyn ImapClient>,
+    pub smtp_client: Arc<dyn SmtpClient>,
+    pub http_client: Arc<reqwest::Client>,
+    pub search_engine: Arc<SearchEngine>,
+    pub event_bus: Arc<EventBus>,
+    pub db_pool_manager: Arc<DbPoolManager>,
+    /// DATA_DIR/server.sqlite: users and the administrators' log.
+    pub server_db: Arc<ServerDb>,
+    /// Other accounts; `None` when FETCH_ACCOUNTS_ENABLED is off.
+    pub fetch: Option<Arc<FetchService>>,
+    /// Office attachment previews; `None` without OFFICE_CONVERTER_URL.
+    pub office_preview: Option<Arc<OfficePreview>>,
+    pub link_proxy_secret: Option<Arc<LinkProxySecret>>,
+}
+
+impl Services {
+    /// From a request's extensions, as the server layers them; `None` when
+    /// one is missing (`link_proxy_secret` is optional).
+    pub fn from_extensions(ext: &Extensions) -> Option<Self> {
+        Some(Services {
+            config: ext.get::<Arc<AppConfig>>()?.clone(),
+            transport: ext.get::<Arc<MailTransport>>()?.clone(),
+            imap_client: ext.get::<Arc<dyn ImapClient>>()?.clone(),
+            smtp_client: ext.get::<Arc<dyn SmtpClient>>()?.clone(),
+            http_client: ext.get::<Arc<reqwest::Client>>()?.clone(),
+            search_engine: ext.get::<Arc<SearchEngine>>()?.clone(),
+            event_bus: ext.get::<Arc<EventBus>>()?.clone(),
+            db_pool_manager: ext.get::<Arc<DbPoolManager>>()?.clone(),
+            server_db: ext.get::<Arc<ServerDb>>()?.clone(),
+            fetch: ext.get::<Option<Arc<FetchService>>>()?.clone(),
+            office_preview: ext.get::<Option<Arc<OfficePreview>>>()?.clone(),
+            link_proxy_secret: ext.get::<Arc<LinkProxySecret>>().cloned(),
+        })
+    }
+}
+
+/// As the server's `AppServices`: one `Extension` per field, refused as
+/// a missing `Extension` is.
+impl<S> axum::extract::FromRequestParts<S> for Services
+where
+    S: Send + Sync,
+{
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(parts: &mut axum::http::request::Parts, state: &S) -> Result<Self, Self::Rejection> {
+        use axum::response::IntoResponse;
+
+        macro_rules! ext {
+            ($ty:ty) => {
+                Extension::<$ty>::from_request_parts(parts, state).await.map(|Extension(v)| v).map_err(IntoResponse::into_response)?
+            };
+        }
+
+        Ok(Services {
+            config: ext!(Arc<AppConfig>),
+            transport: ext!(Arc<MailTransport>),
+            imap_client: ext!(Arc<dyn ImapClient>),
+            smtp_client: ext!(Arc<dyn SmtpClient>),
+            http_client: ext!(Arc<reqwest::Client>),
+            search_engine: ext!(Arc<SearchEngine>),
+            event_bus: ext!(Arc<EventBus>),
+            link_proxy_secret: Extension::<Arc<LinkProxySecret>>::from_request_parts(parts, state).await.ok().map(|Extension(v)| v),
+            db_pool_manager: ext!(Arc<DbPoolManager>),
+            server_db: ext!(Arc<ServerDb>),
+            fetch: ext!(Option<Arc<FetchService>>),
+            office_preview: ext!(Option<Arc<OfficePreview>>),
+        })
+    }
+}

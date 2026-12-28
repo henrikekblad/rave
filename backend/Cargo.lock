@@ -5216,6 +5216,7 @@ dependencies = [
  "r2d2",
  "r2d2_sqlite",
  "rand 0.9.4",
+ "rave-app",
  "rave-boards",
  "rave-calendar",
  "rave-chat",
@@ -5263,6 +5264,19 @@ dependencies = [
  "uuid",
  "webauthn-rs",
  "zip",
+]
+
+[[package]]
+name = "rave-app"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "rave-core",
+ "rave-db",
+ "rave-fetch",
+ "rave-mail",
+ "rave-search",
+ "reqwest 0.12.28",
 ]
 
 [[package]]

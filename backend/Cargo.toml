@@ -48,6 +48,7 @@ rave-boards = { path = "crates/boards" }
 rave-fetch = { path = "crates/fetch" }
 rave-images = { path = "crates/images" }
 rave-search = { path = "crates/search" }
+rave-app = { path = "crates/app" }
 figment = { version = "0.10", features = ["env", "toml"] }
 # fallible_uint: u64/usize to and from SQL, as before rusqlite 0.38 (an error
 # outside i64's range). matrix-sdk-sqlite turns it on as well.
@@ -159,6 +160,8 @@ rave-images = { workspace = true }
 # Search and its readers (crates/search): the indexes of mail, chat, Files and
 # notes, attachment text and OCR, renders, video transcodes, Office previews.
 rave-search = { workspace = true }
+# The shared services the crates take, `AppServices::base()` (crates/app).
+rave-app = { workspace = true }
 axum = { workspace = true }
 tokio = { workspace = true }
 socket2 = { workspace = true }

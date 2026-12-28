@@ -1,0 +1,26 @@
+[package]
+name = "rave-app"
+# Internal, never published: a fixed version, so a release bumps only the
+# server (scripts/release.sh).
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Rave's shared services that the crates take: the part of the server's AppServices whose types live in crates"
+
+[lib]
+# Tests here run with `cargo test` in backend/ (the workspace).
+doctest = false
+
+[dependencies]
+# The configuration, the event bus, the link proxy's secret (crates/core).
+rave-core = { workspace = true }
+# The per-user databases and the server database (crates/db).
+rave-db = { workspace = true }
+# The mail transport and the IMAP and SMTP clients (crates/mail).
+rave-mail = { workspace = true }
+# Other accounts (crates/fetch).
+rave-fetch = { workspace = true }
+# The search engine and the Office previews (crates/search).
+rave-search = { workspace = true }
+axum = { workspace = true }
+reqwest = { workspace = true }
