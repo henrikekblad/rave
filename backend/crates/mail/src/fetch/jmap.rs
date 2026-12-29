@@ -129,6 +129,20 @@ impl UidStore {
         rave_db::pool::with_user_db(&self.db, &self.user_hash, move |c| rave_db::jmap_uids::all_ids(c, a, &m)).await.map_err(db_failed)
     }
 
+    pub async fn note_message_ids(&self, mailbox: &str, ids: Vec<(u32, String)>) -> Result<(), FetchError> {
+        let (a, m) = (self.account_id, mailbox.to_string());
+        rave_db::pool::with_user_db(&self.db, &self.user_hash, move |c| rave_db::jmap_uids::note_message_ids(c, a, &m, &ids))
+            .await
+            .map_err(db_failed)
+    }
+
+    pub async fn emails_with_message_id(&self, message_id: &str) -> Result<Vec<String>, FetchError> {
+        let (a, m) = (self.account_id, message_id.to_string());
+        rave_db::pool::with_user_db(&self.db, &self.user_hash, move |c| rave_db::jmap_uids::emails_with_message_id(c, a, &m))
+            .await
+            .map_err(db_failed)
+    }
+
     pub async fn changed_since(&self, mailbox: &str, modseq: u64) -> Result<Vec<(u32, u64)>, FetchError> {
         let (a, m) = (self.account_id, mailbox.to_string());
         rave_db::pool::with_user_db(&self.db, &self.user_hash, move |c| rave_db::jmap_uids::changed_since(c, a, &m, modseq))

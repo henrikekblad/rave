@@ -285,7 +285,12 @@ at another server, or switching between token and password, asks for it again.
 
 Everything else is as for an IMAP account: the ongoing fetch with its ledger, *Also fetch its spam
 folder* (the mailbox with the role `junk`), *Existing mail*, *Deliver to folder*, filters, the
-[Activity log](#activity-log), the per-account inbox and the dot colours.
+[Activity log](#activity-log), the per-account inbox and the dot colours, cleanup at the source,
+*Delete at the source too*, sending read, starred and answered back and bringing them here,
+reporting spam, and [importing the whole account](#importing-a-whole-account-from-another-server).
+Moving a message at the source is one `Email/set` on its mailboxes (JMAP has no expunge), so a
+JMAP account never needs MOVE or UIDPLUS; flags are its keywords (`$seen`, `$flagged`,
+`$answered`).
 
 - **Folders**: each mailbox is a folder named by its path (`Work/Projects`); the mailbox with the
   role `inbox` is the INBOX, and the roles `trash`, `junk`, `sent`, `archive`, `drafts` and `all`
@@ -295,8 +300,15 @@ folder* (the mailbox with the role `junk`), *Existing mail*, *Deliver to folder*
   that it asks only what changed since (Email/changes) and numbers new mail on. When the server can
   no longer say what changed (`cannotCalculateChanges`), Rave lists the mailbox again and compares.
   The numbers are kept per account (`jmap_mailboxes`, `jmap_uids`, V175) and forgotten when the
-  account points at another server or username. Checks run every 5 minutes (`FETCH_POLL_MINUTES`),
-  as for an IMAP server without IDLE.
+  account points at another server or username.
+  Checks run every 5 minutes (`FETCH_POLL_MINUTES`), as for an IMAP server without IDLE.
+- **Bringing flags here** asks only for what changed: every change Rave sees to a mailbox's emails
+  raises a number kept with its numbering, which stands in for IMAP's CONDSTORE.
+- **Looking a message up by its Message-ID** (*Delete at the source too*, spam reports, sending
+  flags back after the message moved at the source) uses Email/query's `header` filter and the
+  Message-IDs Rave noted when it read the messages; the latter also finds them on a server that
+  searches no headers (Stalwart's default search index has none) and after a move at the source,
+  as JMAP keeps an email's id in every mailbox.
 - **Sending**: not through the JMAP server yet. An account signed in with a password can still
   send through its provider's SMTP server like an IMAP account (*Send* on its card); one signed in
   with an API token cannot (a token is no SMTP password), so its address needs an outgoing server

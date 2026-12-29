@@ -132,6 +132,21 @@ impl FakeJmap {
         self.state.lock().unwrap().emails.get(id).map(|e| e.mailboxes.iter().cloned().collect()).unwrap_or_default()
     }
 
+    /// Put an email into another mailbox too (JMAP: one email, several mailboxes).
+    pub fn also_in(&self, id: &str, mailbox: &str) {
+        let mut s = self.state.lock().unwrap();
+        s.emails.get_mut(id).expect("email").mailboxes.insert(mailbox.to_string());
+        Self::change(&mut s, id, Kind::Updated);
+    }
+
+    /// What a copy here needs to match the email (`matching::same_message`):
+    /// its sender, Date and size.
+    pub fn copy_fields(&self, id: &str) -> (String, i64, u32) {
+        let s = self.state.lock().unwrap();
+        let e = &s.emails[id];
+        (String::from("sender@example.com"), crate::db::messages::parse_date_epoch(&e.date), e.raw.len() as u32)
+    }
+
     pub fn move_to(&self, id: &str, mailbox: &str) {
         let mut s = self.state.lock().unwrap();
         s.emails.get_mut(id).expect("email").mailboxes = [mailbox.to_string()].into();

@@ -26,16 +26,21 @@ CREATE TABLE IF NOT EXISTS jmap_mailboxes (
     PRIMARY KEY (account_id, mailbox_id)
 );
 
--- One row per email in such a mailbox: its synthetic UID there, and the
--- modseq of the last change Rave saw to it.
+-- One row per email in such a mailbox: its synthetic UID there, the modseq
+-- of the last change Rave saw to it, and its Message-ID (with <>) once Rave
+-- read it: a server's own header search may find nothing (Stalwart indexes
+-- no headers by default), and deletions passed on, spam reports and flags
+-- look fetched mail up by its Message-ID.
 CREATE TABLE IF NOT EXISTS jmap_uids (
     account_id INTEGER NOT NULL,
     mailbox_id TEXT    NOT NULL,
     uid        INTEGER NOT NULL,
     email_id   TEXT    NOT NULL,
     modseq     INTEGER NOT NULL DEFAULT 0,
+    message_id TEXT,
     PRIMARY KEY (account_id, mailbox_id, uid),
     FOREIGN KEY (account_id, mailbox_id) REFERENCES jmap_mailboxes(account_id, mailbox_id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_jmap_uids_email ON jmap_uids(account_id, mailbox_id, email_id);
 CREATE INDEX IF NOT EXISTS idx_jmap_uids_modseq ON jmap_uids(account_id, mailbox_id, modseq);
+CREATE INDEX IF NOT EXISTS idx_jmap_uids_message ON jmap_uids(account_id, message_id) WHERE message_id IS NOT NULL;

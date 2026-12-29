@@ -155,6 +155,8 @@ pub mod fake;
 pub mod fake_jmap;
 #[cfg(test)]
 mod jmap_tests;
+#[cfg(test)]
+mod jmap_e2e;
 pub use rave_mail::fetch::gmail;
 pub mod import;
 pub mod import_imap;

@@ -179,3 +179,162 @@ async fn messages_over_the_limit_stay_at_the_source() {
     assert!(local.appended_dated.lock().unwrap().is_empty());
     assert_eq!(server.state.lock().unwrap().downloads, 0, "not downloaded");
 }
+
+// ---------------------------------------------------------------------------
+// Flags both ways, deletions passed on, the whole account
+// ---------------------------------------------------------------------------
+
+/// The copy here of a source email (Rave's cache), with these flags.
+async fn cache_copy(svc: &FetchService, server: &FakeJmap, id: &str, folder: &'static str, uid: u32, message_id: &'static str, flags: &'static str) {
+    use crate::db::folders::UpsertFolderParams;
+    use crate::db::messages::UpsertMessageParams;
+    let (from, date, size) = server.copy_fields(id);
+    db::pool::with_user_db(&svc.db, USER, move |c| {
+        let known: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM folders WHERE name = ?1)", [folder], |r| r.get(0)).unwrap();
+        if !known {
+            db::folders::upsert_folder(c, UpsertFolderParams { name: folder, delimiter: Some("/"), parent: None, flags_csv: "", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 1, highest_modseq: 0 })?;
+        }
+        db::messages::upsert_message(c, folder, uid, UpsertMessageParams { message_id: Some(message_id), in_reply_to: None, references_header: None, subject: "s", from_address: &from, from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: date, flags_csv: flags, size, has_attachments: false, snippet: "", reaction: None })
+    })
+    .await
+    .unwrap();
+}
+
+async fn mark(svc: &FetchService, folder: &'static str, uid: u32, flags: &'static str) {
+    db::pool::with_user_db(&svc.db, USER, move |c| db::messages::update_message_flags(c, folder, uid, flags)).await.unwrap();
+}
+
+async fn switch(svc: &FetchService, id: i64, to_source: bool, from_source: bool) -> fa::FetchAccount {
+    let f = AccountFields { flags_to_source: Some(to_source), flags_from_source: Some(from_source), ..fields(false, None) };
+    db::pool::with_user_db(&svc.db, USER, move |c| fa::update_account(c, id, &f, None, now())).await.unwrap();
+    svc.load(USER, id).await.unwrap()
+}
+
+#[tokio::test]
+async fn read_and_starred_go_both_ways() {
+    let e = env();
+    let server = FakeJmap::new();
+    let (svc, local) = setup(&e, &server);
+    svc.note_session(USER, local_creds());
+    let account = add_account(&svc, fields(false, None)).await;
+    let account = switch(&svc, account.id, true, true).await;
+    run_account(&svc, USER, &account).await.unwrap();
+    let id = server.add("mb-inbox", Some("<a@example.com>"), "Alpha", 0, &[]);
+    assert_eq!(run_account(&svc, USER, &account).await.unwrap().fetched, 1);
+    // Rave's sync takes the delivered copy into its cache.
+    cache_copy(&svc, &server, &id, "INBOX", 1, "<a@example.com>", "").await;
+    run_account(&svc, USER, &account).await.unwrap();
+
+    // Read here: $seen at the source.
+    mark(&svc, "INBOX", 1, "\\Seen").await;
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(server.keywords(&id), vec!["$seen"]);
+    assert!(std::mem::take(&mut *local.flag_changes.lock().unwrap()).is_empty(), "Rave's own change is not brought back");
+
+    // Starred at the source: starred here.
+    server.set_keywords(&id, &["$seen", "$flagged"]);
+    run_account(&svc, USER, &account).await.unwrap();
+    let changes = std::mem::take(&mut *local.flag_changes.lock().unwrap());
+    assert_eq!(changes, vec![("INBOX".to_string(), vec![1], vec!["\\Flagged".to_string()], true)]);
+    assert_eq!(server.keywords(&id), vec!["$flagged", "$seen"], "not sent back again");
+}
+
+#[tokio::test]
+async fn a_deletion_here_goes_to_the_trash_at_the_source() {
+    let e = env();
+    let server = FakeJmap::new();
+    let (svc, _) = setup(&e, &server);
+    svc.note_session(USER, local_creds());
+    let account = add_account(&svc, fields(false, None)).await;
+    run_account(&svc, USER, &account).await.unwrap();
+    let id = server.add("mb-inbox", Some("<gone@example.com>"), "Delete me", 0, &[]);
+    let kept = server.add("mb-inbox", Some("<kept@example.com>"), "Keep me", 0, &[]);
+    assert_eq!(run_account(&svc, USER, &account).await.unwrap().fetched, 2);
+    cache_copy(&svc, &server, &id, "INBOX", 1, "<gone@example.com>", "").await;
+    cache_copy(&svc, &server, &kept, "INBOX", 2, "<kept@example.com>", "").await;
+    let since = now() - 30;
+    let account = {
+        let aid = account.id;
+        db::pool::with_user_db(&svc.db, USER, move |c| {
+            c.execute("UPDATE fetch_accounts SET mirror_deletes = ?2, mirror_since = ?3 WHERE id = ?1", rusqlite::params![aid, fa::mirror::DELETED, since]).unwrap();
+            Ok::<_, crate::db::DbError>(())
+        })
+        .await
+        .unwrap();
+        svc.load(USER, aid).await.unwrap()
+    };
+    // Deleted for good here.
+    db::pool::with_user_db(&svc.db, USER, move |c| {
+        fa::record_deleted(c, "INBOX", Some(&[1]), fa::origin::USER, now())?;
+        c.execute("DELETE FROM messages WHERE folder = 'INBOX' AND uid = 1", []).unwrap();
+        Ok::<_, crate::db::DbError>(())
+    })
+    .await
+    .unwrap();
+    let preview = svc.cleanup_now(USER, account.id, None, false).await.unwrap();
+    let m = preview.mirror.unwrap();
+    assert_eq!((m.deleted, m.moved, m.trash.as_deref()), (1, 0, Some("Trash")), "{m:?}");
+    run_account(&svc, USER, &account).await.unwrap();
+    assert_eq!(server.mailboxes_of(&id), vec!["mb-trash"], "moved, out of the inbox");
+    assert_eq!(server.mailboxes_of(&kept), vec!["mb-inbox"]);
+    assert!(server.calls().contains(&"Email/set".to_string()));
+}
+
+#[tokio::test]
+async fn the_whole_account_is_imported_once_where_it_belongs() {
+    use super::import::{self, Clock, Outcome, RunState};
+    use crate::db::fetch_import as fi;
+    struct At(i64);
+    impl Clock for At {
+        fn now(&self) -> i64 {
+            self.0
+        }
+    }
+    let e = env();
+    let server = FakeJmap::new();
+    server.mailbox("mb-sent", "Sent Items", None, Some("sent"));
+    server.mailbox("mb-work", "Work", None, None);
+    server.mailbox("mb-clients", "Clients", Some("mb-work"), None);
+    server.mailbox("mb-bills", "Räkningar", None, None);
+    let both = server.add("mb-inbox", Some("<inbox@example.com>"), "Inbox mail", 30, &["$seen", "$label2"]);
+    server.also_in(&both, "mb-work");
+    server.add("mb-inbox", None, "No Message-ID", 29, &[]);
+    server.add("mb-sent", Some("<sent@example.com>"), "Sent mail", 28, &["$seen"]);
+    server.add("mb-work", Some("<work@example.com>"), "Work mail", 24, &["$flagged", "$answered"]);
+    server.add("mb-clients", Some("<client@example.com>"), "Client mail", 23, &[]);
+    server.add("mb-bills", Some("<bill@example.com>"), "A bill", 22, &[]);
+    server.add("mb-trash", Some("<trash@example.com>"), "Thrown away", 25, &[]);
+    let (svc, local) = setup(&e, &server);
+    svc.note_session(USER, local_creds());
+    let account = add_account(&svc, fields(false, None)).await;
+    let (id, at) = (account.id, 1_800_000_000);
+    db::pool::with_user_db(&svc.db, USER, move |c| {
+        fi::set_kind(c, id, Some(&fi::FolderChoices { folders: Vec::new(), prefix: None }), at)?;
+        fi::start(c, id, at)
+    })
+    .await
+    .unwrap();
+    let mut rs = RunState::default();
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    assert_eq!(import::run_once(&svc, USER, id, &At(at), &mut rs, &stop).await, Outcome::Done);
+    let appended: Vec<(String, String, Vec<String>)> =
+        local.appended_dated.lock().unwrap().iter().map(|(f, m, fl, _)| (f.clone(), String::from_utf8_lossy(m).into_owned(), fl.clone())).collect();
+    let folder_of = |subject: &str| -> Vec<String> {
+        appended.iter().filter(|(_, m, _)| m.contains(&format!("Subject: {subject}\r\n"))).map(|(f, _, _)| f.clone()).collect()
+    };
+    assert_eq!(folder_of("Inbox mail"), vec!["INBOX"], "once, though it is in two mailboxes");
+    assert_eq!(folder_of("No Message-ID"), vec!["INBOX"]);
+    assert_eq!(folder_of("Sent mail"), vec!["Sent"]);
+    assert_eq!(folder_of("Work mail"), vec!["Work"]);
+    assert_eq!(folder_of("Client mail"), vec!["Work/Clients"]);
+    assert_eq!(folder_of("A bill"), vec!["R&AOQ-kningar"]);
+    assert!(folder_of("Thrown away").is_empty(), "Trash only when ticked");
+    let inbox = appended.iter().find(|(_, m, _)| m.contains("Subject: Inbox mail")).unwrap();
+    assert_eq!(inbox.2, vec!["\\Seen".to_string(), "$label2".to_string()]);
+    // Run again: nothing twice.
+    db::pool::with_user_db(&svc.db, USER, move |c| fi::start(c, id, at)).await.unwrap();
+    let downloads = server.state.lock().unwrap().downloads;
+    assert_eq!(import::run_once(&svc, USER, id, &At(at), &mut rs, &stop).await, Outcome::Done);
+    assert_eq!(local.appended_dated.lock().unwrap().len(), appended.len());
+    assert_eq!(server.state.lock().unwrap().downloads, downloads);
+}

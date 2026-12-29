@@ -233,6 +233,28 @@ pub fn changed_since(conn: &Connection, account_id: i64, mailbox: &str, modseq: 
     rows.collect::<Result<Vec<_>, _>>().context("jmap changes")
 }
 
+/// Note the Message-IDs read for these UIDs (with `<>`).
+pub fn note_message_ids(conn: &Connection, account_id: i64, mailbox: &str, ids: &[(u32, String)]) -> Result<(), DbError> {
+    crate::write_atomic(conn, |conn| {
+        let mut st = conn
+            .prepare_cached("UPDATE jmap_uids SET message_id = ?4 WHERE account_id = ?1 AND mailbox_id = ?2 AND uid = ?3 AND message_id IS NOT ?4")
+            .context("jmap message ids")?;
+        for (uid, mid) in ids {
+            st.execute(params![account_id, mailbox, i64::from(*uid), mid]).context("jmap message ids")?;
+        }
+        Ok(())
+    })
+}
+
+/// The email ids (in any mailbox of the account) noted with this Message-ID.
+pub fn emails_with_message_id(conn: &Connection, account_id: i64, message_id: &str) -> Result<Vec<String>, DbError> {
+    let mut st = conn
+        .prepare_cached("SELECT DISTINCT email_id FROM jmap_uids WHERE account_id = ?1 AND message_id = ?2")
+        .context("jmap message ids")?;
+    let rows = st.query_map(params![account_id, message_id], |r| r.get::<_, String>(0)).context("jmap message ids")?;
+    rows.collect::<Result<Vec<_>, _>>().context("jmap message ids")
+}
+
 /// Forget an account's numbering (it points at another server or login now:
 /// the mailboxes there are others).
 pub fn forget(conn: &Connection, account_id: i64) -> Result<(), DbError> {
@@ -293,6 +315,11 @@ mod tests {
         assert_eq!((m.modseq, m.state.as_str()), (start, "s2"));
         let m = apply(&c, 1, "mb", &change("s3", &[], &[], &["b"])).unwrap();
         assert_eq!(changed_since(&c, 1, "mb", start).unwrap(), vec![(2, m.modseq)]);
+        // Message-IDs noted in one mailbox find the email in another.
+        note_message_ids(&c, 1, "mb", &[(2, "<b@example.com>".into())]).unwrap();
+        apply(&c, 1, "other", &change("s1", &["b"], &[], &[])).unwrap();
+        let ids = emails_with_message_id(&c, 1, "<b@example.com>").unwrap();
+        assert_eq!(uids_of(&c, 1, "other", &ids).unwrap(), vec![("b".to_string(), 1)]);
         // Another mailbox and the account's removal.
         apply(&c, 1, "other", &change("s1", &["a"], &[], &[])).unwrap();
         forget(&c, 1).unwrap();

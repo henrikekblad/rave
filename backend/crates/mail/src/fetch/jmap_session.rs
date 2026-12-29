@@ -2,9 +2,11 @@
 //! synthetic UIDs (`rave_db::jmap_uids`), so fetching, the ledger, deletions
 //! passed on, flags both ways and the import run as they do for IMAP.
 //!
-//! - Folders: a mailbox's name, under its parents' names joined by `/`; the
-//!   mailbox with the role `inbox` is `INBOX`, the others' roles become
-//!   IMAP's special-use marks (`\Trash`, `\Junk`, `\Sent`, `\All`, ...).
+//! - Folders: a mailbox's name, under its parents' names joined by `/`, in
+//!   IMAP's modified UTF-7 as an IMAP server names folders (what the import
+//!   and the folder pickers decode); the mailbox with the role `inbox` is
+//!   `INBOX`, the others' roles become IMAP's special-use marks (`\Trash`,
+//!   `\Junk`, `\Sent`, `\All`, ...).
 //! - Opening a mailbox brings its numbering up to date: the first time,
 //!   every email there is numbered by arrival (Email/query); afterwards only
 //!   what changed since the state noted last (Email/changes), and when the
@@ -109,7 +111,7 @@ fn paths(list: &[Value]) -> Vec<Mailbox> {
         if m.get("role").and_then(Value::as_str).is_some_and(|r| r.eq_ignore_ascii_case("inbox")) {
             "INBOX".to_string()
         } else {
-            m.get("name").and_then(Value::as_str).unwrap_or("").to_string()
+            rave_sieve::imap_utf7::encode(m.get("name").and_then(Value::as_str).unwrap_or(""))
         }
     };
     let mut out = Vec::new();
@@ -131,7 +133,7 @@ fn paths(list: &[Value]) -> Vec<Mailbox> {
         }
         parts.reverse();
         let path = parts.join("/");
-        if !ok || path.is_empty() || parts.iter().any(String::is_empty) || !seen.insert(path.to_ascii_lowercase()) {
+        if !ok || path.is_empty() || parts.iter().any(String::is_empty) || !seen.insert(path.clone()) {
             continue;
         }
         let role = m.get("role").and_then(Value::as_str).map(str::to_string);
@@ -510,6 +512,11 @@ impl RemoteSession for JmapSession {
             .filter_map(|e| Some(Self::meta_of(*uid_of.get(e.get("id")?.as_str()?)?, e)))
             .collect();
         out.sort_by_key(|m| m.uid);
+        let noted: Vec<(u32, String)> = out.iter().filter_map(|m| Some((m.uid, m.message_id.clone()?))).collect();
+        if !noted.is_empty() {
+            let mb = self.mailbox_id()?.to_string();
+            self.store.note_message_ids(&mb, noted).await?;
+        }
         Ok(out)
     }
 
@@ -521,19 +528,25 @@ impl RemoteSession for JmapSession {
         Ok(list.iter().filter_map(|e| e.get("size").and_then(Value::as_u64)).map(|s| s.min(u64::from(u32::MAX)) as u32).collect())
     }
 
+    /// The server's header search, and the emails whose Message-ID Rave
+    /// noted when it read them (in any mailbox: an email keeps its id when
+    /// moved): a server may search no headers (Stalwart without them in its
+    /// index answers nothing).
     async fn search_message_id(&mut self, message_id: &str) -> Result<Vec<u32>, FetchError> {
         let mb = self.mailbox_id()?.to_string();
         let ids = self.query_all(json!({ "inMailbox": mb, "header": ["Message-ID", message_id] })).await?;
         // The header filter matches text the header contains: only the very
         // same Message-ID counts.
         let (list, _) = self.get_emails(&ids, &["id", "messageId"]).await?;
-        let same: Vec<String> = list
+        let mut same: Vec<String> = list
             .iter()
             .filter(|e| Self::meta_of(0, e).message_id.as_deref() == Some(message_id))
             .filter_map(|e| e.get("id").and_then(Value::as_str).map(str::to_string))
             .collect();
+        same.extend(self.store.emails_with_message_id(message_id).await?);
         let mut uids: Vec<u32> = self.store.uids_of(&mb, same).await?.into_iter().map(|(_, u)| u).collect();
         uids.sort_unstable();
+        uids.dedup();
         Ok(uids)
     }
 
@@ -636,11 +649,16 @@ mod tests {
             json!({ "id": "m3", "name": "Deleted Items", "role": "trash" }),
             json!({ "id": "m4", "name": "Loop", "parentId": "m5" }),
             json!({ "id": "m5", "name": "Back", "parentId": "m4" }),
-            json!({ "id": "m6", "name": "work", "parentId": "m1" }),
+            json!({ "id": "m6", "name": "Work", "parentId": "m1" }),
+            json!({ "id": "m7", "name": "Räkningar & R&D" }),
         ];
         let boxes = paths(&list);
         let got: Vec<(&str, &str)> = boxes.iter().map(|m| (m.id.as_str(), m.path.as_str())).collect();
-        assert_eq!(got, vec![("m1", "INBOX"), ("m2", "INBOX/Work"), ("m3", "Deleted Items")], "loops and a second INBOX/work left out");
+        assert_eq!(
+            got,
+            vec![("m1", "INBOX"), ("m2", "INBOX/Work"), ("m3", "Deleted Items"), ("m7", "R&AOQ-kningar &- R&-D")],
+            "loops and a second INBOX/Work left out; names in modified UTF-7"
+        );
         assert_eq!(attribute_of("trash"), Some("\\Trash"));
         assert_eq!(attribute_of("inbox"), None);
     }
