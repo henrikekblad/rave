@@ -38,6 +38,11 @@ impl Ctx {
             // Only calendars can be made here (RFC 5689 valid-resourcetype).
             return Err(Fail::cond(StatusCode::FORBIDDEN, false, "valid-resourcetype", None));
         }
+        // A task list (Apple Reminders and Tasks.org make one so): this would be a calendar.
+        let set = xml::name(CALDAV, "supported-calendar-component-set");
+        if props.iter().any(|p| p.name == set && !p.comps.is_empty() && !p.comps.iter().any(|c| c == "VEVENT")) {
+            return Err(Fail::cond(StatusCode::FORBIDDEN, true, "supported-calendar-component", None));
+        }
         if name.to_ascii_lowercase().starts_with(SHARED) && self.with_coll(name, |_, _| Ok(())).await.is_ok() {
             return Err(Fail::new(StatusCode::METHOD_NOT_ALLOWED));
         }

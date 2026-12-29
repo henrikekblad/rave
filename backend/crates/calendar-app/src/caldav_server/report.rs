@@ -83,7 +83,8 @@ impl Ctx {
         let data = wants_data(&props);
         let (coll, items) = self
             .with_coll(name, move |c, coll| {
-                if filter.nothing {
+                // Tasks are in the task lists' collections.
+                if filter.nothing || filter.comp == xml::Comp::Todo {
                     return Ok(Vec::new());
                 }
                 let in_range = match filter.range {

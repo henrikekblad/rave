@@ -55,30 +55,49 @@ pub enum BadXml {
     UnsupportedFilter,
 }
 
-/// A `text-match` on the UID (what clients look an event up by).
+/// A `text-match` on a property (the UID clients look an object up by, a
+/// task's STATUS).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UidMatch {
+pub struct TextMatch {
     pub text: String,
     pub negate: bool,
     /// `i;ascii-casemap` (the default) rather than `i;octet`.
     pub caseless: bool,
 }
 
-impl UidMatch {
-    pub fn matches(&self, uid: &str) -> bool {
-        let hit = if self.caseless { uid.to_lowercase().contains(&self.text.to_lowercase()) } else { uid.contains(&self.text) };
+impl TextMatch {
+    pub fn matches(&self, value: &str) -> bool {
+        let hit = if self.caseless { value.to_lowercase().contains(&self.text.to_lowercase()) } else { value.contains(&self.text) };
         hit != self.negate
     }
+}
+
+/// The component a calendar-query asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Comp {
+    /// None named below VCALENDAR: every object.
+    #[default]
+    Any,
+    Event,
+    /// Tasks (only task lists hold them).
+    Todo,
 }
 
 /// A calendar-query filter as far as Rave evaluates it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Filter {
-    /// Matches no resource (a VTODO or VJOURNAL filter, or VEVENT is-not-defined).
+    /// Matches no resource (a VJOURNAL filter, or the component is-not-defined).
     pub nothing: bool,
-    /// VEVENTs with an occurrence in `[start, end)` (UTC; open ends).
+    pub comp: Comp,
+    /// VEVENTs with an occurrence in `[start, end)`, or VTODOs due then
+    /// (UTC; open ends).
     pub range: Option<(Option<NaiveDateTime>, Option<NaiveDateTime>)>,
-    pub uid: Option<UidMatch>,
+    pub uid: Option<TextMatch>,
+    /// VTODO: COMPLETED defined (`true`) or not (`false`; Apple Reminders
+    /// asks for the open tasks so).
+    pub completed: Option<bool>,
+    /// VTODO: a text-match on STATUS.
+    pub status: Option<TextMatch>,
 }
 
 /// A REPORT body.
@@ -114,25 +133,43 @@ fn time_range(n: roxmltree::Node) -> Result<(Option<NaiveDateTime>, Option<Naive
     Ok((start, end))
 }
 
-/// The VEVENT level of a filter: time-range, is-not-defined, a UID prop-filter.
-fn event_filter(n: roxmltree::Node, out: &mut Filter) -> Result<(), BadXml> {
+/// A prop-filter's single text-match.
+fn text_match(prop: roxmltree::Node) -> Result<TextMatch, BadXml> {
+    let tm = children(prop).find(|t| el_is(t, CALDAV, "text-match")).ok_or(BadXml::UnsupportedFilter)?;
+    if children(prop).any(|t| !el_is(&t, CALDAV, "text-match")) {
+        return Err(BadXml::UnsupportedFilter);
+    }
+    let caseless = match tm.attribute("collation").unwrap_or("i;ascii-casemap") {
+        "i;ascii-casemap" => true,
+        "i;octet" => false,
+        _ => return Err(BadXml::UnsupportedFilter),
+    };
+    let negate = tm.attribute("negate-condition").is_some_and(|v| v == "yes");
+    Ok(TextMatch { text: tm.text().unwrap_or_default().to_string(), negate, caseless })
+}
+
+fn prop_named(n: &roxmltree::Node, name: &str) -> bool {
+    el_is(n, CALDAV, "prop-filter") && n.attribute("name").is_some_and(|p| p.eq_ignore_ascii_case(name))
+}
+
+/// The VEVENT or VTODO level of a filter: time-range, is-not-defined, a UID
+/// prop-filter; for VTODO also COMPLETED defined or not and a STATUS match.
+fn comp_filter(n: roxmltree::Node, todo: bool, out: &mut Filter) -> Result<(), BadXml> {
     for c in children(n) {
         if el_is(&c, CALDAV, "time-range") {
             out.range = Some(time_range(c)?);
         } else if el_is(&c, CALDAV, "is-not-defined") {
             out.nothing = true;
-        } else if el_is(&c, CALDAV, "prop-filter") && c.attribute("name").is_some_and(|p| p.eq_ignore_ascii_case("UID")) {
-            let tm = children(c).find(|t| el_is(t, CALDAV, "text-match")).ok_or(BadXml::UnsupportedFilter)?;
-            if children(c).any(|t| !el_is(&t, CALDAV, "text-match")) {
-                return Err(BadXml::UnsupportedFilter);
-            }
-            let caseless = match tm.attribute("collation").unwrap_or("i;ascii-casemap") {
-                "i;ascii-casemap" => true,
-                "i;octet" => false,
+        } else if prop_named(&c, "UID") {
+            out.uid = Some(text_match(c)?);
+        } else if todo && prop_named(&c, "COMPLETED") {
+            out.completed = match children(c).collect::<Vec<_>>().as_slice() {
+                [] => Some(true),
+                [x] if el_is(x, CALDAV, "is-not-defined") => Some(false),
                 _ => return Err(BadXml::UnsupportedFilter),
             };
-            let negate = tm.attribute("negate-condition").is_some_and(|v| v == "yes");
-            out.uid = Some(UidMatch { text: tm.text().unwrap_or_default().to_string(), negate, caseless });
+        } else if todo && prop_named(&c, "STATUS") {
+            out.status = Some(text_match(c)?);
         } else {
             return Err(BadXml::UnsupportedFilter);
         }
@@ -150,7 +187,14 @@ fn filter(n: roxmltree::Node) -> Result<Filter, BadXml> {
     for c in children(top) {
         if el_is(&c, CALDAV, "comp-filter") {
             match c.attribute("name").map(str::to_ascii_uppercase).as_deref() {
-                Some("VEVENT") => event_filter(c, &mut out)?,
+                Some("VEVENT") => {
+                    out.comp = Comp::Event;
+                    comp_filter(c, false, &mut out)?;
+                }
+                Some("VTODO") => {
+                    out.comp = Comp::Todo;
+                    comp_filter(c, true, &mut out)?;
+                }
                 _ => out.nothing = true,
             }
         } else if el_is(&c, CALDAV, "is-not-defined") {
@@ -207,6 +251,8 @@ pub struct SetProp {
     pub value: Option<String>,
     /// For `resourcetype`: whether it names a calendar.
     pub calendar: bool,
+    /// For `supported-calendar-component-set`: the components named.
+    pub comps: Vec<String>,
 }
 
 fn set_props(root: roxmltree::Node, out: &mut Vec<SetProp>) {
@@ -215,7 +261,8 @@ fn set_props(root: roxmltree::Node, out: &mut Vec<SetProp>) {
         for prop in children(op).filter(|c| wx::is(c, "prop")) {
             for p in children(prop) {
                 let calendar = children(p).any(|r| el_is(&r, CALDAV, "calendar"));
-                out.push(SetProp { name: wx::name_of(p), value: set.then(|| p.text().unwrap_or_default().trim().to_string()), calendar });
+                let comps = children(p).filter(|r| el_is(r, CALDAV, "comp")).filter_map(|r| r.attribute("name")).map(str::to_ascii_uppercase).collect();
+                out.push(SetProp { name: wx::name_of(p), value: set.then(|| p.text().unwrap_or_default().trim().to_string()), calendar, comps });
             }
         }
     }
@@ -275,7 +322,16 @@ mod tests {
         assert!(!filter.nothing);
         assert_eq!(filter.range.unwrap().0.unwrap().to_string(), "2026-12-01 00:00:00");
         let todo = report(br#"<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav"><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"/></c:comp-filter></c:filter></c:calendar-query>"#).unwrap();
-        assert!(matches!(todo, Report::Query { filter: Filter { nothing: true, .. }, .. }));
+        assert!(matches!(todo, Report::Query { filter: Filter { nothing: false, comp: Comp::Todo, .. }, .. }));
+        // Apple Reminders' open tasks; a status match; a filter on what Rave does not evaluate.
+        let open = report(br#"<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav"><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"><c:prop-filter name="COMPLETED"><c:is-not-defined/></c:prop-filter><c:prop-filter name="STATUS"><c:text-match negate-condition="yes">CANCELLED</c:text-match></c:prop-filter></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#).unwrap();
+        let Report::Query { filter, .. } = open else { panic!() };
+        assert_eq!(filter.completed, Some(false));
+        assert!(filter.status.as_ref().unwrap().matches("NEEDS-ACTION") && !filter.status.unwrap().matches("CANCELLED"));
+        let other = report(br#"<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav"><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"><c:prop-filter name="PRIORITY"><c:text-match>1</c:text-match></c:prop-filter></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#);
+        assert_eq!(other, Err(BadXml::UnsupportedFilter));
+        let journal = report(br#"<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav"><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VJOURNAL"/></c:comp-filter></c:filter></c:calendar-query>"#).unwrap();
+        assert!(matches!(journal, Report::Query { filter: Filter { nothing: true, .. }, .. }));
         let uid = report(br#"<c:calendar-query xmlns:c="urn:ietf:params:xml:ns:caldav"><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:prop-filter name="UID"><c:text-match collation="i;octet">abc</c:text-match></c:prop-filter></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#).unwrap();
         let Report::Query { filter, .. } = uid else { panic!() };
         assert!(filter.uid.as_ref().unwrap().matches("xabcx") && !filter.uid.unwrap().matches("ABC"));
@@ -304,6 +360,8 @@ mod tests {
         assert!(cal);
         assert_eq!(props[1].value.as_deref(), Some("Trips"));
         assert_eq!(mkcalendar(b"").unwrap(), (vec![], false));
+        let (props, _) = mkcalendar(br#"<C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop><C:supported-calendar-component-set><C:comp name="VTODO"/></C:supported-calendar-component-set></D:prop></D:set></C:mkcalendar>"#).unwrap();
+        assert_eq!(props[0].comps, vec!["VTODO".to_string()]);
         assert!(mkcalendar(b"<x/>").is_err());
     }
 }
