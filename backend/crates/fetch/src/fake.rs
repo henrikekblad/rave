@@ -554,6 +554,15 @@ impl RemoteSession for FakeSession {
     }
 
     /// `UID a:b`, `UID a:*` and `UID <set> X-GM-RAW "category:x"` /
+    /// Every n-th message's UID, as a real server answers `FETCH n (UID)`.
+    async fn uid_marks(&mut self, every: u32) -> Result<Option<Vec<u32>>, FetchError> {
+        self.alive()?;
+        self.with(|f| {
+            let uids: Vec<u32> = f.messages.keys().copied().collect();
+            Some(super::remote::mark_seqs(uids.len() as u32, every).into_iter().map(|n| uids[n as usize - 1]).collect())
+        })
+    }
+
     /// `X-GM-LABELS \X`, as the import asks them.
     async fn search_uids(&mut self, criteria: &str) -> Result<Vec<u32>, FetchError> {
         self.alive()?;

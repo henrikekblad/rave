@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::fake::{service_with, FakeRemote};
-use super::import::{self, Clock, Outcome, RunState};
+use super::import::{self, Clock, Outcome, RunState, WINDOW};
 use super::*;
 use crate::db::fetch_accounts::{self as fa, AccountFields};
 use crate::db::fetch_import::{self as fi, state};
@@ -370,6 +370,47 @@ async fn sparse_uids_take_few_searches() {
     assert_eq!(e.appended().len(), 3);
     let searches = r.state.lock().unwrap().searches;
     assert!(searches <= 4, "{searches} searches");
+}
+
+/// A folder of more than 50 000 messages with UIDs 20 000 apart: the
+/// import's windows end at every 5000th message's UID, so each holds at
+/// most 5000 messages and the folder takes 12 searches each way, not one
+/// per 5000 UIDs (240 000).
+#[tokio::test]
+async fn a_big_sparse_folder_goes_by_marks() {
+    let r = FakeRemote::new();
+    r.folder("Big", &[]);
+    for i in 0..60_000u32 {
+        r.state.lock().unwrap().folders.get_mut("Big").unwrap().next_uid = 1 + i * 20_000;
+        r.add("Big", None, "m", 1, &[]);
+    }
+    let mut s = r.session();
+    let sel = s.examine("Big").await.unwrap();
+    let top = sel.uid_next - 1;
+    let windows = s.windows(sel.exists, 1, top, WINDOW).await.unwrap();
+    let (mut hi, mut down, mut seen) = (top, 0, 0);
+    loop {
+        let lo = windows.below(hi, 1);
+        let got = s.search_uids(&format!("UID {lo}:{hi}")).await.unwrap();
+        assert!(got.len() <= WINDOW as usize, "{} in {lo}:{hi}", got.len());
+        (down, seen) = (down + 1, seen + got.len());
+        if lo <= 1 {
+            break;
+        }
+        hi = lo - 1;
+    }
+    assert_eq!((down, seen), (12, 60_000));
+    let (mut lo, mut up) = (1, 0);
+    loop {
+        let hi = windows.above(lo, top);
+        assert!(s.search_uids(&format!("UID {lo}:{hi}")).await.unwrap().len() <= WINDOW as usize);
+        up += 1;
+        if hi >= top {
+            break;
+        }
+        lo = hi + 1;
+    }
+    assert_eq!(up, 12);
 }
 
 /// A renumbering in the middle of a run: the run stops, the next one starts

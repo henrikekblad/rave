@@ -244,6 +244,27 @@ pub trait RemoteSession: Send {
     async fn search_uids(&mut self, _criteria: &str) -> Result<Vec<u32>, FetchError> {
         Err(FetchError::new(super::codes::PROTOCOL, "Not supported"))
     }
+    /// The UIDs of the selected folder's messages at [`mark_seqs`] (`FETCH
+    /// n (UID)`), ascending: where ranges of that many messages end. `None`
+    /// when the server did not say for each one (a message expunged since
+    /// SELECT makes the last number too high, which a strict server refuses).
+    async fn uid_marks(&mut self, _every: u32) -> Result<Option<Vec<u32>>, FetchError> {
+        Ok(None)
+    }
+    /// How to go through UIDs `from..=top` of a folder of `exists` messages
+    /// with searches of about `span` messages each (see [`Windows`]). Ranges
+    /// of `span` UIDs, when they take hardly more searches than ranges of
+    /// `span` messages would, else the marks of those (one FETCH more).
+    async fn windows(&mut self, exists: u32, from: u32, top: u32, span: u32) -> Result<Windows, FetchError> {
+        let span = span.max(1);
+        if exists <= SEARCH_WINDOW {
+            return Ok(Windows::All);
+        }
+        if top.saturating_sub(from) / span <= exists / span + 1 {
+            return Ok(Windows::Fixed(span));
+        }
+        Ok(self.uid_marks(span).await?.map_or(Windows::Fixed(span), Windows::Marks))
+    }
     /// Storage the account uses (GETQUOTAROOT INBOX), in bytes; Gmail counts
     /// Drive and Photos in it too.
     async fn storage_used(&mut self) -> Result<Option<u64>, FetchError> {
@@ -544,19 +565,64 @@ const META_TIMEOUT: Duration = Duration::from_secs(30);
 /// What a command other than a body FETCH may answer, in bytes (200 000 UIDs
 /// of SEARCH are about 1.4 MB, the header FETCH of 200 messages far less).
 const META_BUDGET: u64 = 16 << 20;
-/// UIDs one SEARCH covers in a folder with more messages than this (see
-/// `search_span`). A server answers a SEARCH on one `* SEARCH` line;
+/// Messages one SEARCH covers at most in a folder with more messages than
+/// this (see [`Windows`]). A server answers a SEARCH on one `* SEARCH` line;
 /// 50 000 UIDs of up to 10 digits stay well under `META_RESPONSE`, however many
 /// messages the folder has (Gmail's All Mail: millions of UIDs).
 const SEARCH_WINDOW: u32 = 50_000;
 
-/// How many UIDs one SEARCH covers in a folder of `exists` messages: all of
-/// them when it holds no more than `SEARCH_WINDOW`, as no answer can be longer
-/// than that, else `window`. UIDs only have to ascend: some servers number a
-/// few hundred messages up to 1 700 000 000, and going through those window by
-/// window takes tens of thousands of searches.
-pub fn search_span(exists: u32, window: u32) -> u32 {
-    if exists <= SEARCH_WINDOW { u32::MAX } else { window }
+/// Most marks asked for at once (see [`RemoteSession::uid_marks`]): their
+/// sequence numbers stay within an 8 KB command line, the length RFC 7162
+/// asks clients to keep to.
+const MAX_MARKS: u32 = 1000;
+
+/// The sequence numbers of every `every`-th message of a folder of `exists`
+/// messages, below the last one; fewer and further apart in a folder that
+/// would need more than [`MAX_MARKS`].
+pub fn mark_seqs(exists: u32, every: u32) -> Vec<u32> {
+    let every = every.max(1).max(exists / MAX_MARKS + 1);
+    (1..).map(|k: u32| k.saturating_mul(every)).take_while(|&n| n < exists).collect()
+}
+
+/// How a folder's UIDs are gone through by searches whose answers must stay
+/// short (see [`SEARCH_WINDOW`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Windows {
+    /// One search for the whole range: the folder holds no more than
+    /// `SEARCH_WINDOW` messages, so no answer can be longer than that.
+    All,
+    /// Ranges of this many UIDs: the folder's UIDs are about as dense as its
+    /// messages, or the server did not say where its messages are.
+    Fixed(u32),
+    /// Ranges ending at these UIDs, those of every n-th message
+    /// ([`RemoteSession::uid_marks`]): at most n messages each, however far
+    /// apart the UIDs are. Some servers number a few hundred messages up to
+    /// 1 700 000 000, and a big folder of such would take tens of thousands
+    /// of fixed ranges, nearly all of them empty.
+    Marks(Vec<u32>),
+}
+
+impl Windows {
+    /// The first UID of the range that ends at `hi`, going down to `floor`.
+    pub fn below(&self, hi: u32, floor: u32) -> u32 {
+        match self {
+            Windows::All => floor,
+            Windows::Fixed(span) => hi.saturating_sub(span.saturating_sub(1)).max(floor),
+            Windows::Marks(m) => match m.partition_point(|&x| x < hi) {
+                0 => floor,
+                i => m[i - 1].saturating_add(1).max(floor),
+            },
+        }
+    }
+
+    /// The last UID of the range that starts at `lo`, going up to `ceil`.
+    pub fn above(&self, lo: u32, ceil: u32) -> u32 {
+        match self {
+            Windows::All => ceil,
+            Windows::Fixed(span) => lo.saturating_add(span.saturating_sub(1)).min(ceil),
+            Windows::Marks(m) => m.get(m.partition_point(|&x| x < lo)).map_or(ceil, |&x| x.min(ceil)),
+        }
+    }
 }
 
 /// The largest single response such a command may make async-imap buffer
@@ -807,7 +873,7 @@ impl RealSession {
     }
 
     /// `criteria` searched over UIDs `from..=top`, window by window in a big
-    /// folder (see `search_span`), keeping at most `cap` UIDs: the lowest ones, or with
+    /// folder (see [`Windows`]), keeping at most `cap` UIDs: the lowest ones, or with
     /// `latest` the highest (searching from the top down). Ascending.
     async fn search_windows(&mut self, criteria: &str, from: u32, cap: usize, latest: bool) -> Result<Vec<u32>, FetchError> {
         let top = self.top().await?;
@@ -816,22 +882,18 @@ impl RealSession {
         if top < from {
             return Ok(found);
         }
-        let span = search_span(self.exists, SEARCH_WINDOW);
-        let windows = (top - from) / span + 1;
-        for i in 0..windows {
-            let (start, end) = if latest {
-                let end = top - i * span;
-                (end.saturating_sub(span - 1).max(from), end)
-            } else {
-                let start = from + i * span;
-                (start, start.saturating_add(span - 1).min(top))
-            };
+        let exists = self.exists;
+        let windows = self.windows(exists, from, top, SEARCH_WINDOW).await?;
+        let mut next = if latest { top } else { from };
+        loop {
+            let (start, end) = if latest { (windows.below(next, from), next) } else { (next, windows.above(next, top)) };
             let mut uids = self.search(format!("UID {start}:{end} {criteria}").trim_end().to_string()).await?;
             uids.retain(|u| (start..=end).contains(u));
             found.extend(uids);
-            if found.len() >= cap {
+            if found.len() >= cap || (latest && start <= from) || (!latest && end >= top) {
                 break;
             }
+            next = if latest { start - 1 } else { end + 1 };
         }
         found.sort_unstable();
         found.dedup();
@@ -976,6 +1038,49 @@ impl RemoteSession for RealSession {
         }
         out.sort_by_key(|m| m.uid);
         Ok(out)
+    }
+
+    async fn uid_marks(&mut self, every: u32) -> Result<Option<Vec<u32>>, FetchError> {
+        let seqs = mark_seqs(self.exists, every);
+        if seqs.is_empty() {
+            return Ok(Some(Vec::new()));
+        }
+        let set = seqs.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+        let limit = seqs.len() + 16;
+        let s = self.s(META_BUDGET)?;
+        let r = tokio::time::timeout(META_TIMEOUT, async {
+            let stream = s.fetch(&set, "(UID)").await?;
+            Ok::<_, async_imap::error::Error>(stream.take(limit + 1).collect::<Vec<_>>().await)
+        })
+        .await;
+        let fetches = match r {
+            Ok(Ok(f)) => f,
+            // Refused (a number above the last message): still in step.
+            Ok(Err(async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_))) => return Ok(None),
+            Ok(Err(e)) => return self.check(Err(protocol(e))),
+            Err(_) => return self.check(Err(connect_failed(ConnectError::Timeout))),
+        };
+        if fetches.len() > limit {
+            return self.check(Err(too_many()));
+        }
+        let mut by_seq = std::collections::HashMap::new();
+        for f in fetches {
+            match f {
+                // Unasked answers (flag changes from another client) are left out.
+                Ok(f) => {
+                    if let Some(uid) = f.uid
+                        && seqs.binary_search(&f.message).is_ok()
+                    {
+                        by_seq.insert(f.message, uid);
+                    }
+                }
+                Err(async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_)) => return Ok(None),
+                Err(e) => return self.check(Err(protocol(e))),
+            }
+        }
+        let marks: Option<Vec<u32>> = seqs.iter().map(|n| by_seq.get(n).copied()).collect();
+        // UIDs ascend with the sequence numbers; anything else is not a mark to go by.
+        Ok(marks.filter(|m| m.windows(2).all(|w| w[0] < w[1])))
     }
 
     async fn fetch_sizes(&mut self, seqs: &[u32]) -> Result<Vec<u32>, FetchError> {
@@ -1751,6 +1856,91 @@ mod tests {
         assert_eq!(s.uids_before(day).await.unwrap(), UIDS);
         assert_eq!(s.uids_latest(2).await.unwrap(), UIDS[1..]);
         assert_eq!(SEARCHES.load(Ordering::Relaxed), 5, "one each, none above the top");
+    }
+
+    #[test]
+    fn marks_and_the_windows_they_give() {
+        assert_eq!(mark_seqs(120_000, 50_000), [50_000, 100_000]);
+        assert_eq!(mark_seqs(100_000, 50_000), [50_000], "none at the last message");
+        assert!(mark_seqs(50_000, 50_000).is_empty());
+        // At most MAX_MARKS, further apart in a huge folder.
+        let many = mark_seqs(20_000_000, 5000);
+        assert_eq!((many.len(), many[0]), (999, 20_001));
+        let m = Windows::Marks(vec![500, 1000]);
+        assert_eq!((m.below(2000, 1), m.below(1000, 1), m.below(700, 1), m.below(500, 1), m.below(300, 1)), (1001, 501, 501, 1, 1));
+        assert_eq!(m.below(2000, 1500), 1500, "not below the floor");
+        assert_eq!((m.above(1, 2000), m.above(500, 2000), m.above(501, 2000), m.above(1001, 2000)), (500, 500, 1000, 2000));
+        assert_eq!(m.above(1, 300), 300, "not above the ceiling");
+        assert_eq!((Windows::Fixed(10).below(25, 1), Windows::Fixed(10).above(25, 30)), (16, 30));
+        assert_eq!((Windows::All.below(25, 3), Windows::All.above(25, 99)), (3, 99));
+    }
+
+    /// 120 000 messages numbered 10 000 apart, up to 1.2 billion: the
+    /// searches go by every 50 000th message's UID, three for the whole
+    /// folder instead of 24 000 windows of UIDs.
+    #[tokio::test]
+    async fn a_big_folder_with_sparse_uids_goes_by_marks() {
+        const EXISTS: u32 = 120_000;
+        const STEP: u32 = 10_000;
+        static SEARCHES: AtomicUsize = AtomicUsize::new(0);
+        static MARKS: AtomicUsize = AtomicUsize::new(0);
+        let port = hostile(|line, tag| {
+            if line.contains(" SELECT ") {
+                return format!("*!* {EXISTS} EXISTS\r\n* OK [UIDVALIDITY 1] x\r\n* OK [UIDNEXT {}] x\r\n{tag} OK [READ-WRITE] done\r\n", EXISTS * STEP + 1)
+                    .into_bytes();
+            }
+            if let Some(set) = line.split(" FETCH ").nth(1).and_then(|r| r.strip_suffix(" (UID)")) {
+                MARKS.fetch_add(1, Ordering::Relaxed);
+                let lines: String = set.split(',').map(|n| format!("* {n} FETCH (UID {})\r\n", n.parse::<u32>().unwrap() * STEP)).collect();
+                return format!("{lines}{tag} OK done\r\n").into_bytes();
+            }
+            let Some(rest) = line.split("UID SEARCH UID ").nth(1) else {
+                return format!("{tag} OK\r\n").into_bytes();
+            };
+            SEARCHES.fetch_add(1, Ordering::Relaxed);
+            let (a, b) = rest.split(' ').next().unwrap().split_once(':').unwrap();
+            let (a, b): (u32, u32) = (a.parse().unwrap(), b.parse().unwrap());
+            let ids: Vec<String> = (a.div_ceil(STEP).max(1)..=(b / STEP).min(EXISTS)).map(|i| (i * STEP).to_string()).collect();
+            format!("* SEARCH {}\r\n{tag} OK done\r\n", ids.join(" ")).into_bytes()
+        })
+        .await;
+        let mut s = session_to(port).await;
+        s.select("INBOX").await.unwrap();
+        let all = s.uids_after(0).await.unwrap();
+        assert_eq!((all.len(), all[0], *all.last().unwrap()), (EXISTS as usize, STEP, EXISTS * STEP));
+        assert_eq!(SEARCHES.load(Ordering::Relaxed), 3);
+        // New mail above the last mark: one search.
+        let after = s.uids_after(1_199_950_000).await.unwrap();
+        assert_eq!(after, (119_996..=EXISTS).map(|i| i * STEP).collect::<Vec<_>>());
+        assert_eq!(SEARCHES.load(Ordering::Relaxed), 4);
+        // The latest few: the window above the last mark.
+        assert_eq!(s.uids_latest(2).await.unwrap(), [1_199_990_000, 1_200_000_000]);
+        assert_eq!(SEARCHES.load(Ordering::Relaxed), 5);
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        assert_eq!(s.uids_since(day).await.unwrap().len(), EXISTS as usize);
+        assert_eq!((SEARCHES.load(Ordering::Relaxed), MARKS.load(Ordering::Relaxed)), (8, 3), "one FETCH of the marks per listing that needs them");
+        assert_eq!(s.select("INBOX").await.unwrap().uid_validity, 1, "still in step");
+    }
+
+    /// A server that refuses the marks (a number above its last message):
+    /// no marks, and the session goes on.
+    #[tokio::test]
+    async fn refused_marks_leave_the_session_in_step() {
+        let port = hostile(|line, tag| {
+            if line.contains(" SELECT ") {
+                return format!("*!* 120000 EXISTS\r\n* OK [UIDVALIDITY 1] x\r\n* OK [UIDNEXT 1200000001] x\r\n{tag} OK [READ-WRITE] done\r\n").into_bytes();
+            }
+            if line.contains(" FETCH ") {
+                return format!("{tag} BAD Invalid messageset\r\n").into_bytes();
+            }
+            format!("{tag} OK\r\n").into_bytes()
+        })
+        .await;
+        let mut s = session_to(port).await;
+        s.select("INBOX").await.unwrap();
+        assert_eq!(s.uid_marks(50_000).await.unwrap(), None);
+        assert_eq!(s.windows(120_000, 1, 1_200_000_000, 50_000).await.unwrap(), Windows::Fixed(50_000));
+        assert_eq!(s.select("INBOX").await.unwrap().uid_validity, 1, "still in step");
     }
 
     /// Gmail's FETCH with X-GM-* items: labels (quoted, atoms, modified
