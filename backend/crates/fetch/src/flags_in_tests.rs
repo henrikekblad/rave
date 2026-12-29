@@ -430,6 +430,54 @@ async fn a_run_takes_at_most_max_per_run() {
     assert_eq!(second, 3);
 }
 
+/// CONDSTORE: a change at the source to mail just fetched but not in Rave's
+/// cache yet (the run came before the sync here took it in) is asked for
+/// again until it is here, then brought; mail fetched longer ago than
+/// `HOLD_FOR` and not here holds nothing (it is gone here).
+#[tokio::test]
+async fn a_change_before_the_copy_is_cached_comes_later() {
+    let remote = FakeRemote::gmail().with_condstore();
+    let e = env(&remote);
+    let account = add_account(&e.svc).await;
+    let a = remote.add("INBOX", Some("<a@x>"), "Alpha", 1, &[]);
+    let old = remote.add("INBOX", Some("<old@x>"), "Old", 1, &[]);
+    let a_all = remote.file_also("INBOX", a, "[Gmail]/All Mail");
+    let old_all = remote.file_also("INBOX", old, "[Gmail]/All Mail");
+    fetched(&e.svc, &remote, account.id, ("INBOX", a), "<a@x>", "lmtp", 0).await;
+    fetched(&e.svc, &remote, account.id, ("INBOX", old), "<old@x>", "lmtp", 0).await;
+    let id = account.id;
+    db::pool::with_user_db(&e.svc.db, USER, move |c| {
+        c.execute("UPDATE fetch_ledger SET fetched_at = ?2 WHERE account_id = ?1 AND message_key = '<old@x>'", rusqlite::params![id, now() - 2 * flags_in::HOLD_FOR]).map(|_| ()).map_err(|e| e.to_string())
+    })
+    .await
+    .unwrap();
+    let account = set(&e.svc, account.id, false, true).await;
+    run_account(&e.svc, USER, &account).await.unwrap();
+
+    // Read in Gmail's app before either is cached here.
+    remote.set_flags("[Gmail]/All Mail", old_all, &["\\Seen"]);
+    remote.set_flags("[Gmail]/All Mail", a_all, &["\\Seen"]);
+    run_account(&e.svc, USER, &account).await.unwrap();
+    assert!(here_stores(&e.local).is_empty());
+    assert_eq!(changed_since(&remote).len(), 1);
+    run_account(&e.svc, USER, &account).await.unwrap();
+    assert_eq!(changed_since(&remote).len(), 1, "asked again: the mark waits for it");
+
+    // The sync here takes both in: the recent one comes, the old one does not.
+    cache(&e.svc, "INBOX", 4, "<a@x>", "").await;
+    cache(&e.svc, "INBOX", 5, "<old@x>", "").await;
+    run_account(&e.svc, USER, &account).await.unwrap();
+    assert_eq!(here_stores(&e.local), vec![change("INBOX", &[4], "\\Seen", true)]);
+    assert_eq!(here(&e.svc, "INBOX", 4).await, "\\Seen");
+    assert_eq!(here(&e.svc, "INBOX", 5).await, "");
+
+    // Brought: the mark moves on, nothing more is asked.
+    changed_since(&remote);
+    run_account(&e.svc, USER, &account).await.unwrap();
+    assert!(changed_since(&remote).is_empty());
+    assert!(here_stores(&e.local).is_empty());
+}
+
 /// A team mailbox's copy of the same mail is not the user's: left as it
 /// is. A folder here whose server refuses the change is left too, logged,
 /// while the other folders still go and the run does not fail (it waited

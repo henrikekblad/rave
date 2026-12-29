@@ -22,7 +22,10 @@
 //!   from what it was fetched with). Changed here too and not sent back yet
 //!   (only while sending back is on): Rave wins, the change here goes to the
 //!   source right after (`kept`). `\Answered` is only ever added. A message
-//!   with no copy here (deleted, or in a folder not loaded yet) is left.
+//!   with no copy here (deleted, or in a folder not loaded yet) is left;
+//!   with CONDSTORE, one fetched within `HOLD_FOR` holds the folder's mark
+//!   just below its change, so a later run brings it once the sync here has
+//!   cached it.
 //! - How: `UID STORE` on every copy here outside Sent and the shared
 //!   mailboxes (a team mailbox's copy of the same mail is the team's),
 //!   wherever the user moved it (found by Message-ID in Rave's cache), with
@@ -65,6 +68,17 @@ const CHUNK: usize = 100;
 /// Waits after a failed run: doubling from the first to the last.
 const RETRY_FIRST: i64 = 5 * 60;
 const RETRY_MAX: i64 = 6 * 3600;
+/// With CONDSTORE: how long after it was fetched a change at the source to
+/// mail with no copy here yet holds the folder's mark back, so later runs
+/// are told of it again. Fetched mail is missing from Rave's cache this
+/// soon when the run comes before the sync here took it in: the run
+/// follows the fetch that delivered it, or a filter filed it into a folder
+/// the sync has not cached yet. Without a hold the mark moved past it and
+/// `CHANGEDSINCE` never reported it again (read in Gmail's app, unread
+/// here). Mail fetched longer ago and still not here is gone here (deleted,
+/// only in Sent or a shared mailbox): holding for it would only make every
+/// run read the same changes again.
+pub const HOLD_FOR: i64 = 3600;
 
 /// What a run did.
 #[derive(Debug, Default, Clone, Serialize, PartialEq)]
@@ -128,12 +142,15 @@ struct Run<'a> {
 impl Run<'_> {
     /// Bring what changed at the source of `seen` here; `start`: those
     /// whose state there is new to Rave only take it as the starting point
-    /// (a folder's first scan).
-    async fn apply(&mut self, seen: Vec<Seen>, start: bool) -> Result<(), FetchError> {
+    /// (a folder's first scan). Returns the UIDs there (of `seen`) whose
+    /// change is waiting for a copy here (see `HOLD_FOR`).
+    async fn apply(&mut self, seen: Vec<Seen>, start: bool) -> Result<Vec<u32>, FetchError> {
+        let mut held = Vec::new();
         if seen.is_empty() {
-            return Ok(());
+            return Ok(held);
         }
         let since = self.account.flags_since.unwrap_or_else(now);
+        let recent = now() - HOLD_FOR;
         let to_source = self.account.flags_to_source;
         let mut noted: Vec<(i64, i64)> = Vec::new();
         let mut todo = Vec::new();
@@ -150,6 +167,9 @@ impl Run<'_> {
                 self.r.started += 1;
             } else if s.row.here.is_none() {
                 self.r.not_here += 1;
+                if s.row.changed_there(there) && s.row.fetched_at >= recent {
+                    held.push(s.meta.uid);
+                }
             } else {
                 if m.kept != 0 {
                     self.r.kept += 1;
@@ -165,7 +185,7 @@ impl Run<'_> {
             user_db(self.svc, self.user_hash, move |c| db::fetch_flags_in::note_source(c, &noted).map_err(String::from)).await?;
         }
         if todo.is_empty() {
-            return Ok(());
+            return Ok(held);
         }
 
         let keys: Vec<String> = todo.iter().map(|(s, _, _)| s.row.message_key.clone()).collect();
@@ -176,7 +196,11 @@ impl Run<'_> {
         let mut changed = Vec::new();
         for (s, there, m) in &todo {
             let Some(cs) = copies.get(&s.row.message_key).filter(|c| !c.is_empty()) else {
+                // Removed here between reading its state and its copies.
                 self.r.not_here += 1;
+                if s.row.fetched_at >= recent {
+                    held.push(s.meta.uid);
+                }
                 continue;
             };
             let mut set = Vec::new();
@@ -275,7 +299,7 @@ impl Run<'_> {
             // reports the change to it).
             super::delivered(self.user_hash);
         }
-        Ok(())
+        Ok(held)
     }
 
     /// The messages of `uids` (in the selected folder) with their ledger
@@ -328,8 +352,11 @@ impl Run<'_> {
         let uids: Vec<u32> = changed[..n].iter().map(|(u, _)| *u).collect();
         self.budget = self.budget.saturating_sub(n);
         let seen = self.seen_by_key(session, &uids).await?;
-        self.apply(seen, false).await?;
-        Ok(Some(new(upto)))
+        let held = self.apply(seen, false).await?;
+        // A change waiting for its copy here: the mark stays just below it,
+        // so the next run is told of it again (see `HOLD_FOR`).
+        let hold = changed[..n].iter().filter(|(u, _)| held.contains(u)).map(|(_, m)| m - 1).min();
+        Ok(Some(new(hold.map_or(upto, |h| h.min(upto)))))
     }
 
     /// No CONDSTORE: the newest mail fetched from the selected `folder`,
@@ -355,6 +382,7 @@ impl Run<'_> {
                 }
             }
         }
+        // Every scan reads these again: nothing to hold.
         self.apply(seen, last.is_none()).await?;
         Ok(Some(Mark { remote_folder: folder.to_string(), uid_validity, highest_modseq: 0, scanned_at: Some(at) }))
     }

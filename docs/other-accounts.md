@@ -726,6 +726,10 @@ fine too.
   every copy of the message here outside Sent and the shared mailboxes, wherever you moved it.
   Rave sets it through the mail server here, so other mail apps connected to Rave's mailbox see it
   too. Imported mail is never changed this way, and mail deleted at the source stays here.
+- **Mail not here yet**: a change to mail fetched within the last hour that Rave has not cached
+  yet (it was just delivered, or filed into a folder Rave has not loaded) comes once it is here;
+  on a server with CONDSTORE Rave asks for it again until then. Mail fetched earlier with no copy
+  here is left.
 - **Refused here**: a folder here whose mail server refuses the change (a read-only folder, missing
   permission, a full mailbox) is left as it is and listed as *Refused by the server*; the other
   folders still go, and the run does not wait.

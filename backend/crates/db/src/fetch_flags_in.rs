@@ -97,6 +97,13 @@ pub struct Merge {
 }
 
 impl SourceRow {
+    /// Whether `there` is a change at the source since Rave last saw it
+    /// there (as [`Self::merge`] counts one, whether or not it has a copy
+    /// here); never seen: no change, only the starting point.
+    pub fn changed_there(&self, there: i64) -> bool {
+        self.source.or(self.fetched).is_some_and(|base| (there & !base) | (base & !there & !ANSWERED) != 0)
+    }
+
     /// The rule (see the module docs), per flag: what changed at the source
     /// since Rave last saw it there is brought here, unless it was changed
     /// here too and not sent yet (only while sending back is on: `to_source`,
@@ -328,6 +335,10 @@ mod tests {
         assert_eq!(row(Some(0), None, None, None).merge(SEEN, 10, true), Merge { start: true, ..Merge::default() });
         // No copy here: left alone.
         assert_eq!(row(None, None, Some(0), None).merge(SEEN, 10, true), Merge::default());
+        // ...though it is a change there, which the run waits on.
+        assert!(row(None, None, Some(0), None).changed_there(SEEN));
+        assert!(!row(None, None, Some(SEEN), Some(ANSWERED | SEEN)).changed_there(SEEN), "answered taken away is no change");
+        assert!(!row(None, None, None, None).changed_there(SEEN), "never seen: a start");
     }
 
     /// Both sides changed the read state since Rave last saw the source,
