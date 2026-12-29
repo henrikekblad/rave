@@ -153,6 +153,9 @@ const META_MAILBOX_COLOUR: &str = "display.mailbox_colour";
 /// The account colour dots on message rows at all (default on); off hides
 /// them and keeps every account's colour. In `user_meta`.
 const META_ACCOUNT_DOTS: &str = "display.account_dots";
+/// The calendar's side panel on wide screens (mini months, the calendars
+/// shown) open (default) or closed. In `user_meta`.
+const META_CALENDAR_SIDE_PANEL: &str = "display.calendar_side_panel";
 /// Gmail's advanced keyboard shortcuts (`.`, `;`, `[`, `{`, …) on (default)
 /// or off, the switch in the web app's ? list. In `user_meta`.
 const META_KEYBOARD_ADVANCED: &str = "display.keyboard_advanced";
@@ -506,6 +509,7 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
         .filter(|v| crate::fetch_accounts::colour::valid(v))
         .unwrap_or_else(|| crate::fetch_accounts::colour::AUTO.to_string());
     prefs.account_dots = meta_get(conn, META_ACCOUNT_DOTS)?.is_none_or(|v| v != "0");
+    prefs.calendar_side_panel = meta_get(conn, META_CALENDAR_SIDE_PANEL)?.is_none_or(|v| v != "0");
     prefs.keyboard_advanced = meta_get(conn, META_KEYBOARD_ADVANCED)?.is_none_or(|v| v != "0");
     prefs.nav_next_unread = meta_get(conn, META_NAV_NEXT_UNREAD)?.is_some_and(|v| v == "1");
     prefs.hint_select_seen = meta_get(conn, META_HINT_SELECT_SEEN)?.is_some_and(|v| v == "1");
@@ -671,6 +675,8 @@ pub struct DisplayPreferences {
     pub mailbox_colour: String,
     /// Account colour dots on message rows (default on).
     pub account_dots: bool,
+    /// The calendar's side panel on wide screens (default open).
+    pub calendar_side_panel: bool,
     /// Gmail's advanced keyboard shortcuts (default on).
     pub keyboard_advanced: bool,
     /// Clicking Mail, Chat or Tasks again opens the next unread (default off).
@@ -808,6 +814,8 @@ pub struct UpdateDisplayPreferences {
     #[serde(default)]
     pub account_dots: Option<bool>,
     #[serde(default)]
+    pub calendar_side_panel: Option<bool>,
+    #[serde(default)]
     pub keyboard_advanced: Option<bool>,
     #[serde(default)]
     pub nav_next_unread: Option<bool>,
@@ -926,6 +934,7 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError>
                 chat_status_updates: false,
                 mailbox_colour: String::new(),
                 account_dots: true,
+                calendar_side_panel: true,
                 keyboard_advanced: true,
                 nav_next_unread: false,
                 hint_select_seen: false,
@@ -987,6 +996,7 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError>
             chat_status_updates: false,
             mailbox_colour: String::new(),
             account_dots: true,
+            calendar_side_panel: true,
             keyboard_advanced: true,
             nav_next_unread: false,
             hint_select_seen: false,
@@ -1271,6 +1281,7 @@ pub fn update_preferences(
         (META_CHAT_SEND_TYPING, data.chat_send_typing),
         (META_CHAT_STATUS_UPDATES, data.chat_status_updates),
         (META_ACCOUNT_DOTS, data.account_dots),
+        (META_CALENDAR_SIDE_PANEL, data.calendar_side_panel),
         (META_KEYBOARD_ADVANCED, data.keyboard_advanced),
         (META_NAV_NEXT_UNREAD, data.nav_next_unread),
         (META_HINT_SELECT_SEEN, data.hint_select_seen),
@@ -2369,6 +2380,17 @@ mod tests {
         // An unreadable stored value (edited by hand) counts as the default.
         conn.execute("UPDATE user_meta SET value = 'launch' WHERE key = ?1", [META_NOTIFICATION_ACTIONS]).unwrap();
         assert_eq!(notification_actions(&conn).unwrap(), vec!["reply", "read", "archive"]);
+    }
+
+    #[test]
+    fn calendar_side_panel_is_open_until_closed() {
+        let conn = open_test_db();
+        assert!(get_preferences(&conn).unwrap().calendar_side_panel);
+        let set = |on: bool| update_preferences(&conn, &UpdateDisplayPreferences { calendar_side_panel: Some(on), ..Default::default() });
+        assert!(!set(false).unwrap().calendar_side_panel);
+        let prefs = update_preferences(&conn, &UpdateDisplayPreferences { theme: Some("dark".into()), ..Default::default() }).unwrap();
+        assert!(!prefs.calendar_side_panel, "other updates leave it closed");
+        assert!(set(true).unwrap().calendar_side_panel);
     }
 
     #[test]

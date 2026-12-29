@@ -62,6 +62,8 @@ export interface DisplayPreferences {
   inbox_tabs?: string;
   /** Account colour dots on message rows where the inbox mixes accounts (on unless switched off). */
   account_dots?: boolean;
+  /** The calendar's side panel on wide screens: mini months and the calendars shown (open unless closed). */
+  calendar_side_panel?: boolean;
   /** The dot colour of the mailbox's own mail (lib/accountColours.ts): "auto" (default), "none" or a colour. */
   mailbox_colour?: string;
   /** Automatic email theme, light-designed mail in the dark app theme: dim (default), invert or show. */
@@ -175,6 +177,8 @@ interface UpdateDisplayPreferences {
   inbox_tabs?: string;
   /** Account colour dots on message rows where the inbox mixes accounts (on unless switched off). */
   account_dots?: boolean;
+  /** The calendar's side panel on wide screens: mini months and the calendars shown (open unless closed). */
+  calendar_side_panel?: boolean;
   /** The dot colour of the mailbox's own mail (lib/accountColours.ts): "auto" (default), "none" or a colour. */
   mailbox_colour?: string;
   /** Automatic email theme, light-designed mail in the dark app theme: dim (default), invert or show. */
@@ -360,13 +364,15 @@ export function useUpdateDisplayPreferences() {
         data as Record<string, unknown>,
       );
     },
-    // A list or calendar shown or hidden in the calendar, and a changed key, follow at once.
+    // A list or calendar shown or hidden in the calendar, the calendar's side
+    // panel opened or closed, and a changed key, follow at once.
     onMutate: (data) => {
       const choice = data.calendar_task_list;
       const quick = data.calendar_quick;
       const quickAll = data.calendar_quick_hidden;
       const keys = data.shortcut_overrides;
-      if (demo || (!choice && !quick && !quickAll && !keys)) return;
+      const panel = data.calendar_side_panel;
+      if (demo || (!choice && !quick && !quickAll && !keys && panel === undefined)) return;
       queryClient.setQueryData<DisplayPreferences>(["display-preferences"], (prev) => {
         if (!prev) return prev;
         let next = prev;
@@ -374,11 +380,12 @@ export function useUpdateDisplayPreferences() {
         if (quickAll) next = { ...next, calendar_quick_hidden: [...quickAll] };
         if (quick) next = { ...next, calendar_quick_hidden: withCalendarQuick(next.calendar_quick_hidden, quick) };
         if (keys) next = { ...next, keyboard_shortcut_overrides: shortcutOverridesAfter(next.keyboard_shortcut_overrides, keys) };
+        if (panel !== undefined) next = { ...next, calendar_side_panel: panel };
         return next;
       });
     },
     onError: (_err, data) => {
-      if (data.calendar_task_list || data.calendar_quick || data.calendar_quick_hidden || data.shortcut_overrides) {
+      if (data.calendar_task_list || data.calendar_quick || data.calendar_quick_hidden || data.shortcut_overrides || data.calendar_side_panel !== undefined) {
         void queryClient.invalidateQueries({ queryKey: ["display-preferences"] });
       }
     },
