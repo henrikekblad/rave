@@ -119,6 +119,23 @@ fn all_day_series_split_and_shift_by_days() {
 }
 
 #[test]
+fn extra_dates_from_the_split_on_go_with_the_new_series() {
+    let raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:clinic@example.com\r\nDTSTART:20270301T090000Z\r\nDTEND:20270301T100000Z\r\n\
+RRULE:FREQ=WEEKLY;COUNT=5\r\nRDATE:20270303T090000Z,20270324T090000Z,20270326T090000Z\r\nEXDATE:20270326T090000Z\r\nSUMMARY:Clinic\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    // A new rule from 22 March on: the removed 26 March stays removed.
+    let change = Change { rule: Some("FREQ=DAILY;COUNT=2".into()), ..Change::default() };
+    let at = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+    let shown = Times::Timed(at("2027-03-22T09:00:00Z"), at("2027-03-22T10:00:00Z"));
+    match plan_update(raw, "clinic@example.com", Some("T20270322T090000"), shown, &change, Scope::Following, &ctx()).unwrap() {
+        Plan::Split { old, new } => {
+            assert!(old.contains("RDATE:20270303T090000Z\r\n"), "{old}");
+            assert!(new.contains("RDATE:20270324T090000Z\r\n") && !new.contains("20270326"), "{new}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn an_override_only_object_and_guest_copies() {
     // Invited to one occurrence only: deleting it deletes the object.
     let raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s@example.org\r\nRECURRENCE-ID:20270308T090000Z\r\n\

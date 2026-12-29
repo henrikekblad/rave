@@ -266,15 +266,17 @@ pub struct RDate {
 /// stored (`raw_ical`), in the stored form of the master's start: the same
 /// conversion as EXDATE and RECURRENCE-ID (zoned and UTC values on the
 /// master's clock, dates at midnight). `rule`, `all_day` and `form` are the
-/// master row's: when the web changed the repetition since, the object
-/// served no longer has the RDATEs (see [`merge_component`]), and none are
-/// returned; the same when the start changed between dates and times.
+/// master row's. A rule changed on the web keeps the RDATEs (they are dates
+/// of their own); none are returned when the row no longer repeats while
+/// the object does (the web made the series one event: Rave up to 0.29 left
+/// the RDATEs in the object then, see [`merge_component`]), nor when the
+/// start changed between dates and times.
 pub fn rdates(raw: &str, rule: Option<&str>, all_day: bool, form: TimeForm) -> Vec<RDate> {
     let Some(cal) = Ical::parse(raw) else { return Vec::new() };
     let Some(master) = cal.components().find(|c| c.kind() == "VEVENT" && c.get("RECURRENCE-ID").is_none()) else { return Vec::new() };
     let Some((f, shape)) = fields_of(&cal, master) else { return Vec::new() };
     let raw_form = parse_stored_time(&f.start).map(|(_, x)| x);
-    if f.rule.as_deref() != rule || f.all_day != all_day || raw_form != Some(form) {
+    if (rule.is_none() && f.rule.is_some()) || f.all_day != all_day || raw_form != Some(form) {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -297,6 +299,49 @@ pub fn rdates(raw: &str, rule: Option<&str>, all_day: bool, form: TimeForm) -> V
         }
     }
     out
+}
+
+/// RDATE lines for `list` in the shape of a master's start: the plain dates
+/// on one line, each PERIOD (an occurrence with a length of its own) on its
+/// own line. An all-day series takes no periods (RFC 5545: a PERIOD is of
+/// date-times), so its dates are plain.
+fn rdate_lines(shape: &DtProp, list: &[RDate]) -> Vec<String> {
+    let at = |r: &RDate| shape.with(shape.dt.with_wall(r.start));
+    let period = |r: &RDate| r.duration.filter(|_| !shape.dt.is_date());
+    let plain: Vec<DtProp> = list.iter().filter(|r| period(r).is_none()).map(at).collect();
+    let mut out: Vec<String> = DtProp::list_line("RDATE", &plain).into_iter().collect();
+    for r in list {
+        if let Some(d) = period(r) {
+            let line = at(r).line("RDATE");
+            out.push(format!("RDATE;VALUE=PERIOD{}/PT{}S", &line["RDATE".len()..], d.num_seconds()));
+        }
+    }
+    out
+}
+
+/// The object of a series the web split off another ("this and following"):
+/// written from its row, with the RDATEs it takes over from the old series
+/// (`list`, in the row's stored form).
+pub fn with_rdates(master: &CalendarEvent, list: &[RDate]) -> Option<String> {
+    let mut cal = generate(master, &[], &master.organizer)?;
+    let shape = shape_of(&fields_of_row(master, true))?;
+    let lines = rdate_lines(&shape, list);
+    let vevent = cal.components_mut().find(|c| c.kind() == "VEVENT")?;
+    for l in &lines {
+        vevent.add(l);
+    }
+    Some(cal.text())
+}
+
+/// `raw` without its master's RDATEs and EXRULEs: the web made the series
+/// one event ("does not repeat").
+pub fn without_extra_dates(raw: &str) -> Option<String> {
+    let mut cal = Ical::parse(raw)?;
+    for c in cal.components_mut().filter(|c| c.kind() == "VEVENT" && c.get("RECURRENCE-ID").is_none()) {
+        c.remove("RDATE");
+        c.remove("EXRULE");
+    }
+    Some(cal.text())
 }
 
 /// Whether the master's timing needs `raw_ical` to be complete.
@@ -580,7 +625,12 @@ fn merge_component(raw: &Component, rf: &Fields, made: &Component, gf: &Fields) 
         copy_prop(&mut c, made, "DTEND");
     }
     if rf.rule != gf.rule {
-        c.remove("RDATE");
+        // RDATEs are dates of their own and stay with a new rule; a series
+        // that no longer repeats has none (see `rdates`). EXRULE went with
+        // the old rule.
+        if gf.rule.is_none() {
+            c.remove("RDATE");
+        }
         c.remove("EXRULE");
         copy_prop(&mut c, made, "RRULE");
     }

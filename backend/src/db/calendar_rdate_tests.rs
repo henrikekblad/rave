@@ -182,9 +182,18 @@ fn a_changed_rdate_occurrence_shows_as_changed() {
     assert_eq!(listed, [("2027-03-01T09:00:00".to_string(), "Clinic".to_string()), ("2027-03-05T16:00:00".to_string(), "Clinic (late)".to_string())]);
 }
 
+/// The object a CalDAV app gets for a series.
+fn served(conn: &Connection, id: &str) -> String {
+    let l = store::load(conn, 1, id).unwrap().expect("a resource");
+    ical_map::render(&l.master, &l.overrides, l.raw.as_deref(), "alice@example.com").unwrap()
+}
+
+fn starts(conn: &Connection) -> Vec<String> {
+    spans(conn).into_iter().map(|(s, _)| s).collect()
+}
+
 #[test]
-fn a_web_change_to_the_repetition_drops_the_rdates() {
-    // As the object served to CalDAV apps does (the RRULE replaces RDATEs).
+fn a_web_change_to_the_repetition_keeps_the_rdates() {
     let conn = open_test_db();
     let id = put(
         &conn,
@@ -193,7 +202,9 @@ fn a_web_change_to_the_repetition_drops_the_rdates() {
     assert_eq!(spans(&conn).len(), 3);
     let change = UpdateEvent { recurrence_rule: Some("FREQ=DAILY;COUNT=3".into()), ..Default::default() };
     update_scoped(&conn, &id, &change, Scope::All).unwrap().unwrap();
-    assert_eq!(spans(&conn).iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>(), ["2027-03-01T09:00:00Z", "2027-03-02T09:00:00Z", "2027-03-03T09:00:00Z"]);
+    assert_eq!(starts(&conn), ["2027-03-01T09:00:00Z", "2027-03-02T09:00:00Z", "2027-03-03T09:00:00Z", "2027-03-10T09:00:00Z"]);
+    let obj = served(&conn, &id);
+    assert!(obj.contains("RRULE:FREQ=DAILY;COUNT=3\r\n") && obj.contains("RDATE:20270310T090000Z\r\n"), "{obj}");
     // A change that keeps the repetition keeps them.
     let id = put(
         &conn,
@@ -204,6 +215,70 @@ fn a_web_change_to_the_repetition_drops_the_rdates() {
     let april: Vec<(String, String)> =
         list_events(&conn, "2027-04-01T00:00:00", "2027-04-30T00:00:00").unwrap().into_iter().map(|e| (e.start_time, e.title)).collect();
     assert_eq!(april, [("2027-04-01T09:00:00Z".to_string(), "Clinic 2".to_string()), ("2027-04-10T09:00:00Z".to_string(), "Clinic 2".to_string())]);
+}
+
+#[test]
+fn rdates_alone_take_a_rule_beside_them() {
+    let conn = open_test_db();
+    let id = put(&conn, &object(&vevent("DTSTART:20270301T090000Z\r\nDURATION:PT1H\r\nRDATE:20270310T090000Z\r\n")));
+    let change = UpdateEvent { recurrence_rule: Some("FREQ=DAILY;COUNT=2".into()), ..Default::default() };
+    update_scoped(&conn, &id, &change, Scope::All).unwrap().unwrap();
+    assert_eq!(starts(&conn), ["2027-03-01T09:00:00Z", "2027-03-02T09:00:00Z", "2027-03-10T09:00:00Z"]);
+}
+
+#[test]
+fn does_not_repeat_removes_the_rdates_for_good() {
+    let conn = open_test_db();
+    let id = put(
+        &conn,
+        &object(&vevent("DTSTART:20270301T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=2\r\nRDATE:20270310T090000Z\r\n")),
+    );
+    let once = UpdateEvent { recurrence_rule: Some(String::new()), ..Default::default() };
+    update_scoped(&conn, &id, &once, Scope::All).unwrap().unwrap();
+    assert_eq!(starts(&conn), ["2027-03-01T09:00:00Z"]);
+    let obj = served(&conn, &id);
+    assert!(!obj.contains("RRULE") && !obj.contains("RDATE"), "{obj}");
+    // A rule given again does not bring them back.
+    let again = UpdateEvent { recurrence_rule: Some("FREQ=DAILY;COUNT=2".into()), ..Default::default() };
+    update_scoped(&conn, &id, &again, Scope::All).unwrap().unwrap();
+    assert_eq!(starts(&conn), ["2027-03-01T09:00:00Z", "2027-03-02T09:00:00Z"]);
+}
+
+#[test]
+fn a_change_from_one_on_takes_the_later_rdates_along() {
+    let conn = open_test_db();
+    let id = put(
+        &conn,
+        &object(&vevent(
+            "DTSTART;TZID=Europe/Stockholm:20270301T090000\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=3\r\n\
+             RDATE;TZID=Europe/Stockholm:20270302T150000,20270320T090000\r\n\
+             RDATE;VALUE=PERIOD;TZID=Europe/Stockholm:20270310T130000/PT2H\r\n",
+        )),
+    );
+    // A removed extra date stays removed.
+    assert!(delete_scoped(&conn, &occurrence_id(&id, "2027-03-20T09:00:00"), Scope::This).unwrap());
+    let retitled = UpdateEvent { title: Some("Clinic B".into()), ..Default::default() };
+    let new = update_scoped(&conn, &occurrence_id(&id, "2027-03-03T09:00:00"), &retitled, Scope::Following).unwrap().unwrap();
+    let listed: Vec<(String, String, String)> =
+        list_events(&conn, "2027-03-01T00:00:00", "2027-03-31T23:59:59").unwrap().into_iter().map(|e| (e.start_time, e.end_time, e.title)).collect();
+    let row = |s: &str, e: &str, t: &str| (s.to_string(), e.to_string(), t.to_string());
+    assert_eq!(
+        listed,
+        [
+            row("2027-03-01T09:00:00", "2027-03-01T10:00:00", "Clinic"),
+            row("2027-03-02T09:00:00", "2027-03-02T10:00:00", "Clinic"),
+            row("2027-03-02T15:00:00", "2027-03-02T16:00:00", "Clinic"),
+            row("2027-03-03T09:00:00", "2027-03-03T10:00:00", "Clinic B"),
+            row("2027-03-10T13:00:00", "2027-03-10T15:00:00", "Clinic B"),
+        ]
+    );
+    let new_id = new.series_id.clone().unwrap_or_else(|| new.id.clone());
+    assert_ne!(new_id, id);
+    let obj = served(&conn, &new_id);
+    assert!(obj.contains("RDATE;VALUE=PERIOD;TZID=Europe/Stockholm:20270310T130000/PT7200S"), "{obj}");
+    // Not the removed one nor those before the split (the removed one stays an EXDATE).
+    let rdates: Vec<&str> = obj.lines().filter(|l| l.starts_with("RDATE")).collect();
+    assert_eq!(rdates, ["RDATE;VALUE=PERIOD;TZID=Europe/Stockholm:20270310T130000/PT7200S"], "{obj}");
 }
 
 #[test]
@@ -218,6 +293,17 @@ fn rdate_occurrences_are_deleted_one_by_one_or_from_one_on() {
     assert!(delete_scoped(&conn, &occurrence_id(&id, "2027-03-10T09:00:00Z"), Scope::Following).unwrap());
     assert_eq!(spans(&conn).iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>(), ["2027-03-01T09:00:00Z"]);
     assert!(get_row(&conn, &id).unwrap().is_some(), "the series stays");
+    // Next to a rule: the rule ends and the later extra dates go with it.
+    let id = put(
+        &conn,
+        &object(&vevent("DTSTART:20270401T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=3\r\nRDATE:20270401T150000Z,20270402T150000Z,20270410T090000Z\r\n")
+            .replace("r@example.com", "s@example.com")),
+    );
+    assert!(delete_scoped(&conn, &occurrence_id(&id, "2027-04-02T09:00:00Z"), Scope::Following).unwrap());
+    assert_eq!(
+        spans_in(&conn, "2027-04-01T00:00:00", "2027-04-30T00:00:00").iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>(),
+        ["2027-04-01T09:00:00Z", "2027-04-01T15:00:00Z"]
+    );
 }
 
 #[test]

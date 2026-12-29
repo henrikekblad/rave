@@ -550,7 +550,8 @@ round at the phone's next sync.
   repetition Rave's form cannot edit) is kept as the app wrote it, also when you change the event
   in Rave. Extra dates an app adds to a repeating event, or an event that repeats only on chosen
   dates (as Apple Calendar and Outlook write them), show on each of those dates in Rave, with their
-  reminders and as busy time; changing the repetition in Rave's form replaces those dates.
+  reminders and as busy time. Changing the repetition in Rave's form keeps those dates (*Does not
+  repeat* removes them), and *This and following events* takes the later ones into the new series.
 - Only events: tasks (VTODO) are not offered. Contacts sync with the same kind of app password
   (switch on *Contacts* too): see [Contacts on your phone](contacts.md#contacts-on-your-phone-carddav).
 - **Free/busy**: apps can ask when one of your calendars, or one shared with you, is busy (the

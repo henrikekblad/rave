@@ -194,6 +194,40 @@ fn durations_windows_zones_and_odd_timing() {
 }
 
 #[test]
+fn rdates_stay_with_a_new_rule_and_go_with_the_repetition() {
+    let obj = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:b@x\r\nDTSTART:20270301T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=3\r\nRDATE:20270310T090000Z\r\nEXRULE:FREQ=WEEKLY\r\nSUMMARY:x\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let (_, p) = project(obj).unwrap();
+    let (mut m, o) = rows_of(&p);
+    m.recurrence_rule = Some("FREQ=WEEKLY;COUNT=2".into());
+    let served = render(&m, &o, Some(obj), "a@x").unwrap();
+    assert!(served.contains("RRULE:FREQ=WEEKLY;COUNT=2\r\n") && served.contains("RDATE:20270310T090000Z\r\n"), "{served}");
+    assert!(!served.contains("EXRULE"), "EXRULE went with the old rule");
+    assert_eq!(rdates(obj, m.recurrence_rule.as_deref(), false, TimeForm::Utc).len(), 1);
+    // No longer repeating: no RDATEs either.
+    m.recurrence_rule = None;
+    let served = render(&m, &o, Some(obj), "a@x").unwrap();
+    assert!(!served.contains("RRULE") && !served.contains("RDATE"), "{served}");
+    assert!(rdates(obj, None, false, TimeForm::Utc).is_empty());
+    let stripped = without_extra_dates(obj).unwrap();
+    assert!(!stripped.contains("RDATE") && !stripped.contains("EXRULE") && stripped.contains("RRULE:FREQ=DAILY;COUNT=3"), "{stripped}");
+}
+
+#[test]
+fn rdate_lines_in_the_shape_of_the_start() {
+    let d = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").unwrap();
+    let list = [RDate { start: d("2027-03-05T14:00:00"), duration: None }, RDate { start: d("2027-03-10T13:00:00"), duration: Some(Duration::hours(2)) }];
+    let zoned = DtProp { dt: Dt::Zoned(d("2027-03-01T09:00:00"), chrono_tz::Europe::Stockholm), tzid: Some("Europe/Stockholm".into()) };
+    assert_eq!(
+        rdate_lines(&zoned, &list),
+        ["RDATE;TZID=Europe/Stockholm:20270305T140000", "RDATE;VALUE=PERIOD;TZID=Europe/Stockholm:20270310T130000/PT7200S"]
+    );
+    // An all-day series: dates only, no periods.
+    let day = DtProp { dt: Dt::Date(d("2027-03-01T00:00:00").date()), tzid: None };
+    let days = [RDate { start: d("2027-03-05T00:00:00"), duration: None }, RDate { start: d("2027-03-10T00:00:00"), duration: Some(Duration::days(2)) }];
+    assert_eq!(rdate_lines(&day, &days), ["RDATE;VALUE=DATE:20270305,20270310"]);
+}
+
+#[test]
 fn objects_that_are_not_one_event_are_refused() {
     let wrap = |inner: &str| format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{inner}END:VCALENDAR\r\n");
     assert_eq!(project("hello").unwrap_err(), Refusal::NotCalendar);

@@ -22,7 +22,7 @@
 //!   changes a RECURRENCE-ID override in the same object (deleting it adds an
 //!   EXDATE to the master and drops the override, never the object); *this
 //!   and following* ends the master with UNTIL (COUNT becomes UNTIL; later
-//!   EXDATEs and overrides go with the rest) and creates a new object for the
+//!   EXDATEs, RDATEs and overrides go with the rest) and creates a new object for the
 //!   rest, undone if the old one cannot be written; *all* changes the master,
 //!   a moved occurrence moving the series by as much on its own wall clock
 //!   (so 09:00 stays 09:00 across daylight saving), EXDATEs and overrides
@@ -559,7 +559,7 @@ fn edit_following(cal: &mut Ical, uid: &str, key: &str, change: &Change, ctx: &C
     }
     let new_uid = format!("{}@{}", uuid::Uuid::new_v4(), ctx.uid_host);
     let mut nm = m.comp.clone();
-    for n in ["RECURRENCE-ID", "EXDATE", "RDATE", "EXRULE"] {
+    for n in ["RECURRENCE-ID", "EXDATE", "EXRULE"] {
         nm.remove(n);
     }
     nm.set("UID", &format!("UID:{new_uid}"));
@@ -585,6 +585,10 @@ fn edit_following(cal: &mut Ical, uid: &str, key: &str, change: &Change, ctx: &C
     }
     new.add_component(nm);
     let i = index_of(&new, &new_uid, None).ok_or(EditError::NotFound)?;
+    // Extra dates from here on (but removed ones) go with the new series;
+    // `trim_before` took them off the old one.
+    let split = occ.instant();
+    rewrite_dates(&mut new, i, "RDATE", &m.start, |d| (d.instant() >= split && !moved_ex.iter().any(|x| x.instant() == d.instant())).then_some(d));
     apply(&mut new, i, change, ctx, true, true);
     if same_times {
         for mut o in moved {

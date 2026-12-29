@@ -384,6 +384,19 @@ fn delete_row(conn: &Connection, id: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM calendar_events WHERE id = ?1", [id]).map(|_| ()).context("Failed to delete event")
 }
 
+/// `exdates` with the master's RDATEs from `split` on added: the series
+/// ends before `split`, its rule by an UNTIL, the extra dates (kept in the
+/// object a CalDAV app stored) this way.
+fn with_rdates_from(conn: &Connection, master: &CalendarEvent, split: NaiveDateTime, form: TimeForm, mut exdates: Vec<String>) -> Vec<String> {
+    for r in super::calendar::master_rdates(conn, master).into_iter().filter(|r| r.start >= split) {
+        let x = format_stored_time(r.start, form);
+        if !exdates.contains(&x) {
+            exdates.push(x);
+        }
+    }
+    exdates
+}
+
 fn exdates_json(list: &[String]) -> Option<String> {
     (!list.is_empty()).then(|| serde_json::to_string(list).unwrap_or_else(|_| "[]".into()))
 }
@@ -493,6 +506,23 @@ fn update_following(
         .partition(|x| parse_stored_time(x).is_some_and(|(t, _)| t < split));
     new.exdates = if same_times && new.recurrence_rule.is_some() { exdates_json(&moved) } else { None };
     write_row(conn, &new)?;
+    // RDATEs from here on (but removed ones) go with the new series, in an
+    // object of its own as a CalDAV app would write it, and leave the old one.
+    let removed = master.exdates.as_deref().map(parse_exdates).unwrap_or_default();
+    let later: Vec<_> = super::calendar::master_rdates(conn, master)
+        .into_iter()
+        .filter(|r| r.start >= split && !removed.contains(&format_stored_time(r.start, form)))
+        .collect();
+    let new_row = get_row(conn, &new.id)?.ok_or_else(|| DbError::no_row("New series not found"))?;
+    // Dates no longer fit a start changed between dates and times (as `ical_map::rdates`).
+    let same_shape = new_row.all_day == master.all_day && parse_stored_time(&new_row.start_time).map(|(_, f)| f) == Some(form);
+    if same_shape
+        && !later.is_empty()
+        && let Some(raw) = crate::ical_map::with_rdates(&new_row, &later)
+    {
+        conn.execute("UPDATE calendar_events SET raw_ical = ?2, raw_timing = 1 WHERE id = ?1", params![new.id, raw])
+            .context("Failed to keep the extra dates")?;
+    }
 
     for o in overrides(conn, &master.id)? {
         let Some((orid, _)) = o.recurrence_id.as_deref().and_then(parse_stored_time) else { continue };
@@ -513,7 +543,7 @@ fn update_following(
     // The old series ends before this occurrence.
     let mut old = master.clone();
     old.recurrence_rule = Some(old_rule);
-    old.exdates = exdates_json(&keep);
+    old.exdates = exdates_json(&with_rdates_from(conn, master, split, form, keep));
     write_row(conn, &old)?;
 
     get_event(conn, &new.id)?.ok_or_else(|| DbError::no_row("New series not found"))
@@ -546,6 +576,7 @@ fn update_all(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Opt
     // A series of RDATEs (kept in the object a CalDAV app stored) stays one
     // while its repetition is not changed here.
     let rdates_kept = !rule_changed && !super::calendar::master_rdates(conn, master).is_empty();
+    let stops = new_rule.as_deref() == Some("");
     match new_rule {
         Some(r) if r.is_empty() => m.recurrence_rule = None,
         Some(r) => m.recurrence_rule = Some(r),
@@ -559,6 +590,17 @@ fn update_all(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Opt
         None
     };
     write_row(conn, &m)?;
+    if stops {
+        // "Does not repeat": the extra dates of the object a CalDAV app
+        // stored go too (a rule given later must not bring them back).
+        let raw: Option<String> = conn
+            .query_row("SELECT raw_ical FROM calendar_events WHERE id = ?1", [&m.id], |r| r.get(0))
+            .context("Failed to read the event's object")?;
+        if let Some(raw) = raw.as_deref().and_then(crate::ical_map::without_extra_dates) {
+            conn.execute("UPDATE calendar_events SET raw_ical = ?2, raw_timing = 0 WHERE id = ?1", params![m.id, raw])
+                .context("Failed to remove the extra dates")?;
+        }
+    }
 
     for o in overrides(conn, &master.id)? {
         delete_row(conn, &o.id)?;
@@ -624,13 +666,7 @@ fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, DbE
                     // RDATEs alone: the ones from here on are removed.
                     let (split, _) = parse_stored_time(&rid).ok_or_else(|| DbError::corrupt("Unreadable occurrence"))?;
                     let (_, _, form) = times(&master).ok_or_else(|| DbError::corrupt("Unreadable series start"))?;
-                    let mut list = master.exdates.as_deref().map(parse_exdates).unwrap_or_default();
-                    for r in super::calendar::master_rdates(tx, &master).into_iter().filter(|r| r.start >= split) {
-                        let x = format_stored_time(r.start, form);
-                        if !list.contains(&x) {
-                            list.push(x);
-                        }
-                    }
+                    let list = with_rdates_from(tx, &master, split, form, master.exdates.as_deref().map(parse_exdates).unwrap_or_default());
                     tx.execute("UPDATE calendar_events SET exdates = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1", params![master.id, exdates_json(&list)])?;
                     for o in overrides(tx, &master.id)? {
                         if o.recurrence_id.as_deref().and_then(parse_stored_time).is_some_and(|(t, _)| t >= split) {
@@ -651,6 +687,8 @@ fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, DbE
                         .into_iter()
                         .filter(|x| parse_stored_time(x).is_some_and(|(t, _)| t < split))
                         .collect();
+                    // The rule ends here; RDATEs from here on are removed as well.
+                    let keep = with_rdates_from(tx, &master, split, form, keep);
                     tx.execute(
                         "UPDATE calendar_events SET recurrence_rule = ?2, exdates = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1",
                         params![master.id, old_rule, exdates_json(&keep)],
