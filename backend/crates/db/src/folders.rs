@@ -488,11 +488,13 @@ pub fn special_folder_in(folders: &[(String, String)], kind: SpecialFolder) -> O
 const META_ALL_MAIL_MOVES: &str = "imap_all_mail_moves";
 
 /// Whether the folder flagged `\All` can be an archive: the mail server is
-/// Gmail (X-GM-EXT-1), where a move there only drops the Inbox label. False
-/// until the folder list was read from the server once.
+/// Gmail (X-GM-EXT-1), where a move there only drops the Inbox label. Until
+/// the folder list was read from the server once, yes, as before this was
+/// asked (0.29.0): an Archive from a notification right after an update must
+/// not make an Archive label on Gmail.
 pub fn all_mail_takes_moves(conn: &Connection) -> bool {
     conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [META_ALL_MAIL_MOVES], |r| r.get::<_, String>(0))
-        .is_ok_and(|v| v == "1")
+        .map_or(true, |v| v == "1")
 }
 
 /// Record [`all_mail_takes_moves`].
@@ -680,9 +682,9 @@ mod tests {
     }
 
     #[test]
-    fn all_mail_takes_moves_only_once_recorded() {
+    fn all_mail_takes_moves_until_told_otherwise() {
         let conn = open_test_db();
-        assert!(!all_mail_takes_moves(&conn));
+        assert!(all_mail_takes_moves(&conn), "not asked yet: as 0.29.0 did");
         set_all_mail_takes_moves(&conn, true).unwrap();
         assert!(all_mail_takes_moves(&conn));
         set_all_mail_takes_moves(&conn, false).unwrap();
