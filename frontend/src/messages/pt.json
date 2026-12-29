@@ -2712,7 +2712,7 @@
         "offQuestion": "Parar de sincronizar as agendas de {name}?",
         "detachLegend": "O que acontece com os eventos no Rave",
         "detachKeep": "Manter os eventos em uma agenda sua",
-        "detachKeepHint": "Eles vão para uma agenda nova com o nome da conta, com horários, repetições e convidados (como texto). Você pode editá-la; ela não sincroniza mais com o Google.",
+        "detachKeepHint": "Eles vão para uma agenda com o nome da conta (a mesma, se você já os manteve antes), com horários, repetições e convidados (como texto). Você pode editá-la; ela não sincroniza mais com o Google.",
         "detachRemove": "Removê-los do Rave (eles ficam no Google)",
         "detachRemoveHint": "A conta continua conectada para as outras partes. Nada é apagado no Google em nenhum caso.",
         "kept": "{count, plural, one {# evento mantido} other {# eventos mantidos}} na agenda {name}.",

@@ -2712,7 +2712,7 @@
         "offQuestion": "Lopetetaanko tilin {name} kalenterien synkronointi?",
         "detachLegend": "Mitä tapahtumille tapahtuu Ravessa",
         "detachKeep": "Säilytä tapahtumat omassa kalenterissa",
-        "detachKeepHint": "Ne siirretään uuteen tilin mukaan nimettyyn kalenteriin aikoineen, toistoineen ja vieraineen (tekstinä). Voit muokata sitä; sitä ei enää synkronoida Googlen kanssa.",
+        "detachKeepHint": "Ne siirretään tilin mukaan nimettyyn kalenteriin (samaan kuin aiemmin, jos olet säilyttänyt ne ennenkin) aikoineen, toistoineen ja vieraineen (tekstinä). Voit muokata sitä; sitä ei enää synkronoida Googlen kanssa.",
         "detachRemove": "Poista ne Ravesta (ne jäävät Googleen)",
         "detachRemoveHint": "Tili pysyy yhdistettynä muiden osiensa osalta. Googlesta ei poisteta mitään kummassakaan tapauksessa.",
         "kept": "{count, plural, one {# tapahtuma} other {# tapahtumaa}} säilytettiin kalenterissa {name}.",

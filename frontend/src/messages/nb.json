@@ -2712,7 +2712,7 @@
         "offQuestion": "Slutte å synkronisere kalenderne for {name}?",
         "detachLegend": "Hva som skjer med hendelsene i Rave",
         "detachKeep": "Behold hendelsene i en egen kalender",
-        "detachKeepHint": "De flyttes til en ny kalender med kontoens navn, med tidspunkter, gjentakelser og gjester (som tekst). Du kan endre den; den synkroniseres ikke lenger med Google.",
+        "detachKeepHint": "De flyttes til en kalender med kontoens navn (den samme hvis du har beholdt dem før), med tidspunkter, gjentakelser og gjester (som tekst). Du kan endre den; den synkroniseres ikke lenger med Google.",
         "detachRemove": "Fjern dem fra Rave (de blir hos Google)",
         "detachRemoveHint": "Kontoen er fortsatt tilkoblet for de andre delene. Ingenting slettes hos Google uansett.",
         "kept": "{count, plural, one {# hendelse} other {# hendelser}} beholdt i kalenderen {name}.",

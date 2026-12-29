@@ -2712,7 +2712,7 @@
         "offQuestion": "Sluta synka kalendrarna för {name}?",
         "detachLegend": "Vad som händer med händelserna i Rave",
         "detachKeep": "Behåll händelserna i en egen kalender",
-        "detachKeepHint": "De flyttas till en ny kalender med kontots namn, med tider, upprepningar och gäster (som text). Du kan ändra i den; den synkas inte längre med Google.",
+        "detachKeepHint": "De flyttas till en kalender med kontots namn (samma som förra gången om du har behållit dem förut), med tider, upprepningar och gäster (som text). Du kan ändra i den; den synkas inte längre med Google.",
         "detachRemove": "Ta bort dem från Rave (de finns kvar hos Google)",
         "detachRemoveHint": "Kontot är fortfarande anslutet för sina andra delar. Inget tas bort hos Google i något av fallen.",
         "kept": "{count, plural, one {# händelse} other {# händelser}} sparades i kalendern {name}.",

@@ -2712,7 +2712,7 @@
         "offQuestion": "¿Dejar de sincronizar los calendarios de {name}?",
         "detachLegend": "Qué pasa con sus eventos en Rave",
         "detachKeep": "Conservar los eventos en un calendario propio",
-        "detachKeepHint": "Pasan a un calendario nuevo con el nombre de la cuenta, con sus horas, repeticiones e invitados (como texto). Puedes editarlo; ya no se sincroniza con Google.",
+        "detachKeepHint": "Pasan a un calendario con el nombre de la cuenta (el mismo si ya los conservaste antes), con sus horas, repeticiones e invitados (como texto). Puedes editarlo; ya no se sincroniza con Google.",
         "detachRemove": "Quitarlos de Rave (se quedan en Google)",
         "detachRemoveHint": "La cuenta sigue conectada para sus otras partes. En ningún caso se borra nada en Google.",
         "kept": "{count, plural, one {# evento conservado} other {# eventos conservados}} en el calendario {name}.",

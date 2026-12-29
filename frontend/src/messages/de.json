@@ -2712,7 +2712,7 @@
         "offQuestion": "Synchronisieren der Kalender von {name} beenden?",
         "detachLegend": "Was mit den Terminen in Rave passiert",
         "detachKeep": "Termine in einem eigenen Kalender behalten",
-        "detachKeepHint": "Sie kommen in einen neuen Kalender mit dem Namen des Kontos, mit Zeiten, Wiederholungen und Gästen (als Text). Du kannst ihn bearbeiten; er wird nicht mehr mit Google synchronisiert.",
+        "detachKeepHint": "Sie kommen in einen Kalender mit dem Namen des Kontos (denselben, wenn du sie schon einmal behalten hast), mit Zeiten, Wiederholungen und Gästen (als Text). Du kannst ihn bearbeiten; er wird nicht mehr mit Google synchronisiert.",
         "detachRemove": "Aus Rave entfernen (sie bleiben bei Google)",
         "detachRemoveHint": "Das Konto bleibt für seine anderen Teile verbunden. Bei Google wird in keinem Fall etwas gelöscht.",
         "kept": "{count, plural, one {# Termin} other {# Termine}} im Kalender {name} behalten.",

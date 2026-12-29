@@ -2712,7 +2712,7 @@
         "offQuestion": "Stoppen met het synchroniseren van de agenda's van {name}?",
         "detachLegend": "Wat er met de afspraken in Rave gebeurt",
         "detachKeep": "De afspraken bewaren in een eigen agenda",
-        "detachKeepHint": "Ze gaan naar een nieuwe agenda met de naam van het account, met tijden, herhalingen en gasten (als tekst). Je kunt hem bewerken; hij wordt niet meer met Google gesynchroniseerd.",
+        "detachKeepHint": "Ze gaan naar een agenda met de naam van het account (dezelfde als je ze eerder hebt bewaard), met tijden, herhalingen en gasten (als tekst). Je kunt hem bewerken; hij wordt niet meer met Google gesynchroniseerd.",
         "detachRemove": "Uit Rave verwijderen (ze blijven bij Google)",
         "detachRemoveHint": "Het account blijft gekoppeld voor de andere onderdelen. Bij Google wordt in geen geval iets verwijderd.",
         "kept": "{count, plural, one {# afspraak} other {# afspraken}} bewaard in de agenda {name}.",

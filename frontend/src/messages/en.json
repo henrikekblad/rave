@@ -2712,7 +2712,7 @@
         "offQuestion": "Stop syncing the calendars of {name}?",
         "detachLegend": "What happens to its events in Rave",
         "detachKeep": "Keep the events in a calendar of your own",
-        "detachKeepHint": "They move to a new calendar named after the account, with their times, repeats and guests (as text). You can edit it; it no longer syncs with Google.",
+        "detachKeepHint": "They move to a calendar named after the account (the same one if you kept them before), with their times, repeats and guests (as text). You can edit it; it no longer syncs with Google.",
         "detachRemove": "Remove them from Rave (they stay at Google)",
         "detachRemoveHint": "The account stays connected for its other parts. Nothing is deleted at Google either way.",
         "kept": "{count, plural, one {# event} other {# events}} kept in the calendar {name}.",

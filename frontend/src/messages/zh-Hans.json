@@ -2712,7 +2712,7 @@
         "offQuestion": "停止同步 {name} 的日历？",
         "detachLegend": "它的日程在 Rave 中如何处理",
         "detachKeep": "把日程保留在你自己的日历中",
-        "detachKeepHint": "它们会移到一个以该账户命名的新日历中，保留时间、重复设置和参与者（以文本形式）。你可以编辑它；它不再与 Google 同步。",
+        "detachKeepHint": "它们会移到一个以该账户命名的日历中（如果你之前保留过，就是同一个日历），保留时间、重复设置和参与者（以文本形式）。你可以编辑它；它不再与 Google 同步。",
         "detachRemove": "从 Rave 中移除（Google 中保留）",
         "detachRemoveHint": "该账户的其他部分仍保持连接。无论怎么选，Google 中都不会删除任何内容。",
         "kept": "日历 {name} 中保留了 {count, plural, other {# 个日程}}。",
