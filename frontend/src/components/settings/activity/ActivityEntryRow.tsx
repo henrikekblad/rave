@@ -84,6 +84,7 @@ export function useEntryResult() {
         if (num(c.updated) || e.outcome === "ok") parts.push(t("flagsInUpdated", { count: num(c.updated) }));
         if (num(c.kept)) parts.push(t("flagsInKept", { count: num(c.kept) }));
         if (num(c.not_here)) parts.push(t("flagsInNotHere", { count: num(c.not_here) }));
+        if (num(c.refused)) parts.push(t("flagsRefused", { count: num(c.refused) }));
         if (num(c.skipped)) parts.push(t("flagsInSkipped", { count: num(c.skipped) }));
         break;
       case "import_cleanup":

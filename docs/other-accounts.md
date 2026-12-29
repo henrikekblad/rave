@@ -726,6 +726,9 @@ fine too.
   every copy of the message here outside Sent and the shared mailboxes, wherever you moved it.
   Rave sets it through the mail server here, so other mail apps connected to Rave's mailbox see it
   too. Imported mail is never changed this way, and mail deleted at the source stays here.
+- **Refused here**: a folder here whose mail server refuses the change (a read-only folder, missing
+  permission, a full mailbox) is left as it is and listed as *Refused by the server*; the other
+  folders still go, and the run does not wait.
 - **From when**: only changes made at the source from when you turn it on (turning it off and on
   again starts over). What changed there since a message was fetched comes along with its next
   change there.
@@ -748,8 +751,8 @@ fine too.
   once (a mass change at the source, an account offline for months) are not walked: Rave starts
   over from then and the Activity log says so.
 - **Activity log**: each run that changed something here is an entry (*Read and starred from
-  source*) with each change listed per message, and how many were kept as they are here or have
-  no copy here. These entries are not part of *Changes at source*.
+  source*) with each change listed per message, and how many were kept as they are here, have
+  no copy here or were refused here. These entries are not part of *Changes at source*.
 
 ### Importing a whole Gmail account
 

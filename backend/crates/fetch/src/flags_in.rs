@@ -31,11 +31,13 @@
 //!   are updated in the same step, so sending back sees nothing to send for
 //!   it (no ping-pong), and the user's sync is woken to tell open views.
 //! - Never mail an import brought; deletions at the source stay there (#64).
+//! - A folder here whose server refuses the change (read-only, an ACL, a
+//!   full quota) is left as it is (`refused`); the other folders still go.
 //! - A failure waits 5 minutes, doubling to 6 hours; the fetch goes on.
 //!   One Activity log entry (kind `flags_in`) per run that changed
 //!   something here or failed, each change a row of its own.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Serialize;
 
@@ -48,6 +50,7 @@ use crate::db::fetch_accounts::FetchAccount;
 use crate::db::fetch_flags::{mask, ANSWERED, FLAGGED, FLAGS, SEEN};
 use crate::db::fetch_flags_in::{changed_csv, CopyHere, Done, Mark, SourceRow};
 use crate::imap::client::ImapCredentials;
+use crate::imap::error::ImapError;
 
 /// The most messages looked at per run.
 pub const MAX_PER_RUN: usize = 500;
@@ -77,6 +80,9 @@ pub struct FlagsInRun {
     pub kept: u32,
     /// Changed at the source, no copy here.
     pub not_here: u32,
+    /// Changed at the source, every copy here in a folder whose server
+    /// refused the change.
+    pub refused: u32,
     /// Seen at the source for the first time: the starting point.
     pub started: u32,
     /// Folders that started over: too many changes at once.
@@ -193,16 +199,55 @@ impl Run<'_> {
             done.push(Done { ledger_id: s.row.ledger_id, sent: m.sent, source: *there, copies: set });
             changed.push((s, m.add, m.remove, folder));
         }
+        let mut refused: BTreeSet<String> = BTreeSet::new();
         for ((folder, flag, add), uids) in &stores {
+            if refused.contains(folder) {
+                continue;
+            }
             let local = &self.svc.local_imap;
             let r = if *add {
                 local.add_flags_bulk(&self.creds, folder, uids, &[*flag]).await
             } else {
                 local.remove_flags_bulk(&self.creds, folder, uids, &[*flag]).await
             };
-            // Set here before but not noted: the next run finds it so (the
-            // sync takes it into the cache meanwhile), and nothing goes back.
-            r.map_err(|e| here_failed(&e))?;
+            match r {
+                Ok(()) => {}
+                // The server here is down or takes the login no more: the
+                // run fails and waits. Set here before but not noted: the
+                // next run finds it so (the sync takes it into the cache
+                // meanwhile), and nothing goes back.
+                Err(e @ (ImapError::ConnectionFailed(_) | ImapError::AuthenticationFailed)) => return Err(here_failed(&e)),
+                // This folder refused it (a tagged NO or BAD: a read-only
+                // folder, an ACL, a full quota; or it was removed here
+                // since the cache saw it): its copies are left as they are
+                // and the other folders still go. Failing the run instead
+                // stalled bringing anything here for the account, as every
+                // retry met the same refusal.
+                Err(e) => {
+                    tracing::warn!(account = self.account.id, folder = %folder, error = %e, "Other accounts: the mail server here refused read, starred and answered in a folder");
+                    refused.insert(folder.clone());
+                }
+            }
+        }
+        if !refused.is_empty() {
+            // Only the copies set are noted; a message none of whose copies
+            // was set is left (its ledger row too), as if not looked at.
+            let mut kept_done = Vec::new();
+            let mut kept_changed = Vec::new();
+            for (mut d, c) in done.into_iter().zip(changed) {
+                let had = d.copies.len();
+                d.copies.retain(|x| !refused.contains(&x.folder));
+                if had > 0 && d.copies.is_empty() {
+                    self.r.refused += 1;
+                    let (s, _, _, folder) = c;
+                    self.rows.push(alog::message(log_status::REFUSED, Some(&folder), None, &s.meta.subject, &s.meta.from, &s.meta.date, Some(&s.row.message_key)));
+                    continue;
+                }
+                kept_done.push(d);
+                kept_changed.push(c);
+            }
+            done = kept_done;
+            changed = kept_changed;
         }
         user_db(self.svc, self.user_hash, move |c| db::fetch_flags_in::note_done(c, &done).map_err(String::from)).await?;
         for (s, add, remove, folder) in changed {
@@ -376,7 +421,7 @@ async fn log_run(svc: &FetchService, user_hash: &str, account: &FetchAccount, tr
     let mut entry = alog::account_entry(account, kind::FLAGS_IN, trigger, outcome::OK);
     entry.details = serde_json::json!({ "counts": serde_json::to_value(r).unwrap_or_default() });
     match error {
-        None if r.updated + r.kept + r.skipped == 0 => {}
+        None if r.updated + r.kept + r.skipped + r.refused == 0 => {}
         None => {
             let id = alog::record(&svc.db, user_hash, entry).await;
             alog::add_messages(&svc.db, user_hash, id, rows).await;
@@ -425,8 +470,8 @@ impl FetchService {
                 self.workers.flags_in_retry.lock().unwrap().remove(&key);
                 if r.no_login {
                     tracing::debug!(account = account.id, "Other accounts: no login here to bring read, starred and answered with; waiting");
-                } else if r.updated + r.kept + r.skipped > 0 {
-                    tracing::info!(account = account.id, updated = r.updated, kept = r.kept, not_here = r.not_here, skipped = r.skipped, "Other accounts: read, starred and answered brought from the source");
+                } else if r.updated + r.kept + r.skipped + r.refused > 0 {
+                    tracing::info!(account = account.id, updated = r.updated, kept = r.kept, not_here = r.not_here, refused = r.refused, skipped = r.skipped, "Other accounts: read, starred and answered brought from the source");
                 }
                 log_run(self, user_hash, account, trigger, Ended { r: &r, rows, error: None, retry_at: None }).await;
                 r.updated

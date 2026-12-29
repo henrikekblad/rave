@@ -385,7 +385,7 @@ async fn imports_no_login_and_a_failure_here() {
     assert!(changed_since(&remote).is_empty(), "nothing looked at without a login here");
 
     login(&e.svc);
-    e.local.fail_with(Some(crate::imap::error::ImapError::ProtocolError("connection reset".into())));
+    e.local.fail_with(Some(crate::imap::error::ImapError::ConnectionFailed(rave_mail::error::ConnectError::Unreachable)));
     run_account(&e.svc, USER, &account).await.unwrap();
     assert_eq!(here(&e.svc, "INBOX", 1).await, "");
     let log = activity(&e.svc).await;
@@ -428,4 +428,52 @@ async fn a_run_takes_at_most_max_per_run() {
     run_account(&e.svc, USER, &account).await.unwrap();
     let second: usize = here_stores(&e.local).iter().map(|c| c.1.len()).sum();
     assert_eq!(second, 3);
+}
+
+/// A team mailbox's copy of the same mail is not the user's: left as it
+/// is. A folder here whose server refuses the change is left too, logged,
+/// while the other folders still go and the run does not fail (it waited
+/// up to 6 hours on every retry before).
+#[tokio::test]
+async fn shared_copies_are_left_and_a_refused_folder_does_not_fail_the_run() {
+    let remote = FakeRemote::new().with_condstore();
+    let e = env(&remote);
+    let account = add_account(&e.svc).await;
+    let a = remote.add("INBOX", Some("<a@x>"), "Alpha", 1, &[]);
+    let b = remote.add("INBOX", Some("<b@x>"), "Beta", 1, &[]);
+    let t = remote.add("INBOX", Some("<team@x>"), "Team", 1, &[]);
+    for (uid, key) in [(a, "<a@x>"), (b, "<b@x>"), (t, "<team@x>")] {
+        fetched(&e.svc, &remote, account.id, ("INBOX", uid), key, "lmtp", 0).await;
+    }
+    cache(&e.svc, "INBOX", 1, "<a@x>", "").await;
+    cache(&e.svc, "Locked", 2, "<a@x>", "").await;
+    cache(&e.svc, "Locked", 3, "<b@x>", "").await;
+    cache(&e.svc, "INBOX", 4, "<team@x>", "").await;
+    cache(&e.svc, "shared/team@example.com", 9, "<team@x>", "").await;
+    e.local.refuse_stores_in("Locked");
+    let account = set(&e.svc, account.id, false, true).await;
+    run_account(&e.svc, USER, &account).await.unwrap();
+
+    for uid in [a, b, t] {
+        remote.set_flags("INBOX", uid, &["\\Seen"]);
+    }
+    run_account(&e.svc, USER, &account).await.unwrap();
+    let mut stores = here_stores(&e.local);
+    for s in &mut stores {
+        s.1.sort_unstable();
+    }
+    assert_eq!(stores, vec![change("INBOX", &[1, 4], "\\Seen", true)], "never the team's copy");
+    assert_eq!(here(&e.svc, "shared/team@example.com", 9).await, "");
+    assert_eq!(here(&e.svc, "Locked", 2).await, "", "refused: as it is");
+    assert_eq!(here(&e.svc, "INBOX", 1).await, "\\Seen");
+    let log = activity(&e.svc).await;
+    assert_eq!((log.len(), log[0].outcome.as_str(), log[0].retry_at), (1, "ok", None));
+    assert_eq!((log[0].details["counts"]["updated"].as_u64(), log[0].details["counts"]["refused"].as_u64()), (Some(2), Some(1)));
+    let rows = activity_messages(&e.svc, log[0].id).await;
+    assert!(rows.contains(&("refused".into(), "<b@x>".into())), "{rows:?}");
+
+    // No wait: the next change comes at the next run.
+    remote.set_flags("INBOX", a, &["\\Seen", "\\Flagged"]);
+    run_account(&e.svc, USER, &account).await.unwrap();
+    assert_eq!(here_stores(&e.local), vec![change("INBOX", &[1], "\\Flagged", true)]);
 }

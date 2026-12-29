@@ -89,6 +89,9 @@ pub struct MockImapClient {
     /// Every `add_flags_bulk` / `remove_flags_bulk` that went through:
     /// (folder, uids, flags, add).
     pub flag_changes: Mutex<Vec<KeywordStore>>,
+    /// Folders whose `add_flags_bulk` / `remove_flags_bulk` the server
+    /// refuses (a tagged NO: a read-only folder, an ACL).
+    refused_stores: Mutex<std::collections::HashSet<String>>,
     /// UIDVALIDITY per folder for `folder_status_extended` (else 1).
     uid_validities: Mutex<std::collections::HashMap<String, u32>>,
     /// UIDNEXT per folder for `folder_status_extended` (else past the
@@ -171,6 +174,7 @@ impl MockImapClient {
             raw_messages: Mutex::new(std::collections::HashMap::new()),
             raw_fetches: Mutex::new(Vec::new()),
             flag_changes: Mutex::new(Vec::new()),
+            refused_stores: Mutex::new(std::collections::HashSet::new()),
             uid_validities: Mutex::new(std::collections::HashMap::new()),
             uid_nexts: Mutex::new(std::collections::HashMap::new()),
             statuses: Mutex::new(Vec::new()),
@@ -416,6 +420,11 @@ impl MockImapClient {
     /// From now on fail every call with this error (`None`: work again).
     pub fn fail_with(&self, error: Option<ImapError>) {
         *self.should_fail.lock().unwrap() = error;
+    }
+
+    /// Refuse flag changes in `folder` (a tagged NO), as a read-only folder.
+    pub fn refuse_stores_in(&self, folder: &str) {
+        self.refused_stores.lock().unwrap().insert(folder.to_string());
     }
 }
 
@@ -674,6 +683,9 @@ impl ImapClient for MockImapClient {
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
         }
+        if self.refused_stores.lock().unwrap().contains(folder) {
+            return Err(ImapError::ProtocolError("NO: Mailbox is read-only".into()));
+        }
         self.flag_changes.lock().unwrap().push((folder.to_string(), uids.to_vec(), flags.iter().map(|f| f.to_string()).collect(), true));
         Ok(())
     }
@@ -688,6 +700,9 @@ impl ImapClient for MockImapClient {
         self.note_login(creds);
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
+        }
+        if self.refused_stores.lock().unwrap().contains(folder) {
+            return Err(ImapError::ProtocolError("NO: Mailbox is read-only".into()));
         }
         self.flag_changes.lock().unwrap().push((folder.to_string(), uids.to_vec(), flags.iter().map(|f| f.to_string()).collect(), false));
         Ok(())
