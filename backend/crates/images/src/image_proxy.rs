@@ -254,7 +254,9 @@ impl ImageProxy {
         let (data_path, ct_path, err_path) = self.cache_paths(user_hash, url);
 
         if let (Ok(bytes), Ok(ct)) = (tokio::fs::read(&data_path).await, tokio::fs::read_to_string(&ct_path).await) {
+            // Both: pruned on its own, the type would take the image with it.
             touch(&data_path);
+            touch(&ct_path);
             return Ok((bytes, ct));
         }
         if let Ok(meta) = tokio::fs::metadata(&err_path).await {
@@ -965,6 +967,22 @@ mod tests {
         assert!(!shown("u2"), "another user's choice");
         prune_dir(dir.path(), Duration::ZERO);
         assert!(!shown("u1"), "gone from the cache: showing it would ask the sender again");
+    }
+
+    #[tokio::test]
+    async fn a_cached_image_still_viewed_keeps_its_type_too() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let proxy = ImageProxy::new(dir.path().to_str().unwrap(), 0).unwrap();
+        let url = "https://cdn.example.com/logo.png";
+        proxy.seed_cache("u1", url, b"x", "image/png");
+        let (data, ct, _) = proxy.cache_paths("u1", url);
+        for path in [&data, &ct] {
+            let f = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+            f.set_modified(SystemTime::now() - Duration::from_secs(7200)).unwrap();
+        }
+        proxy.get("u1", url).await.unwrap();
+        prune_dir(dir.path(), Duration::from_secs(3600));
+        assert!(proxy.is_cached("u1", url));
     }
 
     #[test]
