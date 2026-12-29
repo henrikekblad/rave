@@ -135,6 +135,24 @@ async fn first_run_fetches_only_new_mail_then_new_mail_comes() {
     assert_eq!(run_account(&svc, USER, &account).await.unwrap(), cycle::Report::default());
 }
 
+/// A server that caps the page and gives no total: every page is read, up
+/// to the first shorter than the limit it said it used.
+#[tokio::test]
+async fn a_capped_query_without_a_total_reads_every_page() {
+    let e = env();
+    let server = FakeJmap::new();
+    server.state.lock().unwrap().omit_total = true;
+    for i in 0..7 {
+        server.add("mb-inbox", Some(&format!("<old{i}@example.com>")), "Old", 3, &["$seen"]);
+    }
+    let (svc, _) = setup(&e, &server);
+    svc.note_session(USER, local_creds());
+    let account = add_account(&svc, fields(false, None)).await;
+    run_account(&svc, USER, &account).await.unwrap();
+    let map = db::pool::with_user_db(&svc.db, USER, move |c| db::jmap_uids::mailbox(c, account.id, "mb-inbox")).await.unwrap().unwrap();
+    assert_eq!((map.count, map.next_uid), (7, 8), "pages of three, not only the first");
+}
+
 #[tokio::test]
 async fn spam_backfill_and_a_server_that_forgot_its_changes() {
     let e = env();

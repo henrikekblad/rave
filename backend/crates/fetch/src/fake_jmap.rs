@@ -56,6 +56,9 @@ pub struct JmapState {
     pub downloads: u32,
     /// Ids Email/query sends at most per page.
     pub page: usize,
+    /// Email/query answers no total (`calculateTotal` is optional for a
+    /// server, RFC 8620 5.5), only the limit it used.
+    pub omit_total: bool,
     /// The session offers sending (`offer_sending`).
     pub submission: bool,
     /// (id, email) of the identities that may send.
@@ -376,7 +379,11 @@ impl FakeJmap {
                 let pos = a["position"].as_u64().unwrap_or(0) as usize;
                 let limit = (a["limit"].as_u64().unwrap_or(100) as usize).min(s.page);
                 let ids: Vec<&String> = found.iter().skip(pos).take(limit).map(|(id, _)| *id).collect();
-                (name.into(), json!({ "ids": ids, "position": pos, "total": total, "queryState": format!("q{}", s.state) }))
+                let mut answer = json!({ "ids": ids, "position": pos, "limit": limit, "queryState": format!("q{}", s.state) });
+                if !s.omit_total {
+                    answer["total"] = json!(total);
+                }
+                (name.into(), answer)
             }
             "Email/changes" => {
                 let since: u64 = a["sinceState"].as_str().and_then(|x| x.parse().ok()).unwrap_or(0);

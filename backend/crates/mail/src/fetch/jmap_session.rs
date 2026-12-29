@@ -232,12 +232,16 @@ impl JmapSession {
                 }
                 query_state = state;
                 let total = r.get("total").and_then(Value::as_u64).map(|t| t as usize);
+                // A server may cap the limit asked for, and then answers the
+                // limit it used (RFC 8620 5.5): without a total, a page is the
+                // last when it is shorter than that.
+                let limit = r.get("limit").and_then(Value::as_u64).map_or(QUERY_PAGE, |l| (l as usize).min(QUERY_PAGE));
                 let got = page.len();
                 ids.extend(page);
                 if ids.len() > MAX_IDS {
                     return Err(FetchError::new(codes::PROTOCOL, "The folder at the source has too many messages").with_detail(MAX_IDS.to_string()));
                 }
-                if got == 0 || total.is_some_and(|t| ids.len() >= t) || (total.is_none() && got < QUERY_PAGE) {
+                if got == 0 || total.is_some_and(|t| ids.len() >= t) || (total.is_none() && got < limit) {
                     return Ok(ids);
                 }
             }
