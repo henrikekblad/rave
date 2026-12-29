@@ -555,6 +555,7 @@ round at the phone's next sync.
   dates (as Apple Calendar and Outlook write them), show on each of those dates in Rave, with their
   reminders and as busy time. Changing the repetition in Rave's form keeps those dates (*Does not
   repeat* removes them), and *This and following events* takes the later ones into the new series.
+  Dates that a change of the repetition in Rave 0.29 or earlier hid stay hidden.
 - Only events: tasks (VTODO) are not offered. Contacts sync with the same kind of app password
   (switch on *Contacts* too): see [Contacts on your phone](contacts.md#contacts-on-your-phone-carddav).
 - **Free/busy**: apps can ask when one of your calendars, or one shared with you, is busy (the

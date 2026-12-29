@@ -194,22 +194,30 @@ fn durations_windows_zones_and_odd_timing() {
 }
 
 #[test]
-fn rdates_stay_with_a_new_rule_and_go_with_the_repetition() {
+fn rdates_stay_with_a_rule_the_web_wrote_into_the_object() {
     let obj = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:b@x\r\nDTSTART:20270301T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=3\r\nRDATE:20270310T090000Z\r\nEXRULE:FREQ=WEEKLY\r\nSUMMARY:x\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     let (_, p) = project(obj).unwrap();
     let (mut m, o) = rows_of(&p);
     m.recurrence_rule = Some("FREQ=WEEKLY;COUNT=2".into());
+    // The rule changed in the row alone (Rave 0.29 and earlier): the RDATEs
+    // belonged to the old one, and are neither shown nor served.
+    assert!(rdates(obj, m.recurrence_rule.as_deref(), false, TimeForm::Utc).is_empty());
     let served = render(&m, &o, Some(obj), "a@x").unwrap();
+    assert!(served.contains("RRULE:FREQ=WEEKLY;COUNT=2\r\n") && !served.contains("RDATE") && !served.contains("EXRULE"), "{served}");
+    // Written into the object as well: they stay, EXRULE goes with the old rule.
+    let (raw, timing) = with_rule(obj, Some("FREQ=DAILY;COUNT=3"), m.recurrence_rule.as_deref()).unwrap();
+    assert!(timing);
+    assert_eq!(rdates(&raw, m.recurrence_rule.as_deref(), false, TimeForm::Utc).len(), 1);
+    let served = render(&m, &o, Some(&raw), "a@x").unwrap();
     assert!(served.contains("RRULE:FREQ=WEEKLY;COUNT=2\r\n") && served.contains("RDATE:20270310T090000Z\r\n"), "{served}");
-    assert!(!served.contains("EXRULE"), "EXRULE went with the old rule");
-    assert_eq!(rdates(obj, m.recurrence_rule.as_deref(), false, TimeForm::Utc).len(), 1);
-    // No longer repeating: no RDATEs either.
-    m.recurrence_rule = None;
-    let served = render(&m, &o, Some(obj), "a@x").unwrap();
-    assert!(!served.contains("RRULE") && !served.contains("RDATE"), "{served}");
+    assert!(!served.contains("EXRULE"), "{served}");
+    // An object whose rule was not the row's before: its RDATEs go.
+    let (raw, timing) = with_rule(obj, Some("FREQ=MONTHLY"), m.recurrence_rule.as_deref()).unwrap();
+    assert!(!raw.contains("RDATE") && !timing, "{raw}");
+    // No longer repeating: no rule, no RDATEs.
+    let (raw, timing) = with_rule(obj, Some("FREQ=DAILY;COUNT=3"), None).unwrap();
+    assert!(!raw.contains("RRULE") && !raw.contains("RDATE") && !raw.contains("EXRULE") && !timing, "{raw}");
     assert!(rdates(obj, None, false, TimeForm::Utc).is_empty());
-    let stripped = without_extra_dates(obj).unwrap();
-    assert!(!stripped.contains("RDATE") && !stripped.contains("EXRULE") && stripped.contains("RRULE:FREQ=DAILY;COUNT=3"), "{stripped}");
 }
 
 #[test]

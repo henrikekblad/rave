@@ -218,6 +218,51 @@ fn a_web_change_to_the_repetition_keeps_the_rdates() {
 }
 
 #[test]
+fn rdates_of_a_rule_changed_by_rave_0_29_stay_hidden() {
+    let conn = open_test_db();
+    let id = put(
+        &conn,
+        &object(&vevent("DTSTART:20270301T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=2\r\nRDATE:20270310T090000Z\r\n")),
+    );
+    // Rave 0.29 changed the rule in the row only and the 10th was gone.
+    conn.execute("UPDATE calendar_events SET recurrence_rule = 'FREQ=DAILY;COUNT=3' WHERE id = ?1", [&id]).unwrap();
+    assert_eq!(starts(&conn), ["2027-03-01T09:00:00Z", "2027-03-02T09:00:00Z", "2027-03-03T09:00:00Z"]);
+    let obj = served(&conn, &id);
+    assert!(obj.contains("RRULE:FREQ=DAILY;COUNT=3\r\n") && !obj.contains("RDATE"), "{obj}");
+    // Nor does another change bring it back.
+    let change = UpdateEvent { recurrence_rule: Some("FREQ=DAILY;COUNT=4".into()), ..Default::default() };
+    update_scoped(&conn, &id, &change, Scope::All).unwrap().unwrap();
+    assert_eq!(starts(&conn).len(), 4);
+    assert!(!served(&conn, &id).contains("RDATE"));
+}
+
+#[test]
+fn the_old_part_of_a_split_keeps_its_earlier_rdates() {
+    let conn = open_test_db();
+    let id = put(
+        &conn,
+        &object(&vevent("DTSTART:20270301T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=5\r\nRDATE:20270301T150000Z,20270320T090000Z\r\n")),
+    );
+    let weekly = UpdateEvent { recurrence_rule: Some("FREQ=WEEKLY;COUNT=2".into()), ..Default::default() };
+    update_scoped(&conn, &occurrence_id(&id, "2027-03-03T09:00:00Z"), &weekly, Scope::Following).unwrap().unwrap();
+    let old: Vec<String> = list_events(&conn, "2027-03-01T00:00:00", "2027-03-02T23:59:59").unwrap().into_iter().map(|e| e.start_time).collect();
+    assert_eq!(old, ["2027-03-01T09:00:00Z", "2027-03-01T15:00:00Z", "2027-03-02T09:00:00Z"]);
+    let obj = served(&conn, &id);
+    let rule = obj.lines().find(|l| l.starts_with("RRULE:")).unwrap_or_default();
+    assert!(rule.contains("UNTIL="), "{obj}");
+    assert!(obj.contains("RDATE:20270301T150000Z"), "{obj}");
+    // Ending it from one on keeps them too.
+    let id = put(
+        &conn,
+        &object(&vevent("DTSTART:20270401T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=5\r\nRDATE:20270401T150000Z\r\n")
+            .replace("r@example.com", "s@example.com")),
+    );
+    assert!(delete_scoped(&conn, &occurrence_id(&id, "2027-04-03T09:00:00Z"), Scope::Following).unwrap());
+    assert!(served(&conn, &id).contains("RDATE:20270401T150000Z"));
+    assert_eq!(spans_in(&conn, "2027-04-01T00:00:00", "2027-04-30T00:00:00").len(), 3);
+}
+
+#[test]
 fn rdates_alone_take_a_rule_beside_them() {
     let conn = open_test_db();
     let id = put(&conn, &object(&vevent("DTSTART:20270301T090000Z\r\nDURATION:PT1H\r\nRDATE:20270310T090000Z\r\n")));

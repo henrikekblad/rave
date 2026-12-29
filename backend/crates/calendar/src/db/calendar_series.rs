@@ -397,6 +397,21 @@ fn with_rdates_from(conn: &Connection, master: &CalendarEvent, split: NaiveDateT
     exdates
 }
 
+/// The web changed the rule of series `id` (from `was`): the object a
+/// CalDAV app stored gets the row's rule as well, so the extra dates (RDATE)
+/// it holds stay shown and served with it (`ical_map::rdates` takes them
+/// only while the object's rule is the row's).
+fn rule_into_object(conn: &Connection, id: &str, was: Option<&str>) -> Result<(), DbError> {
+    let (raw, rule): (Option<String>, Option<String>) = conn
+        .query_row("SELECT raw_ical, recurrence_rule FROM calendar_events WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .context("Failed to read the event's object")?;
+    if let Some((raw, timing)) = raw.as_deref().and_then(|r| crate::ical_map::with_rule(r, was, rule.as_deref())) {
+        conn.execute("UPDATE calendar_events SET raw_ical = ?2, raw_timing = ?3 WHERE id = ?1", params![id, raw, timing as i32])
+            .context("Failed to write the event's rule into its object")?;
+    }
+    Ok(())
+}
+
 fn exdates_json(list: &[String]) -> Option<String> {
     (!list.is_empty()).then(|| serde_json::to_string(list).unwrap_or_else(|_| "[]".into()))
 }
@@ -418,6 +433,7 @@ pub fn update_scoped(conn: &Connection, id: &str, data: &UpdateEvent, scope: Sco
         let out = match locate(tx, id)? {
             None => return Ok(None),
             Some(Target::Single) => {
+                let was = get_row(tx, id)?.and_then(|e| e.recurrence_rule);
                 let updated = super::calendar::update_event(tx, id, data)?;
                 // A rule given to a single event: its UNTIL fitted to the start.
                 match updated {
@@ -425,6 +441,7 @@ pub fn update_scoped(conn: &Connection, id: &str, data: &UpdateEvent, scope: Sco
                         let form = parse_stored_time(&e.start_time).map_or(TimeForm::Floating, |(_, f)| f);
                         let rule = localize_until(e.recurrence_rule.as_deref().unwrap_or_default(), form, e.time_zone.as_deref());
                         tx.execute("UPDATE calendar_events SET recurrence_rule = ?2 WHERE id = ?1", params![id, rule])?;
+                        rule_into_object(tx, id, was.as_deref())?;
                         get_row(tx, id)?
                     }
                     other => other,
@@ -548,6 +565,8 @@ fn update_following(
     old.recurrence_rule = Some(old_rule);
     old.exdates = exdates_json(&with_rdates_from(conn, master, split, form, keep));
     write_row(conn, &old)?;
+    // Its RDATEs before the split stay.
+    rule_into_object(conn, &old.id, master.recurrence_rule.as_deref())?;
 
     get_event(conn, &new.id)?.ok_or_else(|| DbError::no_row("New series not found"))
 }
@@ -579,7 +598,6 @@ fn update_all(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Opt
     // A series of RDATEs (kept in the object a CalDAV app stored) stays one
     // while its repetition is not changed here.
     let rdates_kept = !rule_changed && !super::calendar::master_rdates(conn, master).is_empty();
-    let stops = new_rule.as_deref() == Some("");
     match new_rule {
         Some(r) if r.is_empty() => m.recurrence_rule = None,
         Some(r) => m.recurrence_rule = Some(r),
@@ -593,16 +611,10 @@ fn update_all(conn: &Connection, master: &CalendarEvent, rid: &str, changed: Opt
         None
     };
     write_row(conn, &m)?;
-    if stops {
-        // "Does not repeat": the extra dates of the object a CalDAV app
-        // stored go too (a rule given later must not bring them back).
-        let raw: Option<String> = conn
-            .query_row("SELECT raw_ical FROM calendar_events WHERE id = ?1", [&m.id], |r| r.get(0))
-            .context("Failed to read the event's object")?;
-        if let Some(raw) = raw.as_deref().and_then(crate::ical_map::without_extra_dates) {
-            conn.execute("UPDATE calendar_events SET raw_ical = ?2, raw_timing = 0 WHERE id = ?1", params![m.id, raw])
-                .context("Failed to remove the extra dates")?;
-        }
+    if rule_changed {
+        // A new rule keeps the extra dates; "does not repeat" removes them
+        // from the object, so a rule given later does not bring them back.
+        rule_into_object(conn, &m.id, master.recurrence_rule.as_deref())?;
     }
 
     for o in overrides(conn, &master.id)? {
@@ -696,6 +708,7 @@ fn delete_scoped_in(tx: &Connection, id: &str, scope: Scope) -> Result<bool, DbE
                         "UPDATE calendar_events SET recurrence_rule = ?2, exdates = ?3, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?1",
                         params![master.id, old_rule, exdates_json(&keep)],
                     )?;
+                    rule_into_object(tx, &master.id, master.recurrence_rule.as_deref())?;
                     for o in overrides(tx, &master.id)? {
                         if o.recurrence_id.as_deref().and_then(parse_stored_time).is_some_and(|(t, _)| t >= split) {
                             delete_row(tx, &o.id)?;
