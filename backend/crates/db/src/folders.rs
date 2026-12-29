@@ -440,6 +440,12 @@ impl SpecialFolder {
     }
 
     /// Whole names (lower case) the folder goes by on servers without
+    /// special-use ([`crate::folder_kind::emptiable`] goes by them too).
+    pub fn whole_names(self) -> &'static [&'static str] {
+        self.names().0
+    }
+
+    /// Whole names (lower case) the folder goes by on servers without
     /// special-use, and the name used when the account has none of them.
     fn names(self) -> (&'static [&'static str], &'static str) {
         match self {
@@ -457,17 +463,22 @@ impl SpecialFolder {
 /// else one with a common name, else the plain English name (which then
 /// holds nothing). A shared mailbox's folders are never it.
 pub fn special_folder(conn: &Connection, kind: SpecialFolder) -> Result<String, DbError> {
-    let (names, plain) = kind.names();
-    let folders: Vec<(String, String)> = get_all_folders(conn)?
-        .into_iter()
-        .filter(|f| !crate::shared_mailbox_names::is_shared(&f.name))
-        .map(|f| (f.name, f.flags))
-        .collect();
+    let folders: Vec<(String, String)> = get_all_folders(conn)?.into_iter().map(|f| (f.name, f.flags)).collect();
+    Ok(special_folder_in(&folders, kind).unwrap_or_else(|| kind.names().1.to_string()))
+}
+
+/// [`special_folder`] in a folder list (name and flags), without the plain
+/// name: None when the account has no folder for the role. The one rule for
+/// the trash and the spam folder: what Delete and Spam move to and what the
+/// web app is told (`role` in `GET /api/folders`).
+pub fn special_folder_in(folders: &[(String, String)], kind: SpecialFolder) -> Option<String> {
+    let names = kind.names().0;
+    let own = || folders.iter().filter(|(n, _)| !crate::shared_mailbox_names::is_shared(n));
     let flagged = (kind != SpecialFolder::Inbox)
-        .then(|| folders.iter().find(|(_, flags)| flags.split([',', ' ']).any(|f| f.eq_ignore_ascii_case(kind.flag()))))
+        .then(|| own().find(|(_, flags)| flags.split([',', ' ']).any(|f| f.eq_ignore_ascii_case(kind.flag()))))
         .flatten();
-    let named = || names.iter().find_map(|want| folders.iter().find(|(n, _)| n.to_lowercase() == *want));
-    Ok(flagged.or_else(named).map_or_else(|| plain.to_string(), |(n, _)| n.clone()))
+    let named = || names.iter().find_map(|want| own().find(|(n, _)| n.to_lowercase() == *want));
+    flagged.or_else(named).map(|(n, _)| n.clone())
 }
 
 /// `user_meta`: "1" when the user's mail server takes moves into its folder
@@ -651,6 +662,21 @@ mod tests {
             insert_folder_if_new(&plain, name, Some("/"), "").unwrap();
         }
         assert_eq!(trash_folder(&plain), "Deleted Items");
+        // Courier, Cyrus and others put every folder under INBOX.
+        let prefixed = open_test_db();
+        for name in ["INBOX", "INBOX.Trash", "INBOX.Junk"] {
+            insert_folder_if_new(&prefixed, name, Some("."), "").unwrap();
+        }
+        assert_eq!(trash_folder(&prefixed), "INBOX.Trash");
+        assert_eq!(special_folder(&prefixed, SpecialFolder::Spam).unwrap(), "INBOX.Junk");
+    }
+
+    #[test]
+    fn special_folder_in_has_no_plain_fallback() {
+        let list = |items: &[(&str, &str)]| items.iter().map(|(n, f)| (n.to_string(), f.to_string())).collect::<Vec<_>>();
+        assert_eq!(special_folder_in(&list(&[("INBOX", ""), ("Sent", "")]), SpecialFolder::Trash), None);
+        let both = list(&[("Deleted Items", ""), ("Trash", "")]);
+        assert_eq!(special_folder_in(&both, SpecialFolder::Trash).as_deref(), Some("Trash"), "in the order of the names");
     }
 
     #[test]

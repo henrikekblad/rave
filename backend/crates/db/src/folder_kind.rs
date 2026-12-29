@@ -50,21 +50,20 @@ pub enum Emptiable {
     Spam,
 }
 
-/// Whole names (lower case) the trash and the spam folder go by on servers
-/// without special-use, the same as the web app's `emptiableKind`.
-const EMPTIABLE_TRASH_NAMES: &[&str] = &["trash", "[gmail]/trash", "deleted items", "deleted messages"];
-const EMPTIABLE_SPAM_NAMES: &[&str] = &["spam", "junk", "[gmail]/spam", "junk e-mail"];
-
 fn has_flag(flags_csv: &str, flag: &str) -> bool {
     flags_csv.split([',', ' ']).any(|f| f.eq_ignore_ascii_case(flag))
 }
 
-/// Whether `folder` may be emptied, and as which: it carries `\Trash` or
-/// `\Junk`, or else its whole name is one of a few common ones and no folder
-/// in the account's list (`folders`: name and flags) carries that flag. Unlike
-/// [`is_junk_or_trash_name`], a leaf name is not enough (`Work/Trash`), so the
-/// server takes exactly the folders the web app offers to empty.
+/// Whether `folder` may be emptied, and as which: it carries `\\Trash` or
+/// `\\Junk`, or else its whole name is one the trash or the spam folder goes
+/// by ([`crate::folders::SpecialFolder`]'s names: "Deleted Items",
+/// `INBOX.Trash`) and no folder in the account's list (`folders`: name and
+/// flags) carries that flag. Unlike [`is_junk_or_trash_name`], a leaf name is
+/// not enough (`Work/Trash`). Every such name counts, so automatic emptying
+/// sees two candidates (`Spam` and `Junk`) as ambiguous; the web app offers
+/// to empty only the one the server names (`role`), a subset of these.
 pub fn emptiable(folder: &str, folders: &[(String, String)]) -> Option<Emptiable> {
+    use crate::folders::SpecialFolder;
     let flags = folders.iter().find(|(name, _)| name == folder).map_or("", |(_, f)| f.as_str());
     if has_flag(flags, "\\Trash") {
         return Some(Emptiable::Trash);
@@ -73,9 +72,9 @@ pub fn emptiable(folder: &str, folders: &[(String, String)]) -> Option<Emptiable
         return Some(Emptiable::Spam);
     }
     let name = folder.to_lowercase();
-    let (kind, flag) = if EMPTIABLE_TRASH_NAMES.contains(&name.as_str()) {
+    let (kind, flag) = if SpecialFolder::Trash.whole_names().contains(&name.as_str()) {
         (Emptiable::Trash, "\\Trash")
-    } else if EMPTIABLE_SPAM_NAMES.contains(&name.as_str()) {
+    } else if SpecialFolder::Spam.whole_names().contains(&name.as_str()) {
         (Emptiable::Spam, "\\Junk")
     } else {
         return None;
@@ -166,13 +165,18 @@ mod tests {
     #[test]
     fn emptiable_by_flag_or_whole_name() {
         let list = |items: &[(&str, &str)]| items.iter().map(|(n, f)| (n.to_string(), f.to_string())).collect::<Vec<_>>();
-        let plain = list(&[("INBOX", ""), ("Trash", ""), ("Junk", ""), ("Work/Trash", ""), ("firmware.bin", "")]);
+        let plain = list(&[("INBOX", ""), ("Trash", ""), ("junk", ""), ("Work/Trash", ""), ("firmware.bin", "")]);
         assert_eq!(emptiable("Trash", &plain), Some(Emptiable::Trash));
         assert_eq!(emptiable("junk", &plain), Some(Emptiable::Spam));
         assert_eq!(emptiable("[Gmail]/Trash", &plain), Some(Emptiable::Trash));
-        for f in ["INBOX", "Work/Trash", "Clients/Spam", "Projekt/Borttaget", "firmware.bin", "INBOX.Junk"] {
+        for f in ["INBOX", "Work/Trash", "Clients/Spam", "Projekt/Borttaget", "firmware.bin"] {
             assert_eq!(emptiable(f, &plain), None, "{f}");
         }
+        // Every folder under INBOX, no special-use: where Delete and Spam move to.
+        let prefixed = list(&[("INBOX", ""), ("INBOX.Trash", ""), ("INBOX.Spam", "")]);
+        assert_eq!(emptiable("INBOX.Trash", &prefixed), Some(Emptiable::Trash));
+        assert_eq!(emptiable("INBOX.Spam", &prefixed), Some(Emptiable::Spam));
+
         let flagged = list(&[("Trash", ""), ("Gelöscht", "\\HasNoChildren,\\Trash"), ("Spam", "")]);
         assert_eq!(emptiable("Gelöscht", &flagged), Some(Emptiable::Trash));
         assert_eq!(emptiable("Trash", &flagged), None, "a leftover Trash beside the flagged one");
