@@ -35,6 +35,15 @@ configuration:
   editors_url:
     name: Document editors' address
     description: Where the browser reaches port 3104, e.g. http://homeassistant.local:3104 (never Rave's own address).
+  mcp_discovery:
+    name: Home Assistant's MCP integration
+    description: Offer Rave to Home Assistant's Model Context Protocol integration (Settings → Devices & services shows it as discovered), with an agent token for the user below. Off, the token is revoked and the integration removed.
+  mcp_user:
+    name: Rave user for Home Assistant
+    description: Whose mail, calendar and tasks Home Assistant's assistant may read, e.g. alice@example.com. Empty, the administrator. The user must have signed in to Rave once.
+  mcp_scopes:
+    name: What Home Assistant may do
+    description: The agent token's permissions (see Rave's AI agents docs, Scopes). Changing them makes a new token.
   env_vars:
     name: Other settings
     description: Any other Rave setting as a name and value (see Rave's configuration docs), e.g. SMTP_HOST. They win over the options above.

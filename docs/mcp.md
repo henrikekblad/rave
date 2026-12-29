@@ -65,7 +65,8 @@ off by default while it is new (beta): the server's administrator turns it on wi
 only to `localhost` or `127.0.0.1`, for trying it): without one the OAuth endpoints answer 404,
 Settings shows no OAuth, and Rave logs a warning at start. Agent tokens work either way.
 Home Assistant's MCP client asks for a client ID and secret instead of registering itself:
-[Home Assistant](homeassistant.md#raves-mcp-server-and-home-assistants-mcp-client) shows how to get them.
+[Home Assistant](homeassistant.md#with-oauth-at-the-public-address) shows how to get them. Rave as a
+Home Assistant app needs neither: Home Assistant [finds it by itself](homeassistant.md#found-by-itself).
 
 1. In claude.ai: **Settings → Connectors → Add custom connector**. Give it a name and paste the
    MCP endpoint, `https://<your Rave>/api/mcp` (Settings → Apps & access shows it under
@@ -243,6 +244,24 @@ integration turns your Rave calendars into calendar entities: give it Rave's Cal
 [Calendars on your phone](calendar.md#calendars-on-your-phone-caldav)). Your task lists become
 to-do entities the same way, so Home Assistant's own *add milk to the shopping list* puts it in a
 Rave list without an AI (see [Task lists on your phone](tasks.md#task-lists-on-your-phone-caldav)).
+### From the command line
+
+A program that runs beside Rave and sets up its own MCP client (the
+[Home Assistant app](homeassistant.md#found-by-itself) does) can make a token without a browser,
+as Rave's user with Rave's settings:
+
+```bash
+rav-email-server agent-token create --name "Home Assistant" --scopes mail.read,calendar.read [--login alice@example.com] [--replace <old id>]
+rav-email-server agent-token usable <id>    # 0 works, 4 expired, 1 gone (revoked)
+rav-email-server agent-token revoke <id>
+```
+
+`create` prints one JSON line with the token's `id`, `login`, `scope` and the `token` itself
+(only there). Without `--login` the token is the administrator's (the first one in
+`RAVE_ADMINS`, else the one the first-run page made). It exits 3 while there is no administrator
+or the user has not signed in to Rave once, so the caller can try again later. The token is an
+ordinary agent token: listed under Settings → Apps & access, in the user's Activity log, and
+revoked there.
 
 ### The mail login
 

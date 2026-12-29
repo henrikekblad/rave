@@ -28,6 +28,10 @@ Rave's sign-in is its own, separate from Home Assistant's.
   links in mails and the sidebar's button.
 - **OCR**, **Chat** and its bridges, and the **Document editors** are off, to suit small
   machines such as Home Assistant Green; turn them on when you want them.
+- **Home Assistant's MCP integration** (on): Home Assistant finds Rave by itself under
+  *Settings* → *Devices & services* (Discovered), with an agent token that may read the mail,
+  calendar, tasks and contacts of the administrator (or the user you name) once they have signed
+  in to Rave. Revoke it in Rave under Settings → Apps & access.
 - **Other settings**: any of Rave's settings by name, such as `SMTP_HOST` or `RAVE_ADMINS`.
 
 ## Network

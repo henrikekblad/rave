@@ -88,6 +88,9 @@ you opened Home Assistant by, with the port Home Assistant maps to Rave. Turn th
 | Chat bridges | none | WhatsApp, Signal, Telegram, Google Messages, Messenger, Instagram, Slack, LinkedIn, Bluesky, X. Telegram also needs `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` under *Other settings* |
 | Document editors | off | Edit documents in Files ([editing](files.md#editing-beta)). They need an address of their own: turn on port 3104 under *Network*, and set the editors' address and the public address |
 | Document editors' address (`editors_url`) | none | Where the browser reaches port 3104, e.g. `http://homeassistant.local:3104` |
+| Home Assistant's MCP integration (`mcp_discovery`) | on | Offer Rave to Home Assistant's Model Context Protocol integration with an agent token ([below](#found-by-itself)). Off, the token is revoked and the integration removed |
+| Rave user for Home Assistant (`mcp_user`) | the administrator | Whose mail, calendar and tasks the token reads, e.g. `alice@example.com`. That user must have signed in to Rave once |
+| What Home Assistant may do (`mcp_scopes`) | read mail, calendar, tasks, contacts | The token's [scopes](mcp.md#scopes), from a short list that leaves out sending mail, changing files and filters, and the chat. Changing them makes a new token |
 | Other settings (`env_vars`) | none | Any other setting from [configuration](configuration.md) or the [all-in-one image](../deploy/aio/README.md#settings), as a name and a value; they win over the options above. `HOST`, `PORT` and `DATA_DIR` are the app's own and left out |
 
 A change takes effect when the app restarts (Home Assistant offers to restart it).
@@ -141,8 +144,45 @@ mail, Rave's data and the chat back to their users at its next start, and the lo
 Rave has an [MCP server](mcp.md) for AI agents (`/api/mcp`), which Home Assistant's
 [Model Context Protocol](https://www.home-assistant.io/integrations/mcp/) integration can use, so
 that an Assist conversation agent can read your mail, calendar or tasks with the permissions you
-give it. Home Assistant's client signs in with OAuth: it asks for the server's address, and for a
-client ID and secret when the server asks for a sign-in. In Rave:
+give it.
+
+### Found by itself
+
+The app tells Home Assistant about Rave's MCP server (the *Home Assistant's MCP integration*
+option, on by default):
+
+1. Sign in to Rave once as the user Home Assistant should act for: the administrator, unless
+   you name another user under *Rave user for Home Assistant*.
+2. In Home Assistant, *Settings* → *Devices & services* shows **Discovered: Rave** (Model Context
+   Protocol). Click *Add* (or *Configure*) and confirm.
+3. Choose the Rave tools for your conversation agent (its options, *AI tools*).
+
+Behind it, the app makes an agent token for that user with the scopes under *What Home
+Assistant may do* (reading mail, the calendar, tasks and contacts to start with) and hands it to
+Home Assistant through the Supervisor's discovery, with the address Home Assistant reaches the
+app at on the Supervisor's own network (`http://<the app's host name>:3006/api/mcp`, port 3006
+answering only Home Assistant, and only for `/api/mcp`). No OAuth, public address or https is
+needed for it. The token is kept in the app's folder (`/data/home-assistant/`), so a restart
+sends the same one again; if it expires after 90 days unused, the next start makes a new one
+and Home Assistant gets it by itself.
+
+- **Other permissions:** change *What Home Assistant may do* and restart the app: it revokes the
+  old token and hands Home Assistant a new one. Sending mail and the other scopes not in that
+  list can be added to the token in Rave, under Settings → Apps & access, **Edit** (that asks for
+  your password again); the app keeps such a change.
+- **Revoking:** revoke the token named *Home Assistant* in Rave under Settings → Apps & access.
+  At the app's next start Home Assistant's integration is removed as well, and no new token is
+  made until you change the options above or turn the option off and on again. Turning the
+  option off revokes the token and removes the integration at once (at the restart).
+
+The app's log says what it did (`mcp: ...`), and why when it could not, for example while
+nobody has signed in yet (it tries again every minute).
+
+### With OAuth, at the public address
+
+Home Assistant's own *Add integration* → *Model Context Protocol* signs in with OAuth instead: it
+asks for the server's address, and for a client ID and secret when the server asks for a
+sign-in. For Rave outside Home Assistant, or to approve each permission in Rave's page:
 
 1. Rave needs an https address that Home Assistant reaches: set `public_url` to it, and add
    `MCP_OAUTH_ENABLED` = `true` under *Other settings* ([connecting with OAuth](mcp.md#connecting-with-oauth-claudeai-connectors)).

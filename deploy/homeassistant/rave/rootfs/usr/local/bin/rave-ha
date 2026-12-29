@@ -20,6 +20,8 @@
 #   3001   Rave: plain http, or https from nginx with the ssl option (Rave
 #          then listens on 127.0.0.1:3005 behind it)
 #   8099   the ingress page, for the Supervisor's proxy (172.30.32.2) only
+#   3006   Rave's MCP server (/api/mcp only) for Home Assistant, plain http on
+#          the Supervisor's network, with the mcp_discovery option
 #   993    IMAPS, 3104 the document editors: rave-aio's
 set -euo pipefail
 
@@ -35,6 +37,17 @@ RAVE_PORT=3001
 # (rave-aio has 3002, 3010, 3104, 8008, 8080 and 29317-29341).
 RAVE_BEHIND_TLS=3005
 BASE_ENV=(PATH=/usr/local/bin:/usr/bin:/bin "TZ=${TZ:-UTC}" LC_ALL=C.UTF-8 LANG=C.UTF-8)
+# Home Assistant's MCP integration reaches Rave here (see mcp_discovery).
+MCP_PORT=3006
+# Home Assistant runs on the host's network, so it comes from the hassio
+# network's gateway (172.30.32.1, and fd0c:ac1e:2100::1 where the network
+# has IPv6, as on HA OS 18 with Supervisor 2026.12).
+HA_PEERS=(172.30.32.1 fd0c:ac1e:2100::1)
+# The agent token for Home Assistant and the discovery sent with it: root's.
+MCP_STATE=/data/home-assistant/mcp.json
+# The Supervisor's token, kept by start() for mcp_discovery only (never
+# exported: nginx and Rave do not get it).
+SUP_TOKEN=
 
 say() { echo "rave-ha: $*" >&2; }
 fail() {
@@ -150,7 +163,7 @@ tls_files() {
 }
 
 nginx_conf() {
-  local tls=$1 v6=0
+  local tls=$1 mcp=$2 v6=0 peer
   [[ -s /proc/net/if_inet6 ]] && v6=1
   install -d -m 0700 -o "$NGINX_USER" -g "$NGINX_USER" "$RUN/nginx"
   {
@@ -184,6 +197,31 @@ http {
     location / { try_files \$uri \$uri/ =404; }
   }
 EOF
+    if [[ $mcp == 1 ]]; then
+      cat <<EOF
+
+  # Rave's MCP server for Home Assistant, which reaches the app by its name
+  # on the Supervisor's network: plain http to Rave also with the ssl option
+  # (Home Assistant's certificate is not for that name), only /api/mcp, only
+  # for Home Assistant. Each request still needs the agent token.
+  server {
+    listen $MCP_PORT;
+$( ((v6)) && echo "    listen [::]:$MCP_PORT;")
+$(for peer in "${HA_PEERS[@]}"; do echo "    allow $peer;"; done)
+    deny all;
+    client_max_body_size 1m;
+    location = /api/mcp {
+      proxy_pass http://127.0.0.1:$PORT;
+      proxy_http_version 1.1;
+      proxy_set_header Host \$http_host;
+      proxy_set_header X-Real-IP \$remote_addr;
+      proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+      proxy_read_timeout 5m;
+    }
+    location / { return 404; }
+  }
+EOF
+    fi
     if [[ $tls == 1 ]]; then
       cat <<EOF
 
@@ -226,6 +264,155 @@ run_nginx() {
     --inh-caps=-all --bounding-set=-all -- /usr/sbin/nginx -e stderr -c "$RUN/nginx.conf" -g 'daemon off;'
 }
 
+# --- Home Assistant's MCP integration -------------------------------------------
+#
+# With mcp_discovery on, Home Assistant's Model Context Protocol integration
+# is told through the Supervisor's discovery (service mcp, config {url,
+# token}: homeassistant/components/mcp/config_flow.py, async_step_hassio)
+# where Rave's MCP server is, with an agent token made for it, so Settings →
+# Devices & services shows Rave as discovered and Configure is all it takes.
+# The token is an ordinary agent token of the user (mcp_user, else the
+# administrator), listed in Rave under Settings → Apps & access. It is kept
+# in MCP_STATE, so a restart sends the same one again, and made anew when
+# mcp_user or mcp_scopes change, or when it expired unused. One revoked in
+# Rave stays revoked: the discovery is withdrawn (Home Assistant then removes
+# the integration) until the options change or mcp_discovery goes off and on.
+# Off, the token is revoked and the discovery withdrawn.
+
+# supervisor <method> <path> [curl options]: the Supervisor's API with the
+# app's token (from a file descriptor, never on a command line); the answer
+# on stdout.
+supervisor() {
+  local method=$1 path=$2
+  shift 2
+  curl -fsS -m 10 -X "$method" -H @<(printf 'Authorization: Bearer %s\n' "$SUP_TOKEN") "$@" "http://supervisor$path"
+}
+
+# rave_cli <args>: Rave's command line (here agent-token, auth/
+# agent_token_cli.rs) as Rave's user, with the settings rave-aio gives Rave
+# that it reads.
+rave_cli() {
+  local wiring=()
+  [[ -n ${IMAP_HOST:-} ]] || wiring=(IMAP_HOST=127.0.0.1 IMAP_PORT=143 TLS_ENABLED=false LOGIN_CASE=lower)
+  (cd /app && env DATA_DIR=/data/rave HOME=/data/rave "FILES_ENABLED=${FILES_ENABLED:-true}" "${wiring[@]}" \
+    setpriv --reuid=rave --regid=rave --init-groups --no-new-privs --inh-caps=-all --bounding-set=-all \
+    -- /app/rav-email-server "$@")
+}
+
+# state <key>: a value from MCP_STATE (empty when unset or no file).
+state() {
+  [[ -f $MCP_STATE ]] || return 0
+  KEY=$1 yq -p json -o yaml '.[strenv(KEY)] | select(. != null)' "$MCP_STATE"
+}
+
+# save_state <id> <token> <options> <uuid> <revoked>
+save_state() {
+  install -d -m 0700 -o root -g root "$(dirname "$MCP_STATE")"
+  (
+    umask 077
+    ID_=$1 TOKEN_=$2 OPTIONS_=$3 UUID_=$4 REVOKED_=$5 yq -n -o json \
+      '.id = strenv(ID_) | .token = strenv(TOKEN_) | .options = strenv(OPTIONS_) | .uuid = strenv(UUID_) | .revoked = (strenv(REVOKED_) == "true")' \
+      >"$MCP_STATE.tmp"
+    mv -f "$MCP_STATE.tmp" "$MCP_STATE"
+  )
+}
+
+# Withdraw the discovery sent before (Home Assistant removes the integration
+# it made from it).
+withdraw() {
+  local uuid
+  uuid=$(state uuid)
+  [[ -n $uuid ]] || return 0
+  supervisor DELETE "/discovery/$uuid" >/dev/null 2>&1 || true
+}
+
+# Rave answers its health check (it made its database and is serving).
+wait_for_rave() {
+  local i
+  for ((i = 0; i < 600; i++)); do
+    curl -fsS -m 4 -o /dev/null "http://127.0.0.1:$PORT/api/health" 2>/dev/null && return 0
+    sleep 2
+  done
+  return 1
+}
+
+mcp_discovery() {
+  local wanted id token uuid out rc host url told=''
+  [[ -n $SUP_TOKEN ]] || {
+    say "mcp: no Supervisor token, so Home Assistant cannot be told about Rave"
+    return 0
+  }
+  wait_for_rave || {
+    say "mcp: Rave did not answer within 20 minutes; Home Assistant is not told about it"
+    return 0
+  }
+  if ! on mcp_discovery; then
+    [[ -f $MCP_STATE ]] || return 0
+    id=$(state id)
+    [[ -z $id ]] || rave_cli agent-token revoke "$id" || true
+    withdraw
+    rm -f "$MCP_STATE"
+    say "mcp: off; Home Assistant's token revoked and its integration removed"
+    return 0
+  fi
+  # What the token is made for: a change makes a new one.
+  wanted="user=$(opt mcp_user);scopes=$(opt mcp_scopes | tr ',' '\n' | sort | paste -sd, -)"
+  id=$(state id)
+  token=$(state token)
+  if [[ -n $id && $(state options) == "$wanted" ]]; then
+    [[ $(state revoked) != true ]] || return 0
+    rc=0
+    rave_cli agent-token usable "$id" 2>/dev/null || rc=$?
+    case $rc in
+      0) ;;
+      4) token='' ;;
+      *)
+        say "mcp: Home Assistant's token was revoked in Rave; its integration is removed (turn mcp_discovery off and on for a new one)"
+        withdraw
+        save_state "$id" "" "$wanted" "" true
+        return 0
+        ;;
+    esac
+  else
+    token=''
+  fi
+  if [[ -z $token ]]; then
+    local args=(agent-token create --name "Home Assistant" --scopes "$(opt mcp_scopes)")
+    [[ -z $(opt mcp_user) ]] || args+=(--login "$(opt mcp_user)")
+    [[ -z $id ]] || args+=(--replace "$id")
+    while :; do
+      rc=0
+      out=$(rave_cli "${args[@]}" 2>"$RUN/mcp-err") || rc=$?
+      ((rc == 3)) || break
+      # No administrator yet, or the user has not signed in: try again.
+      [[ -n $told ]] || say "mcp: $(sed 's/^agent-token: //' "$RUN/mcp-err"); trying again every minute"
+      told=1
+      sleep 60
+    done
+    if ((rc != 0)); then
+      say "mcp: no token for Home Assistant: $(sed 's/^agent-token: //' "$RUN/mcp-err")"
+      return 0
+    fi
+    id=$(yq -p json -o yaml '.id' <<<"$out")
+    token=$(yq -p json -o yaml '.token' <<<"$out")
+    say "mcp: agent token $id for $(yq -p json -o yaml '.login' <<<"$out") made for Home Assistant ($(yq -p json -o yaml '.scope' <<<"$out"))"
+    # Saved before it is sent, so a failed send keeps it for the next start.
+    save_state "$id" "$token" "$wanted" "$(state uuid)" false
+  fi
+  # The app's name on the Supervisor's network (its slug, _ as -).
+  host=$(supervisor GET /addons/self/info 2>/dev/null | yq -p json -o yaml '.data.hostname | select(. != null)' 2>/dev/null || true)
+  [[ -n $host ]] || host=$(cat /proc/sys/kernel/hostname)
+  url="http://$host:$MCP_PORT/api/mcp"
+  out=$(URL_=$url TOKEN_=$token yq -n -o json -I 0 '.service = "mcp" | .config.url = strenv(URL_) | .config.token = strenv(TOKEN_)' |
+    supervisor POST /discovery -H 'Content-Type: application/json' --data-binary @- 2>&1) || {
+    say "mcp: the Supervisor refused the discovery: $out"
+    return 0
+  }
+  uuid=$(yq -p json -o yaml '.data.uuid | select(. != null)' <<<"$out" 2>/dev/null || true)
+  save_state "$id" "$token" "$wanted" "$uuid" false
+  say "mcp: Home Assistant is told about Rave's MCP server at $url (Settings → Devices & services)"
+}
+
 # Home Assistant's backups leave the mail search index out (config.yaml,
 # backup_exclude), so after a restore a user's folder has its database but no
 # index. Rave would start an empty one; the marker it keeps for an
@@ -258,10 +445,12 @@ restored_mail() {
 
 AIO_PID=
 NGINX_PID=
+MCP_PID=
 STOPPING=
 
 on_signal() {
   STOPPING=1
+  [[ -z $MCP_PID ]] || kill -TERM "$MCP_PID" 2>/dev/null || true
   [[ -z $AIO_PID ]] || kill -TERM "$AIO_PID" 2>/dev/null || true
   [[ -z $AIO_PID ]] || wait "$AIO_PID" 2>/dev/null || true
   [[ -z $NGINX_PID ]] || kill -TERM "$NGINX_PID" 2>/dev/null || true
@@ -272,8 +461,9 @@ on_signal() {
 start() {
   [[ -f $OPTIONS ]] || fail "$OPTIONS is missing (the Supervisor writes the app's options there)"
   install -d -m 0755 -o root -g root "$RUN"
-  local tls=0
+  local tls=0 mcp=0
   on ssl && tls=1
+  on mcp_discovery && mcp=1
   apply_options
   if ((tls)); then
     tls_files
@@ -287,10 +477,12 @@ start() {
   fi
   echo "$PORT" >"$RUN/rave-port"
   ingress_page
-  nginx_conf "$tls"
+  nginx_conf "$tls" "$mcp"
   [[ ! -d /data/rave ]] || mark_restored_indexes
   [[ ! -d /data/mail ]] || restored_mail
-  # Neither nginx nor Rave gets the Supervisor's token.
+  # Neither nginx nor Rave gets the Supervisor's token; mcp_discovery keeps
+  # it in a variable of its own (not exported).
+  SUP_TOKEN=${SUPERVISOR_TOKEN:-${HASSIO_TOKEN:-}}
   unset SUPERVISOR_TOKEN HASSIO_TOKEN
 
   trap on_signal TERM INT
@@ -298,6 +490,9 @@ start() {
   NGINX_PID=$!
   /usr/local/bin/rave-aio start &
   AIO_PID=$!
+  mcp_discovery &
+  MCP_PID=$!
+  SUP_TOKEN=
   local rc=0
   wait -n "$AIO_PID" "$NGINX_PID" || rc=$?
   [[ -z $STOPPING ]] || exit 0

@@ -32,6 +32,12 @@ panel_title: Rave
 panel_admin: false
 # The page asks the Supervisor which host port Rave's port is mapped to.
 hassio_api: true
+# Home Assistant's MCP integration is told where Rave's MCP server is, with
+# an agent token for it (rave-ha, mcp_discovery). Sending it needs only the
+# app's own Supervisor token: /discovery is open to every app that lists
+# the service here.
+discovery:
+  - mcp
 
 ports:
   3001/tcp: 3011
@@ -66,6 +72,12 @@ options:
   chat: false
   chat_bridges: []
   document_editors: false
+  mcp_discovery: true
+  mcp_scopes:
+    - mail.read
+    - calendar.read
+    - tasks.read
+    - contacts.read
   env_vars: []
 schema:
   ssl: bool
@@ -81,6 +93,13 @@ schema:
     - list(whatsapp|signal|telegram|gmessages|facebook|instagram|slack|linkedin|bluesky|twitter)
   document_editors: bool
   editors_url: url?
+  mcp_discovery: bool
+  mcp_user: str?
+  # Sending mail, changing files or filters and the chat are left to
+  # Settings → Apps & access in Rave, where giving them asks for the
+  # password again.
+  mcp_scopes:
+    - list(mail.read|mail.draft|mail.organize|calendar.read|calendar.write|tasks.read|tasks.write|contacts.read|contacts.write|settings.read|files.read|notes.read)
   env_vars:
     - name: match(^[A-Z][A-Z0-9_]*$)
       value: str
