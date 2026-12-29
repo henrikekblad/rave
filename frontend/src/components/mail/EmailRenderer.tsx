@@ -252,6 +252,14 @@ export function EmailRenderer({
         // The search terms, in the message's text nodes (no HTML is parsed).
         markSearchTerms(body, searchPatternRef.current);
 
+        // A press in the message closes the popovers and menus around it
+        // (sender check, blocked trackers): presses in the frame never reach
+        // this window, so their outside-press check only saw the header.
+        doc!.addEventListener("pointerdown", () => {
+          const Press = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+          iframe.dispatchEvent(new Press("pointerdown", { bubbles: true }));
+        });
+
         // A click on a picture (not a link, not an icon or a tracking pixel)
         // opens it large and zoomable. The first tap of a double tap does
         // not: that zooms the mail (mailZoomFrame).

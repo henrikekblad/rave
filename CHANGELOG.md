@@ -12,6 +12,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **The sender check and blocked trackers popups close when you click in the message**, not only when you click the header. Menus open beside the message do too.
 - **Turning off a Google calendar with *Keep the events* a second time** updates the calendar kept the first time instead of making a second copy. Events you added to it stay. See [Other accounts](docs/other-accounts.md#google-tasks-contacts-and-drive). ([#189](https://github.com/henrikekblad/rave/issues/189))
 - **Read in Gmail's app right after it arrived now shows as read in Rave.** If Rave hadn't cached the new message yet, the change was skipped and never asked for again.
 - **A source's spam folder with a non-English name is fetched.** *Also fetch its spam folder* now finds a folder such as *Skräppost* or *Спам* when the other server does not mark its spam folder, and the trash folders offered for cleanup go by the same names as the import. See [Other accounts](docs/other-accounts.md#adding-an-account).
