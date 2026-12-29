@@ -368,8 +368,8 @@ rules](#home-assistant-and-filter-rules).
 
 Home Assistant cannot check the signature (see [Checking the signature](#checking-the-signature)):
 use a long random webhook id, `local_only: true`, and let the server reach it with
-`WEBHOOK_ALLOWED_PRIVATE_HOSTS=homeassistant.internal:8123`. In Rave, the hook's address is
-`http://homeassistant.internal:8123/api/webhook/<the id>`, with the task events you want.
+`WEBHOOK_ALLOWED_PRIVATE_HOSTS=homeassistant.local:8123`. In Rave, the hook's address is
+`http://homeassistant.local:8123/api/webhook/<the id>`, with the task events you want.
 
 Tell your phone when someone else gives you a card on a shared board:
 
@@ -578,6 +578,6 @@ Do the real work after answering, or in the background.
 | Setting | Default | |
 |---------|---------|---|
 | `WEBHOOKS_ENABLED` | `true` | `false` turns webhooks off for everyone (the tab disappears, nothing is sent). Always off with `DEMO_MODE`. |
-| `WEBHOOK_ALLOWED_PRIVATE_HOSTS` | empty | Private hosts hooks may reach, e.g. `homeassistant.internal:8123, 192.168.1.0/24`. |
+| `WEBHOOK_ALLOWED_PRIVATE_HOSTS` | empty | Private hosts hooks may reach, e.g. `homeassistant.local:8123, 192.168.1.0/24`. |
 
 See [configuration](configuration.md).

@@ -27,7 +27,7 @@ name, the sender, the subject and the date, never the mail's text or attachments
 
 Rave sends webhooks to an address on your own network only when its administrator lists it in
 `WEBHOOK_ALLOWED_PRIVATE_HOSTS` ([Configuration](../../../docs/configuration.md)), e.g.
-`homeassistant.internal:8123` or `192.168.1.0/24`. The automations accept the webhook only from your
+`homeassistant.local:8123` or `192.168.1.0/24`. The automations accept the webhook only from your
 own network (`local_only`), and Home Assistant does not check Rave's signature, so keep the id
 secret.
 
