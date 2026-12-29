@@ -557,7 +557,12 @@ round at the phone's next sync.
   reminders and as busy time. Changing the repetition in Rave's form keeps those dates (*Does not
   repeat* removes them), and *This and following events* takes the later ones into the new series.
   Dates that a change of the repetition in Rave 0.29 or earlier hid stay hidden.
-- Only events: tasks (VTODO) are not offered. Contacts sync with the same kind of app password
+- **Task lists**: your [task lists](tasks.md#task-lists-on-your-phone-caldav) of Rave's own and
+  your shared boards are offered next to the calendars as to-do lists (VTODO), for apps with
+  to-dos: Thunderbird, Apple Reminders, DAVx⁵ with Tasks.org or jtx Board, and Home Assistant's
+  CalDAV integration (a to-do list there, so its *add milk to the shopping list* works with a Rave
+  list). Tasks added, changed, completed or deleted there are in Rave at once.
+- Contacts sync with the same kind of app password
   (switch on *Contacts* too): see [Contacts on your phone](contacts.md#contacts-on-your-phone-carddav).
 - **Free/busy**: apps can ask when one of your calendars, or one shared with you, is busy (the
   CalDAV *free-busy-query*). When you add guests on an iPhone or Mac, Calendar shows their
@@ -593,7 +598,8 @@ round at the phone's next sync.
   last one; an app that asks for a whole calendar with its events in one sync gets it in parts.
 
 **Home Assistant**: its CalDAV integration signs in the same way (the address, your login and an
-app password) and turns your calendars into calendar entities. To let its voice assistant use Rave
+app password) and turns your calendars into calendar entities and your task lists into to-do
+lists. To let its voice assistant use Rave
 too, see [Home Assistant](mcp.md#home-assistant) in AI agents; Settings → Apps & access has a
 Home Assistant section with both addresses.
 

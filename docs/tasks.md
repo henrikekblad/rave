@@ -129,6 +129,32 @@ and `milestone:name` (`none`, or `open` for any open milestone; a name with spac
 Done tasks that match are shown unfolded. The search in the lists column still searches all
 lists.
 
+## Task lists on your phone (CalDAV)
+
+Rave's [CalDAV server](calendar.md#calendars-on-your-phone-caldav) offers your task lists too, with
+the same app password as your calendars: each list of Rave's own and each shared board is a to-do
+list (a VTODO collection) next to the calendars, in Thunderbird, Apple Reminders, DAVx⁵ with
+Tasks.org or jtx Board, and Home Assistant's CalDAV integration (a to-do entity there, so Home
+Assistant's *add milk to the shopping list* puts it in your Rave list without an AI). Changes go
+both ways: what you add, change, complete or delete in the app is in Rave at once, as if you had
+done it in Rave (webhooks, labels, a shared board's room), and Rave's changes reach the app at its
+next sync.
+
+- **Lists of Rave's own**: everything the app writes in a task is kept as it wrote it (alarms,
+  categories, its own properties), also when you change the task in Rave. Categories named as the
+  board's labels are those labels, subtasks are `RELATED-TO` links, as in synced lists. An app that
+  drops properties it does not know keeps the link to the mail a task was made from and its board
+  column anyway. Renaming or recolouring the list in the app changes it in Rave.
+- **Shared boards**: the app changes what a card holds (title, notes, due date, priority, status,
+  which moves it to the status's column) and your reminder; other properties are not kept, and a
+  task made in the app gets a UID of its own. A board where you are a viewer is read-only in the app.
+- **Not offered**: CalDAV task lists (the app can reach their own server) and Google Tasks lists
+  (they hold only a title, notes, a due date and subtasks).
+- A list is made and deleted in Rave, not in the app (a list made in Apple Reminders is refused).
+  Moving a task to another list in the app makes it a new task there.
+- The limits are a list's (20 000 tasks) and 50 MB of objects per list from apps; an object is at
+  most 512 kB.
+
 ## Both ways
 
 Changes made in Rave are written to the server at once; changes made elsewhere come in with the

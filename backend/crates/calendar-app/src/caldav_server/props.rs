@@ -18,6 +18,8 @@ pub(super) enum Kind<'a> {
     Principal,
     Home,
     Coll(&'a Coll),
+    /// A task list (`super::tasks`).
+    Tasks(&'a super::tasks::TaskColl),
     Box(SchedBox),
     Resource { etag: &'a str, data: Option<&'a str> },
 }
@@ -47,7 +49,7 @@ impl Ctx {
             Kind::Box(SchedBox::Inbox) => vec![d("resourcetype"), d("owner"), d("current-user-principal"), d("current-user-privilege-set"), d("sync-token"), xml::name(CS, "getctag")],
             Kind::Box(SchedBox::Outbox) => vec![d("resourcetype"), d("owner"), d("current-user-principal"), d("current-user-privilege-set")],
             Kind::Home => vec![d("resourcetype"), d("displayname"), d("owner"), d("current-user-principal"), d("current-user-privilege-set")],
-            Kind::Coll(_) => vec![
+            Kind::Coll(_) | Kind::Tasks(_) => vec![
                 d("resourcetype"),
                 d("displayname"),
                 d("owner"),
@@ -78,7 +80,7 @@ impl Ctx {
             ("DAV:", "current-user-principal", _) => p(Self::href_el(&me), "D:current-user-principal"),
             ("DAV:", "resourcetype", Kind::Principal) => Some("<D:resourcetype><D:collection/><D:principal/></D:resourcetype>".into()),
             ("DAV:", "resourcetype", Kind::Home) => Some("<D:resourcetype><D:collection/></D:resourcetype>".into()),
-            ("DAV:", "resourcetype", Kind::Coll(_)) => Some("<D:resourcetype><D:collection/><C:calendar/></D:resourcetype>".into()),
+            ("DAV:", "resourcetype", Kind::Coll(_) | Kind::Tasks(_)) => Some("<D:resourcetype><D:collection/><C:calendar/></D:resourcetype>".into()),
             ("DAV:", "resourcetype", Kind::Resource { .. }) => Some("<D:resourcetype/>".into()),
             ("DAV:", "resourcetype", Kind::Box(SchedBox::Inbox)) => Some("<D:resourcetype><D:collection/><C:schedule-inbox/></D:resourcetype>".into()),
             ("DAV:", "resourcetype", Kind::Box(SchedBox::Outbox)) => Some("<D:resourcetype><D:collection/><C:schedule-outbox/></D:resourcetype>".into()),
@@ -95,8 +97,9 @@ impl Ctx {
             (CALDAV, "schedule-outbox-URL", Kind::Principal) => p(Self::href_el(&self.box_href(SchedBox::Outbox)), "C:schedule-outbox-URL"),
             ("DAV:", "displayname", Kind::Principal | Kind::Home) => p(escape(&self.login), "D:displayname"),
             ("DAV:", "displayname", Kind::Coll(c)) => p(escape(&ical_map::xml_clean(&c.display)), "D:displayname"),
+            ("DAV:", "displayname", Kind::Tasks(t)) => p(escape(&ical_map::xml_clean(&t.list.name)), "D:displayname"),
             ("DAV:", "principal-URL", Kind::Principal) => p(Self::href_el(&me), "D:principal-URL"),
-            ("DAV:", "owner", Kind::Principal | Kind::Home) => p(Self::href_el(&me), "D:owner"),
+            ("DAV:", "owner", Kind::Principal | Kind::Home | Kind::Tasks(_)) => p(Self::href_el(&me), "D:owner"),
             ("DAV:", "owner", Kind::Coll(c)) => p(Self::href_el(&principal_href(&self.base, &c.owner_login)), "D:owner"),
             ("DAV:", "current-user-privilege-set", Kind::Home) => {
                 p(format!("{PRIV_READ}<D:privilege><D:bind/></D:privilege>"), "D:current-user-privilege-set")
@@ -104,6 +107,16 @@ impl Ctx {
             ("DAV:", "current-user-privilege-set", Kind::Coll(c)) => {
                 p(if c.writable() { format!("{PRIV_READ}{PRIV_FREEBUSY}{PRIV_WRITE}") } else { format!("{PRIV_READ}{PRIV_FREEBUSY}") }, "D:current-user-privilege-set")
             }
+            ("DAV:", "current-user-privilege-set", Kind::Tasks(t)) => {
+                p(if t.list.can_write { format!("{PRIV_READ}{PRIV_WRITE}") } else { PRIV_READ.to_string() }, "D:current-user-privilege-set")
+            }
+            ("DAV:", "supported-report-set", Kind::Tasks(_)) => p(
+                ["<C:calendar-multiget/>", "<C:calendar-query/>", "<D:sync-collection/>"]
+                    .iter()
+                    .map(|r| format!("<D:supported-report><D:report>{r}</D:report></D:supported-report>"))
+                    .collect(),
+                "D:supported-report-set",
+            ),
             ("DAV:", "supported-report-set", Kind::Coll(_)) => p(
                 ["<C:calendar-multiget/>", "<C:calendar-query/>", "<C:free-busy-query/>", "<D:sync-collection/>"]
                     .iter()
@@ -112,6 +125,7 @@ impl Ctx {
                 "D:supported-report-set",
             ),
             ("DAV:", "sync-token", Kind::Coll(c)) => p(escape(&c.sync_token()), "D:sync-token"),
+            ("DAV:", "sync-token", Kind::Tasks(t)) => p(escape(&t.sync_token()), "D:sync-token"),
             ("DAV:", "getetag", Kind::Resource { etag, .. }) => p(format!("\"{}\"", escape(etag)), "D:getetag"),
             ("DAV:", "getcontenttype", Kind::Resource { .. }) => p(ical_map::CONTENT_TYPE.into(), "D:getcontenttype"),
             (CALDAV, "calendar-home-set", Kind::Principal) => p(Self::href_el(&self.home()), "C:calendar-home-set"),
@@ -123,15 +137,19 @@ impl Ctx {
             }
             (CALDAV, "calendar-user-type", Kind::Principal) => p("INDIVIDUAL".into(), "C:calendar-user-type"),
             (CALDAV, "supported-calendar-component-set", Kind::Coll(_)) => p("<C:comp name=\"VEVENT\"/>".into(), "C:supported-calendar-component-set"),
-            (CALDAV, "supported-calendar-data", Kind::Coll(_)) => {
+            (CALDAV, "supported-calendar-component-set", Kind::Tasks(_)) => p("<C:comp name=\"VTODO\"/>".into(), "C:supported-calendar-component-set"),
+            (CALDAV, "supported-calendar-data", Kind::Coll(_) | Kind::Tasks(_)) => {
                 p("<C:calendar-data content-type=\"text/calendar\" version=\"2.0\"/>".into(), "C:supported-calendar-data")
             }
-            (CALDAV, "max-resource-size", Kind::Coll(_)) => p(ical_map::MAX_OBJECT_BYTES.to_string(), "C:max-resource-size"),
+            (CALDAV, "max-resource-size", Kind::Coll(_) | Kind::Tasks(_)) => p(ical_map::MAX_OBJECT_BYTES.to_string(), "C:max-resource-size"),
             // Objects stored before control characters were kept out, and text from the web, as XML allows.
             (CALDAV, "calendar-data", Kind::Resource { data: Some(d), .. }) => p(escape(&ical_map::xml_clean(d)), "C:calendar-data"),
             (CS, "getctag", Kind::Coll(c)) => p(c.ctag.max(c.pruned).to_string(), "CS:getctag"),
+            (CS, "getctag", Kind::Tasks(t)) => p(t.top().to_string(), "CS:getctag"),
             (APPLE, "calendar-color", Kind::Coll(c)) => p(hex_color(&c.color), "A:calendar-color"),
             (APPLE, "calendar-order", Kind::Coll(c)) => p(c.order.to_string(), "A:calendar-order"),
+            (APPLE, "calendar-color", Kind::Tasks(t)) => p(hex_color(&t.list.color), "A:calendar-color"),
+            (APPLE, "calendar-order", Kind::Tasks(t)) => p(t.order.to_string(), "A:calendar-order"),
             _ => None,
         }
     }

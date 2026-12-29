@@ -1,9 +1,9 @@
 //! Rave as a CalDAV server (#15) for phones and desktop calendar apps
 //! (DAVx⁵, iOS/macOS Calendar, Thunderbird): the user's own calendars and
-//! those shared with them, two-way. VEVENT only (no tasks; contacts are
-//! the server's CardDAV server's (`carddav_server`), which shares the
-//! principal: it gets an `addressbook-home-set` when the app password
-//! reaches contacts too).
+//! those shared with them, two-way, and their task lists as VTODO
+//! collections (`tasks`, #319). Contacts are the server's CardDAV
+//! server's (`carddav_server`), which shares the principal: it gets an
+//! `addressbook-home-set` when the app password reaches contacts too.
 //!
 //! ```text
 //! /.well-known/caldav                    301 -> {base}/dav/
@@ -15,7 +15,9 @@
 //!                                        user (hidden; free-busy-query only)
 //! /dav/calendars/{login}/inbox/, outbox/ scheduling inbox (always empty) and
 //!                                        outbox (POST a VFREEBUSY request)
+//! /dav/calendars/{login}/tasks~{list}/   a task list (Rave's own, a shared board)
 //! /dav/calendars/{login}/{coll}/{name}   one event (master + changed occurrences)
+//!                                        or task
 //! ```
 //!
 //! - **Auth**: HTTP Basic, the login and an app password with
@@ -66,6 +68,7 @@ mod freebusy;
 mod objects;
 mod props;
 mod report;
+mod tasks;
 
 use std::collections::HashMap;
 
@@ -469,6 +472,14 @@ pub async fn handle(services: Services, token: VerifiedToken, req: Request) -> R
     };
     let result = match (method.as_str(), &target) {
         ("POST", Target::Coll(c)) if c == OUTBOX => ctx.outbox_post(req).await,
+        ("PROPFIND", Target::Coll(c) | Target::Resource(c, _)) if tasks::is_tasks(c) => ctx.tasks_propfind(&target, req).await,
+        ("PROPPATCH", Target::Coll(c)) if tasks::is_tasks(c) => ctx.tasks_proppatch(c, req).await,
+        ("REPORT", Target::Coll(c)) if tasks::is_tasks(c) => ctx.tasks_report(c, req).await,
+        ("GET" | "HEAD", Target::Resource(c, n)) if tasks::is_tasks(c) => ctx.tasks_get(c, n, method == "HEAD").await,
+        ("PUT", Target::Resource(c, n)) if tasks::is_tasks(c) => ctx.tasks_put(c, n, req).await,
+        ("DELETE", Target::Resource(c, n)) if tasks::is_tasks(c) => ctx.tasks_delete(c, n, req.headers()).await,
+        // A task list is removed in Rave, never by a phone's sync.
+        ("DELETE", Target::Coll(c)) if tasks::is_tasks(c) => Err(Fail::new(StatusCode::FORBIDDEN)),
         ("PROPFIND", Target::Coll(c)) if sched_box(c).is_some() => ctx.propfind_box(sched_box(c).unwrap_or(SchedBox::Inbox), req).await,
         ("REPORT", Target::Coll(c)) if sched_box(c).is_some() => ctx.report_box(c).await,
         ("PROPFIND", _) => ctx.propfind(&target, req).await,
@@ -571,6 +582,9 @@ impl Ctx {
                 if d == Depth::One {
                     for c in self.collections().await? {
                         responses.push(self.response(self.coll_href(&c.name), &Kind::Coll(&c), &wanted));
+                    }
+                    for t in self.task_colls().await? {
+                        responses.push(self.response(self.coll_href(&t.name), &Kind::Tasks(&t), &wanted));
                     }
                 }
             }

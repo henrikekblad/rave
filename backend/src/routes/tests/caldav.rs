@@ -698,7 +698,7 @@ async fn calendars_shared_with_the_user_are_read_only_or_writable_by_role() {
     assert!(hrefs(&body).0.contains(&coll), "{body}");
     // (The test users' default calendars come from one template database and
     // share a uid; real ones do not.) Alice's default calendar is not shared.
-    assert_eq!(hrefs(&body).0.len(), 3, "home, bob's own, the share: {body}");
+    assert_eq!(hrefs(&body).0.len(), 4, "home, bob's own, the share, bob's task list: {body}");
     assert!(!body.contains(&fam_uid), "the owner's calendar ids are not shown: {body}");
     assert!(body.contains("Family (alice@example.com)"), "{body}");
     // Read-only: privileges say so, writes are refused.
@@ -1438,3 +1438,7 @@ async fn the_outbox_answers_free_busy_requests_for_logins_that_share_with_the_us
     let (_, _, body) = e.dav(Some(&b), "POST", outbox, &[], &ask).await;
     assert!(schedule_answers(&body)[0].1.starts_with("3.7"), "{body}");
 }
+
+/// Task lists over the same server (#319).
+#[path = "caldav_tasks.rs"]
+mod task_lists;

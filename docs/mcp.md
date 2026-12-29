@@ -169,9 +169,9 @@ Details:
 For **calendars** in Home Assistant, its [CalDAV](https://www.home-assistant.io/integrations/caldav/)
 integration turns your Rave calendars into calendar entities: give it Rave's CalDAV address
 (`https://<your Rave>/dav/`), your login and an app password for calendars (see
-[Calendars on your phone](calendar.md#calendars-on-your-phone-caldav)). Rave's CalDAV server
-offers events only, so task lists do not become to-do entities that way; the assistant reaches
-them through the MCP tools above.
+[Calendars on your phone](calendar.md#calendars-on-your-phone-caldav)). Your task lists become
+to-do entities the same way, so Home Assistant's own *add milk to the shopping list* puts it in a
+Rave list without an AI (see [Task lists on your phone](tasks.md#task-lists-on-your-phone-caldav)).
 
 ### The mail login
 
