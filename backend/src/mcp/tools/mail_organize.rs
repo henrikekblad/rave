@@ -228,7 +228,10 @@ async fn archive(ctx: &ToolCtx, a: UidsArgs) -> Result<ToolOutput, ToolError> {
             }
             theirs
         }
-        None => crate::tag_jobs::find_archive(&personal_folders(ctx).await?).ok_or_else(|| ToolError::from("The user has no archive folder"))?,
+        None => {
+            let all_mail = user_db(ctx, |c| Ok(crate::db::folders::all_mail_takes_moves(c))).await?;
+            crate::tag_jobs::find_archive(&personal_folders(ctx).await?, all_mail).ok_or_else(|| ToolError::from("The user has no archive folder"))?
+        }
     };
     if archive == a.folder {
         return Err("The messages are in the archive already".into());

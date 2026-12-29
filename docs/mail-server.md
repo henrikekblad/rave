@@ -159,4 +159,7 @@ With the `fs` layout (`MAIL_INBOX_DIR`), the namespace also needs
   password (usually an app password). They have no ManageSieve and no NOTIFY, so filters stay
   in Rave and folders other than the open one are checked every 30 seconds. Gmail has no
   archive folder: Archive moves mail to `[Gmail]/All Mail` (found by its `\All` flag, in any
-  language), which only takes away the Inbox label, as Gmail's own Archive does.
+  language), which only takes away the Inbox label, as Gmail's own Archive does. Rave does this
+  on Gmail only (it says so with `X-GM-EXT-1`): elsewhere a folder flagged `\All`, such as one
+  made with Dovecot's virtual plugin, is a search over every folder that takes no mail, so it
+  is never the archive (muting makes an Archive folder instead).

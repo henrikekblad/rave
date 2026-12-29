@@ -117,6 +117,20 @@ pub async fn list_folders(
         let flags: Vec<(String, String)> =
             imap_folders.iter().map(|f| (f.name.clone(), f.attributes.join(","))).collect();
         crate::folder_kind::remember_flags(&session.user_hash, flags.iter().map(|(n, f)| (n.as_str(), f.as_str())));
+        // Whether the folder flagged \All can be the archive: on Gmail only
+        // (a move there drops the Inbox label); Dovecot's virtual \All
+        // refuses mail. Asked only when there is such a folder.
+        let all_mail = if imap_folders.iter().any(|f| f.attributes.iter().any(|a| a.eq_ignore_ascii_case("\\All"))) {
+            match imap_client.capabilities(&creds).await {
+                Ok(caps) => Some(caps.iter().any(|c| c.eq_ignore_ascii_case("X-GM-EXT-1"))),
+                Err(e) => {
+                    tracing::warn!(error = %e, "CAPABILITY failed, keeping what was known of All Mail");
+                    None
+                }
+            }
+        } else {
+            Some(false)
+        };
 
         db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
             // Sync each folder into SQLite cache.
@@ -138,6 +152,9 @@ pub async fn list_folders(
 
             // Touch updated_at on all folders so the cache TTL resets.
             db::folders::touch_all_folders(conn)?;
+            if let Some(takes) = all_mail {
+                db::folders::set_all_mail_takes_moves(conn, takes)?;
+            }
 
             Ok(())
         })

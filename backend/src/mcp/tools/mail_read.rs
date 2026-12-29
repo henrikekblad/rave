@@ -456,9 +456,10 @@ async fn list_folders(ctx: &ToolCtx) -> Result<ToolOutput, ToolError> {
     // The counts come from the cache: mail that arrived without a window
     // open is synced first.
     catch_up(ctx, &arrival_folders(ctx).await).await;
-    let (folders, tags) = user_db(ctx, |c| Ok((db::folders::get_all_folders(c)?, db::tags::list_tags(c)?))).await?;
+    let (folders, tags, all_mail) =
+        user_db(ctx, |c| Ok((db::folders::get_all_folders(c)?, db::tags::list_tags(c)?, db::folders::all_mail_takes_moves(c)))).await?;
     let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
-    let archive = crate::tag_jobs::find_archive(&own);
+    let archive = crate::tag_jobs::find_archive(&own, all_mail);
     let rows: Vec<Value> = folders
         .iter()
         .filter(|f| !f.flags.to_ascii_lowercase().contains("\\noselect"))

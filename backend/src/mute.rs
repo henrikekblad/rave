@@ -115,8 +115,9 @@ pub async fn archive_folder(
     imap_client: &dyn ImapClient,
     db_pool_manager: &db::pool::DbPoolManager,
 ) -> Result<String, String> {
-    let folders = db::pool::with_user_db(db_pool_manager, user_hash, db::folders::get_all_folders).await?;
-    if let Some(a) = crate::tag_jobs::find_archive(&folders) {
+    let (folders, all_mail) =
+        db::pool::with_user_db(db_pool_manager, user_hash, |c| Ok::<_, db::DbError>((db::folders::get_all_folders(c)?, db::folders::all_mail_takes_moves(c)))).await?;
+    if let Some(a) = crate::tag_jobs::find_archive(&folders, all_mail) {
         return Ok(a);
     }
     let name = crate::snooze::new_folder_named(&folders, ARCHIVE);

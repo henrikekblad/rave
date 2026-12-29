@@ -186,7 +186,7 @@ pub fn is_own_folder(folder: &str, flags: &str) -> bool {
 pub fn is_filing_folder(conn: &Connection, folder: &str) -> DbResult<bool> {
     let folders = crate::db::folders::get_all_folders(conn)?;
     let flags = folders.iter().find(|f| f.name == folder).map_or("", |f| f.flags.as_str());
-    let archive = crate::tag_jobs::find_archive(&folders);
+    let archive = crate::tag_jobs::find_archive(&folders, crate::db::folders::all_mail_takes_moves(conn));
     Ok(!crate::tag_jobs::is_special_folder(folder, flags, archive.as_deref()))
 }
 

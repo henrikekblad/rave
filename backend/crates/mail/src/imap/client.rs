@@ -62,6 +62,11 @@ pub trait ImapClient: Send + Sync {
     /// List all folders (mailboxes) on the server.
     async fn list_folders(&self, creds: &ImapCredentials) -> Result<Vec<ImapFolder>, ImapError>;
 
+    /// The server's CAPABILITY list (`X-GM-EXT-1` on Gmail).
+    async fn capabilities(&self, _creds: &ImapCredentials) -> Result<Vec<String>, ImapError> {
+        Ok(Vec::new())
+    }
+
     /// Perform a lightweight `SELECT` on a folder to get its status
     /// (UIDVALIDITY, EXISTS count, UIDNEXT) without fetching any messages.
     async fn folder_status(
@@ -915,6 +920,19 @@ impl ImapClient for RealImapClient {
 
         self.cache.release(creds, session);
         Ok(folders)
+    }
+
+    async fn capabilities(&self, creds: &ImapCredentials) -> Result<Vec<String>, ImapError> {
+        let mut session = self.session(creds).await?;
+        let result = session.capabilities().await.map(|caps| {
+            caps.iter()
+                .filter_map(|c| match c {
+                    async_imap::types::Capability::Atom(a) => Some(a.to_string()),
+                    _ => None,
+                })
+                .collect()
+        });
+        self.finish(creds, session, result)
     }
 
     async fn fetch_headers(

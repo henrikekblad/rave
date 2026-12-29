@@ -172,7 +172,7 @@ fn own_special(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder
     use crate::shared_mailbox::Kind;
     let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
     let name = match kind {
-        Kind::Archive => return Ok(tag_jobs::find_archive(&own)),
+        Kind::Archive => return Ok(tag_jobs::find_archive(&own, db::folders::all_mail_takes_moves(conn))),
         Kind::Trash => db::folders::special_folder(conn, db::folders::SpecialFolder::Trash)?,
         Kind::Junk => db::folders::special_folder(conn, db::folders::SpecialFolder::Spam)?,
         _ => return Ok(None),

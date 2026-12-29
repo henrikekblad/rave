@@ -103,7 +103,7 @@ pub(crate) fn combined_folders(conn: &rusqlite::Connection, folders: &[db::folde
     let own_base = match kind {
         Combined::Sent => Some(db::folders::special_folder(conn, db::folders::SpecialFolder::Sent)?),
         Combined::Drafts => Some(db::folders::special_folder(conn, db::folders::SpecialFolder::Drafts)?),
-        Combined::Archive => crate::tag_jobs::find_archive(&own),
+        Combined::Archive => crate::tag_jobs::find_archive(&own, db::folders::all_mail_takes_moves(conn)),
     };
     let shared_kind = kind.shared_kind();
     let bases: Vec<&db::folders::CachedFolder> = folders

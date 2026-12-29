@@ -182,7 +182,7 @@ pub async fn unmute_conversations(
             }
             ids.sort();
             ids.dedup();
-            let archive = if want_archive { crate::tag_jobs::find_archive(&db::folders::get_all_folders(conn)?) } else { None };
+            let archive = if want_archive { crate::tag_jobs::find_archive(&db::folders::get_all_folders(conn)?, db::folders::all_mail_takes_moves(conn)) } else { None };
             Ok((db::mute::unmute(conn, &ids)?, archive))
         }
     })

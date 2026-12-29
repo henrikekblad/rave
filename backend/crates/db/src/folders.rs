@@ -470,6 +470,30 @@ pub fn special_folder(conn: &Connection, kind: SpecialFolder) -> Result<String, 
     Ok(flagged.or_else(named).map_or_else(|| plain.to_string(), |(n, _)| n.clone()))
 }
 
+/// `user_meta`: "1" when the user's mail server takes moves into its folder
+/// flagged `\All` (Gmail's All Mail), "0" when it has such a folder that
+/// does not (Dovecot's virtual plugin, a search over every folder that
+/// refuses mail). Written when the folder list is read from the server.
+const META_ALL_MAIL_MOVES: &str = "imap_all_mail_moves";
+
+/// Whether the folder flagged `\All` can be an archive: the mail server is
+/// Gmail (X-GM-EXT-1), where a move there only drops the Inbox label. False
+/// until the folder list was read from the server once.
+pub fn all_mail_takes_moves(conn: &Connection) -> bool {
+    conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [META_ALL_MAIL_MOVES], |r| r.get::<_, String>(0))
+        .is_ok_and(|v| v == "1")
+}
+
+/// Record [`all_mail_takes_moves`].
+pub fn set_all_mail_takes_moves(conn: &Connection, takes: bool) -> Result<(), DbError> {
+    conn.execute(
+        "INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)",
+        params![META_ALL_MAIL_MOVES, if takes { "1" } else { "0" }],
+    )
+    .context("Failed to save the mail server's All Mail")?;
+    Ok(())
+}
+
 /// Whether mail in this folder was sent by the user, received, or is junk/trash
 /// (special-use flags from the cached folder list, else the folder's name).
 /// A shared mailbox's mail is neither: its correspondents are not the
@@ -627,5 +651,15 @@ mod tests {
             insert_folder_if_new(&plain, name, Some("/"), "").unwrap();
         }
         assert_eq!(trash_folder(&plain), "Deleted Items");
+    }
+
+    #[test]
+    fn all_mail_takes_moves_only_once_recorded() {
+        let conn = open_test_db();
+        assert!(!all_mail_takes_moves(&conn));
+        set_all_mail_takes_moves(&conn, true).unwrap();
+        assert!(all_mail_takes_moves(&conn));
+        set_all_mail_takes_moves(&conn, false).unwrap();
+        assert!(!all_mail_takes_moves(&conn));
     }
 }

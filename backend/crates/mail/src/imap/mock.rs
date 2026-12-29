@@ -118,6 +118,8 @@ pub struct MockImapClient {
     hanging_bodies: Mutex<Vec<u32>>,
     /// Every `find_uids_by_header_in`.
     pub header_searches: Mutex<u32>,
+    /// What `capabilities` answers (none unless set).
+    capabilities: Mutex<Vec<String>>,
 }
 
 /// A message's INTERNALDATE and the day it was saved in its folder (None:
@@ -186,6 +188,7 @@ impl MockImapClient {
             expire_calls: Mutex::new(Vec::new()),
             hanging_bodies: Mutex::new(Vec::new()),
             header_searches: Mutex::new(0),
+            capabilities: Mutex::new(Vec::new()),
         }
     }
 
@@ -259,6 +262,11 @@ impl MockImapClient {
     /// Whether the server has UIDPLUS (on by default).
     pub fn set_uidplus(&self, on: bool) {
         *self.uidplus.lock().unwrap() = on;
+    }
+
+    /// The server's CAPABILITY list (`X-GM-EXT-1`: Gmail).
+    pub fn set_capabilities(&self, caps: &[&str]) {
+        *self.capabilities.lock().unwrap() = caps.iter().map(|c| c.to_string()).collect();
     }
 
     /// The stateful mailbox as it is now.
@@ -467,6 +475,10 @@ impl ImapClient for MockImapClient {
         self.note_login(creds);
         *self.text_searches.lock().unwrap() += 1;
         Ok(self.search_hits.lock().unwrap().iter().filter(|(f, _)| folders.contains(f)).cloned().collect())
+    }
+
+    async fn capabilities(&self, _creds: &ImapCredentials) -> Result<Vec<String>, ImapError> {
+        Ok(self.capabilities.lock().unwrap().clone())
     }
 
     async fn list_folders(

@@ -284,22 +284,31 @@ fn gmail(all_mail: &str, trash: &str) -> Vec<db::folders::CachedFolder> {
 /// language) is the archive, but only where there is no real one.
 #[test]
 fn gmail_archives_into_all_mail_when_there_is_no_archive() {
-    assert_eq!(find_archive(&gmail("[Gmail]/All Mail", "[Gmail]/Trash")).as_deref(), Some("[Gmail]/All Mail"));
-    assert_eq!(find_archive(&gmail("[Gmail]/Alla mail", "[Gmail]/Papperskorgen")).as_deref(), Some("[Gmail]/Alla mail"));
+    assert_eq!(find_archive(&gmail("[Gmail]/All Mail", "[Gmail]/Trash"), true).as_deref(), Some("[Gmail]/All Mail"));
+    assert_eq!(find_archive(&gmail("[Gmail]/Alla mail", "[Gmail]/Papperskorgen"), true).as_deref(), Some("[Gmail]/Alla mail"));
 
     // A real archive wins: the \Archive flag, the plain name, a common name.
     let mut both = gmail("[Gmail]/All Mail", "[Gmail]/Trash");
     both.push(cached("Saved", "\\Archive"));
-    assert_eq!(find_archive(&both).as_deref(), Some("Saved"));
+    assert_eq!(find_archive(&both, true).as_deref(), Some("Saved"));
     let mut named = gmail("[Gmail]/All Mail", "[Gmail]/Trash");
     named.push(cached("Archives", ""));
-    assert_eq!(find_archive(&named).as_deref(), Some("Archives"));
+    assert_eq!(find_archive(&named, true).as_deref(), Some("Archives"));
     let dovecot = vec![cached("INBOX", ""), cached("Archive", "\\Archive"), cached("Virtual/All", "\\All")];
-    assert_eq!(find_archive(&dovecot).as_deref(), Some("Archive"));
+    assert_eq!(find_archive(&dovecot, false).as_deref(), Some("Archive"));
 
     // Neither: none (a \All that cannot hold mail is not it).
-    assert_eq!(find_archive(&[cached("INBOX", ""), cached("Sent", "\\Sent")]), None);
-    assert_eq!(find_archive(&[cached("INBOX", ""), cached("All", "\\All,\\Noselect")]), None);
+    assert_eq!(find_archive(&[cached("INBOX", ""), cached("Sent", "\\Sent")], true), None);
+    assert_eq!(find_archive(&[cached("INBOX", ""), cached("All", "\\All,\\Noselect")], true), None);
+}
+
+/// A `\All` on a server that is not Gmail (Dovecot's virtual plugin) refuses
+/// moves: no archive there, so muting makes one rather than failing.
+#[test]
+fn a_virtual_all_folder_is_no_archive() {
+    let virtual_all = vec![cached("INBOX", ""), cached("Virtual/All", "\\All")];
+    assert_eq!(find_archive(&virtual_all, false), None);
+    assert_eq!(find_archive(&gmail("[Gmail]/All Mail", "[Gmail]/Trash"), false), None);
 }
 
 #[test]

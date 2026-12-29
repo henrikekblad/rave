@@ -72,10 +72,12 @@ pub async fn mail(
             let archive = match special_folder(&session, &services, &folder, Kind::Archive).await? {
                 Some(f) => f,
                 None => {
-                    let folders = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, db::folders::get_all_folders)
-                        .await
-                        .map_err(AppError::from)?;
-                    crate::tag_jobs::find_archive(&folders).ok_or_else(|| AppError::NotFound("There is no archive folder".to_string()))?
+                    let (folders, all_mail) = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, |c| {
+                        Ok::<_, db::DbError>((db::folders::get_all_folders(c)?, db::folders::all_mail_takes_moves(c)))
+                    })
+                    .await
+                    .map_err(AppError::from)?;
+                    crate::tag_jobs::find_archive(&folders, all_mail).ok_or_else(|| AppError::NotFound("There is no archive folder".to_string()))?
                 }
             };
             if archive == folder {

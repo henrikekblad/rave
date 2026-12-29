@@ -55,7 +55,8 @@ async fn archive_moves_to_the_archive_folder_and_leaves_archived_mail() {
 }
 
 /// Gmail (issue #287): no archive folder, so Archive files the mail in All
-/// Mail (`\All`), which on Gmail only drops the Inbox label.
+/// Mail (`\All`), which on Gmail only drops the Inbox label. Another
+/// server's `\All` (Dovecot's virtual plugin) refuses moves: no archive.
 #[tokio::test]
 async fn on_gmail_archive_moves_to_all_mail() {
     let data_dir = TempDir::new().unwrap();
@@ -64,6 +65,10 @@ async fn on_gmail_archive_moves_to_all_mail() {
     let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
     folder(&conn, "[Gmail]/All Mail", "\\All,\\HasNoChildren");
     folder(&conn, "[Gmail]/Trash", "\\HasNoChildren,\\Trash");
+    let (status, _) = post_json(app.clone(), "/api/push/actions/mail", r#"{"action":"archive","folder":"INBOX","uids":[1]}"#.into(), auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "not known to be Gmail: no archive");
+
+    crate::db::folders::set_all_mail_takes_moves(&conn, true).unwrap();
     let (status, json) = post_json(app.clone(), "/api/push/actions/mail", r#"{"action":"archive","folder":"INBOX","uids":[1]}"#.into(), auth).await;
     assert_eq!(status, StatusCode::OK, "{json}");
     assert_eq!(json["failed_uids"], serde_json::json!([]));

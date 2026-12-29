@@ -617,10 +617,13 @@ async fn restore(ctx: &JobCtx, job_id: &str, tag_id: &str, archive: &str, folder
 
 /// The archive folder: the plain `Archive` first (as the client does), then
 /// the special-use `\Archive`, then other common names; on a mailbox with
-/// none of those, the folder flagged `\All` (Gmail's `[Gmail]/All Mail`, in
-/// any language), where a move only drops the Inbox label, as Gmail's own
-/// Archive does (issue #287).
-pub fn find_archive(folders: &[db::folders::CachedFolder]) -> Option<String> {
+/// none of those, the folder flagged `\All` when the server takes moves
+/// there (`all_mail`: [`db::folders::all_mail_takes_moves`], Gmail's
+/// `[Gmail]/All Mail` in any language, where a move only drops the Inbox
+/// label, as Gmail's own Archive does, issue #287). Another server's `\All`
+/// (Dovecot's virtual plugin) is a search over every folder that refuses
+/// mail, so there the account has no archive and muting makes one.
+pub fn find_archive(folders: &[db::folders::CachedFolder], all_mail: bool) -> Option<String> {
     let has = |f: &db::folders::CachedFolder, flag: &str| f.flags.split([',', ' ']).any(|a| a.eq_ignore_ascii_case(flag));
     if let Some(f) = folders.iter().find(|f| f.name == "Archive") {
         return Some(f.name.clone());
@@ -630,6 +633,9 @@ pub fn find_archive(folders: &[db::folders::CachedFolder]) -> Option<String> {
     }
     if let Some(f) = folders.iter().find(|f| matches!(f.name.to_lowercase().as_str(), "archive" | "archives")) {
         return Some(f.name.clone());
+    }
+    if !all_mail {
+        return None;
     }
     folders.iter().find(|f| has(f, "\\All") && !has(f, "\\Noselect")).map(|f| f.name.clone())
 }
