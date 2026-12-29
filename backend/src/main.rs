@@ -156,6 +156,14 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         config.check_login_case()?;
         std::process::exit(users::server_db_cli(&config, &args[2..]).await);
     }
+    // `rav-email-server agent-token create|usable|revoke ...`: an agent
+    // (MCP) token for a program beside Rave, such as the Home Assistant app
+    // handing one to Home Assistant (auth::agent_token_cli).
+    if args.get(1).map(String::as_str) == Some("agent-token") {
+        let config = AppConfig::load()?;
+        config.check_login_case()?;
+        std::process::exit(auth::agent_token_cli::cli(&config, &args[2..]).await);
+    }
     // `rav-email-server user-reset-mail <login>`: forget the cached mail and
     // search index when the login's mailbox behind the server changed.
     if args.get(1).map(String::as_str) == Some("user-reset-mail") {

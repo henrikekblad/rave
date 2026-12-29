@@ -2,6 +2,7 @@
 pub use rave_core::app_tokens;
 /// CSRF (rave-core), at its old path.
 pub use rave_core::csrf;
+pub mod agent_token_cli;
 pub mod external_scope;
 pub mod oidc;
 pub mod imap_auth;
