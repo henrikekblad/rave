@@ -166,6 +166,75 @@ Details:
   `GET /api/oauth/clients` lists yours (never a secret) with `connected`, and
   `DELETE /api/oauth/clients/{client_id}` removes one.
 
+#### Post to a chat room from an automation
+
+Home Assistant's MCP integration gives tools to the voice assistant only; an automation cannot
+call them. For automations that should write in a chat, as you, Rave has a plain HTTP route
+that runs `chat_send_message` (see [Chat](#chat)): `POST /api/mcp/chat/send`. The message goes
+out through your own chat account in Rave, so a WhatsApp, Signal or Telegram group bridged into
+Rave gets it from you, as if you had typed it. Home Assistant does not need to reach Rave's chat
+server, only Rave.
+
+1. In Rave, **Settings → Apps & access → Give access → An AI agent**: name it *Home Assistant
+   automations*, untick everything and tick only **Send chat messages** (`chat.send`). Rave asks
+   for your password again. Copy the token.
+2. In Home Assistant's `secrets.yaml`, put the token after `Bearer `:
+
+   ```yaml
+   rave_chat_token: "Bearer rave_…"
+   ```
+
+3. In `configuration.yaml`, add a REST command and restart Home Assistant:
+
+   ```yaml
+   rest_command:
+     rave_chat_send:
+       url: "https://mail.example.com/api/mcp/chat/send"
+       method: post
+       headers:
+         authorization: !secret rave_chat_token
+       content_type: "application/json"
+       payload: '{"room": {{ room | to_json }}, "text": {{ text | to_json }}}'
+   ```
+
+4. Find the chat's id: open the chat in Rave; the address ends in `#/chat/` and the id, such as
+   `!abc123%3Achat.example.com`. Copy the part after `#/chat/`; Rave takes it as it is (the
+   `%3A` is the browser's `:`), or write it as `!abc123:chat.example.com`.
+5. Call it from an automation or script:
+
+   ```yaml
+   action: rest_command.rave_chat_send
+   data:
+     room: "!abc123:chat.example.com"
+     text: "The washing machine is done"
+   ```
+
+The [blueprints](../deploy/homeassistant/blueprints/README.md) include one that posts to a
+family chat when someone comes home or leaves.
+
+What the route does:
+
+- **Body** `{"room": "<chat id>", "text": "<message>"}`, nothing else: `text` is Markdown, at
+  most 4000 characters, sent formatted as Rave's composer sends it. The room is the exact id (no
+  name lookup), as for the tool.
+- **Answer** 200 `{"status": "sent", "room": "<id>", "network": "whatsapp"}`. Rave hands the
+  message to its send queue, so the answer has no event id yet. A refusal is Rave's usual error
+  body `{"error": {"code", "message", "status"}}`: 401 `UNAUTHORIZED` (no token, a wrong or
+  revoked one), 403 `INSUFFICIENT_SCOPE` (a token without `chat.send`, or a badge token), 403
+  `AGENTS_SUSPENDED` ([the mail login was rejected](#the-mail-login)), 404 `CHAT_NOT_SET_UP` (no
+  chat on this server), 409 `CHAT_NOT_CONNECTED` (you have not connected chat in Rave), 404
+  `CHAT_ROOM_NOT_FOUND` (not a chat you are in), 400 (a body that is not `{room, text}`, or a text
+  that is empty or too long), 429 `RATE_LIMITED`, 502 `CHAT_SEND_FAILED`, 404 `MCP_DISABLED`
+  (`MCP_ENABLED=false`).
+- **The same send as an agent's.** It counts against the token's limits (10 chat messages a
+  minute, 100 a day, and the general call limit, shared with MCP calls of the same token), is
+  written to the activity log as `chat_send_message` (the chat's id, the text only as its length),
+  and stops with the token. Only agent tokens: an OAuth connection's access token works only at
+  `/api/mcp`.
+- **Text only.** Home Assistant's REST command sends a body made from a template, and a
+  template cannot read a file, so there is no way to attach a camera snapshot this way; the
+  route takes no pictures.
+
 For **calendars** in Home Assistant, its [CalDAV](https://www.home-assistant.io/integrations/caldav/)
 integration turns your Rave calendars into calendar entities: give it Rave's CalDAV address
 (`https://<your Rave>/dav/`), your login and an app password for calendars (see
@@ -818,6 +887,9 @@ How chat sending is kept safe:
   counts too), on top of the general call limit.
 - **Activity log**: a chat message is logged with the chat's id and network and whether it was
   an answer or in a thread; its text only as its length, never the text itself.
+
+Programs that cannot speak MCP, such as a Home Assistant automation, send the same way with
+`POST /api/mcp/chat/send` (see [Post to a chat room from an automation](#post-to-a-chat-room-from-an-automation)).
 
 ### Files
 
