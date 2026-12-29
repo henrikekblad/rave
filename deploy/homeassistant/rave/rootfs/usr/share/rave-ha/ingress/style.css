@@ -1,0 +1,8 @@
+:root { color-scheme: light dark; --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --accent: #c2561f; --accent-fg: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111318; --fg: #e6e8eb; --muted: #9aa3ad; --accent: #d9662b; } }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 32rem; margin: 3rem auto; padding: 0 16px; text-align: center; }
+h1 { margin: 0.5rem 0 1rem; font-size: 1.6rem; }
+.button { display: inline-block; padding: 0.6rem 1.4rem; border-radius: 0.5rem; background: var(--accent); color: var(--accent-fg); text-decoration: none; font-weight: 600; }
+.address { font-family: ui-monospace, monospace; color: var(--muted); word-break: break-all; }
+.note { color: var(--muted); font-size: 0.9rem; margin-top: 2rem; }

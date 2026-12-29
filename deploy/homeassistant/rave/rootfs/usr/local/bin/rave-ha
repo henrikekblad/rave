@@ -1,0 +1,319 @@
+#!/bin/bash
+# rave-ha: entrypoint of Rave as a Home Assistant app (deploy/homeassistant,
+# docs/homeassistant.md), under tini. It turns the app's options
+# (/data/options.json, written by the Supervisor) into the all-in-one image's
+# settings, starts nginx for the ingress page (and https on Rave's port with
+# the ssl option), then the all-in-one image's own entrypoint, rave-aio,
+# which prepares /data and runs Dovecot, the converter, the chat and Rave.
+#
+#   rave-ha start     (the default) as above; the container ends when rave-aio
+#                     or nginx ends, and the Supervisor's watchdog starts it
+#                     again
+#   rave-ha health    the image's HEALTHCHECK: rave-aio's, on Rave's port
+#   anything else     handed to rave-aio (adduser, passwd, users, versions, a
+#                     command)
+#
+# Everything persistent is in /data, the app's own folder, laid out as in the
+# all-in-one image (deploy/aio/README.md, The data folder) plus the
+# Supervisor's options.json. Ports in the container:
+#
+#   3001   Rave: plain http, or https from nginx with the ssl option (Rave
+#          then listens on 127.0.0.1:3005 behind it)
+#   8099   the ingress page, for the Supervisor's proxy (172.30.32.2) only
+#   993    IMAPS, 3104 the document editors: rave-aio's
+set -euo pipefail
+
+OPTIONS=/data/options.json
+RUN=/run/rave-ha
+SHARE=/usr/share/rave-ha
+NGINX_USER=rave-ha
+INGRESS_PORT=8099
+# The Supervisor's ingress proxy: the only client the ingress page answers.
+INGRESS_PEER=172.30.32.2
+RAVE_PORT=3001
+# Rave behind nginx's https: a loopback port nothing else in the image uses
+# (rave-aio has 3002, 3010, 3104, 8008, 8080 and 29317-29341).
+RAVE_BEHIND_TLS=3005
+BASE_ENV=(PATH=/usr/local/bin:/usr/bin:/bin "TZ=${TZ:-UTC}" LC_ALL=C.UTF-8 LANG=C.UTF-8)
+
+say() { echo "rave-ha: $*" >&2; }
+fail() {
+  say "$*"
+  exit 1
+}
+
+# opt <key>: the option's value (a list joined with commas); empty when unset.
+opt() {
+  KEY=$1 yq -p json -o yaml '.[strenv(KEY)] | select(. != null) | (select(tag == "!!seq") | join(",")) // .' "$OPTIONS"
+}
+
+# on <key>: whether a bool option is true.
+on() { [[ $(opt "$1") == true ]]; }
+
+health() {
+  local port
+  port=$(cat "$RUN/rave-port" 2>/dev/null || echo "$RAVE_PORT")
+  PORT=$port exec /usr/local/bin/rave-aio health
+}
+
+# The app's settings that the add-on decides, refused in env_vars: the ports
+# are what config.yaml maps, and /data is the app's folder.
+fixed_var() {
+  case $1 in
+    HOST | PORT | DATA_DIR | SUPERVISOR_TOKEN | HASSIO_TOKEN) return 0 ;;
+  esac
+  return 1
+}
+
+# The options as the all-in-one image's settings (deploy/aio/README.md,
+# Settings); env_vars come last and win, as they would on a docker run.
+apply_options() {
+  local url origin host n i name value
+  on ocr || export OCR_ENABLED=false
+  on office_previews || export RAVE_OFFICE_PREVIEWS=off
+  on files || export FILES_ENABLED=false
+  on admin_require_2fa || export RAVE_ADMIN_REQUIRE_2FA=false
+  if on chat; then
+    export RAVE_CHAT=on CHAT_BRIDGES
+    CHAT_BRIDGES=$(opt chat_bridges)
+    : "${CHAT_BRIDGES:=none}"
+  fi
+  url=$(opt public_url)
+  if [[ -n $url ]]; then
+    # Rave lives at the root of its origin (it is built for /), so a path is
+    # refused rather than cut off.
+    if [[ $url =~ ^(https?)://([A-Za-z0-9.-]+)(:[0-9]+)?/?$ ]]; then
+      origin=${BASH_REMATCH[1]}://${BASH_REMATCH[2]}${BASH_REMATCH[3]}
+      host=${BASH_REMATCH[2]}
+      # Passkeys belong to a host name: Rave's WebAuthn refuses an address
+      # (and stops), so say so here.
+      [[ ! $host =~ ^[0-9.]+$ ]] || fail "public_url needs a host name, not an IP address ($host): passkeys belong to a name"
+      export WEBAUTHN_RP_ORIGIN=$origin WEBAUTHN_RP_ID=${host,,}
+    else
+      fail "public_url is scheme://host[:port] without a path (Rave opens at the root of its address), not '$url'"
+    fi
+  fi
+  if on document_editors; then
+    export RAVE_EDITORS=on
+    OFFICE_EDITOR_URL=$(opt editors_url)
+    [[ -z $OFFICE_EDITOR_URL ]] || export OFFICE_EDITOR_URL
+  fi
+  n=$(yq -p json -o yaml '.env_vars // [] | length' "$OPTIONS")
+  for ((i = 0; i < n; i++)); do
+    name=$(I=$i yq -p json -o yaml '.env_vars[env(I)].name' "$OPTIONS")
+    value=$(I=$i yq -p json -o yaml '.env_vars[env(I)].value' "$OPTIONS")
+    if ! [[ $name =~ ^[A-Z][A-Z0-9_]*$ ]] || fixed_var "$name"; then
+      say "env_vars: $name is the app's own setting; left out"
+      continue
+    fi
+    export "$name=$value"
+  done
+}
+
+# The host port the Supervisor maps 3001/tcp to (empty: none, the port is off
+# in the app's network settings), for the ingress page's link.
+host_port() {
+  [[ -n ${SUPERVISOR_TOKEN:-} ]] || return 0
+  curl -fsS -m 5 -H "Authorization: Bearer $SUPERVISOR_TOKEN" http://supervisor/addons/self/info 2>/dev/null |
+    yq -p json -o yaml '.data.network["3001/tcp"] | select(. != null)' 2>/dev/null || true
+}
+
+# The ingress page with what it links to: the public address, else this
+# host's name in the browser with the port the Supervisor maps.
+ingress_page() {
+  local port scheme=http
+  on ssl && scheme=https
+  port=$(host_port)
+  install -d -m 0755 "$RUN/ingress"
+  cp "$SHARE/ingress/"* "$RUN/ingress/"
+  PORT_=$port SCHEME_=$scheme URL_=${WEBAUTHN_RP_ORIGIN:-} yq -n -o json -I 0 \
+    '.port = strenv(PORT_) | .scheme = strenv(SCHEME_) | .url = strenv(URL_)' |
+    sed 's/^/window.raveHa = /; s/$/;/' >"$RUN/ingress/config.js"
+  if [[ -n $port ]]; then
+    say "ingress: the sidebar page links to ${WEBAUTHN_RP_ORIGIN:-$scheme://<this host>:$port}"
+  else
+    say "ingress: port 3001 is off in the app's network settings; the sidebar page says so"
+  fi
+}
+
+# The certificate and key from Home Assistant's /ssl, copied for nginx's user
+# (Home Assistant's own key is root's).
+tls_files() {
+  local cert key
+  cert=/ssl/$(opt certfile)
+  key=/ssl/$(opt keyfile)
+  [[ -s $cert ]] || fail "ssl: no certificate at $cert (certfile, a file in Home Assistant's /ssl folder)"
+  [[ -s $key ]] || fail "ssl: no key at $key (keyfile, a file in Home Assistant's /ssl folder)"
+  install -d -m 0700 -o "$NGINX_USER" -g "$NGINX_USER" "$RUN/tls"
+  install -m 0600 -o "$NGINX_USER" -g "$NGINX_USER" "$cert" "$RUN/tls/cert.pem"
+  install -m 0600 -o "$NGINX_USER" -g "$NGINX_USER" "$key" "$RUN/tls/key.pem"
+}
+
+nginx_conf() {
+  local tls=$1 v6=0
+  [[ -s /proc/net/if_inet6 ]] && v6=1
+  install -d -m 0700 -o "$NGINX_USER" -g "$NGINX_USER" "$RUN/nginx"
+  {
+    cat <<EOF
+worker_processes 1;
+pid $RUN/nginx/nginx.pid;
+error_log stderr warn;
+events { worker_connections 1024; }
+http {
+  include /etc/nginx/mime.types;
+  default_type application/octet-stream;
+  access_log off;
+  server_tokens off;
+  client_body_temp_path $RUN/nginx/body;
+  proxy_temp_path $RUN/nginx/proxy;
+  fastcgi_temp_path $RUN/nginx/fastcgi;
+  uwsgi_temp_path $RUN/nginx/uwsgi;
+  scgi_temp_path $RUN/nginx/scgi;
+
+  # The ingress page: static, for the Supervisor's proxy only.
+  server {
+    listen $INGRESS_PORT;
+    allow $INGRESS_PEER;
+    deny all;
+    root $RUN/ingress;
+    index index.html;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Cache-Control no-cache always;
+    location / { try_files \$uri \$uri/ =404; }
+  }
+EOF
+    if [[ $tls == 1 ]]; then
+      cat <<EOF
+
+  # https on Rave's port: Rave behind it on loopback, as docs/reverse-proxy.md
+  # asks of a proxy (WebSocket, long-lived streams, large uploads streamed
+  # through; Rave enforces its own size limits).
+  map \$http_upgrade \$connection_upgrade { default upgrade; '' close; }
+  server {
+    listen $RAVE_PORT ssl;
+$( ((v6)) && echo "    listen [::]:$RAVE_PORT ssl;")
+    ssl_certificate $RUN/tls/cert.pem;
+    ssl_certificate_key $RUN/tls/key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:tls:1m;
+    client_max_body_size 0;
+    proxy_request_buffering off;
+    proxy_buffering off;
+    location / {
+      proxy_pass http://127.0.0.1:$RAVE_BEHIND_TLS;
+      proxy_http_version 1.1;
+      proxy_set_header Host \$http_host;
+      proxy_set_header X-Real-IP \$remote_addr;
+      proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header Upgrade \$http_upgrade;
+      proxy_set_header Connection \$connection_upgrade;
+      proxy_read_timeout 1h;
+      proxy_send_timeout 1h;
+    }
+  }
+EOF
+    fi
+    echo "}"
+  } >"$RUN/nginx.conf"
+}
+
+run_nginx() {
+  cd "$RUN/nginx"
+  exec env -i "${BASE_ENV[@]}" setpriv --reuid="$NGINX_USER" --regid="$NGINX_USER" --init-groups --no-new-privs \
+    --inh-caps=-all --bounding-set=-all -- /usr/sbin/nginx -e stderr -c "$RUN/nginx.conf" -g 'daemon off;'
+}
+
+# Home Assistant's backups leave the mail search index out (config.yaml,
+# backup_exclude), so after a restore a user's folder has its database but no
+# index. Rave would start an empty one; the marker it keeps for an
+# unfinished rebuild (search-rebuild-pending, backend/crates/search/src/
+# engine.rs) makes it fill the index from the database instead.
+mark_restored_indexes() {
+  local d
+  for d in /data/rave/*/; do
+    [[ -f ${d}db.sqlite && ! -e ${d}tantivy ]] || continue
+    say "search index of $(basename "$d") missing (not in Home Assistant's backups): Rave rebuilds it"
+    install -m 0600 -o rave -g rave /dev/null "${d}search-rebuild-pending"
+  done
+}
+
+# Home Assistant restores a backup as root without the files' owners (seen
+# with Supervisor 2026.12 on HA OS 18.4: everything in /data comes back as
+# 0:0). rave-aio gives /data/rave, /data/auth and the chat back to their
+# users at start, but leaves the mail homes' owner as it finds it, so
+# Dovecot (MAIL_UID) could not open the restored mail. Nothing in /data/mail
+# is root's otherwise: Dovecot writes it as MAIL_UID. (rave-aio's mail_homes
+# then makes it group-readable again, as the restore also drops setgid.)
+restored_mail() {
+  local uid=${MAIL_UID:-1000} gid=${MAIL_GID:-1000}
+  # A bad or root MAIL_UID is rave-aio's to refuse.
+  [[ $uid =~ ^[1-9][0-9]*$ && $gid =~ ^[0-9]+$ ]] || return 0
+  [[ -n $(find /data/mail -mindepth 1 -user 0 -print -quit) ]] || return 0
+  say "mail in /data/mail is root's (a restored backup): giving it back to $uid:$gid"
+  find /data/mail -mindepth 1 -user 0 -exec chown -h "$uid:$gid" {} +
+}
+
+AIO_PID=
+NGINX_PID=
+STOPPING=
+
+on_signal() {
+  STOPPING=1
+  [[ -z $AIO_PID ]] || kill -TERM "$AIO_PID" 2>/dev/null || true
+  [[ -z $AIO_PID ]] || wait "$AIO_PID" 2>/dev/null || true
+  [[ -z $NGINX_PID ]] || kill -TERM "$NGINX_PID" 2>/dev/null || true
+  [[ -z $NGINX_PID ]] || wait "$NGINX_PID" 2>/dev/null || true
+  exit 0
+}
+
+start() {
+  [[ -f $OPTIONS ]] || fail "$OPTIONS is missing (the Supervisor writes the app's options there)"
+  install -d -m 0755 -o root -g root "$RUN"
+  local tls=0
+  on ssl && tls=1
+  apply_options
+  if ((tls)); then
+    tls_files
+    export HOST=127.0.0.1 PORT=$RAVE_BEHIND_TLS
+    # Only nginx, on loopback, is in front of Rave.
+    : "${TRUSTED_PROXIES:=127.0.0.1/32}"
+    export TRUSTED_PROXIES
+    say "https on port $RAVE_PORT ($(opt certfile), $(opt keyfile) from /ssl)"
+  else
+    export HOST=0.0.0.0 PORT=$RAVE_PORT
+  fi
+  echo "$PORT" >"$RUN/rave-port"
+  ingress_page
+  nginx_conf "$tls"
+  [[ ! -d /data/rave ]] || mark_restored_indexes
+  [[ ! -d /data/mail ]] || restored_mail
+  # Neither nginx nor Rave gets the Supervisor's token.
+  unset SUPERVISOR_TOKEN HASSIO_TOKEN
+
+  trap on_signal TERM INT
+  run_nginx &
+  NGINX_PID=$!
+  /usr/local/bin/rave-aio start &
+  AIO_PID=$!
+  local rc=0
+  wait -n "$AIO_PID" "$NGINX_PID" || rc=$?
+  [[ -z $STOPPING ]] || exit 0
+  if kill -0 "$AIO_PID" 2>/dev/null; then
+    say "nginx exited (status $rc); stopping"
+    kill -TERM "$AIO_PID" 2>/dev/null || true
+    wait "$AIO_PID" 2>/dev/null || true
+  else
+    kill -TERM "$NGINX_PID" 2>/dev/null || true
+    wait "$NGINX_PID" 2>/dev/null || true
+  fi
+  exit $((rc == 0 ? 1 : rc))
+}
+
+case ${1:-start} in
+  start) start ;;
+  health) health ;;
+  *) exec /usr/local/bin/rave-aio "$@" ;;
+esac

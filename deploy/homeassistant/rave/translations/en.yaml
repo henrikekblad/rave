@@ -1,0 +1,44 @@
+configuration:
+  ssl:
+    name: HTTPS on Rave's port
+    description: Serve Rave's port over https with the certificate below (needed for passkeys, push notifications and installing Rave as an app). Off, the port is plain http.
+  certfile:
+    name: Certificate file
+    description: The certificate (full chain) in Home Assistant's /ssl folder, e.g. fullchain.pem.
+  keyfile:
+    name: Private key file
+    description: Its private key in /ssl, e.g. privkey.pem.
+  public_url:
+    name: Public address
+    description: The address you open Rave at, scheme://host[:port] without a path, e.g. https://mail.example.com. Needed for passkeys, links in invitation mails, the document editors and AI apps that sign in with OAuth. The sidebar page links here.
+  ocr:
+    name: OCR
+    description: Read the text of scanned PDFs and photos for search. Takes up to 1 GB of memory while it reads a file.
+  office_previews:
+    name: Office previews
+    description: Show Word, Excel, PowerPoint, OpenDocument and RTF attachments as a preview. Off, they download.
+  files:
+    name: Files
+    description: Each user's own files and folders next to the mail (5 GB each).
+  admin_require_2fa:
+    name: Administrators need two-step verification
+    description: An administrator must set up an authenticator app before managing users. Off, it is only recommended.
+  chat:
+    name: Chat
+    description: The built-in chat server, for chat between Rave's users and the bridges below. Takes about 100 MB of memory, more per bridge.
+  chat_bridges:
+    name: Chat bridges
+    description: Networks to bridge into the chat (with Chat on). Telegram also needs TELEGRAM_API_ID and TELEGRAM_API_HASH under Other settings.
+  document_editors:
+    name: Document editors
+    description: Edit Word, Excel, PowerPoint, PDF and pictures in Files. Needs port 3104 on (Network), the editors' address below and the public address.
+  editors_url:
+    name: Document editors' address
+    description: Where the browser reaches port 3104, e.g. http://homeassistant.local:3104 (never Rave's own address).
+  env_vars:
+    name: Other settings
+    description: Any other Rave setting as a name and value (see Rave's configuration docs), e.g. SMTP_HOST. They win over the options above.
+network:
+  3001/tcp: Rave in the browser, the Android app and other devices
+  993/tcp: IMAPS for other mail apps (off unless you set a port)
+  3104/tcp: The document editors (with Document editors on)

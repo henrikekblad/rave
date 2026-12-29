@@ -1,0 +1,5 @@
+# The root of a Home Assistant app (add-on) repository: copy this folder
+# (repository.yaml and rave/) to the root of a git repository Home
+# Assistant can clone. See docs/homeassistant.md.
+name: Rave
+url: https://github.com/henrikekblad/rave

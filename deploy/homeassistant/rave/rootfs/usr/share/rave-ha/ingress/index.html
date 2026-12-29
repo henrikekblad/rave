@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rave</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <img src="icon.svg" alt="" width="64" height="64">
+  <h1>Rave</h1>
+  <p id="lead">Rave opens on its own address, in a tab of its own.</p>
+  <p><a id="open" class="button" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Rave</a></p>
+  <p id="address" class="address"></p>
+  <p id="off" hidden>Rave's port is off. Turn it on in the app's settings under <b>Network</b> (port 3001/tcp), then restart the app.</p>
+  <p class="note">Rave keeps its own sign-in, separate from Home Assistant's, and runs on its own
+    address so that mail it shows can never reach Home Assistant's session. From outside your home
+    network, use the public address set in the app's <b>public_url</b> option.</p>
+</main>
+<script src="config.js"></script>
+<script src="open.js"></script>
+</body>
+</html>
