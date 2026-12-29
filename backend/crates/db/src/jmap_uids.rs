@@ -164,18 +164,27 @@ pub fn latest(conn: &Connection, account_id: i64, mailbox: &str, n: usize) -> Re
 }
 
 /// The UIDs at these positions (1 = the lowest UID), as sequence numbers
-/// are in IMAP; a position past the end is left out.
+/// are in IMAP, in the order asked; a position past the end is left out.
+/// One scan of the mailbox's UIDs up to the last position asked for: the
+/// import's size estimate asks for spread positions in a mailbox of up to
+/// 200,000 emails, where a query per position (`OFFSET n`) would walk the
+/// mailbox again for each.
 pub fn at_positions(conn: &Connection, account_id: i64, mailbox: &str, seqs: &[u32]) -> Result<Vec<u32>, DbError> {
+    let wanted: std::collections::BTreeSet<u32> = seqs.iter().copied().filter(|s| *s > 0).collect();
+    let Some(&last) = wanted.last() else { return Ok(Vec::new()) };
     let mut st = conn
-        .prepare_cached("SELECT uid FROM jmap_uids WHERE account_id = ?1 AND mailbox_id = ?2 ORDER BY uid LIMIT 1 OFFSET ?3")
+        .prepare_cached("SELECT uid FROM jmap_uids WHERE account_id = ?1 AND mailbox_id = ?2 ORDER BY uid LIMIT ?3")
         .context("jmap uids")?;
-    let mut out = Vec::new();
-    for &s in seqs.iter().filter(|s| **s > 0) {
-        if let Some(uid) = st.query_row(params![account_id, mailbox, (s - 1) as i64], |r| r.get::<_, i64>(0)).optional().context("jmap uids")? {
-            out.push(uid as u32);
+    let rows = st.query_map(params![account_id, mailbox, i64::from(last)], |r| r.get::<_, i64>(0)).context("jmap uids")?;
+    let mut found = std::collections::HashMap::new();
+    for (i, uid) in rows.enumerate() {
+        let pos = i as u32 + 1;
+        let uid = uid.context("jmap uids")?;
+        if wanted.contains(&pos) {
+            found.insert(pos, uid as u32);
         }
     }
-    Ok(out)
+    Ok(seqs.iter().filter_map(|s| found.get(s).copied()).collect())
 }
 
 /// The email ids of these UIDs (those numbered), by UID.
@@ -325,5 +334,35 @@ mod tests {
         forget(&c, 1).unwrap();
         assert_eq!(mailbox(&c, 1, "mb").unwrap(), None);
         assert!(all_ids(&c, 1, "other").unwrap().is_empty());
+    }
+
+    /// The one scan finds what a query per position (`OFFSET`) found.
+    #[test]
+    fn positions_are_found_as_one_query_per_position_found_them() {
+        let c = conn();
+        let ids: Vec<String> = (0..60).map(|i| format!("e{i}")).collect();
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        apply(&c, 1, "mb", &change("s1", &refs, &[], &[])).unwrap();
+        // Gaps in the numbering, as removals leave.
+        let gone: Vec<&str> = refs.iter().copied().step_by(7).collect();
+        apply(&c, 1, "mb", &change("s2", &[], &gone, &[])).unwrap();
+        let one_by_one = |seqs: &[u32]| -> Vec<u32> {
+            seqs.iter()
+                .filter(|s| **s > 0)
+                .filter_map(|s| {
+                    c.query_row(
+                        "SELECT uid FROM jmap_uids WHERE account_id = 1 AND mailbox_id = 'mb' ORDER BY uid LIMIT 1 OFFSET ?1",
+                        [i64::from(*s) - 1],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .optional()
+                    .unwrap()
+                    .map(|u| u as u32)
+                })
+                .collect()
+        };
+        for seqs in [vec![], vec![0], vec![1], vec![51], vec![52, 1], vec![10, 3, 3, 0, 40, 99, 25], (0..=55).rev().collect::<Vec<u32>>()] {
+            assert_eq!(at_positions(&c, 1, "mb", &seqs).unwrap(), one_by_one(&seqs), "{seqs:?}");
+        }
     }
 }
