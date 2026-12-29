@@ -1238,7 +1238,8 @@
         "delete": "Elimina",
         "tag": "Applica etichetta",
         "forward": "Inoltra a",
-        "saveFiles": "Salva gli allegati in File"
+        "saveFiles": "Salva gli allegati in File",
+        "notifyWebhook": "Avvisa un webhook"
       },
       "saveFiles": {
         "folder": "Cartella in File",
@@ -1252,6 +1253,14 @@
         "tag": "Etichetta i file",
         "noTag": "Nessuna etichetta",
         "hint": "Le immagini nel testo del messaggio e le immagini piccole come i loghi (sotto 20 kB) non vengono salvate. Rave salva ogni allegato una sola volta, anche quando i filtri del server di posta smistano la posta."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Nessun webhook riceve ancora posta dalle regole di filtro.",
+        "setUp": "Creane uno in App e accesso",
+        "hint": "Invia mittente, oggetto e data della nuova posta corrispondente a questo webhook, mai il testo del messaggio. Sono elencati solo i webhook con «Posta che una regola di filtro invia qui» selezionato.",
+        "off": "{name} (disattivato)",
+        "unknown": "Webhook non trovato"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "I messaggi già presenti non vengono inoltrati; le altre azioni si applicano a loro.",
       "applyNowNewMailOnly": "L’inoltro e il salvataggio in File valgono solo per la posta nuova: ai messaggi già presenti non verrebbe fatto nulla.",
       "applyNowNoSave": "Gli allegati dei messaggi già presenti non vengono salvati in File; le altre azioni si applicano a loro.",
+      "applyNowNotifyOnly": "Inoltro, salvataggio in File e avviso a un webhook valgono solo per la posta nuova: non verrebbe fatto nulla ai messaggi già presenti.",
+      "applyNowNoNotify": "I webhook non vengono avvisati dei messaggi già presenti; le altre azioni si applicano a essi.",
       "applyNowUncountable": "Non si può applicare ai messaggi già presenti: alcune condizioni non si possono verificare su di essi.",
       "applyNowAtLeastDestructive": "Non si può applicare ai messaggi già presenti: di ogni messaggio si conserva solo l’inizio del testo, quindi il numero può essere inferiore, e questa regola elimina.",
       "applyNowFailed": "Il filtro è stato salvato, ma non è stato possibile applicarlo ai messaggi già presenti: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "stella",
         "delete": "elimina",
         "forward": "inoltra a {address}",
-        "saveFiles": "salva in File"
+        "saveFiles": "salva in File",
+        "notifyWebhook": "avvisa webhook"
       },
       "preview": {
         "title": "In parole semplici",
@@ -1365,6 +1377,7 @@
         "tag": "etichettarla con {tag}",
         "forward": "inoltrarla a {address}",
         "saveFiles": "salvarne gli allegati in File",
+        "notifyWebhook": "invia mittente e oggetto a un webhook",
         "count": "{count, plural, one {# messaggio corrisponde ora.} other {# messaggi corrispondono ora.}}",
         "countAtLeast": "{count, plural, one {Almeno # messaggio corrisponde ora.} other {Almeno # messaggi corrispondono ora.}}",
         "countCapped": "{count, plural, other {Più di # messaggi corrispondono ora.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Scegli almeno una cartella",
       "foldersMoves": "Include le email che i tuoi filtri archiviano lì e quelle scaricate lì da altri account; non quelle che sposti tu.",
       "foldersShared": "Una cartella di una casella condivisa viene segnalata solo finché sei membro e un amministratore vi consente gli agenti IA. Tutte le cartelle non le include mai.",
+      "filtered": "Posta che una regola di filtro invia qui",
+      "filteredHint": "Mittente, oggetto e data della posta scelta dalle tue regole di filtro (azione Avvisa un webhook in Impostazioni → Filtri)",
       "chat": "Nuovo messaggio in chat",
       "chatHint": "Stanza, mittente e ora; mai il testo",
       "taskCreated": "Attività aggiunta",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "Il server di posta non ha accettato i filtri: {detail}",
       "sieveNotConfigured": "Per bloccare i mittenti servono i filtri sul server di posta, che non sono configurati",
       "filterInvalid": "Impossibile salvare il filtro: {detail}",
+      "filterWebhookMissing": "Scegli un webhook che riceve posta dalle regole di filtro (Impostazioni → App e accesso → Webhook).",
       "filterChanged": "I filtri sul server di posta sono cambiati da quando è stato caricato questo elenco (in un’altra scheda o dispositivo). L’elenco è stato ricaricato: controlla la regola e riprova.",
       "nameRequired": "Inserisci un nome",
       "nameTooLong": "Il nome è troppo lungo",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "I webhook sono disattivati su questo server",
       "webhookLimit": "Hai già il numero massimo di webhook consentiti. Eliminane uno prima",
       "webhookUrlRefused": "Questo indirizzo non può essere usato per un webhook",
+      "webhookInUse": "Alcune regole di filtro inviano posta a questo webhook ({detail}). Modificale prima.",
       "contactMergeStale": "Questi contatti sono cambiati da quando sono stati mostrati. Rivedili.",
       "contactMergeNotOwn": "Due contatti di rubriche non vengono uniti in Rave; i contatti di rubriche diverse vengono invece collegati come una persona.",
       "contactMergeReadOnly": "Rave non può modificare questa rubrica, quindi questi contatti non vengono uniti qui. Uniscili dove sono salvati; Rave lo recepirà alla prossima sincronizzazione.",

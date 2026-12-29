@@ -6,10 +6,12 @@ import type { FoldersResponse } from "@/types/folder";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { useWebhooksReauthStore, withReauth } from "@/hooks/useReauth";
 import { useAuthStore } from "@/stores/useAuthStore";
+import { useServerCapability } from "@/hooks/usePgp";
 
 /** The events a hook can take (docs/webhooks.md). */
 export const WEBHOOK_EVENTS = [
   "message.received",
+  "message.filtered",
   "chat.message.received",
   "task.created",
   "task.updated",
@@ -184,6 +186,16 @@ export function useWebhooks(enabled = true) {
     queryFn: () => apiGet<WebhookList>("/webhooks"),
     enabled: !!account && enabled,
   });
+}
+
+/**
+ * The webhooks a filter rule's *Notify a webhook* may name: those that take
+ * `message.filtered`. `available`: webhooks are on on this server.
+ */
+export function useFilterWebhooks(): { available: boolean; hooks: Webhook[] | undefined } {
+  const available = useServerCapability("webhooks", false);
+  const list = useWebhooks(available);
+  return { available, hooks: list.data?.webhooks.filter((h) => h.events.includes("message.filtered")) };
 }
 
 /** Calls that need a recent re-authentication ask through the webhooks' dialog and run again. */

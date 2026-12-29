@@ -6,6 +6,11 @@ import { CreateFilterDialog } from "../CreateFilterDialog";
 import { sourceFromSender, type FilterSource } from "@/lib/filterFromSearch";
 import { closesOnEscape, expectFocusTrapped, expectNoAxeViolations, openDialog } from "@/test/dialog";
 
+// Webhooks off here: "Notify a webhook" is not offered (FilterRuleDialog.notifyWebhook.test.tsx).
+vi.mock("@/hooks/useWebhooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useWebhooks")>()),
+  useFilterWebhooks: () => ({ available: false, hooks: undefined }),
+}));
 vi.mock("@/hooks/useFilters", () => ({
   useFilters: () => ({ data: { rules: [], source: "local", sieve_push: false }, isLoading: false }),
   useCreateFilter: () => ({ mutate: vi.fn(), isPending: false }),

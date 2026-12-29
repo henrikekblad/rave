@@ -1238,7 +1238,8 @@
         "delete": "Poista",
         "tag": "Lisää tunniste",
         "forward": "Välitä osoitteeseen",
-        "saveFiles": "Tallenna liitteet Tiedostoihin"
+        "saveFiles": "Tallenna liitteet Tiedostoihin",
+        "notifyWebhook": "Ilmoita webhookille"
       },
       "saveFiles": {
         "folder": "Kansio Tiedostoissa",
@@ -1252,6 +1253,14 @@
         "tag": "Lisää tiedostoille tunniste",
         "noTag": "Ei tunnistetta",
         "hint": "Viestin tekstissä näkyviä kuvia ja pieniä kuvia, kuten logoja (alle 20 kt), ei tallenneta. Rave tallentaa jokaisen liitteen kerran, myös kun sähköpostipalvelimen suodattimet lajittelevat postin."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Mikään webhook ei vielä ota vastaan postia suodatinsäännöiltä.",
+        "setUp": "Lisää se kohdassa Sovellukset ja käyttöoikeudet",
+        "hint": "Lähettää täsmäävän uuden postin lähettäjän, aiheen ja päiväyksen tälle webhookille, ei koskaan viestin tekstiä. Vain webhookit, joissa ”Posti, jonka suodatinsääntö lähettää tänne” on valittu, näytetään.",
+        "off": "{name} (pois päältä)",
+        "unknown": "Webhookia ei löytynyt"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "Jo olemassa olevia viestejä ei lähetetä edelleen; muut toiminnot tehdään niille.",
       "applyNowNewMailOnly": "Edelleenlähetys ja Tiedostoihin tallentaminen koskevat vain uutta postia: jo oleville viesteille ei tehtäisi mitään.",
       "applyNowNoSave": "Jo olevien viestien liitteitä ei tallenneta Tiedostoihin; muut toiminnot koskevat niitä.",
+      "applyNowNotifyOnly": "Edelleenlähetys, Tiedostoihin tallennus ja webhookille ilmoittaminen koskevat vain uutta postia: jo olemassa oleville viesteille ei tehtäisi mitään.",
+      "applyNowNoNotify": "Webhookeille ei ilmoiteta jo olemassa olevista viesteistä; muut toiminnot koskevat niitä.",
       "applyNowUncountable": "Ei voi käyttää jo oleviin viesteihin: joitakin ehtoja ei voi tarkistaa niistä.",
       "applyNowAtLeastDestructive": "Ei voi käyttää jo oleviin viesteihin: kunkin viestin tekstistä on tallessa vain alku, joten määrä voi olla liian pieni, ja tämä sääntö poistaa.",
       "applyNowFailed": "Suodatin tallennettiin, mutta sitä ei voitu käyttää jo olemassa oleviin viesteihin: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "tähti",
         "delete": "poista",
         "forward": "lähetä edelleen: {address}",
-        "saveFiles": "tallenna Tiedostoihin"
+        "saveFiles": "tallenna Tiedostoihin",
+        "notifyWebhook": "ilmoita webhookille"
       },
       "preview": {
         "title": "Tavallisin sanoin",
@@ -1365,6 +1377,7 @@
         "tag": "merkitse se tunnisteella {tag}",
         "forward": "välitä se osoitteeseen {address}",
         "saveFiles": "tallenna sen liitteet Tiedostoihin",
+        "notifyWebhook": "lähetä sen lähettäjä ja aihe webhookille",
         "count": "{count, plural, one {# viesti täsmää nyt.} other {# viestiä täsmää nyt.}}",
         "countAtLeast": "{count, plural, one {Vähintään # viesti täsmää nyt.} other {Vähintään # viestiä täsmää nyt.}}",
         "countCapped": "{count, plural, other {Yli # viestiä täsmää nyt.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Valitse vähintään yksi kansio",
       "foldersMoves": "Myös viestit, jotka suodattimesi siirtävät sinne, ja muilta tileiltä sinne haetut viestit; ei viestejä, jotka siirrät itse.",
       "foldersShared": "Jaetun postilaatikon kansiosta ilmoitetaan vain, kun olet jäsen ja ylläpitäjä sallii siellä tekoälyagentit. Kaikki kansiot ei koskaan sisällä niitä.",
+      "filtered": "Posti, jonka suodatinsääntö lähettää tänne",
+      "filteredHint": "Suodatinsääntöjesi valitseman postin lähettäjä, aihe ja päiväys (toiminto Ilmoita webhookille kohdassa Asetukset → Suodattimet)",
       "chat": "Uusi chat-viesti",
       "chatHint": "Huone, lähettäjä ja aika; ei koskaan tekstiä",
       "taskCreated": "Tehtävä lisätty",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "Postipalvelin ei hyväksynyt suodattimia: {detail}",
       "sieveNotConfigured": "Lähettäjien estäminen vaatii postipalvelimelle suodattimet, joita ei ole määritetty",
       "filterInvalid": "Suodatinta ei voitu tallentaa: {detail}",
+      "filterWebhookMissing": "Valitse webhook, joka ottaa vastaan postia suodatinsäännöiltä (Asetukset → Sovellukset ja käyttöoikeudet → Webhookit).",
       "filterChanged": "Postipalvelimen suodattimet ovat muuttuneet luettelon latauksen jälkeen (toisessa välilehdessä tai laitteessa). Luettelo on ladattu uudelleen: tarkista sääntö ja yritä uudelleen.",
       "nameRequired": "Anna nimi",
       "nameTooLong": "Nimi on liian pitkä",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Webhookit on poistettu käytöstä tällä palvelimella",
       "webhookLimit": "Sinulla on jo sallittu määrä webhookeja. Poista ensin yksi",
       "webhookUrlRefused": "Tätä osoitetta ei voi käyttää webhookissa",
+      "webhookInUse": "Suodatinsäännöt lähettävät postia tälle webhookille ({detail}). Muuta ne ensin.",
       "contactMergeStale": "Yhteystiedot ovat muuttuneet sen jälkeen, kun ne näytettiin. Tarkista ne uudelleen.",
       "contactMergeNotOwn": "Osoitekirjojen yhteystietoja ei yhdistetä Ravessa; eri osoitekirjojen yhteystiedot linkitetään sen sijaan yhdeksi henkilöksi.",
       "contactMergeReadOnly": "Rave ei voi muuttaa tätä osoitekirjaa, joten näitä yhteystietoja ei yhdistetä täällä. Yhdistä ne siellä, missä ne ovat; Rave hakee muutoksen seuraavassa synkronoinnissa.",

@@ -367,6 +367,7 @@ export function ruleSummaryName(
       case "delete": return [t("delete")];
       case "forward": return value ? [t("forward", { address: value })] : [];
       case "save_files": return [t("saveFiles")];
+      case "notify_webhook": return [t("notifyWebhook")];
       default: return [];
     }
   });

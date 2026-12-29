@@ -74,6 +74,7 @@ export function actionPhrase(a: FilterAction, tagNames: ReadonlyMap<string, stri
     case "tag": return t("tag", { tag: value ? (tagNames.get(value) ?? value) : t("missing") });
     case "forward": return t("forward", { address: value || t("missing") });
     case SAVE_FILES: return t("saveFiles");
+    case "notify_webhook": return t("notifyWebhook");
     default: return null;
   }
 }

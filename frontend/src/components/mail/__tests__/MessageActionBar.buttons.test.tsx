@@ -26,6 +26,11 @@ const message = {
   html: null,
 };
 
+// Webhooks off here: "Notify a webhook" is not offered (FilterRuleDialog.notifyWebhook.test.tsx).
+vi.mock("@/hooks/useWebhooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useWebhooks")>()),
+  useFilterWebhooks: () => ({ available: false, hooks: undefined }),
+}));
 vi.mock("@/hooks/useMute", async () => (await import("@/test/muteFollowUpMocks")).muteModule);
 vi.mock("@/hooks/useFollowUps", async () => (await import("@/test/muteFollowUpMocks")).followUpModule);
 vi.mock("@/hooks/useIdentities", () => ({ useIdentities: () => ({ data: [] }) }));

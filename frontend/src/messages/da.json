@@ -1238,7 +1238,8 @@
         "delete": "Slet",
         "tag": "Sæt etiket",
         "forward": "Videresend til",
-        "saveFiles": "Gem vedhæftede filer i Filer"
+        "saveFiles": "Gem vedhæftede filer i Filer",
+        "notifyWebhook": "Giv en webhook besked"
       },
       "saveFiles": {
         "folder": "Mappe i Filer",
@@ -1252,6 +1253,14 @@
         "tag": "Sæt etiket på filerne",
         "noTag": "Ingen etiket",
         "hint": "Billeder i beskedens tekst og små billeder som logoer (under 20 kB) gemmes ikke. Rave gemmer hver vedhæftet fil én gang, også når mailserverens filtre sorterer mailen."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Ingen webhook modtager mail fra filterregler endnu.",
+        "setUp": "Opret en under Apps og adgang",
+        "hint": "Sender afsender, emne og dato for matchende ny mail til denne webhook, aldrig selve teksten. Kun webhooks med “Mail, som en filterregel sender hertil” slået til vises.",
+        "off": "{name} (slået fra)",
+        "unknown": "Webhook ikke fundet"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "Beskeder, der allerede er der, videresendes ikke; de andre handlinger anvendes på dem.",
       "applyNowNewMailOnly": "Videresendelse og at gemme i Filer gælder kun ny mail: intet ville ske med de beskeder, der allerede er der.",
       "applyNowNoSave": "Vedhæftede filer i beskeder, der allerede er der, gemmes ikke i Filer; de andre handlinger bruges på dem.",
+      "applyNowNotifyOnly": "Videresendelse, gem i Filer og besked til en webhook gælder kun ny mail: der ville ikke ske noget med de beskeder, der allerede er der.",
+      "applyNowNoNotify": "Webhooks får ikke besked om de beskeder, der allerede er der; de andre handlinger gælder for dem.",
       "applyNowUncountable": "Kan ikke bruges på beskeder, der allerede er der: nogle betingelser kan ikke tjekkes på dem.",
       "applyNowAtLeastDestructive": "Kan ikke bruges på beskeder, der allerede er der: kun begyndelsen af hver beskeds tekst gemmes, så antallet kan være for lavt, og denne regel sletter.",
       "applyNowFailed": "Filteret blev gemt, men kunne ikke anvendes på de beskeder, der allerede er der: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "stjernemarker",
         "delete": "slet",
         "forward": "videresend til {address}",
-        "saveFiles": "gem i Filer"
+        "saveFiles": "gem i Filer",
+        "notifyWebhook": "giv webhook besked"
       },
       "preview": {
         "title": "Med almindelige ord",
@@ -1365,6 +1377,7 @@
         "tag": "giv den mærket {tag}",
         "forward": "videresend den til {address}",
         "saveFiles": "gem de vedhæftede filer i Filer",
+        "notifyWebhook": "send afsender og emne til en webhook",
         "count": "{count, plural, one {# besked matcher nu.} other {# beskeder matcher nu.}}",
         "countAtLeast": "{count, plural, one {Mindst # besked matcher nu.} other {Mindst # beskeder matcher nu.}}",
         "countCapped": "{count, plural, other {Mere end # beskeder matcher nu.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Vælg mindst én mappe",
       "foldersMoves": "Også mail, som dine filtre lægger der, og mail hentet dertil fra andre konti; ikke mail, du selv flytter dertil.",
       "foldersShared": "En delt postkasses mappe meldes kun, mens du er medlem, og en administrator tillader AI-agenter der. Alle mapper medtager dem aldrig.",
+      "filtered": "Mail, som en filterregel sender hertil",
+      "filteredHint": "Afsender, emne og dato for den mail, dine filterregler vælger (handlingen Giv en webhook besked under Indstillinger → Filtre)",
       "chat": "Ny chatbesked",
       "chatHint": "Rum, afsender og tidspunkt; aldrig teksten",
       "taskCreated": "Opgave tilføjet",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "Mailserveren accepterede ikke filtrene: {detail}",
       "sieveNotConfigured": "Blokering af afsendere kræver filtre på mailserveren, og de er ikke sat op",
       "filterInvalid": "Filteret kunne ikke gemmes: {detail}",
+      "filterWebhookMissing": "Vælg en webhook, der modtager mail fra filterregler (Indstillinger → Apps og adgang → Webhooks).",
       "filterChanged": "Filtrene på mailserveren er ændret, siden listen blev indlæst (i en anden fane eller enhed). Listen er indlæst igen: tjek reglen og prøv igen.",
       "nameRequired": "Indtast et navn",
       "nameTooLong": "Navnet er for langt",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Webhooks er slået fra på denne server",
       "webhookLimit": "Du har allerede så mange webhooks, som der er plads til. Slet en først",
       "webhookUrlRefused": "Denne adresse kan ikke bruges til en webhook",
+      "webhookInUse": "Filterregler sender mail til denne webhook ({detail}). Ret dem først.",
       "contactMergeStale": "Kontakterne er ændret, siden de blev vist. Gennemgå dem igen.",
       "contactMergeNotOwn": "To kontakter fra adressebøger flettes ikke i Rave; kontakter fra forskellige adressebøger kædes i stedet sammen som én person.",
       "contactMergeReadOnly": "Rave kan ikke ændre denne adressebog, så kontakterne flettes ikke her. Flet dem dér, hvor de ligger; Rave henter det ved næste synkronisering.",

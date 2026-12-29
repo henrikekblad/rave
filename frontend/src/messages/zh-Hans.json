@@ -1238,7 +1238,8 @@
         "delete": "删除",
         "tag": "添加标签",
         "forward": "转发到",
-        "saveFiles": "将附件保存到“文件”"
+        "saveFiles": "将附件保存到“文件”",
+        "notifyWebhook": "通知 Webhook"
       },
       "saveFiles": {
         "folder": "“文件”中的文件夹",
@@ -1252,6 +1253,14 @@
         "tag": "为文件添加标签",
         "noTag": "无标签",
         "hint": "正文中的图片和徽标之类的小图片（小于 20 kB）不会保存。每个附件只保存一次，即使邮件由邮件服务器的过滤器整理也是如此。"
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "还没有接收过滤规则邮件的 Webhook。",
+        "setUp": "在“应用与访问”中设置一个",
+        "hint": "将匹配的新邮件的发件人、主题和日期发送到此 Webhook，绝不发送邮件正文。只列出勾选了“过滤规则发送到这里的邮件”的 Webhook。",
+        "off": "{name}（已关闭）",
+        "unknown": "找不到该 Webhook"
       },
       "describe": {
         "sieve": "Sieve：{text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "已有邮件不会被转发，其他操作会应用到它们。",
       "applyNowNewMailOnly": "转发和保存到“文件”只适用于新邮件：不会对已有邮件执行任何操作。",
       "applyNowNoSave": "已有邮件的附件不会保存到“文件”，其他操作会应用到它们。",
+      "applyNowNotifyOnly": "转发、保存到文件和通知 Webhook 只用于新邮件：已有的邮件不会被处理。",
+      "applyNowNoNotify": "不会就已有的邮件通知 Webhook；其他操作仍适用于它们。",
       "applyNowUncountable": "无法应用到已有邮件：部分条件无法在这些邮件上检查。",
       "applyNowAtLeastDestructive": "无法应用到已有邮件：每封邮件只保留了正文的开头部分，统计数量可能偏少，而此规则会删除邮件。",
       "applyNowFailed": "过滤器已保存，但无法应用到已有邮件：{reason}",
@@ -1324,7 +1335,8 @@
         "star": "加星标",
         "delete": "删除",
         "forward": "转发到 {address}",
-        "saveFiles": "保存到“文件”"
+        "saveFiles": "保存到“文件”",
+        "notifyWebhook": "通知 Webhook"
       },
       "preview": {
         "title": "规则说明",
@@ -1365,6 +1377,7 @@
         "tag": "添加标签 {tag}",
         "forward": "转发给 {address}",
         "saveFiles": "将附件保存到“文件”",
+        "notifyWebhook": "将其发件人和主题发送到 Webhook",
         "count": "{count, plural, other {目前有 # 封邮件符合条件。}}",
         "countAtLeast": "{count, plural, other {目前至少有 # 封邮件符合条件。}}",
         "countCapped": "{count, plural, other {目前有超过 # 封邮件符合条件。}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "至少选择一个文件夹",
       "foldersMoves": "包含过滤器归入这些文件夹的邮件，以及从其他账户收取进来的邮件；不包括你自己移动过去的邮件。",
       "foldersShared": "共享邮箱的文件夹只有在你仍是成员、且管理员允许 AI 智能体访问时才会通知。“全部文件夹”始终不包含它们。",
+      "filtered": "过滤规则发送到这里的邮件",
+      "filteredHint": "你的过滤规则选中的邮件的发件人、主题和日期（设置 → 过滤器 中的“通知 Webhook”操作）",
       "chat": "新聊天消息",
       "chatHint": "聊天室、发送者和时间；从不包含正文",
       "taskCreated": "任务新增",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "邮件服务器不接受这些过滤器：{detail}",
       "sieveNotConfigured": "屏蔽发件人依赖邮件服务器的过滤器功能，目前尚未配置",
       "filterInvalid": "过滤器保存失败：{detail}",
+      "filterWebhookMissing": "请选择一个接收过滤规则邮件的 Webhook（设置 → 应用与访问 → Webhooks）。",
       "filterChanged": "邮件服务器上的过滤器在本列表加载后已被修改（在另一个标签页或设备上）。列表已重新加载，请检查规则后重试。",
       "nameRequired": "请输入名称",
       "nameTooLong": "名称太长",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "此服务器已关闭 Webhook",
       "webhookLimit": "你添加的 Webhook 已达上限。请先删除一个",
       "webhookUrlRefused": "该地址不能用作 Webhook",
+      "webhookInUse": "有过滤规则向此 Webhook 发送邮件（{detail}）。请先修改它们。",
       "contactMergeStale": "这些联系人自显示后已被修改。请重新查看。",
       "contactMergeNotOwn": "Rave 不会合并不同通讯录中的两个联系人，而是把它们关联为同一个人。",
       "contactMergeReadOnly": "Rave 无法修改此通讯录，因此不会在这里合并这些联系人。请在它们所在的通讯录中合并，Rave 会在下次同步时识别。",

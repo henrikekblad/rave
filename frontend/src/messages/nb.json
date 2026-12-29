@@ -1238,7 +1238,8 @@
         "delete": "Slett",
         "tag": "Sett etikett",
         "forward": "Videresend til",
-        "saveFiles": "Lagre vedlegg i Filer"
+        "saveFiles": "Lagre vedlegg i Filer",
+        "notifyWebhook": "Varsle en webhook"
       },
       "saveFiles": {
         "folder": "Mappe i Filer",
@@ -1252,6 +1253,14 @@
         "tag": "Sett etikett på filene",
         "noTag": "Ingen etikett",
         "hint": "Bilder i meldingsteksten og små bilder som logoer (under 20 kB) lagres ikke. Rave lagrer hvert vedlegg én gang, også når e-postserverens filtre sorterer e-posten."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Ingen webhook tar imot e-post fra filterregler ennå.",
+        "setUp": "Legg til en under Apper og tilgang",
+        "hint": "Sender avsender, emne og dato for samsvarende ny e-post til denne webhooken, aldri selve teksten. Bare webhooks med «E-post som en filterregel sender hit» krysset av vises.",
+        "off": "{name} (av)",
+        "unknown": "Fant ikke webhooken"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "Meldinger som allerede er der, videresendes ikke; de andre handlingene brukes på dem.",
       "applyNowNewMailOnly": "Videresending og lagring i Filer gjelder bare ny e-post: ingenting ville skje med meldingene som allerede er der.",
       "applyNowNoSave": "Vedlegg i meldinger som allerede er der, lagres ikke i Filer; de andre handlingene brukes på dem.",
+      "applyNowNotifyOnly": "Videresending, lagring i Filer og varsling av en webhook gjelder bare ny e-post: ingenting ville skje med meldingene som allerede finnes.",
+      "applyNowNoNotify": "Webhooks får ikke vite om meldingene som allerede finnes; de andre handlingene gjelder for dem.",
       "applyNowUncountable": "Kan ikke brukes på meldinger som allerede er der: noen betingelser kan ikke sjekkes på dem.",
       "applyNowAtLeastDestructive": "Kan ikke brukes på meldinger som allerede er der: bare begynnelsen av hver meldings tekst lagres, så antallet kan være for lavt, og denne regelen sletter.",
       "applyNowFailed": "Filteret ble lagret, men kunne ikke brukes på meldingene som allerede er der: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "stjernemerk",
         "delete": "slett",
         "forward": "videresend til {address}",
-        "saveFiles": "lagre i Filer"
+        "saveFiles": "lagre i Filer",
+        "notifyWebhook": "varsle webhook"
       },
       "preview": {
         "title": "Med vanlige ord",
@@ -1365,6 +1377,7 @@
         "tag": "merk den med {tag}",
         "forward": "videresend den til {address}",
         "saveFiles": "lagre vedleggene i Filer",
+        "notifyWebhook": "send avsender og emne til en webhook",
         "count": "{count, plural, one {# melding samsvarer nå.} other {# meldinger samsvarer nå.}}",
         "countAtLeast": "{count, plural, one {Minst # melding samsvarer nå.} other {Minst # meldinger samsvarer nå.}}",
         "countCapped": "{count, plural, other {Mer enn # meldinger samsvarer nå.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Velg minst én mappe",
       "foldersMoves": "Også e-post som filtrene dine legger der og e-post hentet dit fra andre kontoer; ikke e-post du flytter dit selv.",
       "foldersShared": "En delt postkasses mappe varsles bare mens du er medlem og en administrator tillater AI-agenter der. Alle mapper tar aldri med dem.",
+      "filtered": "E-post som en filterregel sender hit",
+      "filteredHint": "Avsender, emne og dato for e-posten filterreglene dine velger (handlingen Varsle en webhook under Innstillinger → Filtre)",
       "chat": "Ny chattemelding",
       "chatHint": "Rom, avsender og tidspunkt; aldri teksten",
       "taskCreated": "Oppgave lagt til",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "E-postserveren godtok ikke filtrene: {detail}",
       "sieveNotConfigured": "Blokkering av avsendere krever filtre på e-postserveren, og det er ikke satt opp",
       "filterInvalid": "Filteret kunne ikke lagres: {detail}",
+      "filterWebhookMissing": "Velg en webhook som tar imot e-post fra filterregler (Innstillinger → Apper og tilgang → Webhooks).",
       "filterChanged": "Filtrene på e-postserveren er endret siden listen ble lastet (i en annen fane eller enhet). Listen er lastet på nytt: sjekk regelen og prøv igjen.",
       "nameRequired": "Skriv inn et navn",
       "nameTooLong": "Navnet er for langt",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Webhooks er slått av på denne serveren",
       "webhookLimit": "Du har allerede så mange webhooks som er tillatt. Slett en først",
       "webhookUrlRefused": "Denne adressen kan ikke brukes til en webhook",
+      "webhookInUse": "Filterregler sender e-post til denne webhooken ({detail}). Endre dem først.",
       "contactMergeStale": "Kontaktene er endret siden de ble vist. Se gjennom dem igjen.",
       "contactMergeNotOwn": "To kontakter fra adressebøker slås ikke sammen i Rave; kontakter fra forskjellige adressebøker kobles i stedet sammen som én person.",
       "contactMergeReadOnly": "Rave kan ikke endre denne adresseboken, så kontaktene slås ikke sammen her. Slå dem sammen der de ligger; Rave henter det ved neste synkronisering.",

@@ -1238,7 +1238,8 @@
         "delete": "Excluir",
         "tag": "Aplicar marcador",
         "forward": "Encaminhar para",
-        "saveFiles": "Salvar anexos em Arquivos"
+        "saveFiles": "Salvar anexos em Arquivos",
+        "notifyWebhook": "Avisar um webhook"
       },
       "saveFiles": {
         "folder": "Pasta em Arquivos",
@@ -1252,6 +1253,14 @@
         "tag": "Marcar os arquivos",
         "noTag": "Sem marcador",
         "hint": "Imagens no texto da mensagem e imagens pequenas como logotipos (menos de 20 kB) não são salvas. O Rave salva cada anexo uma vez, também quando os filtros do servidor de e-mail organizam o e-mail."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Nenhum webhook recebe ainda e-mail das regras de filtro.",
+        "setUp": "Crie um em Apps e acesso",
+        "hint": "Envia o remetente, o assunto e a data do e-mail novo correspondente para este webhook, nunca o texto da mensagem. Só aparecem webhooks com «E-mail que uma regra de filtro envia para aqui» marcado.",
+        "off": "{name} (desligado)",
+        "unknown": "Webhook não encontrado"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "As mensagens que já existem não são reencaminhadas; as outras ações aplicam-se a elas.",
       "applyNowNewMailOnly": "Encaminhar e salvar em Arquivos valem só para e-mails novos: nada seria feito com as mensagens que já estão lá.",
       "applyNowNoSave": "Os anexos das mensagens que já estão lá não são salvos em Arquivos; as outras ações se aplicam a elas.",
+      "applyNowNotifyOnly": "Reencaminhar, guardar em Ficheiros e avisar um webhook são só para e-mail novo: nada seria feito às mensagens que já lá estão.",
+      "applyNowNoNotify": "Os webhooks não são avisados das mensagens que já lá estão; as outras ações aplicam-se a elas.",
       "applyNowUncountable": "Não é possível aplicar às mensagens que já estão lá: algumas condições não podem ser verificadas nelas.",
       "applyNowAtLeastDestructive": "Não é possível aplicar às mensagens que já estão lá: só o início do texto de cada mensagem é guardado, então a contagem pode ficar abaixo, e esta regra exclui.",
       "applyNowFailed": "O filtro foi guardado, mas não foi possível aplicá-lo às mensagens que já existem: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "marcar com estrela",
         "delete": "eliminar",
         "forward": "reencaminhar para {address}",
-        "saveFiles": "salvar em Arquivos"
+        "saveFiles": "salvar em Arquivos",
+        "notifyWebhook": "avisar webhook"
       },
       "preview": {
         "title": "Em palavras simples",
@@ -1365,6 +1377,7 @@
         "tag": "etiquetá-lo com {tag}",
         "forward": "reencaminhá-lo para {address}",
         "saveFiles": "guardar os anexos em Ficheiros",
+        "notifyWebhook": "enviar o remetente e o assunto para um webhook",
         "count": "{count, plural, one {# mensagem corresponde agora.} other {# mensagens correspondem agora.}}",
         "countAtLeast": "{count, plural, one {Pelo menos # mensagem corresponde agora.} other {Pelo menos # mensagens correspondem agora.}}",
         "countCapped": "{count, plural, other {Mais de # mensagens correspondem agora.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Escolha pelo menos uma pasta",
       "foldersMoves": "Inclui e-mails que os seus filtros arquivam lá e e-mails obtidos de outras contas para elas; não os que move você mesmo.",
       "foldersShared": "Uma pasta de uma caixa partilhada só é anunciada enquanto for membro e um administrador permitir agentes de IA aí. Todas as pastas nunca as inclui.",
+      "filtered": "E-mail que uma regra de filtro envia para aqui",
+      "filteredHint": "Remetente, assunto e data do e-mail que as suas regras de filtro escolhem (ação Avisar um webhook em Definições → Filtros)",
       "chat": "Nova mensagem de conversa",
       "chatHint": "Sala, remetente e hora; nunca o texto",
       "taskCreated": "Tarefa adicionada",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "O servidor de e-mail não aceitou os filtros: {detail}",
       "sieveNotConfigured": "Bloquear remetentes requer filtros no servidor de e-mail, que não estão configurados",
       "filterInvalid": "Não foi possível salvar o filtro: {detail}",
+      "filterWebhookMissing": "Escolha um webhook que receba e-mail das regras de filtro (Definições → Apps e acesso → Webhooks).",
       "filterChanged": "Os filtros no servidor de correio mudaram desde que esta lista foi carregada (noutro separador ou dispositivo). A lista foi recarregada: verifique a regra e tente de novo.",
       "nameRequired": "Digite um nome",
       "nameTooLong": "O nome é longo demais",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Os webhooks estão desativados neste servidor",
       "webhookLimit": "Você já tem todos os webhooks permitidos. Exclua um primeiro",
       "webhookUrlRefused": "Este endereço não pode ser usado em um webhook",
+      "webhookInUse": "Há regras de filtro que enviam e-mail para este webhook ({detail}). Altere-as primeiro.",
       "contactMergeStale": "Estes contactos mudaram desde que foram mostrados. Reveja-os de novo.",
       "contactMergeNotOwn": "Dois contactos de livros de endereços não são juntados no Rave; contactos de livros diferentes são ligados como uma pessoa.",
       "contactMergeReadOnly": "O Rave não pode alterar este livro de endereços, por isso estes contactos não são juntados aqui. Junte-os onde estão guardados; o Rave recebe a alteração na próxima sincronização.",

@@ -1238,7 +1238,8 @@
         "delete": "Supprimer",
         "tag": "Ajouter l’étiquette",
         "forward": "Transférer à",
-        "saveFiles": "Enregistrer les pièces jointes dans Fichiers"
+        "saveFiles": "Enregistrer les pièces jointes dans Fichiers",
+        "notifyWebhook": "Prévenir un webhook"
       },
       "saveFiles": {
         "folder": "Dossier de Fichiers",
@@ -1252,6 +1253,14 @@
         "tag": "Étiqueter les fichiers",
         "noTag": "Aucune étiquette",
         "hint": "Les images du texte du message et les petites images comme les logos (moins de 20 ko) ne sont pas enregistrées. Rave enregistre chaque pièce jointe une seule fois, même quand les filtres du serveur de messagerie trient le courrier."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Aucun webhook ne reçoit encore le courrier des règles de filtre.",
+        "setUp": "En créer un dans Applications et accès",
+        "hint": "Envoie l’expéditeur, l’objet et la date du nouveau courrier correspondant à ce webhook, jamais le texte du message. Seuls les webhooks où « Courrier qu’une règle de filtre envoie ici » est coché sont proposés.",
+        "off": "{name} (désactivé)",
+        "unknown": "Webhook introuvable"
       },
       "describe": {
         "sieve": "Sieve : {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "Les messages déjà présents ne sont pas transférés ; les autres actions leur sont appliquées.",
       "applyNowNewMailOnly": "Le transfert et l’enregistrement dans Fichiers ne concernent que le nouveau courrier : rien ne serait fait aux messages déjà présents.",
       "applyNowNoSave": "Les pièces jointes des messages déjà présents ne sont pas enregistrées dans Fichiers ; les autres actions s’appliquent à eux.",
+      "applyNowNotifyOnly": "Le transfert, l’enregistrement dans Fichiers et la notification d’un webhook ne concernent que le nouveau courrier : rien ne serait fait aux messages déjà là.",
+      "applyNowNoNotify": "Les webhooks ne sont pas prévenus des messages déjà là ; les autres actions s’y appliquent.",
       "applyNowUncountable": "Impossible d’appliquer aux messages déjà présents : certaines conditions ne peuvent pas y être vérifiées.",
       "applyNowAtLeastDestructive": "Impossible d’appliquer aux messages déjà présents : seul le début du texte de chaque message est conservé, le nombre peut donc être trop bas, et cette règle supprime.",
       "applyNowFailed": "Le filtre a été enregistré, mais n'a pas pu être appliqué aux messages déjà présents : {reason}",
@@ -1324,7 +1335,8 @@
         "star": "étoile",
         "delete": "supprimer",
         "forward": "transférer à {address}",
-        "saveFiles": "enregistrer dans Fichiers"
+        "saveFiles": "enregistrer dans Fichiers",
+        "notifyWebhook": "prévenir webhook"
       },
       "preview": {
         "title": "En termes simples",
@@ -1365,6 +1377,7 @@
         "tag": "lui ajouter l’étiquette {tag}",
         "forward": "le transférer à {address}",
         "saveFiles": "enregistrer ses pièces jointes dans Fichiers",
+        "notifyWebhook": "envoyer son expéditeur et son objet à un webhook",
         "count": "{count, plural, one {# message correspond maintenant.} other {# messages correspondent maintenant.}}",
         "countAtLeast": "{count, plural, one {Au moins # message correspond maintenant.} other {Au moins # messages correspondent maintenant.}}",
         "countCapped": "{count, plural, other {Plus de # messages correspondent maintenant.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Choisissez au moins un dossier",
       "foldersMoves": "Y compris les courriels que vos filtres y classent et ceux relevés depuis d’autres comptes ; pas ceux que vous y déplacez vous-même.",
       "foldersShared": "Un dossier de boîte partagée n'est signalé que tant que vous en êtes membre et qu'un administrateur y autorise les agents IA. Tous les dossiers ne les inclut jamais.",
+      "filtered": "Courrier qu’une règle de filtre envoie ici",
+      "filteredHint": "Expéditeur, objet et date du courrier que choisissent vos règles de filtre (action Prévenir un webhook dans Paramètres → Filtres)",
       "chat": "Nouveau message de chat",
       "chatHint": "Salon, expéditeur et heure ; jamais le texte",
       "taskCreated": "Tâche ajoutée",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "Le serveur de messagerie n’a pas accepté les filtres : {detail}",
       "sieveNotConfigured": "Bloquer des expéditeurs nécessite des filtres sur le serveur de messagerie, qui ne sont pas configurés",
       "filterInvalid": "Le filtre n’a pas pu être enregistré : {detail}",
+      "filterWebhookMissing": "Choisissez un webhook qui reçoit le courrier des règles de filtre (Paramètres → Applications et accès → Webhooks).",
       "filterChanged": "Les filtres du serveur de messagerie ont changé depuis le chargement de cette liste (dans un autre onglet ou appareil). La liste a été rechargée : vérifiez la règle et réessayez.",
       "nameRequired": "Saisissez un nom",
       "nameTooLong": "Le nom est trop long",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Les webhooks sont désactivés sur ce serveur",
       "webhookLimit": "Vous avez déjà le nombre maximal de webhooks. Supprimez-en un d’abord",
       "webhookUrlRefused": "Cette adresse ne peut pas être utilisée pour un webhook",
+      "webhookInUse": "Des règles de filtre envoient du courrier à ce webhook ({detail}). Modifiez-les d’abord.",
       "contactMergeStale": "Ces contacts ont changé depuis leur affichage. Examinez-les à nouveau.",
       "contactMergeNotOwn": "Deux contacts de carnets d'adresses ne sont pas fusionnés dans Rave ; les contacts de carnets différents sont liés comme une seule personne.",
       "contactMergeReadOnly": "Rave ne peut pas modifier ce carnet d'adresses, ces contacts ne sont donc pas fusionnés ici. Fusionnez-les là où ils sont enregistrés ; Rave le reprend à la prochaine synchronisation.",

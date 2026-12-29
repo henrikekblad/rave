@@ -1238,7 +1238,8 @@
         "delete": "Löschen",
         "tag": "Taggen mit",
         "forward": "Weiterleiten an",
-        "saveFiles": "Anhänge in Dateien speichern"
+        "saveFiles": "Anhänge in Dateien speichern",
+        "notifyWebhook": "Webhook benachrichtigen"
       },
       "saveFiles": {
         "folder": "Ordner in Dateien",
@@ -1252,6 +1253,14 @@
         "tag": "Dateien taggen mit",
         "noTag": "Kein Tag",
         "hint": "Bilder im Nachrichtentext und kleine Bilder wie Logos (unter 20 kB) werden nicht gespeichert. Rave speichert jeden Anhang einmal, auch wenn die Filter des Mailservers die Mail einsortieren."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Noch kein Webhook nimmt E-Mails von Filterregeln an.",
+        "setUp": "Unter Apps & Zugriff einrichten",
+        "hint": "Sendet Absender, Betreff und Datum passender neuer E-Mails an diesen Webhook, nie den Text. Nur Webhooks mit „E-Mails, die eine Filterregel hierher sendet“ werden angezeigt.",
+        "off": "{name} (aus)",
+        "unknown": "Webhook nicht gefunden"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "Vorhandene Nachrichten werden nicht weitergeleitet; die anderen Aktionen gelten für sie.",
       "applyNowNewMailOnly": "Weiterleiten und Speichern in Dateien gelten nur für neue Mails: Mit den vorhandenen Nachrichten würde nichts geschehen.",
       "applyNowNoSave": "Anhänge vorhandener Nachrichten werden nicht in Dateien gespeichert; die anderen Aktionen gelten für sie.",
+      "applyNowNotifyOnly": "Weiterleiten, in Dateien speichern und Webhooks benachrichtigen gilt nur für neue E-Mails: mit den vorhandenen Nachrichten würde nichts geschehen.",
+      "applyNowNoNotify": "Webhooks erfahren nichts von den vorhandenen Nachrichten; die anderen Aktionen gelten für sie.",
       "applyNowUncountable": "Kann nicht auf vorhandene Nachrichten angewendet werden: Einige Bedingungen lassen sich bei ihnen nicht prüfen.",
       "applyNowAtLeastDestructive": "Kann nicht auf vorhandene Nachrichten angewendet werden: Von jedem Nachrichtentext ist nur der Anfang gespeichert, die Zahl kann also zu niedrig sein, und diese Regel löscht.",
       "applyNowFailed": "Der Filter wurde gespeichert, konnte aber nicht auf die vorhandenen Nachrichten angewendet werden: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "mit Stern markieren",
         "delete": "löschen",
         "forward": "weiterleiten an {address}",
-        "saveFiles": "in Dateien speichern"
+        "saveFiles": "in Dateien speichern",
+        "notifyWebhook": "Webhook benachrichtigen"
       },
       "preview": {
         "title": "In einfachen Worten",
@@ -1365,6 +1377,7 @@
         "tag": "mit {tag} taggen",
         "forward": "an {address} weiterleiten",
         "saveFiles": "Anhänge in Dateien speichern",
+        "notifyWebhook": "Absender und Betreff an einen Webhook senden",
         "count": "{count, plural, one {# Nachricht passt jetzt.} other {# Nachrichten passen jetzt.}}",
         "countAtLeast": "{count, plural, one {Mindestens # Nachricht passt jetzt.} other {Mindestens # Nachrichten passen jetzt.}}",
         "countCapped": "{count, plural, other {Mehr als # Nachrichten passen jetzt.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Wähle mindestens einen Ordner",
       "foldersMoves": "Auch E-Mails, die deine Filter dort ablegen, und E-Mails, die aus anderen Konten dorthin abgerufen werden; nicht E-Mails, die du selbst dorthin verschiebst.",
       "foldersShared": "Ein Ordner eines geteilten Postfachs wird nur gemeldet, solange du Mitglied bist und ein Administrator dort KI-Agenten erlaubt. Alle Ordner schließt sie nie ein.",
+      "filtered": "E-Mails, die eine Filterregel hierher sendet",
+      "filteredHint": "Absender, Betreff und Datum der E-Mails, die Ihre Filterregeln auswählen (Aktion Webhook benachrichtigen unter Einstellungen → Filter)",
       "chat": "Neue Chatnachricht",
       "chatHint": "Raum, Absender und Zeit; nie der Text",
       "taskCreated": "Aufgabe hinzugefügt",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "Der Mailserver hat die Filter nicht akzeptiert: {detail}",
       "sieveNotConfigured": "Zum Blockieren von Absendern braucht es Filter auf dem Mailserver, die nicht eingerichtet sind",
       "filterInvalid": "Der Filter konnte nicht gespeichert werden: {detail}",
+      "filterWebhookMissing": "Wählen Sie einen Webhook, der E-Mails von Filterregeln annimmt (Einstellungen → Apps & Zugriff → Webhooks).",
       "filterChanged": "Die Filter auf dem Mailserver haben sich geändert, seit diese Liste geladen wurde (in einem anderen Tab oder Gerät). Die Liste wurde neu geladen: Prüfe die Regel und versuche es erneut.",
       "nameRequired": "Gib einen Namen ein",
       "nameTooLong": "Der Name ist zu lang",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Webhooks sind auf diesem Server ausgeschaltet",
       "webhookLimit": "Du hast bereits so viele Webhooks wie erlaubt. Lösche zuerst einen",
       "webhookUrlRefused": "Diese Adresse kann nicht für einen Webhook verwendet werden",
+      "webhookInUse": "Filterregeln senden E-Mails an diesen Webhook ({detail}). Ändern Sie sie zuerst.",
       "contactMergeStale": "Diese Kontakte wurden geändert, seit sie angezeigt wurden. Bitte erneut prüfen.",
       "contactMergeNotOwn": "Zwei Kontakte aus Adressbüchern werden in Rave nicht zusammengeführt; Kontakte aus verschiedenen Adressbüchern werden stattdessen als eine Person verknüpft.",
       "contactMergeReadOnly": "Rave kann dieses Adressbuch nicht ändern, daher werden diese Kontakte hier nicht zusammengeführt. Führe sie dort zusammen, wo sie gespeichert sind; Rave übernimmt das bei der nächsten Synchronisierung.",

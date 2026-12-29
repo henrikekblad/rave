@@ -43,9 +43,10 @@ import { ReauthPrompt } from "./ReauthDialog";
 import { CheckRow, SettingsBlock, SettingsLoading, SettingsSection, StatusBadge, fieldLabelClass } from "./SettingsUi";
 import { confirmDialog } from "@/components/shared/ConfirmDialog";
 
-type EventKey = "mail" | "chat" | "taskCreated" | "taskUpdated" | "taskCompleted" | "taskDeleted";
+type EventKey = "mail" | "filtered" | "chat" | "taskCreated" | "taskUpdated" | "taskCompleted" | "taskDeleted";
 const EVENT_KEYS: Record<WebhookEvent, EventKey> = {
   "message.received": "mail",
+  "message.filtered": "filtered",
   "chat.message.received": "chat",
   "task.created": "taskCreated",
   "task.updated": "taskUpdated",
@@ -482,7 +483,7 @@ export function WebhooksSection({ addRequest = 0 }: { addRequest?: number }) {
   return (
     <>
       <SettingsSection id="setting-webhooks" title={t("title")} description={t("sectionDescription")} actions={createButton}>
-        {data && !data.login_kept && hooks.some((h) => h.enabled && h.events.includes("message.received")) && (
+        {data && !data.login_kept && hooks.some((h) => h.enabled && (h.events.includes("message.received") || h.events.includes("message.filtered"))) && (
           <div className="p-4">
             <p role="note" className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400" data-testid="webhook-login-note">
               {t("loginNotKept")}

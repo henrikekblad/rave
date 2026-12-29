@@ -1238,7 +1238,8 @@
         "delete": "Delete",
         "tag": "Tag with",
         "forward": "Forward to",
-        "saveFiles": "Save attachments to Files"
+        "saveFiles": "Save attachments to Files",
+        "notifyWebhook": "Notify a webhook"
       },
       "saveFiles": {
         "folder": "Files folder",
@@ -1252,6 +1253,14 @@
         "tag": "Tag the files",
         "noTag": "No tag",
         "hint": "Pictures in the message text and small pictures such as logos (under 20 kB) are not saved. Rave saves each attachment once, also when the mail server's filters sort the mail."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "No webhook takes mail from filter rules yet.",
+        "setUp": "Set one up under Apps & access",
+        "hint": "Sends the sender, subject and date of matching new mail to this webhook, never the message text. Only webhooks with “Mail a filter rule sends here” ticked are listed.",
+        "off": "{name} (off)",
+        "unknown": "Webhook not found"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "Messages already there are not forwarded; the other actions apply to them.",
       "applyNowNewMailOnly": "Forwarding and saving to Files are for new mail only: nothing would be done to the messages already there.",
       "applyNowNoSave": "Attachments of messages already there are not saved to Files; the other actions apply to them.",
+      "applyNowNotifyOnly": "Forwarding, saving to Files and notifying a webhook are for new mail only: nothing would be done to the messages already there.",
+      "applyNowNoNotify": "Webhooks are not told about the messages already there; the other actions apply to them.",
       "applyNowUncountable": "Can't apply to the messages already there: some conditions can't be checked on them.",
       "applyNowAtLeastDestructive": "Can't apply to the messages already there: only the start of each message's text is kept, so the count may be short, and this rule deletes.",
       "applyNowFailed": "The filter was saved, but could not be applied to the messages already there: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "star",
         "delete": "delete",
         "forward": "forward to {address}",
-        "saveFiles": "save to Files"
+        "saveFiles": "save to Files",
+        "notifyWebhook": "notify webhook"
       },
       "preview": {
         "title": "In plain words",
@@ -1365,6 +1377,7 @@
         "tag": "tag it {tag}",
         "forward": "forward it to {address}",
         "saveFiles": "save its attachments to Files",
+        "notifyWebhook": "send its sender and subject to a webhook",
         "count": "{count, plural, one {# message matches now.} other {# messages match now.}}",
         "countAtLeast": "{count, plural, one {At least # message matches now.} other {At least # messages match now.}}",
         "countCapped": "{count, plural, other {More than # messages match now.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Pick at least one folder",
       "foldersMoves": "Includes mail your filters file there and mail fetched from other accounts into them; not mail you move there yourself.",
       "foldersShared": "A shared mailbox's folder is announced only while you are a member and an administrator allows AI agents there. All folders never includes them.",
+      "filtered": "Mail a filter rule sends here",
+      "filteredHint": "Sender, subject and date of the mail your filter rules pick (action Notify a webhook under Settings → Filters)",
       "chat": "New chat message",
       "chatHint": "Room, sender and time; never the text",
       "taskCreated": "Task added",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "The mail server did not accept the filters: {detail}",
       "sieveNotConfigured": "Blocking senders needs filters on the mail server, which are not set up",
       "filterInvalid": "The filter could not be saved: {detail}",
+      "filterWebhookMissing": "Choose a webhook that takes mail from filter rules (Settings → Apps & access → Webhooks).",
       "filterChanged": "The filters on the mail server have changed since this list was loaded (in another tab or device). The list has been reloaded: check the rule and try again.",
       "nameRequired": "Enter a name",
       "nameTooLong": "The name is too long",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Webhooks are turned off on this server",
       "webhookLimit": "You have as many webhooks as allowed. Delete one first",
       "webhookUrlRefused": "This address cannot be used for a webhook",
+      "webhookInUse": "Filter rules send mail to this webhook ({detail}). Change them first.",
       "contactMergeStale": "These contacts changed since they were shown. Review them again.",
       "contactMergeNotOwn": "Two contacts of address books are not merged in Rave; contacts of different address books are linked as one person instead.",
       "contactMergeReadOnly": "Rave cannot change this address book, so these contacts are not merged here. Merge them where they are kept; Rave picks it up on the next sync.",

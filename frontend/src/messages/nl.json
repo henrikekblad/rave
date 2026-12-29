@@ -1238,7 +1238,8 @@
         "delete": "Verwijderen",
         "tag": "Label toevoegen",
         "forward": "Doorsturen naar",
-        "saveFiles": "Bijlagen opslaan in Bestanden"
+        "saveFiles": "Bijlagen opslaan in Bestanden",
+        "notifyWebhook": "Een webhook melden"
       },
       "saveFiles": {
         "folder": "Map in Bestanden",
@@ -1252,6 +1253,14 @@
         "tag": "Label voor de bestanden",
         "noTag": "Geen label",
         "hint": "Afbeeldingen in de tekst van het bericht en kleine afbeeldingen zoals logo's (onder 20 kB) worden niet opgeslagen. Rave slaat elke bijlage één keer op, ook als de filters van de mailserver de mail sorteren."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Nog geen webhook ontvangt mail van filterregels.",
+        "setUp": "Maak er een bij Apps en toegang",
+        "hint": "Stuurt afzender, onderwerp en datum van passende nieuwe mail naar deze webhook, nooit de tekst. Alleen webhooks met ‘Mail die een filterregel hierheen stuurt’ aangevinkt staan in de lijst.",
+        "off": "{name} (uit)",
+        "unknown": "Webhook niet gevonden"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "Berichten die er al zijn worden niet doorgestuurd; de andere acties worden erop toegepast.",
       "applyNowNewMailOnly": "Doorsturen en opslaan in Bestanden gelden alleen voor nieuwe mail: met de berichten die er al zijn zou niets gebeuren.",
       "applyNowNoSave": "Bijlagen van berichten die er al zijn worden niet in Bestanden opgeslagen; de andere acties gelden wel.",
+      "applyNowNotifyOnly": "Doorsturen, opslaan in Bestanden en een webhook melden gelden alleen voor nieuwe mail: met de berichten die er al zijn zou niets gebeuren.",
+      "applyNowNoNotify": "Webhooks horen niets over de berichten die er al zijn; de andere acties gelden voor ze.",
       "applyNowUncountable": "Kan niet worden toegepast op berichten die er al zijn: sommige voorwaarden zijn daar niet te controleren.",
       "applyNowAtLeastDestructive": "Kan niet worden toegepast op berichten die er al zijn: van elk bericht is alleen het begin van de tekst bewaard, dus het aantal kan te laag zijn, en deze regel verwijdert.",
       "applyNowFailed": "Het filter is opgeslagen, maar kon niet worden toegepast op de berichten die er al zijn: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "ster",
         "delete": "verwijderen",
         "forward": "doorsturen naar {address}",
-        "saveFiles": "opslaan in Bestanden"
+        "saveFiles": "opslaan in Bestanden",
+        "notifyWebhook": "webhook melden"
       },
       "preview": {
         "title": "In gewone woorden",
@@ -1365,6 +1377,7 @@
         "tag": "taggen met {tag}",
         "forward": "doorsturen naar {address}",
         "saveFiles": "de bijlagen in Bestanden opslaan",
+        "notifyWebhook": "afzender en onderwerp naar een webhook sturen",
         "count": "{count, plural, one {# bericht komt nu overeen.} other {# berichten komen nu overeen.}}",
         "countAtLeast": "{count, plural, one {Minstens # bericht komt nu overeen.} other {Minstens # berichten komen nu overeen.}}",
         "countCapped": "{count, plural, other {Meer dan # berichten komen nu overeen.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Kies minstens één map",
       "foldersMoves": "Ook e-mail die je filters daar opbergen en e-mail die van andere accounts daarheen wordt opgehaald; niet e-mail die je zelf daarheen verplaatst.",
       "foldersShared": "Een map van een gedeeld mailbox wordt alleen gemeld zolang je lid bent en een beheerder daar AI-agents toestaat. Alle mappen neemt ze nooit mee.",
+      "filtered": "Mail die een filterregel hierheen stuurt",
+      "filteredHint": "Afzender, onderwerp en datum van de mail die je filterregels kiezen (actie Een webhook melden bij Instellingen → Filters)",
       "chat": "Nieuw chatbericht",
       "chatHint": "Kamer, afzender en tijd; nooit de tekst",
       "taskCreated": "Taak toegevoegd",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "De mailserver heeft de filters niet geaccepteerd: {detail}",
       "sieveNotConfigured": "Afzenders blokkeren vereist filters op de mailserver, en die zijn niet ingesteld",
       "filterInvalid": "Het filter kan niet worden opgeslagen: {detail}",
+      "filterWebhookMissing": "Kies een webhook die mail van filterregels ontvangt (Instellingen → Apps en toegang → Webhooks).",
       "filterChanged": "De filters op de mailserver zijn gewijzigd sinds deze lijst is geladen (in een ander tabblad of apparaat). De lijst is opnieuw geladen: controleer de regel en probeer het opnieuw.",
       "nameRequired": "Voer een naam in",
       "nameTooLong": "De naam is te lang",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Webhooks staan uit op deze server",
       "webhookLimit": "Je hebt al zoveel webhooks als is toegestaan. Verwijder er eerst een",
       "webhookUrlRefused": "Dit adres kan niet voor een webhook worden gebruikt",
+      "webhookInUse": "Filterregels sturen mail naar deze webhook ({detail}). Pas ze eerst aan.",
       "contactMergeStale": "Deze contacten zijn gewijzigd sinds ze werden getoond. Bekijk ze opnieuw.",
       "contactMergeNotOwn": "Twee contacten uit adresboeken worden in Rave niet samengevoegd; contacten uit verschillende adresboeken worden in plaats daarvan als één persoon gekoppeld.",
       "contactMergeReadOnly": "Rave kan dit adresboek niet wijzigen, dus deze contacten worden hier niet samengevoegd. Voeg ze samen waar ze staan; Rave neemt het over bij de volgende synchronisatie.",

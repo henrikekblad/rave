@@ -131,6 +131,20 @@ describe("WebhooksSection (Apps & access)", () => {
     expect(screen.queryByText(SECRET)).toBeNull();
   });
 
+  it("makes a hook only for the mail filter rules send it (message.filtered)", () => {
+    h.list = list([]);
+    render(<WebhooksSection />);
+    fireEvent.click(screen.getByRole("button", { name: /New webhook/ }));
+    const form = screen.getByTestId("webhook-form");
+    fireEvent.click(within(form).getByRole("checkbox", { name: /New mail/ }));
+    fireEvent.click(within(form).getByRole("checkbox", { name: /Mail a filter rule sends here/ }));
+    expect(within(form).getByText(/action Notify a webhook/)).toBeDefined();
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Home" } });
+    fireEvent.change(within(form).getByLabelText("Address (URL)"), { target: { value: "https://hooks.example.com/in" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create" }));
+    expect(h.create.mock.calls[0][0].events).toEqual(["message.filtered"]);
+  });
+
   it("is a section that says it sends out, and opens its form when the page's chooser asks", () => {
     h.list = list([]);
     const { rerender } = render(<WebhooksSection />);

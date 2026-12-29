@@ -1238,7 +1238,8 @@
         "delete": "Ta bort",
         "tag": "Etikettera med",
         "forward": "Vidarebefordra till",
-        "saveFiles": "Spara bilagor i Filer"
+        "saveFiles": "Spara bilagor i Filer",
+        "notifyWebhook": "Meddela en webhook"
       },
       "saveFiles": {
         "folder": "Mapp i Filer",
@@ -1252,6 +1253,14 @@
         "tag": "Etikettera filerna",
         "noTag": "Ingen etikett",
         "hint": "Bilder i meddelandets text och små bilder som logotyper (under 20 kB) sparas inte. Rave sparar varje bilaga en gång, även när e-postserverns filter sorterar e-posten."
+      },
+      "notifyWebhook": {
+        "webhook": "Webhook",
+        "none": "Ingen webhook tar emot e-post från filterregler än.",
+        "setUp": "Lägg till en under Appar och åtkomst",
+        "hint": "Skickar avsändare, ämne och datum för matchande ny e-post till webhooken, aldrig själva texten. Bara webhooks där ”E-post som en filterregel skickar hit” är ikryssat visas.",
+        "off": "{name} (av)",
+        "unknown": "Webhooken hittades inte"
       },
       "describe": {
         "sieve": "Sieve: {text}",
@@ -1275,6 +1284,8 @@
       "applyNowNoForward": "Meddelanden som redan finns vidarebefordras inte; de andra åtgärderna används på dem.",
       "applyNowNewMailOnly": "Vidarebefordran och att spara i Filer gäller bara ny e-post: inget skulle göras med meddelandena som redan finns.",
       "applyNowNoSave": "Bilagor i meddelanden som redan finns sparas inte i Filer; de andra åtgärderna används på dem.",
+      "applyNowNotifyOnly": "Vidarebefordran, att spara i Filer och att meddela en webhook gäller bara ny e-post: inget skulle göras med meddelandena som redan finns.",
+      "applyNowNoNotify": "Webhooks får inte veta om meddelandena som redan finns; de andra åtgärderna gäller för dem.",
       "applyNowUncountable": "Kan inte användas på meddelanden som redan finns: vissa villkor går inte att kontrollera på dem.",
       "applyNowAtLeastDestructive": "Kan inte användas på meddelanden som redan finns: bara början av varje meddelandes text sparas, så antalet kan vara för lågt, och den här regeln tar bort.",
       "applyNowFailed": "Filtret sparades, men kunde inte användas på meddelandena som redan finns: {reason}",
@@ -1324,7 +1335,8 @@
         "star": "stjärnmärk",
         "delete": "radera",
         "forward": "vidarebefordra till {address}",
-        "saveFiles": "spara i Filer"
+        "saveFiles": "spara i Filer",
+        "notifyWebhook": "meddela webhook"
       },
       "preview": {
         "title": "Med vanliga ord",
@@ -1365,6 +1377,7 @@
         "tag": "etikettera det {tag}",
         "forward": "vidarebefordra det till {address}",
         "saveFiles": "spara bilagorna i Filer",
+        "notifyWebhook": "skicka avsändare och ämne till en webhook",
         "count": "{count, plural, one {# meddelande matchar nu.} other {# meddelanden matchar nu.}}",
         "countAtLeast": "{count, plural, one {Minst # meddelande matchar nu.} other {Minst # meddelanden matchar nu.}}",
         "countCapped": "{count, plural, other {Fler än # meddelanden matchar nu.}}",
@@ -3360,6 +3373,8 @@
       "foldersPickOne": "Välj minst en mapp",
       "foldersMoves": "Gäller även mejl som dina filter sorterar dit och mejl som hämtas dit från andra konton, men inte mejl du själv flyttar dit.",
       "foldersShared": "En delad brevlådas mapp meddelas bara medan du är medlem och en administratör tillåter AI-agenter där. Alla mappar tar aldrig med dem.",
+      "filtered": "E-post som en filterregel skickar hit",
+      "filteredHint": "Avsändare, ämne och datum för e-posten dina filterregler väljer (åtgärden Meddela en webhook under Inställningar → Filter)",
       "chat": "Nytt chattmeddelande",
       "chatHint": "Rum, avsändare och tid; aldrig texten",
       "taskCreated": "Uppgift tillagd",
@@ -5309,6 +5324,7 @@
       "sieveRejected": "E-postservern godkände inte filtren: {detail}",
       "sieveNotConfigured": "Att blockera avsändare kräver filter på e-postservern, och det är inte konfigurerat",
       "filterInvalid": "Filtret kunde inte sparas: {detail}",
+      "filterWebhookMissing": "Välj en webhook som tar emot e-post från filterregler (Inställningar → Appar och åtkomst → Webhooks).",
       "filterChanged": "Filtren på e-postservern har ändrats sedan listan laddades (i en annan flik eller enhet). Listan har laddats om: kontrollera regeln och försök igen.",
       "nameRequired": "Ange ett namn",
       "nameTooLong": "Namnet är för långt",
@@ -5415,6 +5431,7 @@
       "webhooksDisabled": "Webhooks är avstängda på den här servern",
       "webhookLimit": "Du har redan så många webhooks som tillåts. Ta bort en först",
       "webhookUrlRefused": "Den här adressen kan inte användas för en webhook",
+      "webhookInUse": "Filterregler skickar e-post till den här webhooken ({detail}). Ändra dem först.",
       "contactMergeStale": "Kontakterna har ändrats sedan de visades. Granska dem igen.",
       "contactMergeNotOwn": "Två kontakter från adressböcker slås inte ihop i Rave; kontakter från olika adressböcker länkas i stället som en person.",
       "contactMergeReadOnly": "Rave kan inte ändra den här adressboken, så kontakterna slås inte ihop här. Slå ihop dem där de finns; Rave hämtar det vid nästa synk.",

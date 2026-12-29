@@ -9,7 +9,8 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { FilterRule, FilterCondition, FilterAction, CreateFilterRule } from "@/types/filter";
 import { useFilesEnabled } from "@/hooks/useFiles";
 import { SAVE_FILES } from "@/lib/filterSaveFiles";
-import { ActionRow } from "@/components/settings/FilterActionRow";
+import { ActionRow, NOTIFY_WEBHOOK } from "@/components/settings/FilterActionRow";
+import { useFilterWebhooks } from "@/hooks/useWebhooks";
 import { cn } from "@/lib/utils";
 import { decodeImapUtf7 } from "@/lib/imapUtf7";
 import { errorMessage } from "@/lib/apiErrors";
@@ -76,6 +77,7 @@ const ACTION_KEYS = {
   tag: "tag",
   forward: "forward",
   save_files: "saveFiles",
+  notify_webhook: "notifyWebhook",
 } as const;
 
 export const fieldLabel = (t: FiltersT, field: string) =>
@@ -290,6 +292,7 @@ export function FilterRuleDialog({
   const updateFilter = useUpdateFilter();
   const startBulkJob = useStartBulkJob();
   const filesEnabled = useFilesEnabled();
+  const webhooks = useFilterWebhooks();
 
   const initial = mode.type === "edit" ? mode.rule : null;
   const source = mode.type === "create" ? mode.source : undefined;
@@ -366,7 +369,7 @@ export function FilterRuleDialog({
     // In Sieve mode a rule without conditions applies to every message (`if true`).
     if (conditions.length === 0 && !sieveMode) { toast.error(t("conditionRequired")); return; }
     for (const action of actions) {
-      if ((action.action_type === "move" || action.action_type === "tag") && !action.action_value) {
+      if ((action.action_type === "move" || action.action_type === "tag" || action.action_type === NOTIFY_WEBHOOK) && !action.action_value) {
         toast.error(t("actionNeedsSelection", { action: actionLabel(t, action.action_type) }));
         return;
       }
@@ -426,10 +429,11 @@ export function FilterRuleDialog({
   const applySet = setKey ? (JSON.parse(setKey) as AnyMatchingSet) : null;
   const settled = setKey === (wanted ? JSON.stringify(wanted) : "");
   const { data: matching, isFetching: counting, error: countError } = useMatchingCount(applySet, !!applySet);
-  // Forwarding and saving to Files are for new mail: old mail is not sent on or saved.
-  const newMailOnly = (a: FilterAction) => a.action_type === "forward" || a.action_type === SAVE_FILES;
+  // Forwarding, saving to Files and notifying a webhook are for new mail: old mail is not sent on, saved or announced.
+  const newMailOnly = (a: FilterAction) => a.action_type === "forward" || a.action_type === SAVE_FILES || a.action_type === NOTIFY_WEBHOOK;
   const actsOnOldMail = actions.some((a) => !newMailOnly(a));
   const savesFiles = actions.some((a) => a.action_type === SAVE_FILES);
+  const notifies = actions.some((a) => a.action_type === NOTIFY_WEBHOOK);
   const applyCount = settled && applySet && matching ? matching.count : null;
   // A count the cached mail cannot vouch for: some conditions cannot be
   // checked there at all, or (for a rule that deletes or moves to the
@@ -596,7 +600,7 @@ export function FilterRuleDialog({
         </div>
         <div className="space-y-2">
           {actions.map((a, i) => (
-            <ActionRow key={i} action={a} folders={folders} tags={tags} filesEnabled={filesEnabled}
+            <ActionRow key={i} action={a} folders={folders} tags={tags} filesEnabled={filesEnabled} webhooks={webhooks}
               onChange={(u) => updateAction(i, u)} onRemove={() => removeAction(i)} canRemove={actions.length > 1} />
           ))}
         </div>
@@ -667,7 +671,11 @@ export function FilterRuleDialog({
           <p className="text-xs text-muted-foreground" data-testid="apply-scope">
             {applyFolder(source) ? t("applyNowScopeFolder", { folder: decodeImapUtf7(applyFolder(source)!) }) : t("applyNowScope")}
           </p>
-          {!actsOnOldMail && <p className="text-xs text-muted-foreground">{savesFiles ? t("applyNowNewMailOnly") : t("applyNowForwardOnly")}</p>}
+          {!actsOnOldMail && (
+            <p className="text-xs text-muted-foreground">
+              {notifies ? t("applyNowNotifyOnly") : savesFiles ? t("applyNowNewMailOnly") : t("applyNowForwardOnly")}
+            </p>
+          )}
           {actsOnOldMail && unsureCount && (
             <p className="text-xs text-muted-foreground" data-testid="apply-unsure">
               {unsureCount === "uncountable" ? t("applyNowUncountable") : t("applyNowAtLeastDestructive")}
@@ -677,6 +685,7 @@ export function FilterRuleDialog({
             <p className="text-xs text-muted-foreground">{t("applyNowNoForward")}</p>
           )}
           {actsOnOldMail && savesFiles && <p className="text-xs text-muted-foreground">{t("applyNowNoSave")}</p>}
+          {actsOnOldMail && notifies && <p className="text-xs text-muted-foreground">{t("applyNowNoNotify")}</p>}
         </div>
       )}
 

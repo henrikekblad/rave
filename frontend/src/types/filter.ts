@@ -21,12 +21,13 @@ export type FilterCondition = {
 /** A single action to take when a rule matches. */
 export type FilterAction = {
   /** Action type. */
-  action_type: "move" | "mark_read" | "mark_starred" | "delete" | "tag" | "forward" | "save_files";
+  action_type: "move" | "mark_read" | "mark_starred" | "delete" | "tag" | "forward" | "save_files" | "notify_webhook";
   /**
    * - move: target folder name
    * - tag: tag id
    * - forward: destination email address
    * - save_files: its options as JSON ({@link SaveFilesOptions})
+   * - notify_webhook: the id of one of the user's webhooks that takes `message.filtered`
    * - mark_read / mark_starred / delete: null
    */
   action_value: string | null;

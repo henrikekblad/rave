@@ -12,6 +12,11 @@ const { createMutate, startMutate, counted, count } = vi.hoisted(() => ({
   count: { value: 12 as number | null, capped: false, fetching: false, extra: {} as { uncountable?: number[]; at_least?: boolean } },
 }));
 
+// Webhooks off here: "Notify a webhook" is not offered (FilterRuleDialog.notifyWebhook.test.tsx).
+vi.mock("@/hooks/useWebhooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useWebhooks")>()),
+  useFilterWebhooks: () => ({ available: false, hooks: undefined }),
+}));
 vi.mock("@/hooks/useFilters", () => ({
   useCreateFilter: () => ({ mutate: createMutate, isPending: false }),
   useUpdateFilter: () => ({ mutate: vi.fn(), isPending: false }),

@@ -12,6 +12,11 @@ const { createMutate, updateMutate, files } = vi.hoisted(() => ({
   files: { enabled: true },
 }));
 
+// Webhooks off here: "Notify a webhook" is not offered (FilterRuleDialog.notifyWebhook.test.tsx).
+vi.mock("@/hooks/useWebhooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useWebhooks")>()),
+  useFilterWebhooks: () => ({ available: false, hooks: undefined }),
+}));
 vi.mock("@/hooks/useFilters", () => ({
   useCreateFilter: () => ({ mutate: createMutate, isPending: false }),
   useUpdateFilter: () => ({ mutate: updateMutate, isPending: false }),

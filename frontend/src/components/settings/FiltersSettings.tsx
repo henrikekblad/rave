@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useFilters, useDeleteFilter, useUpdateFilter, useReorderFilters, useApplyFilters } from "@/hooks/useFilters";
 import { useFolders } from "@/hooks/useFolders";
 import { useTags } from "@/hooks/useTags";
+import { useFilterWebhooks } from "@/hooks/useWebhooks";
 import type { FilterRule } from "@/types/filter";
 import { cn } from "@/lib/utils";
 import { decodeImapUtf7 } from "@/lib/imapUtf7";
@@ -21,12 +22,19 @@ import { FilterRuleDialog, actionLabel, fieldLabel, opLabel, type DialogMode, ty
 // Rule description
 // ---------------------------------------------------------------------------
 
-function ruleDescription(rule: FilterRule, tagNames: Map<string, string>, t: FiltersT): string {
+/** Names of the things actions point at: tags and webhooks, by id. */
+interface ActionNames {
+  tags: Map<string, string>;
+  /** Webhooks that take mail from filter rules; undefined while loading. */
+  hooks: Map<string, string> | undefined;
+}
+
+function ruleDescription(rule: FilterRule, names: ActionNames, t: FiltersT): string {
   if (rule.raw !== undefined) {
     const first = rule.raw.split("\n").find((l) => l.trim() && !l.trim().startsWith("#")) ?? "";
     return t("describe.sieve", { text: first.trim() });
   }
-  const actions = actionsDescription(rule, tagNames, t);
+  const actions = actionsDescription(rule, names, t);
   if (rule.conditions.length === 0) {
     return t("describe.everyMessage", { actions });
   }
@@ -46,7 +54,7 @@ function ruleDescription(rule: FilterRule, tagNames: Map<string, string>, t: Fil
   return t("describe.rule", { conditions: conds, actions });
 }
 
-function actionsDescription(rule: FilterRule, tagNames: Map<string, string>, t: FiltersT): string {
+function actionsDescription(rule: FilterRule, names: ActionNames, t: FiltersT): string {
   return rule.actions.map((a) => {
     const label = actionLabel(t, a.action_type);
     if (a.action_type === SAVE_FILES) {
@@ -55,7 +63,9 @@ function actionsDescription(rule: FilterRule, tagNames: Map<string, string>, t: 
     }
     const value =
       a.action_type === "move" && a.action_value ? decodeImapUtf7(a.action_value)
-      : a.action_type === "tag" && a.action_value ? (tagNames.get(a.action_value) ?? a.action_value)
+      : a.action_type === "tag" && a.action_value ? (names.tags.get(a.action_value) ?? a.action_value)
+      : a.action_type === "notify_webhook" && a.action_value
+        ? (names.hooks?.get(a.action_value) ?? (names.hooks ? t("notifyWebhook.unknown") : ""))
       : a.action_value;
     return value ? `${label} ${value}` : label;
   }).join(", ");
@@ -80,6 +90,8 @@ export function FiltersSettings() {
   const folders = (foldersData?.folders ?? []).map((f) => f.name);
   const tags = (tagsData?.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name }));
   const tagNames = new Map(tags.map((t) => [t.id, t.name]));
+  const webhooks = useFilterWebhooks();
+  const names: ActionNames = { tags: tagNames, hooks: webhooks.hooks && new Map(webhooks.hooks.map((h) => [h.id, h.name])) };
 
   const handleDelete = (rule: FilterRule) => {
     deleteFilter.mutate({ id: rule.id, version: rule.version }, {
@@ -205,7 +217,7 @@ export function FiltersSettings() {
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-muted-foreground truncate">{ruleDescription(rule, tagNames, t)}</div>
+                <div className="text-xs text-muted-foreground truncate">{ruleDescription(rule, names, t)}</div>
               </div>
 
               <button
