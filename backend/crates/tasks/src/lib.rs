@@ -11,6 +11,8 @@
 //!   [`activity`]: comments, what others changed since the user looked, the
 //!   bundled push of changes and the activity log, without Matrix.
 //! - [`hooks`]: task changes noted for webhooks.
+//! - [`dav`]: Rave's own lists and shared boards as CalDAV collections
+//!   (rave-calendar-app's CalDAV server).
 //! - This module: creating, changing, moving and deleting a task in
 //!   whichever kind of list it is, and the three-way merge used when a
 //!   server changed a task since Rave read it.
@@ -53,6 +55,7 @@ pub mod codes {
     pub const DISCOVERY: &str = "TASKS_DISCOVERY";
 }
 pub mod comments;
+pub mod dav;
 pub mod digest;
 pub mod hooks;
 pub mod links;
