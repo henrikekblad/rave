@@ -1,8 +1,8 @@
 # Webhooks
 
 A webhook lets Rave tell a service of yours (Home Assistant, n8n, Node-RED, your own script, an
-agent runner) that something happened: new mail in your inbox (or other folders you choose), a new chat message, or a task added,
-changed, done or deleted. Rave sends an HTTP `POST` with a small JSON body to an address you
+agent runner) that something happened: new mail in your inbox (or other folders you choose), mail one
+of your filter rules picks out, a new chat message, or a task added, changed, done or deleted. Rave sends an HTTP `POST` with a small JSON body to an address you
 choose, signed with a secret only you and Rave know.
 
 For mail and chat the body says **who, where and when, never the content**: no message text, no
@@ -45,6 +45,7 @@ narrowing, turning off and deleting do not.
 | Event | When |
 |-------|------|
 | `message.received` | New mail arrives in your inbox (including mail Rave fetched from another account into it), or in another folder the hook covers ([Which folders](#which-folders)): mail a filter files there, or that Rave fetches into it. Mail you move yourself gives no event. |
+| `message.filtered` | A filter rule with the action *Notify a webhook* matched new mail and names this hook ([Mail a filter rule sends here](#mail-a-filter-rule-sends-here)). Ticking it lets your rules choose the hook; on its own it sends nothing. |
 | `chat.message.received` | A new chat message from someone else (chat must be on). Filtered by the hook's chat setting: `notify` (what would notify you), `direct_or_mention` or `all`; and by account: `main` (this server's chat account and its bridges) and/or `external` (your own Matrix account). |
 | `task.created` | A task was added to one of your lists (Rave's own, CalDAV, Google Tasks) or to a shared board you are on, by you or by another member of the board. |
 | `task.updated` | A task changed: title, notes, due date, priority, column or place in it, assignees, labels, milestone, links to other cards, done or not, archived. `changes` says which. |
@@ -157,6 +158,57 @@ IMAP name). `folder` and `uid` are what the MCP tools `get_message`, `get_thread
 take. `uid_validity` changes only if the mail server renumbers the folder; check it if you store
 UIDs. `subject` is cut at 300 characters. `account` is the address of the other account the mail
 was fetched from, or `null` for your own mailbox. `hook` is the hook's id.
+
+### `message.filtered`
+
+```json
+{
+  "event": "message.filtered",
+  "id": "5d2c8e1a7b3f4c60a9e2d4b6f8a1c357",
+  "sent_at": "2027-01-11T09:20:01Z",
+  "login": "anna@example.com",
+  "rule": { "id": "7f3e9a2c-1b4d-4e8f-a6c2-9d0b5e3f1a27", "name": "Alarm" },
+  "folder": "Alerts",
+  "uid": 812,
+  "uid_validity": 1700000000,
+  "subject": "Alarm: front door opened",
+  "from_name": "Alarm Company",
+  "from_address": "alarm@example.com",
+  "date_epoch": 1797000000,
+  "hook": "wh_8f2c1aQx7z"
+}
+```
+
+`rule` is the filter rule that matched (its `id` and its name). `folder` and `uid` say where the
+message is once the rule has run: a rule that also moves it gives the folder it moved it to, with
+`uid` `null` when the mail server does not report the new UID (no UIDPLUS). Never the message's
+text, attachments or other headers. `subject` is cut at 300 characters.
+
+#### Mail a filter rule sends here
+
+`message.received` tells a hook about all new mail in the folders it covers. When a receiver only
+needs to react to some of it (the alarm company's mail, an invoice from one supplier), let a filter
+rule pick it instead:
+
+1. Tick **Mail a filter rule sends here** for the hook (it asks for your password, as any new event
+   does). The hook needs no other event.
+2. In **Settings → Filters**, give a rule the action **Notify a webhook** and choose the hook. The
+   rule's conditions decide which mail goes; its other actions (move, tag, ...) run as usual.
+
+The rule is the opt-in: you choose exactly which senders' mail reaches the receiver, rule by rule,
+and the event says which rule matched, so the receiver need not read your mailbox at all. Like
+`message.received` it carries the sender, subject and date, never the text: a receiver that needs
+the message reads it through the [MCP server](mcp.md) with a token of its own.
+
+- Rave runs the action on new mail, whether or not your filters also run on the mail server
+  (ManageSieve, or your server-side Sieve script, where it is a comment in the rule,
+  `# rave:notify_webhook wh_…`, which the server skips). Mail the server's filters file into another
+  folder is announced from there. Not for mail already there (*Apply to inbox*, *Also apply to the
+  N messages that match now*).
+- Each message is announced once per rule, wherever Rave sees it.
+- A hook that is off, or no longer has the event ticked, gets nothing. A hook a rule names cannot
+  be deleted: Rave names the rules to change first.
+- Not available for AI agents' filters.
 
 ### `chat.message.received`
 
@@ -311,6 +363,9 @@ minute and a summary not yet sent is lost.
 
 #### Home Assistant
 
+These examples use task events; for mail from a filter rule see [Home Assistant and filter
+rules](#home-assistant-and-filter-rules).
+
 Home Assistant cannot check the signature (see [Checking the signature](#checking-the-signature)):
 use a long random webhook id, `local_only: true`, and let the server reach it with
 `WEBHOOK_ALLOWED_PRIVATE_HOSTS=homeassistant.internal:8123`. In Rave, the hook's address is
@@ -362,6 +417,39 @@ Flash the hall light when a card of the *Chores* board is done, by anyone:
 
 One hook can feed several automations: each one's conditions pick the events it is about. When a
 `task.many_changed` comes, refresh whatever you show from MCP rather than acting on each task.
+
+### Home Assistant and filter rules
+
+Turn on a light, or tell your phone, when mail from the alarm company arrives:
+
+1. In Home Assistant, **Settings → Automations & scenes → Create automation**, trigger
+   **Webhook**. Give it a long random webhook id, keep *Only accessible from the local network*,
+   allow `POST`, and copy the URL it shows.
+2. In Rave, **Settings → Apps & access → Webhooks → New webhook**: paste the URL as the address and
+   tick **Mail a filter rule sends here**. The administrator lets Rave reach Home Assistant on the
+   LAN with `WEBHOOK_ALLOWED_PRIVATE_HOSTS` (for example `homeassistant.example.com:8123`; see
+   [Security](#security)).
+3. In **Settings → Filters**, make a rule for that mail (*From contains alarm@example.com*) with
+   the action **Notify a webhook** and the hook.
+
+Home Assistant does not check Rave's signature, so anyone who knows the URL could send it the same
+event: the long random id and *local only* are what keep it to Rave. Treat the event as a nudge.
+
+```yaml
+- alias: "Rave: mail from the alarm company"
+  triggers:
+    - trigger: webhook
+      webhook_id: "rave-mail-Xk4p9QzL2mVt7RwB"
+      allowed_methods: [POST]
+      local_only: true
+  conditions:
+    - "{{ trigger.json.event == 'message.filtered' and trigger.json.rule.name == 'Alarm' }}"
+  actions:
+    - action: notify.mobile_app_annas_phone
+      data:
+        title: "{{ trigger.json.from_name or trigger.json.from_address }}"
+        message: "{{ trigger.json.subject }}"
+```
 
 ### `webhook.test`
 
@@ -462,7 +550,8 @@ Do the real work after answering, or in the background.
 ## Security
 
 - **Content never leaves in the hook.** Only headers of the mail (sender, subject, size) and the
-  chat room and sender. Treat even that as personal data: send chat events only to a service you
+  chat room and sender; `message.filtered` only the sender, subject and date of the mail your rules
+  pick. Treat even that as personal data: send chat events only to a service you
   trust, since it learns who writes to you and when. Task events carry the task's title, list,
   column, due date and assignees (on a shared board, the members' Matrix IDs); its notes only
   when you turn that on for the hook.

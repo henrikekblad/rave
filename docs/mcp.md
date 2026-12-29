@@ -918,7 +918,9 @@ a text file's content only as its first 80 characters, never file contents read)
 MCP is pull-only: an agent asks, Rave answers. To have an agent act when mail or a chat message
 arrives, add a [webhook](webhooks.md) in Settings → Apps & access → Webhooks. Rave then POSTs a signed notice with
 the message's `folder` and `uid` (or the chat `room` and `event_id`), never its content, and the
-receiver reads it with `get_message` or `chat_read_messages` using an agent token of its own.
+receiver reads it with `get_message` or `chat_read_messages` using an agent token of its own. To
+send only some mail, let a filter rule pick it with the action *Notify a webhook*
+([`message.filtered`](webhooks.md#mail-a-filter-rule-sends-here)).
 Give that token only what the receiver does, e.g. `mail.read` and `chat.send` to post summaries
 to a chat room. [`contrib/webhook-mcp-mail`](../contrib/webhook-mcp-mail/) is a runnable example.
 

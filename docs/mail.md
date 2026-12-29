@@ -567,8 +567,8 @@ move teaches at most 500 senders; select fewer messages to move more.
 
 - Filters are your server-side Sieve script, so they run when Rave is closed
   (`SIEVE_HOST` and `SIEVE_SCRIPT`, set in the stack): conditions on sender, recipients, subject,
-  body, subject or body, size or attachments; actions move, tag, star, mark read, forward, delete
-  or save attachments to Files.
+  body, subject or body, size or attachments; actions move, tag, star, mark read, forward, delete,
+  save attachments to Files or notify a webhook.
 - *Create filter* in the search bar (and under the search tips) opens the filter editor with the
   search's operators as conditions: `from:`, `to:`, `cc:` and `subject:` become "contains" (negated,
   "does not contain"), `has:attachment` the attachment check, and free text "subject or body
@@ -655,6 +655,16 @@ move teaches at most 500 senders; select fewer messages to move more.
   saves too; *Also apply to the N messages that match now* does not (like forwarding, it is for
   new mail). When Files is at its quota the attachments are skipped (the server log says so) and
   the mail goes on as usual. Not available for AI agents' filters.
+- *Notify a webhook* (when webhooks are on): the matching message's sender, subject and date go to
+  one of your [webhooks](webhooks.md#mail-a-filter-rule-sends-here) as a `message.filtered` event,
+  with the rule's name, never the message text. Only webhooks with *Mail a filter rule sends here*
+  ticked can be chosen; the editor links to them when there is none. Use it to have Home Assistant
+  or another service react to some mail only, such as the alarm company's
+  ([Home Assistant and filter rules](webhooks.md#home-assistant-and-filter-rules)). Rave sends it on
+  new mail, also when the rule's other actions run on the mail server (a comment in a server-side
+  script, `# rave:notify_webhook` and the hook's id), once per message; not for mail already there.
+  A webhook a rule names cannot be deleted until the rule is changed. Not available for AI agents'
+  filters.
 - Filters an AI agent made are marked *agent* in the list; agents can make filters that only file
   and tag, and change or delete only those ([MCP](mcp.md#filters)).
 - A vacation reply with a subject, a message, optional dates and how often one sender gets it.
