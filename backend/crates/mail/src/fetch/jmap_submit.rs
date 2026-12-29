@@ -42,11 +42,19 @@ pub fn not_offered() -> FetchError {
 }
 
 /// The session, when it offers sending; else [`not_offered`].
+///
+/// Sending only from the mail account: the message is imported there, and
+/// an EmailSubmission's `emailId` is an Email of the submission's own account
+/// (ids are per account, RFC 8620 1.6.2; `onSuccessUpdateEmail` changes Emails
+/// of that account, RFC 8621 7.5). A server whose sending account is another
+/// one is refused as one that does not send, rather than submitting an id
+/// that account does not have.
 pub async fn ready(t: &dyn Transport) -> Result<(Session, String), FetchError> {
     let (at, v) = t.session().await?;
     let s = parse_session(&at, &v)?;
     match s.submission_account.clone() {
-        Some(account) if s.upload_url.is_some() => Ok((s, account)),
+        Some(account) if s.upload_url.is_some() && account == s.account_id => Ok((s, account)),
+        Some(account) if account != s.account_id => Err(not_offered().with_detail("the server sends from another account than the mail account")),
         _ => Err(not_offered()),
     }
 }
@@ -232,6 +240,36 @@ pub async fn submit(t: &dyn Transport, mail: &Outgoing<'_>) -> Result<Submitted,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct SessionOnly(Value);
+
+    #[async_trait::async_trait]
+    impl Transport for SessionOnly {
+        async fn session(&self) -> Result<(String, Value), FetchError> {
+            Ok(("https://jmap.example.com/session".into(), self.0.clone()))
+        }
+        async fn api(&self, _url: &str, _request: &Value) -> Result<Value, FetchError> {
+            unreachable!("only the session is read")
+        }
+        async fn download(&self, _url: &str, _max: u64) -> Result<Option<Vec<u8>>, FetchError> {
+            unreachable!("only the session is read")
+        }
+    }
+
+    /// A submission names an Email of its own account: sending from another
+    /// account than the mail account is refused, not attempted.
+    #[tokio::test]
+    async fn sending_from_another_account_than_the_mail_account_is_refused() {
+        let mut v = json!({
+            "capabilities": { CORE: {}, MAIL: {}, SUBMISSION: {} },
+            "primaryAccounts": { MAIL: "a1", SUBMISSION: "a2" },
+            "apiUrl": "/api", "downloadUrl": "/d/{accountId}/{blobId}", "uploadUrl": "/u/{accountId}",
+        });
+        let e = ready(&SessionOnly(v.clone())).await.unwrap_err();
+        assert_eq!(e.code, codes::NO_SUBMISSION);
+        v["primaryAccounts"][SUBMISSION] = json!("a1");
+        assert_eq!(ready(&SessionOnly(v)).await.unwrap().1, "a1");
+    }
 
     #[test]
     fn the_identity_is_the_from_address_or_its_domain() {

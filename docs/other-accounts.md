@@ -1311,8 +1311,10 @@ A [JMAP account](#jmap-accounts-fastmail-stalwart-cyrus) sends through its own J
   (no SMTP server takes the token); one signed in with its password sends through its SMTP server
   instead when you give one in *Send through* (*How it sends* → *An SMTP server*), or when its
   server offers no sending.
-- A server without submission (or a Fastmail token without *Email submission*): *Send* and *Test
-  login* say so (`IDENTITY_SMTP_NO_SUBMISSION`), and the address needs an SMTP server.
+- A server without submission (or a Fastmail token without *Email submission*), or one that sends
+  only from another account than the mail account (a submission sends an Email of its own
+  account): *Send* and *Test login* say so (`IDENTITY_SMTP_NO_SUBMISSION`), and the address needs
+  an SMTP server.
 - Retries, undo send and *Send later* are the same as over SMTP: a refused message or address is
   not retried, a server that cannot be reached or is busy is. One more is not retried: when the
   request that submits the message got no answer (it timed out, the connection dropped, a proxy

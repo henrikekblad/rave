@@ -280,8 +280,15 @@ pub fn parse_session(base: &str, v: &Value) -> Result<Session, FetchError> {
     };
     let account_id = primary(MAIL).ok_or_else(|| bad("primaryAccounts"))?;
     // A server that offers sending names the account for it; one that names
-    // none sends from the mail account.
-    let submission_account = caps.contains_key(SUBMISSION).then(|| primary(SUBMISSION).unwrap_or_else(|| account_id.clone()));
+    // none sends from the mail account. The mail account itself, when it may
+    // send too (its accountCapabilities): the message to send is imported
+    // there, and a submission names an Email of its own account.
+    let mail_sends = v.pointer(&format!("/accounts/{}/accountCapabilities", account_id.replace('~', "~0").replace('/', "~1")))
+        .and_then(Value::as_object)
+        .is_some_and(|c| c.contains_key(SUBMISSION));
+    let submission_account = caps
+        .contains_key(SUBMISSION)
+        .then(|| if mail_sends { account_id.clone() } else { primary(SUBMISSION).unwrap_or_else(|| account_id.clone()) });
     let base = reqwest::Url::parse(base).map_err(|_| bad("url"))?;
     let url = |key: &str| -> Option<String> {
         let raw = v.get(key)?.as_str()?;
@@ -807,6 +814,16 @@ mod tests {
             expand(&s.download_url, &[("accountId", "a1"), ("blobId", "b/2"), ("name", "message.eml"), ("type", "message/rfc822")]),
             "https://mail.example.com/jmap/download/a1/b%2F2/message.eml?accept=message%2Frfc822"
         );
+        // Sending: the mail account when it may send itself, else the one named for it.
+        let mut sends = json!({
+            "capabilities": { CORE: {}, MAIL: {}, SUBMISSION: {} },
+            "accounts": { "a1": { "accountCapabilities": { MAIL: {}, SUBMISSION: {} } }, "a2": { "accountCapabilities": { SUBMISSION: {} } } },
+            "primaryAccounts": { MAIL: "a1", SUBMISSION: "a2" },
+            "apiUrl": "/a", "downloadUrl": "/d",
+        });
+        assert_eq!(parse_session("https://mail.example.com/", &sends).unwrap().submission_account.as_deref(), Some("a1"));
+        sends["accounts"]["a1"]["accountCapabilities"] = json!({ MAIL: {} });
+        assert_eq!(parse_session("https://mail.example.com/", &sends).unwrap().submission_account.as_deref(), Some("a2"));
         let no_mail = json!({ "capabilities": { CORE: {} }, "primaryAccounts": {}, "apiUrl": "/a", "downloadUrl": "/d" });
         assert_eq!(parse_session("https://mail.example.com/", &no_mail).unwrap_err().detail.as_deref(), Some("mail"));
     }
