@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# sporer blokkert} other {# sporere blokkert}}",
-      "hint": "Viser du et bilde, ser avsenderen at du har åpnet meldingen",
+      "hint": "Viser du et bilde, kan avsenderen se at du har åpnet meldingen",
       "kind": {
-        "address": "Sporingsadresse",
+        "address": "Mulig sporer",
         "hidden": "Skjult bilde",
-        "pixel": "Sporingspiksel"
+        "pixel": "Ørlite bilde"
       },
       "show": "Vis",
       "shown": "Vist"

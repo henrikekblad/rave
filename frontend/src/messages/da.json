@@ -4644,9 +4644,9 @@
       "blocked": "{count, plural, one {# sporer blokeret} other {# sporere blokeret}}",
       "hint": "Viser du et billede, kan afsenderen se, at du har åbnet beskeden",
       "kind": {
-        "address": "Sporingsadresse",
+        "address": "Mulig sporer",
         "hidden": "Skjult billede",
-        "pixel": "Sporingspixel"
+        "pixel": "Bittelille billede"
       },
       "show": "Vis",
       "shown": "Vist"

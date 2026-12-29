@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# spårare blockerad} other {# spårare blockerade}}",
-      "hint": "Visar du en bild ser avsändaren att du öppnat meddelandet",
+      "hint": "Visar du en bild kan avsändaren se att du öppnat meddelandet",
       "kind": {
-        "address": "Spårningsadress",
+        "address": "Möjlig spårare",
         "hidden": "Dold bild",
-        "pixel": "Spårningspixel"
+        "pixel": "Pytteliten bild"
       },
       "show": "Visa",
       "shown": "Visas"

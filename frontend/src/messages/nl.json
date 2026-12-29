@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# tracker geblokkeerd} other {# trackers geblokkeerd}}",
-      "hint": "Als je een afbeelding toont, ziet de afzender dat je het bericht hebt geopend",
+      "hint": "Als je een afbeelding toont, kan de afzender zien dat je het bericht hebt geopend",
       "kind": {
-        "address": "Tracking-URL",
+        "address": "Mogelijke tracker",
         "hidden": "Verborgen afbeelding",
-        "pixel": "Trackingpixel"
+        "pixel": "Piepkleine afbeelding"
       },
       "show": "Tonen",
       "shown": "Getoond"

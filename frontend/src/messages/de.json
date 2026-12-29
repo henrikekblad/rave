@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# Tracker blockiert} other {# Tracker blockiert}}",
-      "hint": "Beim Anzeigen erfährt der Absender, dass du die Nachricht geöffnet hast",
+      "hint": "Beim Anzeigen kann der Absender sehen, dass du die Nachricht geöffnet hast",
       "kind": {
-        "address": "Tracking-URL",
+        "address": "Möglicher Tracker",
         "hidden": "Verstecktes Bild",
-        "pixel": "Tracking-Pixel"
+        "pixel": "Winziges Bild"
       },
       "show": "Anzeigen",
       "shown": "Angezeigt"

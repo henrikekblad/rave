@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# seurain estetty} other {# seurainta estetty}}",
-      "hint": "Kuvan näyttäminen kertoo lähettäjälle, että avasit viestin",
+      "hint": "Kuvan näyttäminen voi kertoa lähettäjälle, että avasit viestin",
       "kind": {
-        "address": "Seurantaosoite",
+        "address": "Mahdollinen seurain",
         "hidden": "Piilotettu kuva",
-        "pixel": "Seurantapikseli"
+        "pixel": "Pienenpieni kuva"
       },
       "show": "Näytä",
       "shown": "Näytetty"

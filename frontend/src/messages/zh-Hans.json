@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, other {已拦截 # 个追踪器}}",
-      "hint": "显示后，发件人会知道你看过了",
+      "hint": "显示后，发件人可能知道你看过了",
       "kind": {
-        "address": "追踪网址",
+        "address": "疑似追踪器",
         "hidden": "隐形图片",
-        "pixel": "追踪像素"
+        "pixel": "极小图片"
       },
       "show": "显示",
       "shown": "已显示"

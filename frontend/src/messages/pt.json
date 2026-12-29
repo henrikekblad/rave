@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# rastreador bloqueado} other {# rastreadores bloqueados}}",
-      "hint": "Mostrar uma imagem avisa o remetente de que você abriu a mensagem",
+      "hint": "Mostrar uma imagem pode avisar o remetente de que você abriu a mensagem",
       "kind": {
-        "address": "URL de rastreamento",
+        "address": "Possível rastreador",
         "hidden": "Imagem oculta",
-        "pixel": "Pixel de rastreamento"
+        "pixel": "Imagem minúscula"
       },
       "show": "Mostrar",
       "shown": "Mostrada"

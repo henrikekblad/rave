@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# traqueur bloqué} other {# traqueurs bloqués}}",
-      "hint": "Afficher une image indique à l'expéditeur que vous avez ouvert le message",
+      "hint": "Afficher une image peut indiquer à l'expéditeur que vous avez ouvert le message",
       "kind": {
-        "address": "URL de suivi",
+        "address": "Traqueur possible",
         "hidden": "Image masquée",
-        "pixel": "Pixel de suivi"
+        "pixel": "Image minuscule"
       },
       "show": "Afficher",
       "shown": "Affichée"

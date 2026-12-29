@@ -4642,11 +4642,11 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# tracker blocked} other {# trackers blocked}}",
-      "hint": "Showing an image tells the sender you opened this",
+      "hint": "Showing an image can tell the sender you opened this",
       "kind": {
-        "address": "Tracking URL",
+        "address": "Possible tracker",
         "hidden": "Hidden image",
-        "pixel": "Tracking pixel"
+        "pixel": "Tiny image"
       },
       "show": "Show",
       "shown": "Shown"

@@ -27,8 +27,8 @@ describe("BlockedTrackersMark", () => {
     const popover = screen.getByRole("dialog");
     const lists = popover.querySelectorAll("ul");
     expect([...lists].map((ul) => [...ul.children].map((li) => li.textContent))).toEqual([
-      [`Tracking URL${trackers[0].url}`, `Tracking URL${trackers[2].url}`],
-      [`Tracking pixel${trackers[1].url}`],
+      [`Possible tracker${trackers[0].url}`, `Possible tracker${trackers[2].url}`],
+      [`Tiny image${trackers[1].url}`],
     ]);
     expect(screen.getByText("u1.list-manage.com").textContent).toBe("u1.list-manage.com · Mailchimp");
     // Opening or loading one would tell the sender.
