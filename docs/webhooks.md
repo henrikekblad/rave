@@ -205,7 +205,10 @@ the message reads it through the [MCP server](mcp.md) with a token of its own.
   `# rave:notify_webhook wh_…`, which the server skips). Mail the server's filters file into another
   folder is announced from there. Not for mail already there (*Apply to inbox*, *Also apply to the
   N messages that match now*).
-- Each message is announced once per rule, wherever Rave sees it.
+- Each message is announced once per rule: found again in the folder it was announced from (mail
+  the rule moved there, which the sync then sees), it is not announced again. Another message with
+  the same Message-ID is announced too, for devices that send every alert with one fixed
+  Message-ID.
 - A hook that is off, or no longer has the event ticked, gets nothing. A hook a rule names cannot
   be deleted: Rave names the rules to change first.
 - Not available for AI agents' filters.

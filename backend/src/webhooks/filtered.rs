@@ -20,10 +20,13 @@
 //!   server's Sieve filed into another folder or left in the inbox
 //!   (`files::filter_save`, `folder_arrivals` and `script_inbox_arrivals`).
 //!   Not *Apply to inbox* or *Also apply* (old mail is no news).
-//! - **Once** per rule and message (by Message-ID, else folder and UID), for
-//!   as long as the queue keeps delivered events (`db::webhooks::DONE_KEEP_SECS`):
-//!   mail Rave filed itself and the sync then finds in that folder is
-//!   matched there again.
+//! - **Once** per rule and stored message (its folder, UID validity and UID,
+//!   with its Message-ID), for as long as the queue keeps delivered events
+//!   (`db::webhooks::DONE_KEEP_SECS`): mail Rave filed itself and the sync
+//!   then finds at that UID is matched there again. Not by Message-ID alone:
+//!   alarm panels and other devices send every alert with one fixed
+//!   Message-ID, and each is news. A move without a UID (a server without
+//!   UIDPLUS) can be announced again when the sync finds the message.
 //! - The same queue, signature, retries and delivery log as the other events.
 
 use serde_json::{Value, json};
@@ -82,11 +85,12 @@ impl FilteredMeta {
         }
     }
 
-    /// One event per rule and message, wherever Rave sees it.
+    /// One event per rule and stored message (see the module's *Once*).
     fn dedupe_key(&self, rule_id: &str, uid_validity: u32) -> String {
+        let at = format!("{}:{uid_validity}:{}", self.folder, self.uid.map_or(String::from("?"), |u| u.to_string()));
         match self.message_id.as_deref().filter(|id| !id.is_empty()) {
-            Some(id) => format!("filtered:{rule_id}:{id}"),
-            None => format!("filtered:{rule_id}:{}:{uid_validity}:{}", self.folder, self.uid.map_or(String::from("?"), |u| u.to_string())),
+            Some(id) => format!("filtered:{rule_id}:{id}:{at}"),
+            None => format!("filtered:{rule_id}:{at}"),
         }
     }
 }

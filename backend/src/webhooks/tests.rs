@@ -634,8 +634,13 @@ async fn a_filter_rule_notifies_the_hook_it_names() {
     let rule = filter_rule("r1", &[named.as_str(), mail_only.as_str(), "wh_gone"]);
     assert_eq!(e.svc.mail_filtered(USER, "alex@example.com", &rule, &filtered_meta(4)).await, 1, "the named hook that takes it");
     assert_eq!(e.svc.mail_filtered(USER, "alex@example.com", &rule, &filtered_meta(4)).await, 0, "once per rule and message");
+    // A device that sends every alert with the same Message-ID: each new
+    // message (another UID) is news.
+    let again = filtered::FilteredMeta { uid: Some(6), ..filtered_meta(4) };
+    assert_eq!(e.svc.mail_filtered(USER, "alex@example.com", &rule, &again).await, 1, "same Message-ID, another message");
+    assert_eq!(e.svc.mail_filtered(USER, "alex@example.com", &rule, &again).await, 0);
     let q = heads(&e.svc).await;
-    assert_eq!(q.len(), 1);
+    assert_eq!(q.len(), 1, "one hook");
     assert_eq!((q[0].hook_id.as_str(), q[0].event_type.as_str()), (named.as_str(), EVENT_FILTERED));
 
     e.svc.deliver(USER, q[0].clone()).await;

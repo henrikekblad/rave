@@ -662,7 +662,8 @@ move teaches at most 500 senders; select fewer messages to move more.
   or another service react to some mail only, such as the alarm company's
   ([Home Assistant and filter rules](webhooks.md#home-assistant-and-filter-rules)). Rave sends it on
   new mail, also when the rule's other actions run on the mail server (a comment in a server-side
-  script, `# rave:notify_webhook` and the hook's id), once per message; not for mail already there.
+  script, `# rave:notify_webhook` and the hook's id), once per message (alerts that share one
+  Message-ID are each announced); not for mail already there.
   A webhook a rule names cannot be deleted until the rule is changed. Not available for AI agents'
   filters.
 - Filters an AI agent made are marked *agent* in the list; agents can make filters that only file
