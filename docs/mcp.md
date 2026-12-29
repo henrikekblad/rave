@@ -200,9 +200,9 @@ server, only Rave.
        payload: '{"room": {{ room | to_json }}, "text": {{ text | to_json }}}'
    ```
 
-4. Find the chat's id: open the chat in Rave; the address ends in `#/chat/` and the id, such as
-   `!abc123%3Achat.example.com`. Copy the part after `#/chat/`; Rave takes it as it is (the
-   `%3A` is the browser's `:`), or write it as `!abc123:chat.example.com`.
+4. Find the chat's id: in Rave, open the chat's menu (⋯ beside it in the list, or right-click it)
+   and choose **Copy room ID**; it looks like `!abc123:chat.example.com`. (The part of the address
+   after `#/chat/` works too: Rave takes its `%3A` as the `:`.)
 5. Call it from an automation or script:
 
    ```yaml

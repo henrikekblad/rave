@@ -49,9 +49,8 @@ blueprint:
     room:
       name: Chat
       description: >-
-        The chat's id in Rave. Open the chat in Rave: the address ends in
-        #/chat/ and the id, e.g. "!abc123%3Achat.example.com"; paste the part
-        after #/chat/ as it is, or with ":" for "%3A".
+        The chat's id in Rave, e.g. "!abc123:chat.example.com": in Rave, the
+        chat's menu (⋯ beside it in the list, or right-click it) → Copy room ID.
       selector:
         text: {}
     message:

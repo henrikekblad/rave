@@ -80,8 +80,8 @@ Rave. Set it up once:
        payload: '{"room": {{ room | to_json }}, "text": {{ text | to_json }}}'
    ```
 
-The chat is its id: open the chat in Rave, and the address ends in `#/chat/` and the id
-(`!abc123%3Achat.example.com`). Paste the part after `#/chat/` as it is, or with `:` for `%3A`.
+The chat is its id: in Rave, open the chat's menu (⋯ beside it in the list, or right-click it) and
+choose **Copy room ID** (`!abc123:chat.example.com`).
 The message is Markdown, at most 4000 characters; Rave allows a token 10 chat messages a minute
 and 100 a day, and lists each in the token's activity under Settings → Apps & access.
 
