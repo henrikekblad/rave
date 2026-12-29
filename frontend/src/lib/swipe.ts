@@ -104,33 +104,24 @@ export interface FolderLike {
   attributes?: string[];
   /** A shared mailbox's folder (GET /api/folders). */
   shared?: { mailbox_id: number; kind?: string } | null;
+  /**
+   * The user's own archive, trash or spam folder, as the server finds it
+   * (GET /api/folders): the folder its Archive, Delete and Spam move to.
+   */
+  role?: "archive" | "trash" | "spam" | null;
 }
 
 type SpecialKind = "archive" | "trash" | "spam";
 
-const SPECIAL_USE: Record<SpecialKind, string> = {
-  archive: "\\archive",
-  trash: "\\trash",
-  spam: "\\junk",
-};
-
-const SPECIAL_NAMES: Record<SpecialKind, string[]> = {
-  archive: ["archive", "archives"],
-  trash: ["trash", "[gmail]/trash", "deleted items", "deleted messages"],
-  spam: ["spam", "junk", "[gmail]/spam", "junk e-mail"],
-};
+const SPECIAL_USE = { trash: "\\trash", spam: "\\junk" } as const;
 
 /**
- * The account's Archive / Trash / Spam folder. The trash and the spam folder
- * by their special-use attribute first (`[Gmail]/Trash`, a localized name),
- * then a common name, as the server picks them (`folders::special_folder`),
- * so a leftover plain "Trash" beside the flagged trash is not it; the
- * archive by the plain name "Archive" first, then the attribute, then a
- * common name, and on a mailbox with none of those the folder flagged `\All`
- * (Gmail's `[Gmail]/All Mail`, in any language: archiving there only drops
- * the Inbox label, as Gmail's own Archive does), as the server's
- * `find_archive` (issue #287). Null when the account has none. With `from`,
- * a folder of a shared mailbox: that mailbox's own (`shared.kind`).
+ * The account's Archive / Trash / Spam folder: the one the server names in
+ * `role` (special-use attributes, common names such as `INBOX.Trash`,
+ * Gmail's All Mail where there is no archive), so Delete here moves to the
+ * same folder as the server's Delete, and no list of names is kept here.
+ * Null when the account has none. With `from`, a folder of a shared mailbox:
+ * that mailbox's own (`shared.kind`).
  */
 export function findSpecialFolder(all: readonly FolderLike[], kind: SpecialKind, from?: string | null): string | null {
   // Mail in a shared mailbox goes to that mailbox's own folder, never across.
@@ -139,15 +130,7 @@ export function findSpecialFolder(all: readonly FolderLike[], kind: SpecialKind,
     const want = kind === "spam" ? "junk" : kind;
     return all.find((f) => f.shared?.mailbox_id === mailbox && f.shared.kind === want)?.name ?? null;
   }
-  const folders = all.filter((f) => !f.shared);
-  if (kind === "archive" && folders.some((f) => f.name === "Archive")) return "Archive";
-  const byFlag = folders.find((f) => f.attributes?.some((a) => a.toLowerCase() === SPECIAL_USE[kind]));
-  if (byFlag) return byFlag.name;
-  const byName = folders.find((f) => SPECIAL_NAMES[kind].includes(f.name.toLowerCase()));
-  if (byName) return byName.name;
-  if (kind !== "archive") return null;
-  const has = (f: FolderLike, flag: string) => f.attributes?.some((a) => a.toLowerCase() === flag);
-  return folders.find((f) => has(f, "\\all") && !has(f, "\\noselect"))?.name ?? null;
+  return all.find((f) => !f.shared && f.role === kind)?.name ?? null;
 }
 
 /**
@@ -163,20 +146,16 @@ export function findInbox(all: readonly FolderLike[], from?: string | null): str
 
 /**
  * Whether `folder` is the trash or the spam folder, which can be emptied in
- * one go: its special-use attribute, or else one of a few whole names when no
- * folder of the account (`folders`) carries that attribute (a leftover plain
- * "Trash" beside the flagged trash is not it). Null for any other. The server
- * decides the same way (`folder_kind::emptiable`).
+ * one go: its special-use attribute, or else the server's `role` for it (the
+ * folder Delete or Spam moves to, found by name when no folder carries the
+ * attribute). Null for any other. The server allows emptying these
+ * (`folder_kind::emptiable`, which also takes a second common name).
  */
-export function emptiableKind(folder: FolderLike, folders: readonly FolderLike[] = []): "trash" | "spam" | null {
+export function emptiableKind(folder: FolderLike): "trash" | "spam" | null {
   const attrs = (folder.attributes ?? []).map((a) => a.toLowerCase());
   if (attrs.includes(SPECIAL_USE.trash)) return "trash";
   if (attrs.includes(SPECIAL_USE.spam)) return "spam";
-  const name = folder.name.toLowerCase();
-  const kind = SPECIAL_NAMES.trash.includes(name) ? "trash" : SPECIAL_NAMES.spam.includes(name) ? "spam" : null;
-  if (!kind) return null;
-  const flagged = folders.some((f) => f.attributes?.some((a) => a.toLowerCase() === SPECIAL_USE[kind]));
-  return flagged ? null : kind;
+  return folder.role === "trash" || folder.role === "spam" ? folder.role : null;
 }
 
 export interface SwipeFolders {

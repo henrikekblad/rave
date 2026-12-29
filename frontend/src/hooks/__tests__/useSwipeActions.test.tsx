@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
   spam: vi.fn(),
   ham: vi.fn(),
   ensureMessage: vi.fn(),
-  folders: [] as { name: string; attributes: string[]; shared?: { mailbox_id: number; kind?: string } }[],
+  folders: [] as { name: string; attributes: string[]; shared?: { mailbox_id: number; kind?: string }; role?: "archive" | "trash" | "spam" }[],
   toast: Object.assign(vi.fn(), { error: vi.fn() }),
 }));
 
@@ -60,7 +60,9 @@ function thread(...items: [number, string, string][]): MessageDetail {
   } as unknown as MessageDetail;
 }
 
-const folderList = (...names: string[]) => names.map((name) => ({ name, attributes: [] }));
+// role: what the server says the archive, trash and spam folder are (GET /api/folders).
+const ROLES: Record<string, "archive" | "trash" | "spam"> = { Archive: "archive", Trash: "trash", Spam: "spam" };
+const folderList = (...names: string[]) => names.map((name) => ({ name, attributes: [], role: ROLES[name] }));
 
 describe("conversation helpers", () => {
   it("takes the row's folder only, row first, without duplicates", () => {
@@ -91,7 +93,7 @@ describe("useSwipeActions", () => {
   }
 
   it("resolves the account's special folders", () => {
-    m.folders = [{ name: "INBOX", attributes: [] }, { name: "Skräp", attributes: ["\\Junk"] }];
+    m.folders = [{ name: "INBOX", attributes: [] }, { name: "Skräp", attributes: ["\\Junk"], role: "spam" }];
     const { result } = renderHook(() => useSwipeActions());
     expect(result.current.folders).toEqual({ archive: null, trash: null, spam: "Skräp", snoozed: "Snoozed" });
   });
@@ -182,8 +184,8 @@ describe("archiving the open message (toolbar)", () => {
     m.move.mockResolvedValue({ new_uid: 99 });
   });
 
-  it("moves the conversation in this folder to the server's archive folder, found by its special use", async () => {
-    m.folders = [{ name: "INBOX", attributes: [] }, { name: "Arkiv", attributes: ["\\Archive"] }];
+  it("moves the conversation in this folder to the server's archive folder, as the server names it", async () => {
+    m.folders = [{ name: "INBOX", attributes: [] }, { name: "Arkiv", attributes: ["\\Archive"], role: "archive" }];
     const { result } = renderHook(() => useSwipeActions());
     const detail = { ...thread([10, "INBOX", ""], [11, "INBOX", ""], [12, "Sent", ""]), uid: 10 } as unknown as MessageDetail;
     await act(() => result.current.archiveOpen(detail, "INBOX"));

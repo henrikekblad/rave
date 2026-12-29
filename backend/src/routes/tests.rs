@@ -1375,6 +1375,50 @@
         assert_eq!(folders[0]["recent_messages"], serde_json::json!([]));
     }
 
+    /// The web app takes the archive, trash and spam folder from `role`:
+    /// one rule with the server's Delete and Archive. Every folder under
+    /// INBOX without special-use (Courier, Cyrus): INBOX.Trash. A `\All`
+    /// folder is the archive only on Gmail (X-GM-EXT-1); Dovecot's virtual
+    /// one refuses mail.
+    #[tokio::test]
+    async fn get_folders_tells_each_folders_role() {
+        let folder = |name: &str, attrs: &[&str]| ImapFolder { name: name.into(), delimiter: Some(".".into()), attributes: attrs.iter().map(|a| a.to_string()).collect() };
+        for gmail in [false, true] {
+            let t = TestEnv::builder("alice@example.com").build();
+            let mock = MockImapClient::new().with_folders(vec![
+                folder("INBOX", &[]),
+                folder("INBOX.Trash", &[]),
+                folder("INBOX.Junk", &[]),
+                folder("INBOX.Work", &[]),
+                folder("All", &["\\All"]),
+            ]);
+            if gmail {
+                mock.set_capabilities(&["IMAP4rev1", "X-GM-EXT-1"]);
+            }
+            let imap_client: Arc<dyn ImapClient> = Arc::new(mock);
+            let app = create_router(AppServices { imap_client, ..t.services.clone() });
+            let (browser_id, account_id, token) = t.auth.clone();
+            let mut req = Request::builder().uri("/api/folders").header("x-requested-with", "XMLHttpRequest");
+            for (name, value) in auth_headers(&browser_id, &account_id, &token) {
+                req = req.header(name, value);
+            }
+            let response = app.oneshot(req.body(Body::empty()).unwrap()).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let role = |name: &str| json["folders"].as_array().unwrap().iter().find(|f| f["name"] == name).unwrap()["role"].clone();
+            assert_eq!(role("INBOX.Trash"), "trash");
+            assert_eq!(role("INBOX.Junk"), "spam");
+            assert!(role("INBOX").is_null() && role("INBOX.Work").is_null());
+            if gmail {
+                assert_eq!(role("All"), "archive");
+            } else {
+                assert!(role("All").is_null(), "a virtual All folder is no archive");
+            }
+            assert_eq!(crate::db::folders::all_mail_takes_moves(&test_open_db(&t.data, &t.hash)), gmail);
+        }
+    }
+
     #[tokio::test]
     async fn get_folders_includes_recent_messages_when_cached() {
         let t = TestEnv::builder("alice@example.com").build();

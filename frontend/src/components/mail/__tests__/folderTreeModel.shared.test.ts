@@ -22,8 +22,8 @@ const family = { mailbox_id: 4, mailbox_name: "Family", rights: "read", kind: "i
 const folders: Folder[] = [
   folder("INBOX"),
   folder("Sent", { attributes: ["\\Sent"] }),
-  folder("Trash", { attributes: ["\\Trash"] }),
-  folder("Archive", { attributes: ["\\Archive"] }),
+  folder("Trash", { attributes: ["\\Trash"], role: "trash" }),
+  folder("Archive", { attributes: ["\\Archive"], role: "archive" }),
   folder("Projects"),
   folder("shared/team@example.com", { shared: team("send", "inbox") }),
   folder("shared/team@example.com/Trash", { shared: team("send", "trash") }),

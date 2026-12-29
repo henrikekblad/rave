@@ -141,36 +141,23 @@ describe("swipe actions", () => {
 });
 
 describe("findSpecialFolder", () => {
-  it("prefers the plain name the rest of the app uses", () => {
-    const list = [{ name: "INBOX" }, { name: "Archive" }, { name: "Old", attributes: ["\\Archive"] }];
+  it("takes the folder the server names in role, null when there is none", () => {
+    const list = [{ name: "INBOX" }, { name: "Archive", role: "archive" as const }, { name: "INBOX.Trash", role: "trash" as const }];
     expect(findSpecialFolder(list, "archive")).toBe("Archive");
+    expect(findSpecialFolder(list, "trash")).toBe("INBOX.Trash");
+    expect(findSpecialFolder(list, "spam")).toBeNull();
   });
 
-  it("finds the folder by its special-use attribute", () => {
-    expect(findSpecialFolder([{ name: "[Gmail]/Papperskorg", attributes: ["\\HasNoChildren", "\\Trash"] }], "trash")).toBe(
-      "[Gmail]/Papperskorg",
-    );
+  it("keeps no list of its own: a folder the server gives no role is not it", () => {
+    // Without a role from the server, neither a common name nor a flag decides.
+    expect(findSpecialFolder([{ name: "Trash" }, { name: "Virtual/All", attributes: ["\\All"] }], "trash")).toBeNull();
+    expect(findSpecialFolder([{ name: "Virtual/All", attributes: ["\\All"] }], "archive")).toBeNull();
   });
 
-  it("finds common names, and null when there is none", () => {
-    expect(findSpecialFolder([{ name: "Junk" }], "spam")).toBe("Junk");
-    expect(findSpecialFolder([{ name: "INBOX" }, { name: "Sent" }], "archive")).toBeNull();
-  });
-
-  it("takes the flagged trash and spam over a leftover plain name, as the server does (issue #55)", () => {
-    const gmail = [
-      { name: "INBOX" },
-      { name: "Trash" },
-      { name: "Spam" },
-      { name: "[Gmail]/All Mail", attributes: ["\\All"] },
-      { name: "[Gmail]/Spam", attributes: ["\\Junk"] },
-      { name: "[Gmail]/Trash", attributes: ["\\Trash"] },
-    ];
-    expect(findSpecialFolder(gmail, "trash")).toBe("[Gmail]/Trash");
-    expect(findSpecialFolder(gmail, "spam")).toBe("[Gmail]/Spam");
-    // Gmail has no archive folder: All Mail (\\All) is it (issue #287).
-    expect(findSpecialFolder(gmail, "archive")).toBe("[Gmail]/All Mail");
-    expect(findSpecialFolder([{ name: "INBOX" }, { name: "Deleted Items" }], "trash")).toBe("Deleted Items");
+  it("never takes a shared mailbox's folder for the user's own", () => {
+    const list = [{ name: "Shared/team/Trash", role: "trash" as const, shared: { mailbox_id: 1, kind: "trash" } }];
+    expect(findSpecialFolder(list, "trash")).toBeNull();
+    expect(findSpecialFolder(list, "trash", "Shared/team/Trash")).toBe("Shared/team/Trash");
   });
 });
 
@@ -212,25 +199,18 @@ describe("reader swipes", () => {
 });
 
 describe("emptiableKind", () => {
-  it("knows the trash and the spam folder by attribute or name, nothing else", () => {
+  it("knows the trash and the spam folder by attribute or the server's role, nothing else", () => {
     expect(emptiableKind({ name: "Gelöscht", attributes: ["\\Trash"] })).toBe("trash");
     expect(emptiableKind({ name: "Spamverdacht", attributes: ["\\Junk"] })).toBe("spam");
-    expect(emptiableKind({ name: "Trash" })).toBe("trash");
-    expect(emptiableKind({ name: "Junk" })).toBe("spam");
+    expect(emptiableKind({ name: "INBOX.Trash", role: "trash" })).toBe("trash");
+    expect(emptiableKind({ name: "Junk", role: "spam" })).toBe("spam");
+    expect(emptiableKind({ name: "Archive", role: "archive" })).toBeNull();
     expect(emptiableKind({ name: "INBOX" })).toBeNull();
     expect(emptiableKind({ name: "Archive", attributes: ["\\Archive"] })).toBeNull();
   });
 
-  it("takes whole names only, not a leaf", () => {
+  it("takes no name without the server's role", () => {
+    expect(emptiableKind({ name: "Trash" })).toBeNull();
     expect(emptiableKind({ name: "Work/Trash" })).toBeNull();
-    expect(emptiableKind({ name: "INBOX.Junk" })).toBeNull();
-    expect(emptiableKind({ name: "[Gmail]/Trash" })).toBe("trash");
-  });
-
-  it("leaves a plain Trash alone when another folder is flagged \\Trash", () => {
-    const folders = [{ name: "Trash" }, { name: "Gelöscht", attributes: ["\\Trash"] }, { name: "Spam" }];
-    expect(emptiableKind(folders[0], folders)).toBeNull();
-    expect(emptiableKind(folders[1], folders)).toBe("trash");
-    expect(emptiableKind(folders[2], folders)).toBe("spam");
   });
 });

@@ -233,7 +233,8 @@ describe("Unread and pinned sidebar", () => {
   it("always shows Inbox, Sent and Trash, and offers no Unpin for them (#131)", async () => {
     useUiStore.setState({ activeFolder: "Work" });
     const list = [folder("INBOX", "/"), folder("Drafts", "/", ["\\Drafts"]), folder("Sent Items", "/", ["\\Sent"]),
-      folder("Junk", "/", ["\\Junk"]), folder("Deleted Items", "/", ["\\Trash"]), folder("Work", "/"), folder("Quiet", "/")];
+      { ...folder("Junk", "/", ["\\Junk"]), role: "spam" as const }, { ...folder("Deleted Items", "/", ["\\Trash"]), role: "trash" as const },
+      folder("Work", "/"), folder("Quiet", "/")];
     const queryClient = renderTree(list);
     // As after a reload: only the server's saved view, no pins at all.
     act(() => { queryClient.setQueryData(["display-preferences"], { folder_view: "unread_pinned", pinned_folders: [] }); });

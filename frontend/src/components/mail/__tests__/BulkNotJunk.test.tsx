@@ -12,8 +12,10 @@ import { runLastUndo } from "@/lib/shortcuts/handlers";
 // longer sent to Spam; Undo moves it back and reports it as spam.
 
 const SHARED = "shared/desk@example.com";
+// role: what the server says the archive, trash and spam folder are (GET /api/folders).
+const ROLES: Record<string, "archive" | "trash" | "spam"> = { Archive: "archive", Trash: "trash", Spam: "spam" };
 const FOLDERS = [
-  ...["INBOX", "Archive", "Trash", "Spam"].map((name) => ({ name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0 })),
+  ...["INBOX", "Archive", "Trash", "Spam"].map((name) => ({ name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0, role: ROLES[name] })),
   ...[["INBOX", "inbox"], ["Junk", "junk"]].map(([name, kind]) => ({
     name: `${SHARED}/${name}`,
     id: `id-${SHARED}/${name}`,

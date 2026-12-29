@@ -8,7 +8,9 @@ import { BulkActionBar } from "../BulkActionBar";
 import { toast } from "sonner";
 import { noteImplicitSelection, noteSingleMessageSelection, runLastUndo, runShortcutHandler } from "@/lib/shortcuts/handlers";
 
-const FOLDERS = ["INBOX", "Archive", "Trash", "Spam", "Homelab", "Snoozed"].map((name) => ({ name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0 }));
+// role: what the server says the archive, trash and spam folder are (GET /api/folders).
+const ROLES: Record<string, "archive" | "trash" | "spam"> = { Archive: "archive", Trash: "trash", Spam: "spam" };
+const FOLDERS = ["INBOX", "Archive", "Trash", "Spam", "Homelab", "Snoozed"].map((name) => ({ name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0, role: ROLES[name] }));
 
 /*
  * The folder "Homelab" in conversation view: 14 alerts in two conversations

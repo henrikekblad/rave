@@ -45,7 +45,7 @@ const { mockUiState, mockSearchData, mockMessages, mockFolders, updateFlags, rem
     setMobilePanelView: vi.fn(),
   },
   mockMessages: [] as { uid: number; folder_name: string; flags: string }[],
-  mockFolders: [] as { name: string; attributes: string[] }[],
+  mockFolders: [] as { name: string; attributes: string[]; role?: "archive" | "trash" | "spam" }[],
   updateFlags: vi.fn(),
   removeTag: vi.fn(),
   mockSearchData: {
@@ -622,9 +622,10 @@ describe("useKeyboardShortcuts", () => {
     // Gmail as the mail server (issue #55): no folder is called Trash, Sent or Drafts.
     it("knows Gmail's trash, Sent Mail and Drafts by their flags: no snoozing in the trash, g t and g d open them", () => {
       const f = (name: string, ...attributes: string[]) => ({ name, attributes });
+      // role: what the server says the archive, trash and spam folder are.
       mockFolders.splice(0, mockFolders.length,
-        f("INBOX"), f("[Gmail]/All Mail", "\\All"), f("[Gmail]/Drafts", "\\Drafts"), f("[Gmail]/Sent Mail", "\\Sent"),
-        f("[Gmail]/Spam", "\\Junk"), f("[Gmail]/Trash", "\\Trash"));
+        f("INBOX"), { ...f("[Gmail]/All Mail", "\\All"), role: "archive" }, f("[Gmail]/Drafts", "\\Drafts"), f("[Gmail]/Sent Mail", "\\Sent"),
+        { ...f("[Gmail]/Spam", "\\Junk"), role: "spam" }, { ...f("[Gmail]/Trash", "\\Trash"), role: "trash" });
       try {
         const { rerender } = renderHook(() => useKeyboardShortcuts());
         press("b");

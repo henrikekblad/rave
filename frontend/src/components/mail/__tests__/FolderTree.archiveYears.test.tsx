@@ -22,8 +22,8 @@ const folder = (name: string, attributes: string[] = []): Folder => ({
   unread_count: 0,
   recent_messages: [],
 });
-// The archive is found like the archive swipe finds it: here by its special use.
-const FOLDERS = { folders: [folder("INBOX"), folder("Saved", ["\\Archive"]), folder("Projects")] };
+// The archive is the one the server names (role), as for the archive swipe.
+const FOLDERS = { folders: [folder("INBOX"), { ...folder("Saved", ["\\Archive"]), role: "archive" as const }, folder("Projects")] };
 
 vi.mock("@/hooks/useFolders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/useFolders")>()),

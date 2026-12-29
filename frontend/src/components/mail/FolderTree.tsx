@@ -953,7 +953,7 @@ export function FolderTree() {
   const emptyKinds = useMemo(() => {
     const kinds = new Map<string, "trash" | "spam">();
     for (const f of data?.folders ?? []) {
-      const kind = emptiableKind(f, data?.folders);
+      const kind = emptiableKind(f);
       if (kind) kinds.set(f.name, kind);
     }
     return kinds;

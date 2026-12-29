@@ -19,7 +19,7 @@ vi.mock("@/hooks/useMessages", () => ({
   useBulkDeleteMessages: () => ({ mutateAsync: bulkDelete }),
 }));
 vi.mock("@/hooks/useFolders", () => ({
-  useFolders: () => ({ data: { folders: [{ name: "INBOX" }, { name: "Archive" }, { name: "Work" }, { name: "Trash" }] } }),
+  useFolders: () => ({ data: { folders: [{ name: "INBOX" }, { name: "Archive", role: "archive" }, { name: "Work" }, { name: "Trash", role: "trash" }] } }),
 }));
 vi.mock("@/hooks/useSpamReport", () => ({ useReportSpam: () => ({ mutate: vi.fn() }), useReportHam: () => ({ mutate: vi.fn() }) }));
 vi.mock("@/hooks/useFilters", async (orig) => ({

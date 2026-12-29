@@ -626,7 +626,7 @@ export function FilterRuleDialog({
   // checked there at all, or (for a rule that deletes or moves to the
   // trash) the message text is only partly there.
   const known = folderDetails ?? folders.map((name) => ({ name }));
-  const isTrash = (name: string) => emptiableKind(known.find((f) => f.name === name) ?? { name }, known) === "trash";
+  const isTrash = (name: string) => emptiableKind(known.find((f) => f.name === name) ?? { name }) === "trash";
   const destructive = actions.some((a) => a.action_type === "delete" || (a.action_type === "move" && !!a.action_value && isTrash(a.action_value)));
   const unsureCount = applyCount === null ? null : (matching?.uncountable?.length ?? 0) > 0 ? "uncountable" : matching?.at_least && destructive ? "atLeast" : null;
   const canApply = applyCount !== null && applyCount > 0 && actsOnOldMail && !unsureCount;

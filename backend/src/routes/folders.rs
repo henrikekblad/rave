@@ -47,6 +47,14 @@ struct FolderEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     shared: Option<SharedFolder>,
+    /// `archive`, `trash` or `spam`: the user's own folder Archive, Delete
+    /// and Spam move mail to, as the server finds it (special-use flags,
+    /// common names such as `INBOX.Trash`, Gmail's All Mail), so the web app
+    /// never decides by a list of its own. None for any other folder and
+    /// for a shared mailbox's (see `shared.kind`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional, type = "\"archive\" | \"trash\" | \"spam\""))]
+    role: Option<&'static str>,
 }
 
 /// A shared mailbox folder's extras in `GET /api/folders`.
@@ -63,6 +71,40 @@ struct SharedFolder {
     kind: Option<&'static str>,
     /// `read` or `send` (the member's role).
     rights: &'static str,
+}
+
+/// The user's own archive, trash and spam folder (`role` in the response):
+/// the same ones the server's Archive, Delete and Spam use.
+struct Roles {
+    archive: Option<String>,
+    trash: Option<String>,
+    spam: Option<String>,
+}
+
+impl Roles {
+    fn of(folders: &[db::folders::CachedFolder], all_mail: bool) -> Self {
+        use db::folders::{SpecialFolder, special_folder_in};
+        let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
+        let flags: Vec<(String, String)> = own.iter().map(|f| (f.name.clone(), f.flags.clone())).collect();
+        Roles {
+            archive: crate::tag_jobs::find_archive(&own, all_mail),
+            trash: special_folder_in(&flags, SpecialFolder::Trash),
+            spam: special_folder_in(&flags, SpecialFolder::Spam),
+        }
+    }
+
+    fn role_of(&self, name: &str) -> Option<&'static str> {
+        let is = |f: &Option<String>| f.as_deref() == Some(name);
+        if is(&self.archive) {
+            Some("archive")
+        } else if is(&self.trash) {
+            Some("trash")
+        } else if is(&self.spam) {
+            Some("spam")
+        } else {
+            None
+        }
+    }
 }
 
 /// How many seconds the folder list cache is considered fresh.
@@ -166,14 +208,16 @@ pub async fn list_folders(
         cached: Vec<db::folders::CachedFolder>,
         folder_previews: Vec<(Vec<db::messages::ThreadedMessage>, Option<u32>)>,
         tags_map: std::collections::HashMap<(u32, String), Vec<db::tags::MessageTag>>,
+        roles: Roles,
     }
 
-    let FoldersPage { cached, folder_previews, tags_map } = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+    let FoldersPage { cached, folder_previews, tags_map, roles } = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         // Refresh unread counts from cached messages (as the badge API does).
         db::folders::refresh_unread_counts(conn)?;
 
         // Read back from cache to get the refreshed counts.
         let cached = db::folders::get_all_folders(conn)?;
+        let roles = Roles::of(&cached, db::folders::all_mail_takes_moves(conn));
 
         // Fetch threaded message previews for every folder, then batch-fetch their tags.
         let mut folder_previews: Vec<(Vec<db::messages::ThreadedMessage>, Option<u32>)> = Vec::new();
@@ -194,7 +238,7 @@ pub async fn list_folders(
             .collect();
         let tags_map = db::tags::get_tags_for_messages(conn, &all_refs).unwrap_or_default();
 
-        Ok(FoldersPage { cached, folder_previews, tags_map })
+        Ok(FoldersPage { cached, folder_previews, tags_map, roles })
     })
     .await
     .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
@@ -256,6 +300,7 @@ pub async fn list_folders(
                 })
                 .collect();
             FolderEntry {
+                role: roles.role_of(&f.name),
                 shared: shared_of(&f.name),
                 id: cipher.encrypt(&f.name),
                 name: f.name,

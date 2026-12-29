@@ -166,7 +166,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   // whole folder's, from the folder list: emptying takes all of it.
   const { data: foldersData } = useFolders();
   const activeFolderEntry = foldersData?.folders.find((f) => f.name === activeFolder);
-  const emptyKind = activeFolderEntry ? emptiableKind(activeFolderEntry, foldersData?.folders) : null;
+  const emptyKind = activeFolderEntry ? emptiableKind(activeFolderEntry) : null;
   const folderTotal = activeFolderEntry?.total_count ?? 0;
   const [emptyOpen, setEmptyOpen] = useState(false);
   const scheduledDrafts = useMemo(() => {

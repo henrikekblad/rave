@@ -163,3 +163,6 @@ With the `fs` layout (`MAIL_INBOX_DIR`), the namespace also needs
   on Gmail only (it says so with `X-GM-EXT-1`): elsewhere a folder flagged `\All`, such as one
   made with Dovecot's virtual plugin, is a search over every folder that takes no mail, so it
   is never the archive (muting makes an Archive folder instead).
+- **Servers without special-use flags** (older Courier, Cyrus and cPanel setups): Rave finds the
+  trash, spam, Sent and Drafts by their common names, also under the inbox
+  (`INBOX.Trash`, `INBOX.Junk`), and Delete everywhere in Rave moves to the same folder.

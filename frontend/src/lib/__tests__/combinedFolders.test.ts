@@ -26,7 +26,7 @@ const team = (leaf: string, kind?: string, over: Partial<Folder> = {}) =>
 
 const FOLDERS: Folder[] = [
   folder("INBOX"),
-  folder("Archive", { attributes: ["\\Archive"], unread_count: 2 }),
+  folder("Archive", { attributes: ["\\Archive"], unread_count: 2, role: "archive" }),
   folder("Archive/2023", { unread_count: 1 }),
   folder("Drafts", { attributes: ["\\Drafts"], total_count: 3 }),
   folder("Skickat", { attributes: ["\\Sent"] }),

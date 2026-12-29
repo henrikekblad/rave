@@ -11,7 +11,9 @@ import { noteCursorSelection, noteImplicitSelection, runShortcutHandler } from "
 // snooze) still end it. A row selected only so a key could act on it is let
 // go either way.
 
-const FOLDERS = ["INBOX", "Archive", "Trash", "Spam"].map((name) => ({ name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0 }));
+// role: what the server says the archive, trash and spam folder are (GET /api/folders).
+const ROLES: Record<string, "archive" | "trash" | "spam"> = { Archive: "archive", Trash: "trash", Spam: "spam" };
+const FOLDERS = ["INBOX", "Archive", "Trash", "Spam"].map((name) => ({ name, id: `id-${name}`, attributes: [], unread_count: 0, total_count: 0, role: ROLES[name] }));
 
 const api = vi.hoisted(() => ({
   post: vi.fn(async (path: string, body?: unknown): Promise<unknown> => {

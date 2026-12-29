@@ -24,4 +24,12 @@ thread_total?: number,
  * In a shared mailbox (Administration → Shared mailboxes): which one,
  * the folder's place in it and what this member may do there.
  */
-shared?: SharedFolder, };
+shared?: SharedFolder, 
+/**
+ * `archive`, `trash` or `spam`: the user's own folder Archive, Delete
+ * and Spam move mail to, as the server finds it (special-use flags,
+ * common names such as `INBOX.Trash`, Gmail's All Mail), so the web app
+ * never decides by a list of its own. None for any other folder and
+ * for a shared mailbox's (see `shared.kind`).
+ */
+role?: "archive" | "trash" | "spam", };

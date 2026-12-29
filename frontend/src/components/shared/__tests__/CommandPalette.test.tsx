@@ -66,7 +66,7 @@ vi.mock("cmdk", async (importOriginal) => {
   return { Command: CommandRoot, defaultFilter };
 });
 
-type TestFolder = { name: string; delimiter: string | null; attributes: string[]; shared?: { mailbox_id: number; mailbox_name: string; kind?: string; rights: string } };
+type TestFolder = { name: string; delimiter: string | null; attributes: string[]; shared?: { mailbox_id: number; mailbox_name: string; kind?: string; rights: string }; role?: "archive" | "trash" | "spam" };
 const { env, markAllRead } = vi.hoisted(() => ({
   env: {
     files: false,
@@ -411,10 +411,10 @@ describe("CommandPalette", () => {
     const folder = (name: string, attributes: string[] = []): TestFolder => ({ name, delimiter: "/", attributes });
     env.folders = [
       folder("INBOX"),
-      folder("[Gmail]/All Mail", ["\\All"]),
+      { ...folder("[Gmail]/All Mail", ["\\All"]), role: "archive" },
       folder("[Gmail]/Drafts", ["\\Drafts"]),
       folder("[Gmail]/Sent Mail", ["\\Sent"]),
-      folder("[Gmail]/Trash", ["\\Trash"]),
+      { ...folder("[Gmail]/Trash", ["\\Trash"]), role: "trash" },
     ];
     render(<CommandPalette />);
     type("trash");

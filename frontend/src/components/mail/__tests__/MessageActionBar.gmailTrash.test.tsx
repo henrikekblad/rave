@@ -9,19 +9,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * folder called "Trash". Delete is a move there (an expunge from the inbox
  * only archives on Gmail); in the trash it deletes for good. Archive (issue
  * #287): there is no archive folder either, so All Mail (`\\All`) is it.
+ * Which folder is which the server says (`role`, GET /api/folders).
  */
 
-type F = { name: string; attributes: string[]; delimiter: string; shared: null };
+type Role = "archive" | "trash" | "spam";
+type F = { name: string; attributes: string[]; delimiter: string; shared: null; role?: Role };
 const f = (name: string, ...attributes: string[]): F => ({ name, attributes, delimiter: "/", shared: null });
+const as = (role: Role, folder: F): F => ({ ...folder, role });
 const GMAIL: F[] = [
   f("INBOX", "\\HasNoChildren"),
   f("[Gmail]", "\\HasChildren", "\\Noselect"),
-  f("[Gmail]/All Mail", "\\All", "\\HasNoChildren"),
+  as("archive", f("[Gmail]/All Mail", "\\All", "\\HasNoChildren")),
   f("[Gmail]/Drafts", "\\Drafts", "\\HasNoChildren"),
   f("[Gmail]/Sent Mail", "\\Sent", "\\HasNoChildren"),
-  f("[Gmail]/Spam", "\\Junk", "\\HasNoChildren"),
+  as("spam", f("[Gmail]/Spam", "\\Junk", "\\HasNoChildren")),
   f("[Gmail]/Starred", "\\Flagged", "\\HasNoChildren"),
-  f("[Gmail]/Trash", "\\Trash", "\\HasNoChildren"),
+  as("trash", f("[Gmail]/Trash", "\\Trash", "\\HasNoChildren")),
   f("Receipts", "\\HasNoChildren"),
 ];
 
@@ -164,11 +167,19 @@ describe("Delete on Gmail (issue #55)", () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
-  it("finds a localized trash by its flag, not by its name", () => {
-    env.folders = GMAIL.map((x) => (x.name === "[Gmail]/Trash" ? f("[Gmail]/Papperskorgen", "\\Trash") : x));
+  it("takes a localized trash the server names, not a folder by its name", () => {
+    env.folders = GMAIL.map((x) => (x.name === "[Gmail]/Trash" ? as("trash", f("[Gmail]/Papperskorgen", "\\Trash")) : x));
     render(<MessageActionBar />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
     expect(move.mock.calls[0][0]).toMatchObject({ toFolder: "[Gmail]/Papperskorgen" });
+  });
+
+  it("moves to INBOX.Trash on a server that keeps every folder under INBOX, as the server's Delete does", () => {
+    env.folders = [f("INBOX"), f("INBOX.Sent"), as("trash", f("INBOX.Trash"))];
+    render(<MessageActionBar />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+    expect(move.mock.calls[0][0]).toMatchObject({ fromFolder: "INBOX", toFolder: "INBOX.Trash", uid: 7 });
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it("the keyboard's Delete goes the same way", () => {
@@ -265,8 +276,8 @@ describe("Archive on Gmail (issue #287)", () => {
     expect(remove).not.toHaveBeenCalled();
   });
 
-  it("finds a localized All Mail by its flag, and the keyboard's Archive goes there too", async () => {
-    env.folders = GMAIL.map((x) => (x.name === "[Gmail]/All Mail" ? f("[Gmail]/Alla mail", "\\All") : x));
+  it("takes a localized All Mail the server names, and the keyboard's Archive goes there too", async () => {
+    env.folders = GMAIL.map((x) => (x.name === "[Gmail]/All Mail" ? as("archive", f("[Gmail]/Alla mail", "\\All")) : x));
     render(<MessageActionBar />, { wrapper });
     await act(async () => {
       expect(runShortcutHandler("reader", "archive")).toBe(true);

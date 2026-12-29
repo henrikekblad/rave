@@ -212,9 +212,9 @@ vi.mock("@/hooks/useFolders", () => ({
     data: {
       folders: [
         { name: "INBOX", recent_messages: [] },
-        { name: "Archive", recent_messages: [] },
-        { name: "Junk", recent_messages: [] },
-        { name: "Trash", recent_messages: [] },
+        { name: "Archive", recent_messages: [], role: "archive" },
+        { name: "Junk", recent_messages: [], role: "spam" },
+        { name: "Trash", recent_messages: [], role: "trash" },
       ],
     },
   }),
