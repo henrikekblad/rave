@@ -6,10 +6,13 @@
 //! - Which folders: the ones the web app offers to empty
 //!   (`folder_kind::emptiable`): the folder marked `\Trash` / `\Junk`, else
 //!   one whose whole name is a common one (`Trash`, `Junk`, `Spam`,
-//!   `[Gmail]/Trash`, ...) while no folder carries that mark. None found, or
-//!   more than one: that folder is skipped (`missing`, `ambiguous`) and the
-//!   run says so. INBOX is never one of them, whatever it is called or
-//!   marked.
+//!   `[Gmail]/Trash`, ...) while no folder carries that mark; the account's
+//!   own folders only, never a shared mailbox's. Several by name: the one
+//!   Delete and Spam move to (`folders::special_folder_in`), as a leftover
+//!   `INBOX.Trash` beside `Trash` is not where deleted mail goes. None
+//!   found, or more than one marked: that folder is skipped (`missing`,
+//!   `ambiguous`) and the run says so. INBOX is never one of them, whatever
+//!   it is called or marked.
 //! - How old: counted from when the message was put in the folder where the
 //!   server keeps that for the folder (SAVEDATE, RFC 8514: Dovecot), else
 //!   from its received date (INTERNALDATE, the date in the list): there an
@@ -68,11 +71,13 @@ pub enum Resolved {
     Ambiguous,
 }
 
-/// The Trash or Junk folder among `folders` (name, special-use flags).
+/// The Trash or Junk folder among `folders` (name, special-use flags; the
+/// account's own, see `folder_list`).
 pub fn resolve(folders: &[(String, String)], kind: Kind) -> Resolved {
-    let want = match kind {
-        Kind::Trash => Emptiable::Trash,
-        Kind::Junk => Emptiable::Spam,
+    use crate::db::folders::{SpecialFolder, special_folder_in};
+    let (want, special, flag) = match kind {
+        Kind::Trash => (Emptiable::Trash, SpecialFolder::Trash, "\\Trash"),
+        Kind::Junk => (Emptiable::Spam, SpecialFolder::Spam, "\\Junk"),
     };
     let found: Vec<&String> = folders
         .iter()
@@ -83,7 +88,13 @@ pub fn resolve(folders: &[(String, String)], kind: Kind) -> Resolved {
     match found.as_slice() {
         [] => Resolved::Missing,
         [one] => Resolved::Found((*one).clone()),
-        _ => Resolved::Ambiguous,
+        // Several marked: no telling which.
+        _ if folders.iter().any(|(_, f)| f.split([',', ' ']).any(|x| x.eq_ignore_ascii_case(flag))) => Resolved::Ambiguous,
+        // Several by name: the one Delete and Spam move to.
+        many => match special_folder_in(folders, special) {
+            Some(f) if many.contains(&&f) => Resolved::Found(f),
+            _ => Resolved::Ambiguous,
+        },
     }
 }
 

@@ -261,8 +261,9 @@ an entry that gathers them, newest first:
   message was put in the folder where the server records that (Dovecot's save date, `SAVEDATE`),
   else from its received date: there an old message moved to the Trash today can go at the next
   run, and Settings says so. Only the folder the server marks as Trash or Junk, or the one with a
-  common whole name (*Trash*, *Junk*, *Spam*, ...) when none is marked; with none or more than one
-  that folder is skipped, never another one (never the Inbox). Only the messages found are
+  common whole name (*Trash*, *Junk*, *Spam*, ...) when none is marked, and of several such names
+  the one Delete or Spam moves to; with none, or more than one marked, that folder is skipped,
+  never another one (never the Inbox, never a shared mailbox's). Only the messages found are
   removed, by UID: other mail marked deleted in the folder stays (a server without UIDPLUS gets the
   folder skipped while any is). Before a folder is turned on or its period shortened, Settings
   counts the messages that would go right away, per folder (zero too), and saving asks first when

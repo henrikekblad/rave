@@ -111,13 +111,22 @@ fn folders_by_their_mark_else_by_their_whole_name() {
 }
 
 #[test]
-fn two_candidates_are_ambiguous_and_the_inbox_is_never_one() {
+fn two_marked_are_ambiguous_and_the_inbox_is_never_one() {
     let two = list(&[("INBOX", ""), ("Trash", "\\Trash"), ("Old Trash", "\\Trash"), ("Spam", ""), ("Junk", "")]);
     assert_eq!(resolve(&two, Kind::Trash), Resolved::Ambiguous);
-    assert_eq!(resolve(&two, Kind::Junk), Resolved::Ambiguous);
+    // By name: the one Spam moves to.
+    assert_eq!(resolve(&two, Kind::Junk), Resolved::Found("Spam".into()));
     let odd = list(&[("INBOX", "\\Junk,\\Trash")]);
     assert_eq!(resolve(&odd, Kind::Trash), Resolved::Missing);
     assert_eq!(resolve(&odd, Kind::Junk), Resolved::Missing);
+}
+
+/// A leftover `INBOX.Trash` beside `Trash` (neither marked): the one Delete
+/// moves to, as before `INBOX.Trash` counted as a trash name.
+#[test]
+fn several_by_name_take_the_one_delete_moves_to() {
+    let leftover = list(&[("INBOX", ""), ("INBOX.Trash", ""), ("Trash", "")]);
+    assert_eq!(resolve(&leftover, Kind::Trash), Resolved::Found("Trash".into()));
 }
 
 #[test]
@@ -207,8 +216,8 @@ async fn a_missing_junk_folder_never_means_the_inbox() {
     assert_eq!((runs[0].kind.as_str(), runs[0].status.as_str(), runs[0].folder.as_deref()), ("junk", "missing", None));
     assert!(e.imap.expire_calls.lock().unwrap().is_empty(), "no folder was even searched");
     assert_eq!(server_uids(&e, "INBOX"), vec![1]);
-    // Ambiguous: skipped too.
-    let e = env(&[("INBOX", ""), ("Junk", ""), ("Spam", "")]);
+    // Ambiguous (two marked): skipped too.
+    let e = env(&[("INBOX", ""), ("Junk", "\\Junk"), ("Spam", "\\Junk")]);
     put(&e, "Junk", 1, 400, None, "<j@example.com>");
     let runs = run_now(&e, &settings(&e, None, Some(7))).await;
     assert_eq!(runs[0].status, "ambiguous");
