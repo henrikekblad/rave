@@ -30,7 +30,8 @@ name: AIO image
 # build), each variant built, tested with
 # deploy/aio/test.sh on that architecture and pushed by digest; the
 # `manifest` job joins the two architectures under the tags once all four
-# builds passed.
+# builds passed. The `homeassistant` job then builds the Home Assistant app's
+# images (deploy/homeassistant) on the full image.
 
 on:
   workflow_call:
@@ -335,3 +336,85 @@ jobs:
         env:
           FIRST: ${{ steps.tags.outputs.first }}
         run: docker buildx imagetools inspect "$FIRST"
+
+  # Rave as a Home Assistant app (deploy/homeassistant): a thin layer (the
+  # start script and the ingress page) on the full image just pushed, one
+  # image per architecture as the app's config.yaml names them,
+  # ghcr.io/<owner>/rave-ha-{amd64,aarch64}, tagged with the release's
+  # version, which Home Assistant pulls for the app's version. A candidate
+  # gets candidate-<sha>; release.yml adds the version tag. Rebuilt with the
+  # weekly AIO build, so it carries the same security updates.
+  homeassistant:
+    name: Home Assistant app ${{ matrix.arch }}
+    needs: [release, manifest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: aarch64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      - name: Has the app
+        id: has
+        run: |
+          if [[ -f deploy/homeassistant/rave/Dockerfile ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "${{ needs.release.outputs.tag }} has no Home Assistant app"
+          fi
+
+      - name: Image and tag
+        if: steps.has.outputs.build == 'true'
+        env:
+          FROM: ${{ needs.release.outputs.from }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          owner="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "BUILD_FROM=$owner-aio:$FROM-full"
+            if [[ $FROM == candidate-* ]]; then
+              echo "HA_TAG=$owner-ha-${{ matrix.arch }}:$FROM"
+            else
+              echo "HA_TAG=$owner-ha-${{ matrix.arch }}:$VERSION"
+            fi
+          } >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        if: steps.has.outputs.build == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: steps.has.outputs.build == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The Dockerfile checks what the start script needs (nginx, yq); the
+      # full image under it was tested by deploy/aio/test.sh above.
+      - name: Build and push
+        if: steps.has.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/homeassistant/rave
+          platforms: ${{ matrix.platform }}
+          pull: true
+          push: true
+          provenance: false
+          tags: ${{ env.HA_TAG }}
+          build-args: |
+            BUILD_FROM=${{ env.BUILD_FROM }}
+            BUILD_ARCH=${{ matrix.arch }}
+            BUILD_VERSION=${{ needs.release.outputs.version }}

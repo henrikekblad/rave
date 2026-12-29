@@ -13,6 +13,9 @@ name: Release
 #
 #   rave, rave-office   X.Y.Z  X.Y  latest
 #   rave-aio            X.Y.Z  X.Y  latest   and  X.Y.Z-full  X.Y-full  full
+#   rave-ha-amd64, rave-ha-aarch64   X.Y.Z (the Home Assistant app's images,
+#                       by their candidate-<sha> tag: not in the candidate's
+#                       digests, and rebuilt weekly by aio.yml)
 #
 # `latest` and `full` move only when the tag is the newest release (a
 # patch of an older minor gets X.Y.Z and X.Y only).
@@ -206,6 +209,7 @@ jobs:
           OFFICE: ${{ steps.digests.outputs.rave_office }}
           AIO: ${{ steps.digests.outputs.rave_aio }}
           AIO_FULL: ${{ steps.digests.outputs.rave_aio_full }}
+          SHA: ${{ steps.cand.outputs.sha }}
         run: |
           set -euo pipefail
           base="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -229,6 +233,15 @@ jobs:
           tags=("$base-aio:$VERSION-full" "$base-aio:$MINOR-full")
           [[ $LATEST != true ]] || tags+=("$base-aio:full")
           promote "$base-aio@$AIO_FULL" "${tags[@]}"
+          # The Home Assistant app: only the version, the tag the app pulls.
+          for arch in amd64 aarch64; do
+            src="$base-ha-$arch:candidate-$SHA"
+            if docker buildx imagetools inspect "$src" >/dev/null 2>&1; then
+              promote "$src" "$base-ha-$arch:$VERSION"
+            else
+              echo "::warning::$src is missing: no Home Assistant image for $VERSION until aio.yml runs for it (by hand, or the weekly build)"
+            fi
+          done
 
       - name: Release notes from CHANGELOG.md
         env:

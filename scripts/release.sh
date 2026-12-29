@@ -15,7 +15,8 @@
 #   scripts/release.sh after X.Y.Z [--dry-run]
 #       Once the tag is promoted (release.yml): the umbrelOS app's images
 #       pinned to the release's ghcr digests (in the same source), and its
-#       version.
+#       version; the Home Assistant app's version and the image its
+#       Dockerfile builds on.
 #
 # Both are idempotent: run again, they change nothing. --dry-run prints
 # what would change (a diff) and leaves the files alone.
@@ -149,7 +150,7 @@ digest() { # <repository> <tag>
 }
 
 after() {
-  local v=$version rave office
+  local v=$version rave office ha
   rave=$(digest "$owner/rave" "$v")
   office=$(digest "$owner/rave-office" "$v")
   echo "  rave:$v@$rave"
@@ -162,6 +163,17 @@ after() {
   expect deploy/umbrel/rave/docker-compose.yml "rave is not $v@$rave" grep -qF "rave:$v@$rave"
   expect deploy/umbrel/rave/docker-compose.yml "rave-office is not $v@$office" grep -qF "rave-office:$v@$office"
   expect deploy/umbrel/rave/umbrel-app.yml "version is not $v" grep -qx "version: \"$v\""
+  # The Home Assistant app pulls rave-ha-<arch>:<its version>, which the
+  # release tags (release.yml); its Dockerfile builds on that release's full
+  # AIO image when the Supervisor builds it on the device.
+  ha=deploy/homeassistant/rave
+  edit $ha/config.yaml sed -E "s#^version: \"[^\"]*\"#version: \"$v\"#"
+  edit $ha/Dockerfile sed -E \
+    -e "s#^(ARG BUILD_FROM=ghcr\.io/$owner/rave-aio:)[0-9]+\.[0-9]+\.[0-9]+-full\$#\1$v-full#" \
+    -e "s#^(ARG BUILD_VERSION=)[0-9]+\.[0-9]+\.[0-9]+\$#\1$v#"
+  expect $ha/config.yaml "version is not $v" grep -qx "version: \"$v\""
+  expect $ha/Dockerfile "BUILD_FROM is not $v" grep -qx "ARG BUILD_FROM=ghcr.io/$owner/rave-aio:$v-full"
+  expect $ha/Dockerfile "BUILD_VERSION is not $v" grep -qx "ARG BUILD_VERSION=$v"
   # CasaOS pins the tags (set by `bump`); check they are this release's.
   local images
   images=$(grep -E "image: ghcr\.io/$owner/rave(-office)?:" deploy/casaos/docker-compose.yml)
