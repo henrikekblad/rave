@@ -21,7 +21,9 @@
 //!   change the user made.
 //!
 //! The state here of a message is that of its copies outside the Sent
-//! folders (Rave's copy of mail the user sent to themselves is read):
+//! folders (Rave's copy of mail the user sent to themselves is read) and
+//! the shared mailboxes' folders (mail sent to both the account and a team
+//! mailbox the user is a member of: the team's copy is not the user's):
 //! a flag counts when any copy has it. A message with no copy in the cache
 //! (deleted here, or in a folder not loaded yet) is left until it has one.
 //! `\Answered` is only ever added at the source, never taken away.
@@ -75,11 +77,15 @@ pub(crate) fn state_sql(first: usize, n: usize) -> String {
     )
 }
 
-/// The Sent folders here (at least one name, maybe empty, for the marks).
-pub(crate) fn sent_folders(conn: &Connection) -> Result<Vec<String>, DbError> {
+/// The folders here whose copies are not the user's own state of fetched
+/// mail: the Sent folders and every folder in the shared namespace (a team
+/// mailbox's, also one Rave no longer manages: the namespace's prefix leaves
+/// no personal folder by that name). At least one name, maybe empty, for
+/// the marks.
+pub(crate) fn not_own_folders(conn: &Connection) -> Result<Vec<String>, DbError> {
     let names: Vec<String> = crate::folders::get_all_folders(conn)?
         .into_iter()
-        .filter(|f| crate::fetch_accounts::is_sent_folder(&f.name, &f.flags))
+        .filter(|f| crate::fetch_accounts::is_sent_folder(&f.name, &f.flags) || crate::shared_mailbox_names::owner_segment(&f.name).is_some())
         .map(|f| f.name)
         .collect();
     Ok(if names.is_empty() { vec![String::new()] } else { names })
@@ -99,7 +105,7 @@ pub fn note_fetched(conn: &Connection, account_id: i64, message_key: &str, fetch
 /// account becomes its starting point (none for one without a copy here:
 /// it starts when it is first seen). Returns the rows set.
 pub fn start(conn: &Connection, account_id: i64) -> Result<usize, DbError> {
-    let sent = sent_folders(conn)?;
+    let sent = not_own_folders(conn)?;
     let sql = format!("UPDATE fetch_ledger AS l SET flags_sent = {}, flags_dirty = 0 WHERE l.account_id = ?1", state_sql(2, sent.len()));
     let mut args: Vec<&dyn rusqlite::ToSql> = vec![&account_id];
     args.extend(sent.iter().map(|s| s as &dyn rusqlite::ToSql));
@@ -141,7 +147,7 @@ impl Candidate {
 /// sendable) are cleared first, in one statement, so a change made
 /// meanwhile marks its row again.
 pub fn candidates(conn: &Connection, account_id: i64, limit: usize) -> Result<Vec<Candidate>, DbError> {
-    let sent = sent_folders(conn)?;
+    let sent = not_own_folders(conn)?;
     {
         let clear = format!(
             "UPDATE fetch_ledger SET flags_dirty = 0 WHERE id IN (
@@ -267,6 +273,7 @@ mod tests {
         folder(&conn, "INBOX", "");
         folder(&conn, "Sent", "\\Sent");
         folder(&conn, "Archive", "");
+        folder(&conn, "shared/team@example.com", "");
         let id = fa::insert_account(&conn, &fields(), b"x", 10).unwrap();
         assert!(!fa::get_account(&conn, id).unwrap().unwrap().flags_to_source, "off by default");
         for (uid, key, flags) in [(1, "<read@x>", "\\Seen"), (2, "<new@x>", ""), (3, "<two@x>", "")] {
@@ -275,6 +282,9 @@ mod tests {
         }
         // Read in Sent only (a copy of mail sent to oneself): not read here.
         message(&conn, "Sent", 1, "<new@x>", "\\Seen");
+        // Read in a team mailbox that got the same mail: the team's, not
+        // read here.
+        message(&conn, "shared/team@example.com", 1, "<new@x>", "\\Seen");
         // Read in the archive: read here.
         message(&conn, "Archive", 1, "<two@x>", "\\Seen,\\Flagged");
         // Without a copy here, and an import's row.

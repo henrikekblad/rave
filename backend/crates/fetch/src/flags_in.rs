@@ -23,10 +23,11 @@
 //!   (only while sending back is on): Rave wins, the change here goes to the
 //!   source right after (`kept`). `\Answered` is only ever added. A message
 //!   with no copy here (deleted, or in a folder not loaded yet) is left.
-//! - How: `UID STORE` on every copy here outside Sent, wherever the user
-//!   moved it (found by Message-ID in Rave's cache), with the user's own
-//!   login here (none: the run waits for one), so every mail app on Rave's
-//!   mailbox sees it; the cache, the folders' unread counts and the ledger
+//! - How: `UID STORE` on every copy here outside Sent and the shared
+//!   mailboxes (a team mailbox's copy of the same mail is the team's),
+//!   wherever the user moved it (found by Message-ID in Rave's cache), with
+//!   the user's own login here (none: the run waits for one), so every mail
+//!   app on Rave's mailbox sees it; the cache, the folders' unread counts and the ledger
 //!   are updated in the same step, so sending back sees nothing to send for
 //!   it (no ping-pong), and the user's sync is woken to tell open views.
 //! - Never mail an import brought; deletions at the source stay there (#64).

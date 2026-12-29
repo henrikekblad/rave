@@ -72,7 +72,8 @@ pub struct SourceRow {
     pub message_key: String,
     pub remote_uid: u32,
     pub fetched_at: i64,
-    /// Its state here (its copies outside Sent); `None`: no copy here.
+    /// Its state here (its copies outside Sent and the shared mailboxes);
+    /// `None`: no copy here.
     pub here: Option<i64>,
     pub sent: Option<i64>,
     pub fetched: Option<i64>,
@@ -159,7 +160,7 @@ pub fn rows_by_key(conn: &Connection, account_id: i64, keys: &[String]) -> Resul
     if keys.is_empty() {
         return Ok(Vec::new());
     }
-    let sent = crate::fetch_flags::sent_folders(conn)?;
+    let sent = crate::fetch_flags::not_own_folders(conn)?;
     let first_key = 2 + sent.len();
     let marks = (first_key..first_key + keys.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
     let sql = format!("SELECT {ROW}, {} FROM fetch_ledger l WHERE {SENDABLE} AND l.message_key IN ({marks})", state_sql(2, sent.len()));
@@ -175,7 +176,7 @@ pub fn rows_by_key(conn: &Connection, account_id: i64, keys: &[String]) -> Resul
 /// UIDVALIDITY) since `since`, the newest first: what a scan looks at on a
 /// server without CONDSTORE.
 pub fn rows_to_scan(conn: &Connection, account_id: i64, folder: &str, uid_validity: u32, since: i64, limit: usize) -> Result<Vec<SourceRow>, DbError> {
-    let sent = crate::fetch_flags::sent_folders(conn)?;
+    let sent = crate::fetch_flags::not_own_folders(conn)?;
     let sql = format!(
         "SELECT {ROW}, {} FROM fetch_ledger l WHERE {SENDABLE} AND l.remote_folder = ?2 AND l.uid_validity = ?3 AND l.fetched_at >= ?4
          ORDER BY l.id DESC LIMIT ?5",
@@ -197,14 +198,15 @@ pub struct CopyHere {
     pub flags: String,
 }
 
-/// The copies here of these Message-IDs outside the Sent folders (what the
-/// state here is read from), by Message-ID.
+/// The copies here of these Message-IDs outside the Sent folders and the
+/// shared mailboxes' (what the state here is read from, see
+/// [`crate::fetch_flags`]), by Message-ID.
 pub fn copies(conn: &Connection, keys: &[String]) -> Result<HashMap<String, Vec<CopyHere>>, DbError> {
     let mut out: HashMap<String, Vec<CopyHere>> = HashMap::new();
     if keys.is_empty() {
         return Ok(out);
     }
-    let sent = crate::fetch_flags::sent_folders(conn)?;
+    let sent = crate::fetch_flags::not_own_folders(conn)?;
     let sent_marks = (1..=sent.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
     let key_marks = (sent.len() + 1..sent.len() + 1 + keys.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(", ");
     let sql = format!("SELECT message_id, folder, uid, flags FROM messages WHERE message_id IN ({key_marks}) AND folder NOT IN ({sent_marks}) ORDER BY folder, uid");
@@ -388,7 +390,7 @@ mod tests {
     #[test]
     fn rows_copies_marks_and_what_was_done() {
         let conn = open_test_db();
-        for (name, flags) in [("INBOX", ""), ("Sent", "\\Sent"), ("Archive", "")] {
+        for (name, flags) in [("INBOX", ""), ("Sent", "\\Sent"), ("Archive", ""), ("shared/team@example.com", "")] {
             crate::folders::upsert_folder(&conn, UpsertFolderParams { name, delimiter: Some("/"), parent: None, flags_csv: flags, is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 1, highest_modseq: 0 }).unwrap();
         }
         let id = fa::insert_account(&conn, &fields(), b"x", 10).unwrap();
@@ -400,20 +402,24 @@ mod tests {
         let msg = |folder: &str, uid: u32, id: &str, flags: &str| {
             crate::messages::upsert_message(&conn, folder, uid, UpsertMessageParams { message_id: Some(id), in_reply_to: None, references_header: None, subject: "s", from_address: "bob@example.com", from_name: "Bob", to_json: "[]", cc_json: "[]", date: "", date_epoch: 1, flags_csv: flags, size: 10, has_attachments: false, snippet: "", reaction: None }).unwrap();
         };
-        // Moved to the archive here; a copy in Sent does not count.
+        // Moved to the archive here; a copy in Sent does not count, nor the
+        // copy a team mailbox got of the same mail.
         msg("Archive", 7, "<a@x>", "\\Flagged");
         msg("Sent", 1, "<a@x>", "\\Seen");
+        msg("shared/team@example.com", 3, "<a@x>", "\\Seen");
+        msg("shared/team@example.com", 4, "<b@x>", "\\Seen");
         msg("INBOX", 2, "<imp@x>", "");
 
         assert_eq!(fetched_folders(&conn, id).unwrap(), vec!["INBOX".to_string()]);
         let keys: Vec<String> = ["<a@x>", "<b@x>", "<imp@x>"].map(String::from).to_vec();
         let mut rows = rows_by_key(&conn, id, &keys).unwrap();
         rows.sort_by_key(|r| r.ledger_id);
-        assert_eq!(rows.iter().map(|r| (r.message_key.as_str(), r.here)).collect::<Vec<_>>(), vec![("<a@x>", Some(FLAGGED)), ("<b@x>", None)], "never an import's");
+        assert_eq!(rows.iter().map(|r| (r.message_key.as_str(), r.here)).collect::<Vec<_>>(), vec![("<a@x>", Some(FLAGGED)), ("<b@x>", None)], "never an import's, nor the team's copy");
         let scan = rows_to_scan(&conn, id, "INBOX", 1, 22, 10).unwrap();
         assert_eq!(scan.iter().map(|r| r.message_key.as_str()).collect::<Vec<_>>(), vec!["<b@x>"], "since, newest first");
         let copies = copies(&conn, &keys).unwrap();
         assert_eq!(copies["<a@x>"], vec![CopyHere { folder: "Archive".into(), uid: 7, flags: "\\Flagged".into() }]);
+        assert!(!copies.contains_key("<b@x>"), "only in a shared mailbox: no copy here");
 
         note_done(&conn, &[Done { ledger_id: rows[0].ledger_id, sent: Some(SEEN | FLAGGED), source: SEEN | FLAGGED, copies: vec![CopyHere { folder: "Archive".into(), uid: 7, flags: "\\Flagged,\\Seen".into() }] }]).unwrap();
         let r = rows_by_key(&conn, id, &keys[..1]).unwrap();

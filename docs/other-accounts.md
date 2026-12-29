@@ -682,8 +682,9 @@ To have the same state on every device without either, point your other mail app
   before the next run) goes back. A flag it came with that the mail server here did not keep (over
   LMTP without the [Sieve script above](#read-starred-and-answered-over-lmtp)) is never taken away
   at the source: that is no change of yours.
-- **Which copies**: the state here is that of the message's copies outside Sent (a flag counts when
-  any copy has it). A message with no copy here (deleted, or in a folder Rave has not loaded yet)
+- **Which copies**: the state here is that of the message's copies outside Sent and the shared
+  mailboxes you are a member of (a flag counts when any copy has it; a team mailbox's copy of the
+  same mail is the team's). A message with no copy here (deleted, or in a folder Rave has not loaded yet)
   is left until it has one.
 - **Which message**: the one fetched, in the folder it was fetched from (same UID and UIDVALIDITY,
   and the same Message-ID). If it is no longer there (archived or moved at the source), it is
@@ -722,9 +723,9 @@ fine too.
 
 - **What comes**: read and unread, starred and unstarred, and answered (only ever set here, never
   taken away), for mail this account's ongoing fetch delivered here (or found here already), on
-  every copy of the message here outside Sent, wherever you moved it. Rave sets it through the
-  mail server here, so other mail apps connected to Rave's mailbox see it too. Imported mail is
-  never changed this way, and mail deleted at the source stays here.
+  every copy of the message here outside Sent and the shared mailboxes, wherever you moved it.
+  Rave sets it through the mail server here, so other mail apps connected to Rave's mailbox see it
+  too. Imported mail is never changed this way, and mail deleted at the source stays here.
 - **From when**: only changes made at the source from when you turn it on (turning it off and on
   again starts over). What changed there since a message was fetched comes along with its next
   change there.
