@@ -33,8 +33,9 @@ describe("BlockedTrackersMark", () => {
     expect(screen.getByText("u1.list-manage.com").textContent).toBe("u1.list-manage.com · Mailchimp");
     // Opening or loading one would tell the sender.
     expect(popover.querySelector("a, img")).toBeNull();
-    // Nowhere to show one while the plain text is on screen.
+    // Nowhere to show one while the plain text is on screen: what they are instead.
     expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+    expect(screen.getByText(/^Images that can tell the sender/)).toBeTruthy();
   });
 
   it("shows the one asked for, by its place in the message's list", () => {
@@ -65,12 +66,31 @@ describe("tracker markers", () => {
 
   it("puts only the shown image back, once, at the message's size", () => {
     const doc = parse(html);
-    insertShownTrackers(doc, shown);
-    insertShownTrackers(doc, shown);
+    insertShownTrackers(doc, shown, false);
+    insertShownTrackers(doc, shown, false);
     expect(doc.querySelectorAll("img")).toHaveLength(1);
     const img = doc.querySelector("img")!;
     expect(img.previousSibling?.textContent).toBe("b");
     expect(["src", "width", "height"].map((name) => img.getAttribute(name))).toEqual(["/api/img/u/1/s/y", "200", "80"]);
+  });
+
+  it("puts the image itself in while the message may not load from the proxy", async () => {
+    const fetched = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response("x", { headers: { "content-type": "image/png" } }),
+    );
+    try {
+      const doc = parse(html);
+      insertShownTrackers(doc, shown, true);
+      await vi.waitFor(() => expect(doc.querySelector("img")!.getAttribute("src")).toBe("data:image/png;base64,eA=="));
+      expect(fetched).toHaveBeenCalledExactlyOnceWith("/api/img/u/1/s/y");
+
+      fetched.mockImplementation(async () => new Response("<p>gone</p>", { status: 404 }));
+      const missing = parse(html);
+      insertShownTrackers(missing, shown, true);
+      await vi.waitFor(() => expect(missing.querySelector("img")!.getAttribute("src")).toBe("data:,"));
+    } finally {
+      fetched.mockRestore();
+    }
   });
 
   it("does not let a marker inside an attribute or a comment turn into tags", () => {
@@ -78,14 +98,14 @@ describe("tracker markers", () => {
     const forged = `<div title="${marker}<a href='https://paypa1.example'>Sign in</a>">Hi</div><!-- ${marker} -->`;
     const doc = parse(forged);
     const before = doc.body.innerHTML;
-    insertShownTrackers(doc, shown);
+    insertShownTrackers(doc, shown, false);
     expect(doc.body.innerHTML).toBe(before);
     expect(doc.querySelector("a, img")).toBeNull();
   });
 
   it("keeps what follows a marker cut open by the size limit", () => {
     const doc = parse("<p>a</p><span data-blocked-tracker=1><div>Clipped</div>");
-    insertShownTrackers(doc, shown);
+    insertShownTrackers(doc, shown, false);
     expect(doc.querySelector("img")).not.toBeNull();
     expect(doc.body.textContent).toContain("Clipped");
   });

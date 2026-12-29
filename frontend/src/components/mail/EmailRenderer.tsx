@@ -226,7 +226,9 @@ export function EmailRenderer({
     () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches,
   );
 
-  const shownTrackersRef = useRef(shownTrackers);
+  // Images waiting for Show images: the message's CSP keeps the image proxy out.
+  const imagesHeld = blockRemoteResources && blockProxiedImages;
+  const shownTrackersRef = useRef({ shown: shownTrackers, held: imagesHeld });
 
   const handleIframeLoad = useCallback(() => {
     const iframe = iframeRef.current;
@@ -236,7 +238,8 @@ export function EmailRenderer({
       const doc = iframe.contentDocument;
       const body = doc?.body;
       if (body) {
-        if (shownTrackersRef.current) insertShownTrackers(doc!, shownTrackersRef.current);
+        const { shown, held } = shownTrackersRef.current;
+        if (shown) insertShownTrackers(doc!, shown, held);
 
         // The links: opened safely, webcal: ones in Rave (mailLinks.ts).
         attachMailLinks(body, { subscriptions: () => subscriptionsRef.current });
@@ -319,10 +322,10 @@ export function EmailRenderer({
 
   // One more shown while the message is open; its load handler does the rest.
   useEffect(() => {
-    shownTrackersRef.current = shownTrackers;
+    shownTrackersRef.current = { shown: shownTrackers, held: imagesHeld };
     const doc = iframeRef.current?.contentDocument;
-    if (doc && shownTrackers) insertShownTrackers(doc, shownTrackers);
-  }, [shownTrackers]);
+    if (doc && shownTrackers) insertShownTrackers(doc, shownTrackers, imagesHeld);
+  }, [shownTrackers, imagesHeld]);
 
   // Plain text: the same hint and question for its links.
   const textShown = !html && !!text;
@@ -344,12 +347,6 @@ export function EmailRenderer({
       }
     }
   }, [searchPattern]);
-
-  // With the images held back, a tracker the reader asked to see is allowed by its own address.
-  const shownSources =
-    blockRemoteResources && blockProxiedImages
-      ? [...(shownTrackers?.values() ?? [])].map((s) => new URL(s.image, imageProxyOrigin).href).join(" ")
-      : "";
 
   // Memoize the heavy HTML processing — regex replacements, CSS generation, etc.
   // This only re-runs when the actual inputs change, not on every render.
@@ -380,7 +377,7 @@ export function EmailRenderer({
       : { cleaned: clipped, hasRemote: false };
     // Images held back: only inline (cid:) parts may come from this server,
     // not the image proxy, whatever the stripping above missed.
-    const selfImages = blockRemoteResources && blockProxiedImages ? `${inlineImagesSource} ${shownSources}` : imageProxyOrigin;
+    const selfImages = imagesHeld ? inlineImagesSource : imageProxyOrigin;
     const displayHtml = processedHtml.cleaned;
 
     // Extract the email's own background color from body tag (for padding bg matching)
@@ -687,7 +684,7 @@ export function EmailRenderer({
   </style>
 </body>
 </html>`;
-  }, [html, imageProxyOn, blockRemoteResources, blockProxiedImages, shownSources, emailTheme, shouldInvert, isDark, clippedNotice]);
+  }, [html, imageProxyOn, blockRemoteResources, blockProxiedImages, imagesHeld, emailTheme, shouldInvert, isDark, clippedNotice]);
 
   // A mail shrunk to fit (or zoomed by the reader): say so, with a toggle.
   const showZoom = !!wrappedHtml && !!zoom && (zoom.fit < 1 || !sameScale(zoom.scale, zoom.fit));

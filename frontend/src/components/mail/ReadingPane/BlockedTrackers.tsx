@@ -43,6 +43,7 @@ export function BlockedTrackersMark({
   const shouldAnimate = useUiStore((s) => s.effectiveAnimationMode) !== "off";
   if (!trackers?.length) return null;
   const label = t("blocked", { count: trackers.length });
+  const canShow = !!onShow && trackers.some((tracker) => tracker.host);
 
   return (
     <Popover.Root>
@@ -71,7 +72,7 @@ export function BlockedTrackersMark({
           collisionPadding={8}
         >
           <p className="text-sm font-medium">{label}</p>
-          {onShow && trackers.some((tracker) => tracker.host) && <p className="mt-1 text-xs text-muted-foreground">{t("hint")}</p>}
+          <p className="mt-1 text-xs text-muted-foreground">{canShow ? t("hint") : t("description")}</p>
           {[...byHost(trackers)].map(([host, group]) => (
             <div key={host} className="mt-2 border-t border-border pt-2 text-xs">
               {host && (
