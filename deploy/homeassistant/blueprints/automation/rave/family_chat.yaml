@@ -1,10 +1,13 @@
 blueprint:
   name: Rave – tell the family chat
   description: >-
-    Posts a message in a Rave chat room when something happens, through Home
-    Assistant's Matrix integration and a bot account on Rave's chat server. A
-    room bridged to WhatsApp, Signal or Telegram gets it there too. Optionally
-    with a camera snapshot (the folder must be in `allowlist_external_dirs`).
+    Posts a message in a Matrix room when something happens, through Home
+    Assistant's Matrix integration and a bot account on a homeserver Home
+    Assistant can reach (matrix.org or your own). With your own Matrix account
+    connected in Rave (Settings → Chat), the room shows in Rave's chat. Rave's
+    internal chat server, and so the rooms of its WhatsApp, Signal or Telegram
+    bridges, is not reachable from Home Assistant. Optionally with a camera
+    snapshot, saved in a folder listed in `allowlist_external_dirs`.
   domain: automation
   source_url: https://github.com/henrikekblad/rave/blob/develop/deploy/homeassistant/blueprints/automation/rave/family_chat.yaml
   input:
@@ -29,7 +32,7 @@ blueprint:
           unit_of_measurement: min
     room:
       name: Chat room
-      description: The room's id or address, e.g. "!abc123:chat.example.com" or "#family:chat.example.com". The bot must have joined it.
+      description: The room's id, e.g. "!abc123:matrix.example.com", or an address such as "#family:matrix.example.com" that is listed under the Matrix integration's `rooms`. The bot must have joined it.
       selector:
         text: {}
     message:
@@ -40,14 +43,17 @@ blueprint:
           multiline: true
     camera:
       name: Camera snapshot (optional)
-      default: []
+      default: ""
       selector:
         entity:
           domain: camera
-          multiple: true
     snapshot_dir:
       name: Folder for snapshots
-      default: /config/www/rave
+      description: >-
+        Must be in `allowlist_external_dirs` (/media is by default). Not under
+        /config/www, which Home Assistant serves to anyone without signing in.
+        Each automation keeps one picture there, replaced every time.
+      default: /media/rave
       selector:
         text: {}
 
@@ -57,14 +63,19 @@ max: 5
 triggers:
   - trigger: state
     entity_id: !input trigger_entity
+    # A device dropping off the network or Home Assistant restarting goes
+    # through unavailable/unknown; that is no news for the family. Naming
+    # not_from/not_to also leaves out changes of attributes only.
+    not_from: [unavailable, unknown]
+    not_to: [unavailable, unknown]
     for:
       minutes: !input for_minutes
 
 variables:
   to_state: !input to_state
-  cameras: !input camera
+  camera: !input camera
   snapshot_dir: !input snapshot_dir
-  file: "{{ snapshot_dir }}/rave-{{ now().timestamp() | int }}.jpg"
+  file: "{{ snapshot_dir }}/{{ this.entity_id | replace('automation.', '') }}.jpg"
 
 conditions:
   - condition: template
@@ -73,11 +84,11 @@ conditions:
 actions:
   - if:
       - condition: template
-        value_template: "{{ cameras | count > 0 }}"
+        value_template: "{{ camera != '' }}"
     then:
       - action: camera.snapshot
         target:
-          entity_id: "{{ cameras[0] }}"
+          entity_id: "{{ camera }}"
         data:
           filename: "{{ file }}"
       - action: matrix.send_message

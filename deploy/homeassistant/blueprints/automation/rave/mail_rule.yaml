@@ -12,7 +12,12 @@ blueprint:
   input:
     webhook_id:
       name: Webhook ID
-      description: A long random id; the webhook URL to give Rave is http://<home assistant>:8123/api/webhook/<this id>. Rave's signature is not checked by Home Assistant, so keep the id secret.
+      description: >-
+        A long random id; the webhook URL to give Rave is
+        http://<home assistant>:8123/api/webhook/<this id>. Rave reaches an
+        address on your network only when its administrator lists it in
+        WEBHOOK_ALLOWED_PRIVATE_HOSTS. Home Assistant does not check Rave's
+        signature, so keep the id secret.
       selector:
         text: {}
     rule_name:

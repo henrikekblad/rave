@@ -11,7 +11,12 @@ blueprint:
   input:
     webhook_id:
       name: Webhook ID
-      description: The webhook URL to give Rave is http://<home assistant>:8123/api/webhook/<this id>. Keep it secret.
+      description: >-
+        A long random id; the webhook URL to give Rave is
+        http://<home assistant>:8123/api/webhook/<this id>. Rave reaches an
+        address on your network only when its administrator lists it in
+        WEBHOOK_ALLOWED_PRIVATE_HOSTS. Home Assistant does not check Rave's
+        signature, so keep the id secret.
       selector:
         text: {}
     rule_name:
@@ -63,7 +68,8 @@ actions:
     target:
       entity_id: !input todo_list
     data:
-      item: "{{ mail.subject | default('Invoice') }} — {{ mail.from_name | default(mail.from_address | default('')) }}"
+      # Rave sends from_name "" when the sender gave no name.
+      item: "{{ mail.subject or 'Invoice' }} — {{ mail.from_name or mail.from_address }}"
       due_date: "{{ (now() + timedelta(days=due_days | int)).date() | string }}"
   - choose: []
     default: !input notify_actions
