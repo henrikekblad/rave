@@ -4642,7 +4642,14 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# tracker geblokkeerd} other {# trackers geblokkeerd}}",
-      "description": "Afbeeldingen waardoor de afzender kan zien wanneer je het bericht opent. Rave heeft ze verwijderd zonder ze te laden."
+      "hint": "Als je een afbeelding toont, kan de afzender zien dat je het bericht hebt geopend",
+      "kind": {
+        "address": "Mogelijke tracker",
+        "hidden": "Verborgen afbeelding",
+        "pixel": "Piepkleine afbeelding"
+      },
+      "show": "Tonen",
+      "shown": "Getoond"
     },
     "trust": {
       "title": "Afzendercontrole",

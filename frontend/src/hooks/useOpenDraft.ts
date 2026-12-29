@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMessage, useMessageByMessageId } from "@/hooks/useMessages";
 import { useGetDraftAttachments } from "@/hooks/useCompose";
 import { useComposeStore } from "@/stores/useComposeStore";
+import { dropTrackerMarkers } from "@/lib/blockedTrackers";
 import { recallDraft } from "@/lib/recentDrafts";
 import { extractHeader, buildReplyQuoteHtml, buildReplyQuoteText } from "@/lib/email-utils";
 import { parseDraftPgp } from "@/lib/pgp/draftPgp";
@@ -61,7 +62,7 @@ export function useOpenDraft(): (folder: string, uid: number) => void {
         cc: detail.cc_addresses.map((a) => a.address).join(", "),
         bcc: extractHeader(detail.raw_headers, "Bcc") ?? "",
         subject: detail.subject,
-        body: detail.html ?? detail.text ?? "",
+        body: detail.html ? dropTrackerMarkers(detail.html) : (detail.text ?? ""),
         inReplyTo: null,
         references: null,
         attachments: [],
@@ -97,7 +98,7 @@ export function useOpenDraft(): (folder: string, uid: number) => void {
       cc: local?.cc ?? detail.cc_addresses.map((a) => a.address).join(", "),
       bcc: local?.bcc ?? extractHeader(detail.raw_headers, "Bcc") ?? "",
       subject: local?.subject ?? detail.subject,
-      body: local?.body ?? detail.html ?? detail.text ?? "",
+      body: local?.body ?? (detail.html ? dropTrackerMarkers(detail.html) : (detail.text ?? "")),
       inReplyTo: extractHeader(detail.raw_headers, "In-Reply-To") || null,
       references: extractHeader(detail.raw_headers, "References") || null,
       attachments: (draftAttachments.data?.attachments ?? []).map((a) => ({

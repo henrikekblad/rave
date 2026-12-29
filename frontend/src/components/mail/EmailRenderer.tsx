@@ -8,6 +8,7 @@ import { useUiStore } from "@/stores/useUiStore";
 import { useServerCapability } from "@/hooks/usePgp";
 import type { EmailTheme } from "@/types/message";
 import { stripMetaRefresh, stripRemoteResources } from "@/lib/remoteResources";
+import { insertShownTrackers, type ShownTrackers } from "@/lib/blockedTrackers";
 import { markSearchTerms, searchTermPattern } from "@/lib/highlight";
 
 import { sameScale } from "@/lib/mailZoom";
@@ -35,6 +36,8 @@ interface EmailRendererProps {
    * user's remote image setting wants "Show images" first for this message.
    */
   blockProxiedImages?: boolean;
+  /** Blocked trackers the reader asked to see, put back in their places. */
+  shownTrackers?: ShownTrackers;
   theme?: "light" | "dark" | "auto";
   emailTheme?: EmailTheme | null;
   /** Mail designed for a light background in the dark theme (automatic theme): dim it, invert it or show it as designed. */
@@ -114,6 +117,7 @@ export function EmailRenderer({
   text,
   blockRemoteResources = false,
   blockProxiedImages = false,
+  shownTrackers,
   theme = "auto",
   emailTheme,
   lightEmailsDark = "dim",
@@ -222,6 +226,8 @@ export function EmailRenderer({
     () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches,
   );
 
+  const shownTrackersRef = useRef(shownTrackers);
+
   const handleIframeLoad = useCallback(() => {
     const iframe = iframeRef.current;
     if (!iframe) return;
@@ -230,6 +236,8 @@ export function EmailRenderer({
       const doc = iframe.contentDocument;
       const body = doc?.body;
       if (body) {
+        if (shownTrackersRef.current) insertShownTrackers(doc!, shownTrackersRef.current);
+
         // The links: opened safely, webcal: ones in Rave (mailLinks.ts).
         attachMailLinks(body, { subscriptions: () => subscriptionsRef.current });
         detachLinkGuard.current?.();
@@ -309,6 +317,13 @@ export function EmailRenderer({
     [],
   );
 
+  // One more shown while the message is open; its load handler does the rest.
+  useEffect(() => {
+    shownTrackersRef.current = shownTrackers;
+    const doc = iframeRef.current?.contentDocument;
+    if (doc && shownTrackers) insertShownTrackers(doc, shownTrackers);
+  }, [shownTrackers]);
+
   // Plain text: the same hint and question for its links.
   const textShown = !html && !!text;
   useEffect(() => {
@@ -329,6 +344,12 @@ export function EmailRenderer({
       }
     }
   }, [searchPattern]);
+
+  // With the images held back, a tracker the reader asked to see is allowed by its own address.
+  const shownSources =
+    blockRemoteResources && blockProxiedImages
+      ? [...(shownTrackers?.values() ?? [])].map((s) => new URL(s.image, imageProxyOrigin).href).join(" ")
+      : "";
 
   // Memoize the heavy HTML processing — regex replacements, CSS generation, etc.
   // This only re-runs when the actual inputs change, not on every render.
@@ -359,7 +380,7 @@ export function EmailRenderer({
       : { cleaned: clipped, hasRemote: false };
     // Images held back: only inline (cid:) parts may come from this server,
     // not the image proxy, whatever the stripping above missed.
-    const selfImages = blockRemoteResources && blockProxiedImages ? inlineImagesSource : imageProxyOrigin;
+    const selfImages = blockRemoteResources && blockProxiedImages ? `${inlineImagesSource} ${shownSources}` : imageProxyOrigin;
     const displayHtml = processedHtml.cleaned;
 
     // Extract the email's own background color from body tag (for padding bg matching)
@@ -666,7 +687,7 @@ export function EmailRenderer({
   </style>
 </body>
 </html>`;
-  }, [html, imageProxyOn, blockRemoteResources, blockProxiedImages, emailTheme, shouldInvert, isDark, clippedNotice]);
+  }, [html, imageProxyOn, blockRemoteResources, blockProxiedImages, shownSources, emailTheme, shouldInvert, isDark, clippedNotice]);
 
   // A mail shrunk to fit (or zoomed by the reader): say so, with a toggle.
   const showZoom = !!wrappedHtml && !!zoom && (zoom.fit < 1 || !sameScale(zoom.scale, zoom.fit));

@@ -4642,7 +4642,14 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# seurain estetty} other {# seurainta estetty}}",
-      "description": "Kuvia, jotka voivat kertoa lähettäjälle, milloin avaat viestin. Rave poisti ne lataamatta niitä."
+      "hint": "Kuvan näyttäminen voi kertoa lähettäjälle, että avasit viestin",
+      "kind": {
+        "address": "Mahdollinen seurain",
+        "hidden": "Piilotettu kuva",
+        "pixel": "Pienenpieni kuva"
+      },
+      "show": "Näytä",
+      "shown": "Näytetty"
     },
     "trust": {
       "title": "Lähettäjän tarkistus",

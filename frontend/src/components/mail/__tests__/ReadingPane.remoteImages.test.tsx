@@ -62,8 +62,21 @@ vi.mock("@/hooks/usePgp", () => ({
 vi.mock("../EmailRenderer", async () => {
   const { hasRemoteResources } = await import("@/lib/remoteResources");
   return {
-    EmailRenderer: ({ blockRemoteResources, blockProxiedImages }: { blockRemoteResources?: boolean; blockProxiedImages?: boolean }) => (
-      <div data-testid="email-renderer" data-block-remote={String(!!blockRemoteResources)} data-block-proxied={String(!!blockProxiedImages)} />
+    EmailRenderer: ({
+      blockRemoteResources,
+      blockProxiedImages,
+      shownTrackers,
+    }: {
+      blockRemoteResources?: boolean;
+      blockProxiedImages?: boolean;
+      shownTrackers?: ReadonlyMap<number, unknown>;
+    }) => (
+      <div
+        data-testid="email-renderer"
+        data-block-remote={String(!!blockRemoteResources)}
+        data-block-proxied={String(!!blockProxiedImages)}
+        data-shown-trackers={[...(shownTrackers?.keys() ?? [])].join()}
+      />
     ),
     hasRemoteResources,
   };
@@ -106,6 +119,15 @@ function show(uid: number, remoteImages: "load" | "ask" | undefined) {
       attachments: [],
       thread: [],
       remote_images: remoteImages,
+      blocked_trackers: [0, 1].map((n) => ({
+        url: `https://t.example.com/${n}.gif`,
+        host: "t.example.com",
+        service: null,
+        kind: "pixel",
+        image: `/api/img/u/1/s/${n}`,
+        width: null,
+        height: null,
+      })),
     },
     isPending: false,
     isError: false,
@@ -158,6 +180,21 @@ describe("ReadingPane remote images", () => {
     render(<ReadingPane />);
     expect(screen.getByRole("button", { name: "Show images" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Always show images from this sender" })).toBeNull();
+  });
+
+  it("shows one blocked tracker, and none after another message was opened", () => {
+    show(6, "load");
+    const { rerender } = render(<ReadingPane />);
+    fireEvent.click(screen.getByRole("button", { name: "2 trackers blocked" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Show" })[1]);
+    expect(renderer().dataset.shownTrackers).toBe("1");
+
+    show(7, "load");
+    rerender(<ReadingPane />);
+    expect(renderer().dataset.shownTrackers).toBe("");
+    show(6, "load");
+    rerender(<ReadingPane />);
+    expect(renderer().dataset.shownTrackers).toBe("");
   });
 
   it("without the proxy: blocked by default, and Show images loads them", () => {

@@ -4642,7 +4642,14 @@
     },
     "trackers": {
       "blocked": "{count, plural, other {已拦截 # 个追踪器}}",
-      "description": "这些图片会让发件人知道你何时打开了邮件。Rave 没有加载它们，已直接移除。"
+      "hint": "显示后，发件人可能知道你看过了",
+      "kind": {
+        "address": "疑似追踪器",
+        "hidden": "隐形图片",
+        "pixel": "极小图片"
+      },
+      "show": "显示",
+      "shown": "已显示"
     },
     "trust": {
       "title": "发件人检查",

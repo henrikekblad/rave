@@ -4642,7 +4642,14 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# rastreador bloqueado} other {# rastreadores bloqueados}}",
-      "description": "Imágenes que pueden indicarle al remitente cuándo abres el mensaje. Rave las quitó sin cargarlas."
+      "hint": "Mostrar una imagen puede indicarle al remitente que abriste el mensaje",
+      "kind": {
+        "address": "Posible rastreador",
+        "hidden": "Imagen oculta",
+        "pixel": "Imagen diminuta"
+      },
+      "show": "Mostrar",
+      "shown": "Mostrada"
     },
     "trust": {
       "title": "Comprobación del remitente",

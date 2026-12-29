@@ -280,8 +280,10 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   prefetched on sync (like Apple Mail Privacy Protection), so opening a message reveals nothing.
   Remote stylesheets and web fonts (e.g. Google Fonts) are dropped, as Gmail does. The removed
   trackers are listed in the reading pane (#181): `rewrite_html` returns them
-  (`image_proxy::BlockedTracker`: address, host and the service from `TRACKER_SERVICES`), and the
-  message has them as `blocked_trackers` (optional). Nothing is stored.
+  (`image_proxy::BlockedTracker`: address, host, the service from `TRACKER_SERVICES`, the kind and
+  the signed proxy URL), and the message has them as `blocked_trackers` (optional). An empty
+  `<span data-blocked-tracker=N>` marks where each one was; *Show* puts the image back there in the
+  reader, until another message is opened. The choice is not stored.
 - **Android app push** (`NATIVE_PUSH_RELAY`, [android.md](android.md)): devices running the app get
   the Web Push payloads through a push relay and FCM, encrypted for the app's own key and padded to
   one size; OAuth sign-ins started in the app are bounced back to it from the Custom Tab.

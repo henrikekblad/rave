@@ -19,7 +19,7 @@
 //! Outbound requests go through `net_guard::PrivateFilterResolver` and refuse IP
 //! literals in non-public ranges, so mail cannot make the server reach the LAN.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, SystemTime};
@@ -126,6 +126,20 @@ pub enum PageAnswer {
     Html(Vec<u8>),
 }
 
+/// Why an image was taken for a tracker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub enum TrackerKind {
+    /// The address looks like those mail services use to track opens.
+    Address,
+    /// Hidden by its style, or zero wide or high.
+    Hidden,
+    /// At most 3×3 pixels.
+    Pixel,
+}
+
 /// A tracking image removed from a message, as the reader lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
@@ -137,21 +151,30 @@ pub struct BlockedTracker {
     pub host: String,
     /// The mail service the host belongs to, when it is a known one.
     pub service: Option<&'static str>,
+    pub kind: TrackerKind,
+    /// The image through the proxy, for when the reader asks to see it.
+    pub image: String,
+    /// The size the message gives a [`TrackerKind::Address`] image, in pixels.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
 }
 
 impl BlockedTracker {
-    fn new(url: String) -> Self {
+    fn new(url: String, found: Found, image: String) -> Self {
+        let Found { kind, width, height } = found;
         let Ok(parsed) = url::Url::parse(&url) else {
-            return Self { url, host: String::new(), service: None };
+            return Self { url, host: String::new(), service: None, kind, image, width, height };
         };
         let host = parsed.host_str().unwrap_or_default().to_string();
         let service = tracker_service(&host);
-        Self { url: parsed.into(), host, service }
+        Self { url: parsed.into(), host, service, kind, image, width, height }
     }
 }
 
 /// Result of rewriting one message's HTML.
 pub struct Rewritten {
+    /// Where a tracker was, `<span data-blocked-tracker=N></span>` with its
+    /// index in `trackers`, so the reader can put the image back.
     pub html: String,
     /// Remote image URLs that now go through the proxy (deduplicated, in order).
     pub urls: Vec<String>,
@@ -552,7 +575,7 @@ static CSS_URL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)url\(\s*(?:&quot;|&#34;|["'])?\s*((?:https?:)?//[^"'()\s]+?)\s*(?:&quot;|&#34;|["'])?\s*\)"#).unwrap()
 });
 static DIM_ATTR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\s(width|height)\s*=\s*["']?\s*(\d+)"#).unwrap());
+    LazyLock::new(|| Regex::new(r#"(?i)\s(width|height)\s*=\s*["']?\s*(\d+)(%?)"#).unwrap());
 static DIM_STYLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)(?:^|[\s;"'])(width|height)\s*:\s*(\d+)(?:\.\d+)?\s*(?:px)?\s*(?:;|"|'|!|$)"#).unwrap());
 static STYLE_ATTR: LazyLock<Regex> =
@@ -589,7 +612,7 @@ const TRACKER_PATTERNS: &[&str] = &[
 ];
 
 /// Hosts (with their subdomains) of services that send or track mail, and the
-/// name the reader shows for them. Only names what [`is_tracker`] found: a host
+/// name the reader shows for them. Only names what [`find_tracker`] found: a host
 /// here is not a tracker by itself.
 const TRACKER_SERVICES: &[(&str, &str)] = &[
     ("awstrack.me", "Amazon SES"),
@@ -671,31 +694,52 @@ fn is_hidden_style(style: &str) -> bool {
         || s.ends_with("opacity:0")
 }
 
-/// Whether an `<img>` tag is an open-tracking pixel.
-fn is_tracker(tag: &str, url: &str) -> bool {
+/// What [`find_tracker`] found out about a tracking image.
+struct Found {
+    kind: TrackerKind,
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
+/// Whether an `<img>` tag is an open-tracking pixel, and why.
+fn find_tracker(tag: &str, url: &str) -> Option<Found> {
     let lower_url = url.to_ascii_lowercase();
-    if TRACKER_PATTERNS.iter().any(|p| lower_url.contains(p)) {
-        return true;
-    }
+    let address = TRACKER_PATTERNS.iter().any(|p| lower_url.contains(p));
     let style = STYLE_ATTR
         .captures(tag)
         .and_then(|c| c.get(1).or(c.get(2)))
         .map(|m| m.as_str())
         .unwrap_or("");
-    if is_hidden_style(style) {
-        return true;
-    }
     let mut width = None;
     let mut height = None;
+    let mut relative = false;
     for caps in DIM_ATTR.captures_iter(tag).chain(DIM_STYLE.captures_iter(style)) {
         let value: u32 = caps[2].parse().unwrap_or(u32::MAX);
+        relative |= caps.get(3).is_some_and(|m| !m.is_empty());
         if caps[1].eq_ignore_ascii_case("width") {
             width = Some(width.map_or(value, |w: u32| w.min(value)));
         } else {
             height = Some(height.map_or(value, |h: u32| h.min(value)));
         }
     }
-    matches!((width, height), (Some(w), Some(h)) if w <= 3 && h <= 3) || width == Some(0) || height == Some(0)
+    let hidden = is_hidden_style(style) || width == Some(0) || height == Some(0);
+    let pixel = matches!((width, height), (Some(w), Some(h)) if w <= 3 && h <= 3);
+    if address {
+        // Shown at the message's size, unless that is a pixel's or in percent.
+        return Some(if hidden || pixel || relative {
+            Found { kind: TrackerKind::Address, width: None, height: None }
+        } else {
+            Found { kind: TrackerKind::Address, width, height }
+        });
+    }
+    let kind = if hidden {
+        TrackerKind::Hidden
+    } else if pixel {
+        TrackerKind::Pixel
+    } else {
+        return None;
+    };
+    Some(Found { kind, width: None, height: None })
 }
 
 fn remember(u: &str, urls: &mut Vec<String>) {
@@ -704,11 +748,12 @@ fn remember(u: &str, urls: &mut Vec<String>) {
     }
 }
 
-/// Rewrite remote image references with `proxy(url)`; trackers are removed.
+/// Rewrite remote image references with `proxy(url)`; trackers are removed,
+/// an empty marker in their place (see [`Rewritten::html`]).
 fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String) -> Rewritten {
     let mut urls: Vec<String> = Vec::new();
     let mut trackers: Vec<BlockedTracker> = Vec::new();
-    let mut seen_trackers: HashSet<String> = HashSet::new();
+    let mut seen_trackers: HashMap<String, usize> = HashMap::new();
 
     // Remote stylesheets and web fonts (e.g. Google Fonts) are dropped, as Gmail
     // does: they would load from the sender's side on every open, and the mail
@@ -723,11 +768,13 @@ fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String) -> Rewritten {
         let Some(src) = SRC_ATTR.captures(tag) else { return tag.to_string() };
         let raw = src.get(2).or(src.get(3)).or(src.get(4)).map(|m| m.as_str()).unwrap_or("");
         let Some(url) = remote_url(raw) else { return tag.to_string() };
-        if is_tracker(tag, &url) {
-            if seen_trackers.insert(url.clone()) {
-                trackers.push(BlockedTracker::new(url));
-            }
-            return String::new();
+        if let Some(found) = find_tracker(tag, &url) {
+            let index = *seen_trackers.entry(url).or_insert_with_key(|url| {
+                trackers.push(BlockedTracker::new(url.clone(), found, proxy(url)));
+                trackers.len() - 1
+            });
+            // Unquoted: an <img> written inside a quoted attribute must not end it.
+            return format!("<span data-blocked-tracker={index}></span>");
         }
         remember(&url, &mut urls);
         let proxied = proxy(&url);
@@ -838,18 +885,49 @@ mod tests {
             "<img src=\"https://t.example.com/\u{202e}gnp.x\" width=1 height=1>",
             r#"<img src="https://[bad/o.gif">"#,
         ));
-        let tracker = |url: &str, host: &str, service| BlockedTracker { url: url.into(), host: host.into(), service };
+        let listed: Vec<_> = r.trackers.iter().map(|t| (t.url.as_str(), t.host.as_str(), t.service)).collect();
         assert_eq!(
-            r.trackers,
+            listed,
             [
-                tracker("https://u1.ct.sendgrid.net/wf/open?a=1&b=2", "u1.ct.sendgrid.net", Some("SendGrid")),
-                tracker("https://notsendgrid.net/wf/open", "notsendgrid.net", None),
+                ("https://u1.ct.sendgrid.net/wf/open?a=1&b=2", "u1.ct.sendgrid.net", Some("SendGrid")),
+                ("https://notsendgrid.net/wf/open", "notsendgrid.net", None),
                 // A character that would turn the shown text around is encoded.
-                tracker("https://t.example.com/%E2%80%AEgnp.x", "t.example.com", None),
-                tracker("https://[bad/o.gif", "", None),
+                ("https://t.example.com/%E2%80%AEgnp.x", "t.example.com", None),
+                ("https://[bad/o.gif", "", None),
             ]
         );
         assert!(!r.html.contains("<img"), "{}", r.html);
+        // Both copies of the first are marked as it.
+        assert_eq!(r.html.matches("<span data-blocked-tracker=0></span>").count(), 2, "{}", r.html);
+        assert!(r.html.ends_with("<span data-blocked-tracker=3></span>"), "{}", r.html);
+    }
+
+    #[test]
+    fn says_why_an_image_was_removed_and_how_to_show_it() {
+        let r = rw(concat!(
+            r#"<img src="https://a.example.com/pixel/logo.png?a=1&amp;b=2" width="200" height="80">"#,
+            r#"<img src="https://b.example.com/open.gif" width="1" height="1">"#,
+            r#"<img src="https://c.example.com/pixel/hero.png" width="100%">"#,
+            r#"<img src="https://d.example.com/x.png" style="display:none" width="200" height="80">"#,
+            r#"<img src="https://e.example.com/x.png" width="0" height="80">"#,
+            r#"<img src="https://f.example.com/x.png" width="1" height="1">"#,
+            r#"<img src="https://g.example.com/pixel/a.png" style="display:none" width="200" height="80">"#,
+        ));
+        let found: Vec<_> = r.trackers.iter().map(|t| (t.kind, t.width, t.height)).collect();
+        assert_eq!(
+            found,
+            [
+                (TrackerKind::Address, Some(200), Some(80)),
+                (TrackerKind::Address, None, None),
+                (TrackerKind::Address, None, None),
+                (TrackerKind::Hidden, None, None),
+                (TrackerKind::Hidden, None, None),
+                (TrackerKind::Pixel, None, None),
+                (TrackerKind::Address, None, None),
+            ]
+        );
+        assert_eq!(r.trackers[0].image, "/p?https://a.example.com/pixel/logo.png?a=1&b=2");
+        assert!(r.urls.is_empty(), "never prefetched");
     }
 
     #[test]

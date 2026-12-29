@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { useComposeStore } from "@/stores/useComposeStore";
 import { apiGet } from "@/lib/api";
+import { dropTrackerMarkers } from "@/lib/blockedTrackers";
 import { parseDraftPgp } from "@/lib/pgp/draftPgp";
 import { messageHasInlinePgp } from "@/lib/pgp/inlineParse";
 import {
@@ -65,7 +66,7 @@ export function useReplyActions(): ReplyActions {
           cc: draftDetail.cc_addresses.map((a) => a.address).join(", "),
           bcc: extractHeader(draftDetail.raw_headers, "Bcc") ?? "",
           subject: draftDetail.subject,
-          body: draftDetail.html ?? draftDetail.text ?? "",
+          body: draftDetail.html ? dropTrackerMarkers(draftDetail.html) : (draftDetail.text ?? ""),
           inReplyTo: messageId,
           references: buildReferences(refs, messageId),
           attachments: attachmentsRes.attachments.map((a) => ({

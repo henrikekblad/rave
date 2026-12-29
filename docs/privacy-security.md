@@ -14,8 +14,12 @@
 - **Blocked trackers**: when the image proxy removed tracking images from a message, the From line
   shows how many (on phones, only the icon). A click lists their addresses by host, as text to
   read or copy, never as links, with the name of the service when Rave knows it (Mailchimp,
-  HubSpot, SendGrid and others). Rave works the list out each time the message is opened and
-  stores nothing. Without the proxy Rave does not look for trackers, so nothing is shown.
+  HubSpot, SendGrid and others) and what each one is: a possible tracker (going by its address), a
+  hidden image or a tiny image. *Show* puts one image back in the message, for one removed by
+  mistake; it loads through the proxy, but the sender may then be able to tell that you opened the
+  message. The others stay blocked, and it is blocked again the next time you open the message.
+  Rave works the list out each time the message is opened and does not store it. Without the proxy
+  Rave does not look for trackers, so nothing is shown.
 - **Sender check** ([details](#sender-check)): a small shield on the From line shows whether the
   receiving mail server verified the sender (DKIM, SPF, DMARC), with the details on a click, and a
   warning above the message when the sender looks forged: DMARC failed, the display name borrows a

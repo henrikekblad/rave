@@ -4642,7 +4642,14 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# spårare blockerad} other {# spårare blockerade}}",
-      "description": "Bilder som kan avslöja för avsändaren när du öppnar meddelandet. Rave tog bort dem utan att hämta dem."
+      "hint": "Visar du en bild kan avsändaren se att du öppnat meddelandet",
+      "kind": {
+        "address": "Möjlig spårare",
+        "hidden": "Dold bild",
+        "pixel": "Pytteliten bild"
+      },
+      "show": "Visa",
+      "shown": "Visas"
     },
     "trust": {
       "title": "Avsändarkontroll",
