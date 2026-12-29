@@ -890,12 +890,20 @@ pub struct AuditQuery {
 /// This crate's routes (the server's `routes::registry`): signed in, with CSRF.
 pub fn routes() -> rave_core::routes::Routes {
     use rave_core::routes::Routes;
-    use axum::routing::get;
+    use axum::routing::{delete, get, post};
 
     Routes::new()
         .route("/mcp/audit", get(audit_log))
         // The consent dialog for an app connecting with OAuth (crate::mcp::oauth).
         .route("/oauth/consent", get(oauth::consent_info).post(oauth::consent))
+        // Clients the user makes for apps that take a client ID and secret (Home Assistant).
+        .merge(
+            Routes::new()
+                .route("/oauth/clients", get(oauth::owned_clients))
+                .route("/oauth/clients/home-assistant", post(oauth::create_home_assistant))
+                .route("/oauth/clients/{client_id}", delete(oauth::delete_owned_client))
+                .demo_hidden_all(),
+        )
         .authed()
 }
 

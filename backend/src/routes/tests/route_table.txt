@@ -590,6 +590,9 @@ GET /api/notebook/trash | restore_sessions csrf auth notebook | rate - | demo re
 POST /api/notebook/trash/empty | restore_sessions csrf auth notebook | rate - | demo refused
 GET /api/notebook/tree | restore_sessions csrf auth notebook | rate - | demo read
 GET /api/oauth/authorize | restore_sessions | rate 29 | demo read
+GET /api/oauth/clients | restore_sessions csrf auth | rate - | demo refused
+POST /api/oauth/clients/home-assistant | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/oauth/clients/{client_id} | restore_sessions csrf auth | rate - | demo refused
 GET /api/oauth/consent | restore_sessions csrf auth | rate - | demo read
 POST /api/oauth/consent | restore_sessions csrf auth | rate - | demo refused
 POST /api/oauth/register | restore_sessions | rate 4 | demo refused

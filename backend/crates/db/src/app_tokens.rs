@@ -211,10 +211,12 @@ pub fn delete_expired(conn: &Connection, before: i64) -> Result<Vec<String>, DbE
 }
 
 /// Revoke every token reading this data directory (the user was shut down
-/// or deleted), and the OAuth codes not yet exchanged for a connection.
-/// Returns how many tokens.
+/// or deleted), the OAuth codes not yet exchanged for a connection, and the
+/// OAuth clients the user made in Settings (Home Assistant's): only they
+/// could connect with them. Returns how many tokens.
 pub fn revoke_user(conn: &Connection, user_hash: &str) -> Result<usize, DbError> {
     conn.execute("DELETE FROM oauth_codes WHERE user_hash = ?1", [user_hash])?;
+    conn.execute("DELETE FROM oauth_clients WHERE owner_hash = ?1", [user_hash])?;
     conn.execute("DELETE FROM app_tokens WHERE user_hash = ?1", [user_hash]).map_err(DbError::from)
 }
 

@@ -20,6 +20,9 @@ pub struct Client {
     pub auth_method: String,
     pub secret_sha256: Option<String>,
     pub created_at: i64,
+    /// The user who made it in Settings (V029); `None` for a client that
+    /// registered itself.
+    pub owner_hash: Option<String>,
 }
 
 /// Registrations that were never used (no consent, no token request) are
@@ -39,14 +42,17 @@ pub const USED_REFRESH_KEEP: i64 = 5;
 pub const REFRESH_GRACE_SECS: i64 = 60;
 
 /// A registration that was never used and has no connection.
-const NEVER_USED: &str = "last_used_at IS NULL AND client_id NOT IN (SELECT oauth_client_id FROM app_tokens WHERE oauth_client_id IS NOT NULL)";
+const NEVER_USED: &str = "owner_hash IS NULL AND last_used_at IS NULL AND client_id NOT IN (SELECT oauth_client_id FROM app_tokens WHERE oauth_client_id IS NOT NULL)";
 
 /// Drop registrations no connection uses: never used after
-/// [`UNUSED_CLIENT_SECS`], or unused for [`IDLE_CLIENT_SECS`]. Run before a registration.
+/// [`UNUSED_CLIENT_SECS`], or unused for [`IDLE_CLIENT_SECS`]. Run before a
+/// registration. A client a user made ([`create_owned_client`]) stays until
+/// they remove it.
 pub fn prune_clients(conn: &Connection, now: i64) -> Result<usize, DbError> {
     conn.execute(
         "DELETE FROM oauth_clients
-         WHERE client_id NOT IN (SELECT oauth_client_id FROM app_tokens WHERE oauth_client_id IS NOT NULL)
+         WHERE owner_hash IS NULL
+           AND client_id NOT IN (SELECT oauth_client_id FROM app_tokens WHERE oauth_client_id IS NOT NULL)
            AND ((last_used_at IS NULL AND created_at < ?1) OR COALESCE(last_used_at, created_at) < ?2)",
         params![now - UNUSED_CLIENT_SECS, now - IDLE_CLIENT_SECS],
     ).map_err(DbError::from)
@@ -102,7 +108,7 @@ pub fn register_client(conn: &Connection, c: &Client, from: &str, max: u32, max_
 pub fn find_client(conn: &Connection, client_id: &str) -> Result<Option<Client>, DbError> {
     let row = conn
         .query_row(
-            "SELECT client_id, client_name, redirect_uris, auth_method, secret_sha256, created_at FROM oauth_clients WHERE client_id = ?1",
+            "SELECT client_id, client_name, redirect_uris, auth_method, secret_sha256, created_at, owner_hash FROM oauth_clients WHERE client_id = ?1",
             [client_id],
             |r| {
                 Ok((
@@ -112,18 +118,93 @@ pub fn find_client(conn: &Connection, client_id: &str) -> Result<Option<Client>,
                     r.get::<_, String>(3)?,
                     r.get::<_, Option<String>>(4)?,
                     r.get::<_, i64>(5)?,
+                    r.get::<_, Option<String>>(6)?,
                 ))
             },
         )
         .optional()?;
-    Ok(row.map(|(client_id, client_name, uris, auth_method, secret_sha256, created_at)| Client {
+    Ok(row.map(|(client_id, client_name, uris, auth_method, secret_sha256, created_at, owner_hash)| Client {
         client_id,
         client_name,
         redirect_uris: serde_json::from_str(&uris).unwrap_or_default(),
         auth_method,
         secret_sha256,
         created_at,
+        owner_hash,
     }))
+}
+
+/// Store a client a user made in Settings (`c.owner_hash` set), unless they
+/// have `max` already: false then. One write transaction.
+pub fn create_owned_client(conn: &Connection, c: &Client, max: u32) -> Result<bool, DbError> {
+    let Some(owner) = c.owner_hash.as_deref() else { return Err(DbError::Invalid("An owned client needs its owner".into())) };
+    let uris = serde_json::to_string(&c.redirect_uris)?;
+    super::write_atomic(conn, |tx| {
+        let mine: i64 = tx.query_row("SELECT COUNT(*) FROM oauth_clients WHERE owner_hash = ?1", [owner], |r| r.get(0))?;
+        if mine >= i64::from(max) {
+            return Ok(false);
+        }
+        tx.execute(
+            "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, auth_method, secret_sha256, created_at, owner_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![c.client_id, c.client_name, uris, c.auth_method, c.secret_sha256, c.created_at, owner],
+        )?;
+        Ok(true)
+    })
+}
+
+/// A client a user made, as their Settings list it (never its secret).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct OwnedClient {
+    pub client_id: String,
+    pub client_name: String,
+    pub redirect_uris: Vec<String>,
+    pub created_at: i64,
+    pub last_used_at: Option<i64>,
+    /// Whether the user has a connection with it (they signed in from the app).
+    pub connected: bool,
+}
+
+/// The clients `owner` made, newest first.
+pub fn owned_clients(conn: &Connection, owner: &str) -> Result<Vec<OwnedClient>, DbError> {
+    let mut stmt = conn.prepare(
+        "SELECT c.client_id, c.client_name, c.redirect_uris, c.created_at, c.last_used_at,
+                EXISTS (SELECT 1 FROM app_tokens t WHERE t.oauth_client_id = c.client_id AND t.user_hash = ?1)
+         FROM oauth_clients c WHERE c.owner_hash = ?1 ORDER BY c.created_at DESC, c.rowid DESC",
+    )?;
+    let rows = stmt.query_map([owner], |r| {
+        Ok(OwnedClient {
+            client_id: r.get(0)?,
+            client_name: r.get(1)?,
+            redirect_uris: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(),
+            created_at: r.get(3)?,
+            last_used_at: r.get(4)?,
+            connected: r.get(5)?,
+        })
+    })?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
+}
+
+/// Remove a client `owner` made, with every connection and pending code made
+/// with it: the ids of the connections, or `None` when it is not theirs.
+pub fn delete_owned_client(conn: &Connection, owner: &str, client_id: &str) -> Result<Option<Vec<String>>, DbError> {
+    super::write_atomic(conn, |tx| {
+        let found: Option<String> = tx
+            .query_row("SELECT client_id FROM oauth_clients WHERE client_id = ?1 AND owner_hash = ?2", params![client_id, owner], |r| r.get(0))
+            .optional()?;
+        if found.is_none() {
+            return Ok(None);
+        }
+        let grants: Vec<String> = {
+            let mut stmt = tx.prepare("SELECT id FROM app_tokens WHERE oauth_client_id = ?1")?;
+            let rows = stmt.query_map([client_id], |r| r.get(0))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        tx.execute("DELETE FROM app_tokens WHERE oauth_client_id = ?1", [client_id])?;
+        tx.execute("DELETE FROM oauth_codes WHERE client_id = ?1", [client_id])?;
+        tx.execute("DELETE FROM oauth_clients WHERE client_id = ?1", [client_id])?;
+        Ok(Some(grants))
+    })
 }
 
 pub fn touch_client(conn: &Connection, client_id: &str, now: i64) -> Result<(), DbError> {
@@ -504,6 +585,7 @@ mod tests {
             auth_method: "none".into(),
             secret_sha256: None,
             created_at: at,
+            owner_hash: None,
         }
     }
 

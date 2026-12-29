@@ -12,6 +12,10 @@
 //!   Limited per address (IPv6 per /64), at most a few never-used
 //!   registrations per address, which are dropped after half an hour; at the
 //!   cap on registrations the oldest never-used one makes room.
+//! - Or the signed-in user makes one in Settings for an app that takes a
+//!   client ID and secret instead of registering ([`create_home_assistant`]:
+//!   Home Assistant's MCP integration): confidential, HA's redirect URIs,
+//!   only its maker may connect with it, never pruned, removed by its maker.
 //! - Authorization code with PKCE, S256 only ([`authorize`]): the request is
 //!   checked, then the browser goes to the web app (`/mail?authorize=…`),
 //!   which asks the signed-in user (the consent dialog, [`consent_info`],
@@ -385,6 +389,7 @@ pub async fn register(ClientIp(ip): ClientIp, services: Services, body: Bytes) -
         auth_method: method.to_string(),
         secret_sha256: secret.as_deref().map(hash_secret),
         created_at: now,
+        owner_hash: None,
     };
     let row = client.clone();
     let from = rave_core::client_ip::rate_limit_key(ip).to_string();
@@ -598,6 +603,18 @@ fn not_offered_to_user() -> AppError {
     AppError::NotFound("OAuth for AI agents is turned off on this server".into()).with_code(codes::OAUTH_DISABLED)
 }
 
+/// A client a user made in Settings (Home Assistant's) connects only that
+/// user: its ID and secret were shown to them, and another user's consent
+/// would hand their mail to the owner's app.
+fn check_owner(client: &store::Client, session: &SessionState) -> Result<(), AppError> {
+    match &client.owner_hash {
+        Some(owner) if *owner != session.user_hash => Err(consent_refused(
+            "This app was set up by another Rave user; sign in to Rave as that user, or set up your own in Settings → Apps & access".into(),
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// `GET /api/oauth/consent?request=…` (session): what the consent dialog shows.
 pub async fn consent_info(
     Extension(session): Extension<SessionState>,
@@ -606,6 +623,7 @@ pub async fn consent_info(
 ) -> Result<Response, AppError> {
     let Some(issuer) = offered(&services.config) else { return Err(not_offered_to_user()) };
     let req = parse_request(&services.server_db, &q.request, &mcp_url(&issuer)).await.map_err(consent_refused)?;
+    check_owner(&req.client, &session)?;
     let offered = offered_for(&services.config, &session.user_hash, &req.offered).await;
     let (user_hash, client_id) = (session.user_hash.clone(), req.client.client_id.clone());
     let earlier = with_server_db(&services.server_db, move |c| store::grant_scope(c, &user_hash, &client_id))
@@ -670,6 +688,7 @@ pub async fn consent(
 ) -> Result<Response, AppError> {
     let Some(issuer) = offered(&services.config) else { return Err(not_offered_to_user()) };
     let req = parse_request(&services.server_db, &body.request, &mcp_url(&issuer)).await.map_err(consent_refused)?;
+    check_owner(&req.client, &session)?;
     let reply = |redirect: String| {
         let mut resp = axum::Json(json!({ "redirect": redirect })).into_response();
         frame_and_cache_headers(resp.headers_mut());
@@ -727,6 +746,133 @@ pub async fn consent(
     tracing::info!(client = %req.client.client_id, "OAuth: the user allowed an app");
     let url = answer_url(&req.redirect_uri, &[("code", &code)], &issuer, req.state.as_deref())?;
     Ok(reply(url))
+}
+
+// ---------------------------------------------------------------------------
+// Clients made in Settings (Home Assistant)
+// ---------------------------------------------------------------------------
+
+/// Where Home Assistant sends the browser back with My Home Assistant on
+/// (`default_config` has it): HA core's `MY_AUTH_CALLBACK_PATH`
+/// (homeassistant/helpers/config_entry_oauth2_flow.py).
+pub const HA_MY_REDIRECT: &str = "https://my.home-assistant.io/redirect/oauth";
+/// Without My Home Assistant, HA sends the browser back to its own address
+/// (the `HA-Frontend-Base` header, the address the user opened HA at) with
+/// this path: HA core's `AUTH_CALLBACK_PATH`.
+const HA_LOCAL_CALLBACK: &str = "/auth/external/callback";
+/// The name the consent dialog and the list of connections show.
+const HA_CLIENT_NAME: &str = "Home Assistant";
+/// Clients one user may make in Settings: each stays until removed (a
+/// couple of Home Assistant installations, and room to make a new one
+/// before removing the old).
+const MAX_OWNED_CLIENTS: u32 = 5;
+
+/// The redirect URI of a Home Assistant without My Home Assistant, from its
+/// address as the user opens it (`http://homeassistant.local:8123`): that
+/// origin and HA's callback path. Plain http to any host is accepted here,
+/// unlike in self-registration: HA on the home network is usually reached
+/// over http, and the user typed this address themselves in their own
+/// Settings (PKCE and the client secret still guard the code).
+pub fn ha_local_redirect(address: &str) -> Option<String> {
+    let u = url::Url::parse(address.trim()).ok()?;
+    if !matches!(u.scheme(), "http" | "https")
+        || u.host_str().is_none_or(str::is_empty)
+        || !u.username().is_empty()
+        || u.password().is_some()
+        || u.path() != "/"
+        || u.query().is_some()
+        || u.fragment().is_some()
+    {
+        return None;
+    }
+    Some(format!("{}{HA_LOCAL_CALLBACK}", u.origin().ascii_serialization()))
+}
+
+#[derive(Deserialize)]
+pub struct HomeAssistantBody {
+    /// Home Assistant's own address, when it runs without My Home Assistant.
+    #[serde(default)]
+    ha_url: Option<String>,
+}
+
+/// `POST /api/oauth/clients/home-assistant` `{ha_url?}` (session + CSRF):
+/// a confidential client (`client_secret_post`, what HA sends) for the
+/// signed-in user's Home Assistant, whose MCP integration asks for a client
+/// ID and secret rather than registering itself. The secret is in this
+/// answer only; the MCP URL to type into HA comes with it.
+pub async fn create_home_assistant(
+    Extension(session): Extension<SessionState>,
+    services: Services,
+    axum::Json(body): axum::Json<HomeAssistantBody>,
+) -> Result<Response, AppError> {
+    let Some(issuer) = offered(&services.config) else { return Err(not_offered_to_user()) };
+    let mut redirect_uris = vec![HA_MY_REDIRECT.to_string()];
+    if let Some(address) = body.ha_url.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        let local = ha_local_redirect(address).ok_or_else(|| {
+            AppError::BadRequest("Give Home Assistant's address as you open it, like http://homeassistant.local:8123".into())
+                .with_code(codes::HA_ADDRESS_INVALID)
+        })?;
+        redirect_uris.push(local);
+    }
+    let secret = random("");
+    let now = chrono::Utc::now().timestamp();
+    let client = store::Client {
+        client_id: random(CLIENT_PREFIX),
+        client_name: HA_CLIENT_NAME.into(),
+        redirect_uris,
+        auth_method: "client_secret_post".into(),
+        secret_sha256: Some(hash_secret(&secret)),
+        created_at: now,
+        owner_hash: Some(session.user_hash.clone()),
+    };
+    let row = client.clone();
+    let made = with_server_db(&services.server_db, move |c| store::create_owned_client(c, &row, MAX_OWNED_CLIENTS)).await.map_err(AppError::from)?;
+    if !made {
+        return Err(AppError::BadRequest(format!("At most {MAX_OWNED_CLIENTS} of these; remove one first")).with_code(codes::OAUTH_CLIENT_LIMIT));
+    }
+    tracing::info!(client = %client.client_id, "OAuth client made for Home Assistant");
+    let mut resp = (
+        StatusCode::CREATED,
+        axum::Json(json!({
+            "client_id": client.client_id,
+            "client_name": client.client_name,
+            "client_secret": secret,
+            "redirect_uris": client.redirect_uris,
+            "created_at": now,
+            "mcp_url": mcp_url(&issuer),
+        })),
+    )
+        .into_response();
+    frame_and_cache_headers(resp.headers_mut());
+    Ok(resp)
+}
+
+/// `GET /api/oauth/clients` (session): the clients the user made (never a
+/// secret), whether they are connected, and the MCP URL (`null` while OAuth
+/// is off, when they cannot be used).
+pub async fn owned_clients(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
+    let user_hash = session.user_hash.clone();
+    let clients = with_server_db(&services.server_db, move |c| store::owned_clients(c, &user_hash)).await.map_err(AppError::from)?;
+    let mcp = offered(&services.config).map(|base| mcp_url(&base));
+    Ok(axum::Json(json!({ "clients": clients, "mcp_url": mcp })).into_response())
+}
+
+/// `DELETE /api/oauth/clients/{client_id}` (session + CSRF): remove one the
+/// user made, disconnecting the app.
+pub async fn delete_owned_client(
+    Extension(session): Extension<SessionState>,
+    Extension(state): Extension<Arc<AppTokenState>>,
+    services: Services,
+    axum::extract::Path(client_id): axum::extract::Path<String>,
+) -> Result<Response, AppError> {
+    let (user_hash, id) = (session.user_hash.clone(), client_id.clone());
+    let removed = with_server_db(&services.server_db, move |c| store::delete_owned_client(c, &user_hash, &id)).await.map_err(AppError::from)?;
+    let Some(grants) = removed else { return Err(AppError::NotFound("No such app".into())) };
+    for grant in &grants {
+        state.announce_revoked(grant);
+    }
+    tracing::info!(client = %client_id, "OAuth client removed by its owner");
+    Ok(axum::Json(json!({ "removed": true })).into_response())
 }
 
 // ---------------------------------------------------------------------------
@@ -1090,6 +1236,16 @@ pub async fn revoke(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_assistant_local_redirect_is_its_callback_at_its_origin() {
+        assert_eq!(ha_local_redirect("http://homeassistant.local:8123").as_deref(), Some("http://homeassistant.local:8123/auth/external/callback"));
+        assert_eq!(ha_local_redirect(" https://HA.example.com/ ").as_deref(), Some("https://ha.example.com/auth/external/callback"));
+        assert_eq!(ha_local_redirect("http://192.0.2.10:80/").as_deref(), Some("http://192.0.2.10/auth/external/callback"), "as the browser's origin");
+        for bad in ["", "homeassistant.local", "ftp://ha.example.com", "http://ha.example.com/x", "http://ha.example.com/?a=1", "http://u:p@ha.example.com"] {
+            assert_eq!(ha_local_redirect(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn redirect_uris_are_https_or_loopback_http() {

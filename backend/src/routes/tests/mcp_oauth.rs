@@ -1071,3 +1071,202 @@ fn the_rfc_7636_example_holds() {
     let digest = sha2::Sha256::digest(VERIFIER.as_bytes());
     assert_eq!(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest), CHALLENGE);
 }
+
+// ---------------------------------------------------------------------------
+// Home Assistant: a client the user makes in Settings (its MCP integration
+// takes a client ID and secret rather than registering itself)
+
+const HA_MY: &str = "https://my.home-assistant.io/redirect/oauth";
+const HA_LOCAL: &str = "http://homeassistant.local:8123/auth/external/callback";
+
+/// A request as the signed-in user (session and CSRF header).
+async fn as_user(e: &Env, method: &str, uri: &str, body: Option<Value>) -> Answer {
+    let mut req = Request::builder().method(method).uri(uri).header("content-type", "application/json").header("x-requested-with", "XMLHttpRequest");
+    for (k, v) in &e.session {
+        req = req.header(*k, v);
+    }
+    call(&e.app, req.body(body.map_or_else(Body::empty, |b| Body::from(b.to_string()))).unwrap()).await
+}
+
+async fn make_ha(e: &Env, body: Value) -> Answer {
+    as_user(e, "POST", "/api/oauth/clients/home-assistant", Some(body)).await
+}
+
+/// Home Assistant's authorization request (homeassistant/components/mcp):
+/// PKCE, the resource, every scope the metadata lists, and its own extras.
+fn ha_query(client_id: &str, redirect: &str) -> String {
+    let scopes = crate::auth::app_tokens::MCP_SCOPES.join(" ");
+    query(&[
+        ("response_type", "code"),
+        ("client_id", client_id),
+        ("redirect_uri", redirect),
+        ("state", "ha-state"),
+        ("access_type", "offline"),
+        ("prompt", "consent"),
+        ("scope", &scopes),
+        ("code_challenge", CHALLENGE),
+        ("code_challenge_method", "S256"),
+        ("resource", MCP),
+    ])
+}
+
+#[tokio::test]
+async fn home_assistant_connects_with_the_client_made_in_settings() {
+    let e = env().await;
+    let a = make_ha(&e, json!({})).await;
+    assert_eq!(a.status, StatusCode::CREATED, "{}", a.text);
+    assert_eq!(a.headers["cache-control"], "no-store");
+    assert_eq!(a.json["client_name"], "Home Assistant");
+    assert_eq!(a.json["redirect_uris"], json!([HA_MY]));
+    assert_eq!(a.json["mcp_url"], MCP);
+    let client_id = a.json["client_id"].as_str().unwrap().to_string();
+    let secret = a.json["client_secret"].as_str().unwrap().to_string();
+    assert!(client_id.starts_with("rvc_") && secret.len() >= 40);
+
+    // Listed, the secret never again; only its hash is stored.
+    let list = as_user(&e, "GET", "/api/oauth/clients", None).await;
+    assert_eq!(list.status, StatusCode::OK, "{}", list.text);
+    assert_eq!(list.json["mcp_url"], MCP);
+    assert_eq!(list.json["clients"].as_array().unwrap().len(), 1);
+    assert_eq!(list.json["clients"][0]["client_id"], client_id.as_str());
+    assert_eq!(list.json["clients"][0]["connected"], false);
+    assert!(!list.text.contains(&secret) && !list.text.contains("secret"), "{}", list.text);
+    let id = client_id.clone();
+    let stored = crate::db::server::with_server_db(&e.server_db, move |c| crate::db::oauth::find_client(c, &id)).await.unwrap().unwrap();
+    assert_eq!(stored.secret_sha256.as_deref(), Some(crate::auth::app_tokens::hash_secret(&secret).as_str()));
+    assert_eq!(stored.auth_method, "client_secret_post");
+
+    // Home Assistant's request is accepted, through the consent.
+    let raw = ha_query(&client_id, HA_MY);
+    let a = get(&e.app, &format!("/api/oauth/authorize?{raw}")).await;
+    assert_eq!(a.status, StatusCode::SEE_OTHER, "{}", a.text);
+    let info = consent_info(&e, &raw).await;
+    assert_eq!(info.status, StatusCode::OK, "{}", info.text);
+    assert_eq!(info.json["client_name"], "Home Assistant");
+    assert_eq!(info.json["redirect_origin"], "https://my.home-assistant.io");
+    let a = consent(&e, &raw, true, &["calendar.read", "tasks.read"]).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.text);
+    let redirect = a.json["redirect"].as_str().unwrap();
+    assert!(redirect.starts_with(HA_MY), "{redirect}");
+    let code = param(redirect, "code").unwrap();
+
+    // The token request as HA sends it (client_secret_post, the resource);
+    // without the secret it is refused.
+    let form = |secret: &str| -> Vec<(&str, String)> {
+        vec![
+            ("grant_type", "authorization_code".into()),
+            ("code", code.clone()),
+            ("redirect_uri", HA_MY.into()),
+            ("code_verifier", VERIFIER.into()),
+            ("resource", MCP.into()),
+            ("client_id", client_id.clone()),
+            ("client_secret", secret.into()),
+        ]
+    };
+    let wrong = form("not-the-secret");
+    let wrong: Vec<(&str, &str)> = wrong.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    assert_eq!(token(&e, &wrong, None).await.status, StatusCode::UNAUTHORIZED);
+    let right = form(&secret);
+    let right: Vec<(&str, &str)> = right.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let t = token(&e, &right, None).await;
+    assert_eq!(t.status, StatusCode::OK, "{}", t.text);
+    let access = t.json["access_token"].as_str().unwrap().to_string();
+    assert_eq!(mcp(&e, Some(&access), "tools/list").await.status, StatusCode::OK);
+
+    // A connection named Home Assistant next to the agent tokens; the client shows connected.
+    let conns = connections(&e).await;
+    assert_eq!(conns.len(), 1);
+    assert_eq!(conns[0]["name"], "Home Assistant");
+    let list = as_user(&e, "GET", "/api/oauth/clients", None).await;
+    assert_eq!(list.json["clients"][0]["connected"], true);
+
+    // Removing it disconnects Home Assistant.
+    let a = as_user(&e, "DELETE", &format!("/api/oauth/clients/{client_id}"), None).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.text);
+    assert_eq!(mcp(&e, Some(&access), "tools/list").await.status, StatusCode::UNAUTHORIZED);
+    assert!(connections(&e).await.is_empty());
+    assert!(as_user(&e, "GET", "/api/oauth/clients", None).await.json["clients"].as_array().unwrap().is_empty());
+    assert_eq!(as_user(&e, "DELETE", &format!("/api/oauth/clients/{client_id}"), None).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn home_assistant_redirects_are_its_own_only() {
+    let e = env().await;
+    // With HA's own address (no My Home Assistant): its callback there, plain http allowed.
+    let a = make_ha(&e, json!({ "ha_url": "http://homeassistant.local:8123/" })).await;
+    assert_eq!(a.status, StatusCode::CREATED, "{}", a.text);
+    assert_eq!(a.json["redirect_uris"], json!([HA_MY, HA_LOCAL]));
+    let client_id = a.json["client_id"].as_str().unwrap().to_string();
+    for ok in [HA_MY, HA_LOCAL] {
+        let a = get(&e.app, &format!("/api/oauth/authorize?{}", ha_query(&client_id, ok))).await;
+        assert_eq!(a.status, StatusCode::SEE_OTHER, "{ok}: {}", a.text);
+    }
+    for bad in ["https://evil.example/cb", "http://homeassistant.local:8124/auth/external/callback", "https://my.home-assistant.io/redirect/oauth/x"] {
+        let a = get(&e.app, &format!("/api/oauth/authorize?{}", ha_query(&client_id, bad))).await;
+        assert_eq!(a.status, StatusCode::BAD_REQUEST, "{bad}");
+        assert!(!a.headers.contains_key("location"), "{bad}: never sent there");
+    }
+    // Only an http(s) address of a host, as HA is opened.
+    for bad in ["ftp://homeassistant.local", "http://homeassistant.local:8123/lovelace", "homeassistant.local", "http://user:pw@homeassistant.local"] {
+        let a = make_ha(&e, json!({ "ha_url": bad })).await;
+        assert_eq!(a.status, StatusCode::BAD_REQUEST, "{bad}");
+        assert_eq!(a.json["error"]["code"], "HA_ADDRESS_INVALID", "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn a_home_assistant_client_is_its_makers_only() {
+    let e = env().await;
+    let client_id = make_ha(&e, json!({})).await.json["client_id"].as_str().unwrap().to_string();
+    let (bob, _) = e.t.add_user("bob@example.com");
+    let raw = ha_query(&client_id, HA_MY);
+    let request = query(&[("request", &raw)]);
+    let (status, body) = e.t.json_as(&bob, "GET", &format!("/api/oauth/consent?{request}"), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"]["code"], "OAUTH_REQUEST_INVALID");
+    let (status, _) = e.t.json_as(&bob, "POST", "/api/oauth/consent", Some(json!({ "request": raw, "approve": true, "scopes": ["mail.read"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = e.t.json_as(&bob, "GET", "/api/oauth/clients", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["clients"].as_array().unwrap().is_empty());
+    let (status, _) = e.t.json_as(&bob, "DELETE", &format!("/api/oauth/clients/{client_id}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Making one needs the CSRF header like every change.
+    let mut req = Request::builder().method("POST").uri("/api/oauth/clients/home-assistant").header("content-type", "application/json");
+    for (k, v) in &e.session {
+        req = req.header(*k, v);
+    }
+    assert_eq!(call(&e.app, req.body(Body::from("{}")).unwrap()).await.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn home_assistant_clients_wait_unpruned_up_to_a_limit() {
+    let e = env().await;
+    let first = make_ha(&e, json!({})).await.json["client_id"].as_str().unwrap().to_string();
+    for _ in 1..5 {
+        assert_eq!(make_ha(&e, json!({})).await.status, StatusCode::CREATED);
+    }
+    let a = make_ha(&e, json!({})).await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST);
+    assert_eq!(a.json["error"]["code"], "OAUTH_CLIENT_LIMIT");
+    // Never used for a year: self-registered clients would be gone, this one stays.
+    let id = first.clone();
+    let kept = crate::db::server::with_server_db(&e.server_db, move |c| {
+        crate::db::oauth::prune_clients(c, chrono::Utc::now().timestamp() + 365 * 86400)?;
+        crate::db::oauth::find_client(c, &id)
+    })
+    .await
+    .unwrap();
+    assert!(kept.is_some_and(|c| c.owner_hash.is_some()));
+}
+
+#[tokio::test]
+async fn home_assistant_needs_oauth_on() {
+    let e = env_with(|c| c.mcp_oauth_enabled = false).await;
+    let a = make_ha(&e, json!({})).await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND);
+    assert_eq!(a.json["error"]["code"], "OAUTH_DISABLED");
+    let list = as_user(&e, "GET", "/api/oauth/clients", None).await;
+    assert_eq!(list.status, StatusCode::OK);
+    assert_eq!(list.json["mcp_url"], Value::Null);
+}

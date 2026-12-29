@@ -287,6 +287,10 @@ pub mod codes {
     /// An app's OAuth authorization request is not valid (unknown app, a
     /// redirect URI it did not register, no PKCE); the message says why.
     pub const OAUTH_REQUEST_INVALID: &str = "OAUTH_REQUEST_INVALID";
+    /// The user has made as many OAuth clients in Settings (Home Assistant) as allowed.
+    pub const OAUTH_CLIENT_LIMIT: &str = "OAUTH_CLIENT_LIMIT";
+    /// The Home Assistant address typed in is not an http(s) address of a host.
+    pub const HA_ADDRESS_INVALID: &str = "HA_ADDRESS_INVALID";
     /// Webhooks are off on this server (WEBHOOKS_ENABLED=false, DEMO_MODE).
     pub const WEBHOOKS_DISABLED: &str = "WEBHOOKS_DISABLED";
     /// The user has the most webhooks allowed.
