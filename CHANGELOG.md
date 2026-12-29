@@ -8,6 +8,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
+- **Connect Home Assistant.** Settings → Apps & access has a Home Assistant section that makes the client ID and secret its Model Context Protocol integration asks for, with the server URL to paste, so Home Assistant's voice assistant can use your mail, calendar and tasks with the permissions you pick. It also shows the CalDAV address for Home Assistant's calendars. Needs OAuth for AI agents turned on. See [AI agents](docs/mcp.md#home-assistant).
 - **A side panel in the calendar on wide screens**, with two or three mini months, the calendars and *Happening soon*. Click a day or a week number to go there; the panel button in the toolbar hides it. See [Calendar](docs/calendar.md#what-it-does).
 - **Show a blocked tracker.** The list of blocked trackers says what each one is, and *Show* puts an image removed by mistake back in the message, also the next time you open it. See [Privacy and security](docs/privacy-security.md). ([#181](https://github.com/henrikekblad/rave/issues/181))
 

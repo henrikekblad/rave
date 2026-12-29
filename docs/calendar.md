@@ -592,6 +592,11 @@ round at the phone's next sync.
   still takes changes that do not make an event bigger); at most 16 MB of events in one answer. Apps fetch events a few at a time, so they never meet the
   last one; an app that asks for a whole calendar with its events in one sync gets it in parts.
 
+**Home Assistant**: its CalDAV integration signs in the same way (the address, your login and an
+app password) and turns your calendars into calendar entities. To let its voice assistant use Rave
+too, see [Home Assistant](mcp.md#home-assistant) in AI agents; Settings → Apps & access has a
+Home Assistant section with both addresses.
+
 An administrator turns this off with `CALDAV_SERVER_ENABLED=false`. It is never on in the public
 demo. Behind a reverse proxy, `/.well-known/caldav` and the DAV methods must reach Rave: see
 [Reverse proxy](reverse-proxy.md#caldav-and-carddav-calendars-and-contacts-on-your-phone).

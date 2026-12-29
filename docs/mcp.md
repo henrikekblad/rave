@@ -122,6 +122,57 @@ Clients that follow the 401's `resource_metadata` need nothing extra.
 OAuth is off by default while it is new (beta): set `MCP_OAUTH_ENABLED=true` to turn it on (see
 [configuration](configuration.md)). Tokens made by hand work either way.
 
+### Home Assistant
+
+Home Assistant's [Model Context Protocol](https://www.home-assistant.io/integrations/mcp/)
+integration lets its voice assistant (Assist with a conversation agent such as OpenAI, Anthropic or
+Ollama) use Rave's tools: "what is on my calendar tomorrow?", "do I have mail from Bob?". It takes
+only a server URL, and when the server asks it to sign in it wants an OAuth **client ID and client
+secret**; it does not register itself and has no field for a token. Rave makes those for you. It
+needs OAuth turned on (see above: `MCP_OAUTH_ENABLED=true` and `WEBAUTHN_RP_ORIGIN`), and Home
+Assistant must reach Rave at that public address.
+
+1. In Rave, open **Settings → Apps & access** and find **Home Assistant** (or *Give access* →
+   *Home Assistant*). Click **Make a client ID and secret**. If your Home Assistant runs without
+   *My Home Assistant* (it is part of `default_config`, so most have it), first type the address you
+   open Home Assistant at, such as `http://homeassistant.local:8123`. Rave shows the **server URL**
+   (`https://<your Rave>/api/mcp`), the **client ID** and the **client secret**, each with a copy
+   button. The secret is shown only once; Rave keeps only its SHA-256.
+2. In Home Assistant: **Settings → Devices & services → Add integration → Model Context
+   Protocol**, and paste the server URL. Home Assistant finds that Rave wants a sign-in and asks
+   for credentials: choose to set up new ones and paste the client ID and secret.
+3. Home Assistant sends you to Rave: sign in and tick what it may do, as for any
+   [app connecting with OAuth](#connecting-with-oauth-claudeai-connectors) (Home Assistant asks
+   for every scope; tick only what you want the assistant to use). The connection shows up in
+   Settings → Apps & access as *Home Assistant*.
+4. In your conversation agent's options, allow Rave's tools under **Control Home Assistant**.
+   Home Assistant uses only tools.
+
+Details:
+
+- Rave registers the redirect addresses Home Assistant uses: `https://my.home-assistant.io/redirect/oauth`
+  always, and `<your Home Assistant>/auth/external/callback` when you typed its address (plain
+  `http` is allowed there, as Home Assistant on the home network usually is; PKCE and the secret
+  still protect the code). Any other redirect is refused. The client authenticates with
+  `client_secret_post`, as Home Assistant sends it.
+- Only you can connect with a client ID you made: someone else signing in to Rave with it is
+  refused. It stays until you **Remove** it in the Home Assistant section (up to five at a time),
+  which also disconnects Home Assistant; revoking the *Home Assistant* connection in the list
+  only ends the sign-in, and Home Assistant asks you to sign in again with the same client ID.
+  Changing your password ends the connection too; an administrator disabling or deleting you
+  removes the client IDs as well.
+- The API: `POST /api/oauth/clients/home-assistant` `{ha_url?}` (session and CSRF header) answers
+  `{client_id, client_secret, redirect_uris, mcp_url}`, the secret in this answer only;
+  `GET /api/oauth/clients` lists yours (never a secret) with `connected`, and
+  `DELETE /api/oauth/clients/{client_id}` removes one.
+
+For **calendars** in Home Assistant, its [CalDAV](https://www.home-assistant.io/integrations/caldav/)
+integration turns your Rave calendars into calendar entities: give it Rave's CalDAV address
+(`https://<your Rave>/dav/`), your login and an app password for calendars (see
+[Calendars on your phone](calendar.md#calendars-on-your-phone-caldav)). Rave's CalDAV server
+offers events only, so task lists do not become to-do entities that way; the assistant reaches
+them through the MCP tools above.
+
 ### The mail login
 
 The token itself cannot log in to your mail server. Tools that need the mail server (reading a
