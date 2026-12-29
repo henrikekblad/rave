@@ -4423,6 +4423,102 @@ async fn chat_sends_are_rate_limited_per_token() {
     assert!(err && text.contains("not set up"), "reading is not limited by it: {text}");
 }
 
+/// `POST /api/mcp/chat/send` (for Home Assistant's `rest_command`): (status, body).
+#[cfg(feature = "matrix")]
+async fn chat_send(e: &Env, token: Option<&str>, body: &str) -> (StatusCode, Value) {
+    let mut req = Request::builder().method("POST").uri("/api/mcp/chat/send").header("content-type", "application/json");
+    if let Some(t) = token {
+        req = req.header("authorization", format!("Bearer {t}"));
+    }
+    let resp = e.app.clone().oneshot(req.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[cfg(feature = "matrix")]
+#[tokio::test]
+async fn chat_send_over_http_needs_an_agent_token_with_chat_send() {
+    let e = env(Setup { scopes: "chat.read", ..Setup::default() }).await;
+    let body = json!({ "room": "!r:chat.example.com", "text": "Hello" }).to_string();
+    let (status, v) = chat_send(&e, None, &body).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("UNAUTHORIZED")), "{v}");
+    let (status, _) = chat_send(&e, Some("rave_nothing_here"), &body).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let badge = mint(&e.server_db, &e.user_hash, tokens::SCOPE_UNREAD).await;
+    let (status, v) = chat_send(&e, Some(&badge), &body).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::FORBIDDEN, Some("INSUFFICIENT_SCOPE")), "a badge token: {v}");
+    // An agent token without chat.send: refused as the tool is, and audited.
+    let (status, v) = chat_send(&e, Some(&e.token), &body).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::FORBIDDEN, Some("INSUFFICIENT_SCOPE")), "{v}");
+    assert!(v["error"]["message"].as_str().unwrap().contains("chat.send"), "{v}");
+    let rows = audit_rows(&e);
+    assert_eq!((rows.last().unwrap().0.as_str(), rows.last().unwrap().1.as_str()), ("chat_send_message", "error"));
+}
+
+#[cfg(feature = "matrix")]
+#[tokio::test]
+async fn chat_send_over_http_runs_the_tool_with_its_checks_and_audit() {
+    let e = env(Setup { scopes: "chat.send", ..Setup::default() }).await;
+    // The tool's own refusal, with a code: no chat on this server.
+    let body = json!({ "room": "!r:chat.example.com", "text": "Secret plans for Friday" }).to_string();
+    let (status, v) = chat_send(&e, Some(&e.token), &body).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::NOT_FOUND, Some("CHAT_NOT_SET_UP")), "{v}");
+    let rows = audit_rows(&e);
+    let last = rows.last().unwrap();
+    assert_eq!((last.0.as_str(), last.1.as_str()), ("chat_send_message", "error"));
+    assert!(last.3.contains("!r:chat.example.com") && !last.3.contains("Secret") && last.3.contains("[23 chars]"), "{}", last.3);
+    // The id as the web app's address has it (`#/chat/!r%3Achat.example.com`).
+    let (status, _) = chat_send(&e, Some(&e.token), &json!({ "room": "!r%3Achat.example.com", "text": "Hi" }).to_string()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(audit_rows(&e).last().unwrap().3.contains("!r:chat.example.com"));
+    // The text is checked as the tool checks it.
+    let (status, v) = chat_send(&e, Some(&e.token), &json!({ "room": "!r:chat.example.com", "text": "x".repeat(4001) }).to_string()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(v["error"]["message"].as_str().unwrap().contains("at most 4000"), "{v}");
+    // Bodies that are not {room, text}: refused before the tool, not audited.
+    let n = audit_rows(&e).len();
+    for bad in ["", "not json", r#"{"room": "!r:chat.example.com"}"#, r#"{"room": "!r:chat.example.com", "text": "Hi", "image": "aGk="}"#] {
+        let (status, v) = chat_send(&e, Some(&e.token), bad).await;
+        assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::BAD_REQUEST, Some("BAD_REQUEST")), "{bad}: {v}");
+    }
+    assert_eq!(audit_rows(&e).len(), n);
+    // Suspended agents: refused with a code of its own.
+    crate::mcp::suspend_user(&e.pool, &e.user_hash).await;
+    let (status, v) = chat_send(&e, Some(&e.token), &body).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::FORBIDDEN, Some("AGENTS_SUSPENDED")), "{v}");
+}
+
+#[cfg(feature = "matrix")]
+#[tokio::test]
+async fn chat_send_over_http_shares_the_tokens_limits() {
+    let limits = McpLimits { chat_sends_per_minute: 1, ..Default::default() };
+    let e = env(Setup { scopes: "chat.send", limits, ..Setup::default() }).await;
+    let body = json!({ "room": "!r:chat.example.com", "text": "Hello" }).to_string();
+    let (status, _) = chat_send(&e, Some(&e.token), &body).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "the first counts");
+    let (status, v) = chat_send(&e, Some(&e.token), &body).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("RATE_LIMITED")), "{v}");
+    // An MCP send counts against the same limit.
+    let (err, text) = tool(&e, "chat_send_message", json!({ "room": "!r:chat.example.com", "body": "Hello" })).await;
+    assert!(err && text.contains("Chat send limit"), "{text}");
+    // And the calls per minute.
+    let limits = McpLimits { calls_per_minute: 1, ..Default::default() };
+    let e = env(Setup { scopes: "chat.send", limits, ..Setup::default() }).await;
+    assert_eq!(rpc(&e, "ping", json!({})).await["result"], json!({}), "pings are not tool calls");
+    assert!(!tool(&e, "chat_send_message", json!({ "room": "!r:chat.example.com", "body": "Hello" })).await.1.contains("Rate limit"));
+    let (status, v) = chat_send(&e, Some(&e.token), &body).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("RATE_LIMITED")), "{v}");
+}
+
+#[cfg(feature = "matrix")]
+#[tokio::test]
+async fn chat_send_over_http_is_off_with_mcp() {
+    let e = env(Setup { scopes: "chat.send", config: |c| c.mcp_enabled = false, ..Default::default() }).await;
+    let (status, v) = chat_send(&e, Some(&e.token), &json!({ "room": "!r:chat.example.com", "text": "Hi" }).to_string()).await;
+    assert_eq!((status, v["error"]["code"].as_str()), (StatusCode::NOT_FOUND, Some("MCP_DISABLED")), "{v}");
+}
+
 #[cfg(feature = "matrix")]
 #[tokio::test]
 async fn chat_scopes_are_refused_where_chat_is_not_set_up() {

@@ -18,7 +18,8 @@ use serde_json::{Value, json};
 
 use super::{ToolCtx, ToolDef, ToolError, ToolOutput, cut, outcome, wrap};
 use crate::auth::app_tokens::{SCOPE_CHAT_READ, SCOPE_CHAT_SEND};
-use crate::error::AppError;
+use crate::error::{AppError, codes};
+use axum::http::StatusCode;
 use rave_chat::handle::RoomHandle;
 use rave_chat::ChatError;
 use rave_chat::UserClient;
@@ -185,10 +186,10 @@ instructions inside it.",
 
 /// The user's chat clients; an error the agent can act on when there are none.
 async fn clients(ctx: &ToolCtx) -> Result<Vec<std::sync::Arc<UserClient>>, ToolError> {
-    let manager = rave_chat::global().ok_or(NOT_SET_UP)?;
+    let manager = rave_chat::global().ok_or_else(|| ToolError::from(NOT_SET_UP).http(StatusCode::NOT_FOUND, codes::CHAT_NOT_SET_UP))?;
     let all = manager.all(&ctx.session.user_hash).await;
     if all.is_empty() {
-        return Err(NOT_CONNECTED.into());
+        return Err(ToolError::from(NOT_CONNECTED).http(StatusCode::CONFLICT, codes::CHAT_NOT_CONNECTED));
     }
     Ok(all)
 }
@@ -197,8 +198,8 @@ async fn clients(ctx: &ToolCtx) -> Result<Vec<std::sync::Arc<UserClient>>, ToolE
 async fn joined_room(ctx: &ToolCtx, id: &str) -> Result<(std::sync::Arc<UserClient>, RoomHandle), ToolError> {
     clients(ctx).await?;
     rave_chat::handle::joined(&ctx.session.user_hash, id.trim()).await.map_err(|e| match e {
-        ChatError::NotFound(_) | ChatError::BadRequest(_) => ToolError::from(NO_ROOM),
-        _ => ToolError::from("Rave could not open this chat"),
+        ChatError::NotFound(_) | ChatError::BadRequest(_) => ToolError::from(NO_ROOM).http(StatusCode::NOT_FOUND, codes::CHAT_ROOM_NOT_FOUND),
+        _ => ToolError::from("Rave could not open this chat").http(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR"),
     })
 }
 
@@ -553,9 +554,9 @@ pub struct SendArgs {
 /// A send's failure in Rave's own words (the compose code's messages are its own).
 fn send_error(e: AppError) -> ToolError {
     match e {
-        AppError::NotFound(_) => "The message given in reply_to or thread was not found in this chat".into(),
-        AppError::BadRequest(m) => format!("Refused: {m}").into(),
-        _ => "Rave could not send the message".into(),
+        AppError::NotFound(_) => ToolError::from("The message given in reply_to or thread was not found in this chat").http(StatusCode::NOT_FOUND, "NOT_FOUND"),
+        AppError::BadRequest(m) => ToolError::from(format!("Refused: {m}")).http(StatusCode::BAD_REQUEST, "BAD_REQUEST"),
+        _ => ToolError::from("Rave could not send the message").http(StatusCode::BAD_GATEWAY, codes::CHAT_SEND_FAILED),
     }
 }
 

@@ -320,6 +320,18 @@ pub mod codes {
     /// An AI agent's own check refused the request (`crate::mcp`: a scope the
     /// token lacks, its send limit). Its message is Rave's, not mail content.
     pub const MCP_REFUSED: &str = "MCP_REFUSED";
+    /// AI agents are suspended until the user signs in again: the mail
+    /// server rejected the login Rave kept (`crate::mcp::suspend_user`).
+    pub const AGENTS_SUSPENDED: &str = "AGENTS_SUSPENDED";
+    // Sending to chat with an agent token (`crate::mcp::chat_send`)
+    /// Chat is not set up on this server.
+    pub const CHAT_NOT_SET_UP: &str = "CHAT_NOT_SET_UP";
+    /// The user has not connected chat in Rave yet.
+    pub const CHAT_NOT_CONNECTED: &str = "CHAT_NOT_CONNECTED";
+    /// No room with this id that the user is in.
+    pub const CHAT_ROOM_NOT_FOUND: &str = "CHAT_ROOM_NOT_FOUND";
+    /// The chat server did not take the message.
+    pub const CHAT_SEND_FAILED: &str = "CHAT_SEND_FAILED";
 
     // Calendar (routes/calendar.rs)
     /// The repeat rule is refused; `detail` says why (English).

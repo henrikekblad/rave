@@ -25,6 +25,9 @@
 //!   per hour; requests in flight), and mail content in results and in
 //!   handler errors is wrapped as untrusted data.
 //! - Off with `MCP_ENABLED=false` (404) and always in DEMO_MODE (403).
+//! - `POST /api/mcp/chat/send` ([`chat_send`]) runs `chat_send_message` for
+//!   programs that cannot speak MCP (a Home Assistant automation), through
+//!   the same checks, limits and audit log.
 //! - Clients may also sign in with OAuth 2.1 ([`oauth`]): the user approves
 //!   them in the web app, and the connection is an app token like the
 //!   others. A 401 then names where to sign in (`resource_metadata`).
@@ -317,9 +320,12 @@ impl McpState {
     }
 }
 
+/// A genuine token without the scope a request needs.
+const INSUFFICIENT_SCOPE: &str = "INSUFFICIENT_SCOPE";
+
 fn unauthorized(scope_error: bool, metadata: Option<&str>) -> Response {
     let (status, code, msg) = if scope_error {
-        (StatusCode::FORBIDDEN, "INSUFFICIENT_SCOPE", "This token is not an MCP token; create one under Settings → Apps & access")
+        (StatusCode::FORBIDDEN, INSUFFICIENT_SCOPE, "This token is not an MCP token; create one under Settings → Apps & access")
     } else {
         (StatusCode::UNAUTHORIZED, "UNAUTHORIZED", "Invalid or revoked token")
     };
@@ -400,6 +406,70 @@ fn rpc_error(status: StatusCode, id: &Value, code: i64, message: &str) -> Respon
     (status, axum::Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }))).into_response()
 }
 
+/// The bearer token of a request to an MCP route: verified, with MCP
+/// scopes, a user database, a free slot of its requests in flight, and
+/// touched. `base`: the OAuth issuer when OAuth is on (an OAuth access token
+/// is taken only at the MCP URL it was issued for: never without `base`);
+/// `metadata`: named in a 401.
+async fn authenticate(
+    headers: &HeaderMap,
+    ip: std::net::IpAddr,
+    token_state: &AppTokenState,
+    services: &Services,
+    mcp: &Arc<McpState>,
+    base: Option<&str>,
+    metadata: Option<&str>,
+) -> Result<(VerifiedToken, InFlight), Box<Response>> {
+    let invalid_token = |code: &str, msg: &str| {
+        let mut resp = json_error(StatusCode::UNAUTHORIZED, code, msg);
+        insert_www_authenticate(&mut resp, r#"Bearer realm="rave", error="invalid_token""#, metadata);
+        resp
+    };
+    let token = match app_tokens::verify_bearer(headers, ip, token_state, &services.server_db, &services.db_pool_manager).await {
+        Ok(t) => t,
+        Err(BearerRefusal::RateLimited) => {
+            return Err(Box::new(json_error(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many failed attempts; wait a few minutes")));
+        }
+        Err(BearerRefusal::Invalid) => return Err(Box::new(unauthorized(false, metadata))),
+        Err(BearerRefusal::Expired) => {
+            return Err(Box::new(invalid_token(
+                "TOKEN_EXPIRED",
+                "This agent token expired after 90 days without use; the user can create a new one in Rave under Settings → Apps & access",
+            )));
+        }
+        Err(BearerRefusal::ExpiredOn(at)) => {
+            let on = chrono::DateTime::from_timestamp(at, 0).unwrap_or_default().format("%Y-%m-%d %H:%M UTC");
+            return Err(Box::new(invalid_token(
+                "TOKEN_EXPIRED",
+                &format!("This agent token expired on {on}; the user can create a new one in Rave under Settings → Apps & access"),
+            )));
+        }
+        Err(BearerRefusal::AccessExpired) => return Err(Box::new(invalid_token("TOKEN_EXPIRED", "The access token expired; refresh it"))),
+    };
+    // An OAuth access token: only while OAuth is on, and only here, at the
+    // MCP URL it was issued for (RFC 8707).
+    if let Some(resource) = &token.resource {
+        let here = base.map(oauth::mcp_url);
+        if !here.is_some_and(|mcp| oauth::same_resource(resource, &mcp)) {
+            return Err(Box::new(invalid_token("UNAUTHORIZED", "This access token is not for this server's MCP endpoint")));
+        }
+    }
+    // A badge token is genuine but does not reach MCP (not a guess: not counted).
+    if !app_tokens::is_mcp(&token.scope) {
+        return Err(Box::new(unauthorized(true, metadata)));
+    }
+    // Never create a database for a user directory that is not there (a
+    // token outliving its user's data): opening one would make an empty one.
+    if !services.db_pool_manager.has_user_db(&token.user_hash) {
+        return Err(Box::new(json_error(StatusCode::FORBIDDEN, "NO_USER_DATA", "Rave has no data for this user; ask the user to sign in to Rave once")));
+    }
+    let Some(in_flight) = mcp.enter(&token.id) else {
+        return Err(Box::new(json_error(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests at once for this token; wait for the others to finish")));
+    };
+    crate::auth::app_tokens::touch(&services.server_db, &token.id).await;
+    Ok((token, in_flight))
+}
+
 /// `POST /api/mcp`
 pub async fn post(
     headers: HeaderMap,
@@ -430,53 +500,10 @@ pub async fn post(
     let base = oauth.then(|| oauth::issuer(&services.config)).flatten();
     let metadata = base.as_deref().map(oauth::resource_metadata_url);
     let metadata = metadata.as_deref();
-    let invalid_token = |code: &str, msg: &str| {
-        let mut resp = json_error(StatusCode::UNAUTHORIZED, code, msg);
-        insert_www_authenticate(&mut resp, r#"Bearer realm="rave", error="invalid_token""#, metadata);
-        resp
-    };
-    let token = match app_tokens::verify_bearer(&headers, ip, &token_state, &services.server_db, &services.db_pool_manager).await {
+    let (token, _in_flight) = match authenticate(&headers, ip, &token_state, &services, &mcp, base.as_deref(), metadata).await {
         Ok(t) => t,
-        Err(BearerRefusal::RateLimited) => {
-            return json_error(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many failed attempts; wait a few minutes");
-        }
-        Err(BearerRefusal::Invalid) => return unauthorized(false, metadata),
-        Err(BearerRefusal::Expired) => {
-            return invalid_token(
-                "TOKEN_EXPIRED",
-                "This agent token expired after 90 days without use; the user can create a new one in Rave under Settings → Apps & access",
-            );
-        }
-        Err(BearerRefusal::ExpiredOn(at)) => {
-            let on = chrono::DateTime::from_timestamp(at, 0).unwrap_or_default().format("%Y-%m-%d %H:%M UTC");
-            return invalid_token(
-                "TOKEN_EXPIRED",
-                &format!("This agent token expired on {on}; the user can create a new one in Rave under Settings → Apps & access"),
-            );
-        }
-        Err(BearerRefusal::AccessExpired) => return invalid_token("TOKEN_EXPIRED", "The access token expired; refresh it"),
+        Err(resp) => return *resp,
     };
-    // An OAuth access token: only while OAuth is on, and only here, at the
-    // MCP URL it was issued for (RFC 8707).
-    if let Some(resource) = &token.resource {
-        let here = base.as_deref().map(oauth::mcp_url);
-        if !here.is_some_and(|mcp| oauth::same_resource(resource, &mcp)) {
-            return invalid_token("UNAUTHORIZED", "This access token is not for this server's MCP endpoint");
-        }
-    }
-    // A badge token is genuine but does not reach MCP (not a guess: not counted).
-    if !app_tokens::is_mcp(&token.scope) {
-        return unauthorized(true, metadata);
-    }
-    // Never create a database for a user directory that is not there (a
-    // token outliving its user's data): opening one would make an empty one.
-    if !services.db_pool_manager.has_user_db(&token.user_hash) {
-        return json_error(StatusCode::FORBIDDEN, "NO_USER_DATA", "Rave has no data for this user; ask the user to sign in to Rave once");
-    }
-    let Some(_in_flight) = mcp.enter(&token.id) else {
-        return json_error(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests at once for this token; wait for the others to finish");
-    };
-    crate::auth::app_tokens::touch(&services.server_db, &token.id).await;
     if body.len() > MAX_BODY {
         return rpc_error(StatusCode::PAYLOAD_TOO_LARGE, &Value::Null, -32600, "Request too large");
     }
@@ -528,6 +555,104 @@ pub async fn post(
     }
 }
 
+/// The body of [`chat_send`].
+#[cfg(feature = "matrix")]
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChatSendBody {
+    room: String,
+    text: String,
+}
+
+/// A room id as given to [`chat_send`]: Rave shows a room's id only in the
+/// web app's address (`#/chat/!abc%3Aexample.com`, where the browser
+/// encodes the `:`), so an id without a `:` is taken percent-decoded.
+#[cfg(feature = "matrix")]
+fn room_id(given: &str) -> String {
+    let given = given.trim();
+    if given.contains(':') || !given.contains('%') {
+        return given.to_string();
+    }
+    let b = given.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok());
+        match hex {
+            Some(v) if b[i] == b'%' => {
+                out.push(v);
+                i += 3;
+            }
+            _ => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `POST /api/mcp/chat/send` (feature `matrix`): `chat_send_message` for
+/// programs that cannot speak MCP, such as a Home Assistant automation's
+/// `rest_command`. `{"room": "!id:server", "text": "..."}` with an agent
+/// token that has `chat.send`; the tool runs with all of [`call`]'s checks,
+/// limits and its audit row, so it is the same send as an agent's. 200
+/// `{"status": "sent", "room", "network"}` (the send queue gives no event id
+/// yet); a refusal is Rave's usual error body, its status and code from
+/// [`ToolError::http`]. Only app tokens: an OAuth access token belongs to
+/// the MCP URL it was issued for.
+#[cfg(feature = "matrix")]
+pub async fn chat_send(
+    headers: HeaderMap,
+    ClientIp(ip): ClientIp,
+    FromTrustedProxy(forwarded_trusted): FromTrustedProxy,
+    Extension(token_state): Extension<Arc<AppTokenState>>,
+    services: Services,
+    ext: Extensions,
+    body: Bytes,
+) -> Response {
+    if let Some(resp) = closed(&services) {
+        return resp;
+    }
+    let Some(mcp) = ext.get::<Arc<McpState>>().cloned() else {
+        tracing::error!("MCP: the request has no McpState");
+        return json_error(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal error");
+    };
+    if foreign_origin(&headers, forwarded_trusted) {
+        return json_error(StatusCode::FORBIDDEN, "FORBIDDEN", "Requests from web pages on other sites are refused");
+    }
+    let (token, _in_flight) = match authenticate(&headers, ip, &token_state, &services, &mcp, None, None).await {
+        Ok(t) => t,
+        Err(resp) => return *resp,
+    };
+    if body.len() > MAX_BODY {
+        return json_error(StatusCode::PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", "Request too large");
+    }
+    let b: ChatSendBody = match serde_json::from_slice(&body) {
+        Ok(b) => b,
+        Err(e) => {
+            let msg = format!("Send JSON with room (the room id) and text: {}", cut(&e.to_string(), 200));
+            return json_error(StatusCode::BAD_REQUEST, "BAD_REQUEST", &msg);
+        }
+    };
+    let args = json!({ "room": room_id(&b.room), "body": b.text });
+    match call_tool(&services, &mcp, ext, &token, "chat_send_message", &args).await {
+        Some(Ok(reply)) => {
+            let v: Value = serde_json::from_str(&reply.out.text).unwrap_or_else(|_| json!({ "status": "sent" }));
+            axum::Json(json!({ "status": v["status"], "room": v["room"], "network": v["network"] })).into_response()
+        }
+        // Only Rave's own text: `data` may quote a handler or the chat server.
+        Some(Err(e)) => {
+            let (status, code) = e.http.unwrap_or((StatusCode::BAD_REQUEST, crate::error::codes::MCP_REFUSED));
+            json_error(status, code, &e.message)
+        }
+        None => {
+            tracing::error!("MCP: chat_send_message is not registered");
+            json_error(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Internal error")
+        }
+    }
+}
+
 /// The mail server rejected the user's kept login (`BackgroundWatch::login_rejected`):
 /// AI agents are refused every tool until the user signs in to Rave again
 /// (`routes::sessions::record_sign_in` lifts it). Their tokens stay.
@@ -572,13 +697,22 @@ impl From<ToolOutput> for ToolReply {
 pub struct ToolError {
     pub message: String,
     pub data: Option<Value>,
+    /// The status and error code a plain HTTP caller gets for it
+    /// ([`chat_send`]); `None`: 400 `MCP_REFUSED`.
+    pub http: Option<(StatusCode, &'static str)>,
 }
 
 impl ToolError {
     /// An error that quotes something not written by Rave (a handler's
     /// message, a name from mail).
     pub fn quoting(message: impl Into<String>, data: Value) -> Self {
-        ToolError { message: message.into(), data: Some(data) }
+        ToolError { message: message.into(), data: Some(data), http: None }
+    }
+
+    /// The same error, answered over plain HTTP with `status` and `code`.
+    pub fn http(mut self, status: StatusCode, code: &'static str) -> Self {
+        self.http = Some((status, code));
+        self
     }
 
     /// The text the agent gets.
@@ -600,7 +734,7 @@ impl ToolError {
 
 impl<T: Into<String>> From<T> for ToolError {
     fn from(s: T) -> Self {
-        ToolError { message: s.into(), data: None }
+        ToolError { message: s.into(), data: None, http: None }
     }
 }
 
@@ -783,27 +917,7 @@ AI agents can only use the configured mail server, so this tool is not available
 /// suspension, the send limit, the mail login; and the audit log. `None`
 /// for an unknown tool.
 async fn call(services: &Services, state: &Arc<McpState>, ext: Extensions, token: &VerifiedToken, name: &str, args: Value) -> Option<Value> {
-    let started = Instant::now();
-    if let Err(wait) = state.take(&token.id, "call", state.limits.calls_per_minute, CALL_WINDOW) {
-        let message = format!("Rate limit for this token reached; try again in {} s.", wait.as_secs().max(1));
-        // One row per window, however many calls are refused in it.
-        if state.log_limited(&token.id) {
-            let error = Some(format!("{message} Further refused calls in this minute are not logged."));
-            audit(services, token, AuditRow { tool: name, args: &args, outcome: "limited", count: None, error, detail: None }, started).await;
-        }
-        return Some(json!({ "content": [{ "type": "text", "text": message }], "isError": true }));
-    }
-    let def = tools::find(name);
-    let outcome = match def {
-        None => Err(ToolError::from(format!("Unknown tool: {}", cut(name, 64)))),
-        Some(def) => run_checked(services, state, ext, token, def, &args).await,
-    };
-    let row = match &outcome {
-        Ok(r) => AuditRow { tool: name, args: &args, outcome: "ok", count: r.out.count, error: None, detail: r.out.detail.as_ref().map(Value::to_string) },
-        Err(e) => AuditRow { tool: name, args: &args, outcome: "error", count: None, error: Some(e.audit_text()), detail: None },
-    };
-    audit(services, token, row, started).await;
-    def?;
+    let outcome = call_tool(services, state, ext, token, name, &args).await?;
     Some(match outcome {
         Ok(r) => {
             let mut content = vec![json!({ "type": "text", "text": tools::cap_text(r.out.text) })];
@@ -812,6 +926,40 @@ async fn call(services: &Services, state: &Arc<McpState>, ext: Extensions, token
         }
         Err(e) => json!({ "content": [{ "type": "text", "text": tools::cap_text(e.text()) }], "isError": true }),
     })
+}
+
+/// [`call`] before its answer becomes the protocol's: the limits, the
+/// checks, the tool and the audit row. `None` for an unknown tool.
+async fn call_tool(
+    services: &Services,
+    state: &Arc<McpState>,
+    ext: Extensions,
+    token: &VerifiedToken,
+    name: &str,
+    args: &Value,
+) -> Option<Result<ToolReply, ToolError>> {
+    let started = Instant::now();
+    if let Err(wait) = state.take(&token.id, "call", state.limits.calls_per_minute, CALL_WINDOW) {
+        let message = format!("Rate limit for this token reached; try again in {} s.", wait.as_secs().max(1));
+        // One row per window, however many calls are refused in it.
+        if state.log_limited(&token.id) {
+            let error = Some(format!("{message} Further refused calls in this minute are not logged."));
+            audit(services, token, AuditRow { tool: name, args, outcome: "limited", count: None, error, detail: None }, started).await;
+        }
+        return Some(Err(ToolError::from(message).http(StatusCode::TOO_MANY_REQUESTS, crate::error::codes::RATE_LIMITED)));
+    }
+    let def = tools::find(name);
+    let outcome = match def {
+        None => Err(ToolError::from(format!("Unknown tool: {}", cut(name, 64)))),
+        Some(def) => run_checked(services, state, ext, token, def, args).await,
+    };
+    let row = match &outcome {
+        Ok(r) => AuditRow { tool: name, args, outcome: "ok", count: r.out.count, error: None, detail: r.out.detail.as_ref().map(Value::to_string) },
+        Err(e) => AuditRow { tool: name, args, outcome: "error", count: None, error: Some(e.audit_text()), detail: None },
+    };
+    audit(services, token, row, started).await;
+    def?;
+    Some(outcome)
 }
 
 async fn run_checked(
@@ -823,24 +971,26 @@ async fn run_checked(
     args: &Value,
 ) -> Result<ToolReply, ToolError> {
     if !app_tokens::has_scope(&token.scope, def.scope) {
-        return Err(format!(
+        return Err(ToolError::from(format!(
             "This token does not have the scope {}. The user can create a token with it in Rave under Settings → Apps & access.",
             def.scope
-        )
-        .into());
+        ))
+        .http(StatusCode::FORBIDDEN, INSUFFICIENT_SCOPE));
     }
     if !tools::offered(def, &services.config) {
         return Err(if def.scope.starts_with("notes.") { tools::NOT_OFFERED_NOTES } else { tools::NOT_OFFERED_FILES }.into());
     }
     if suspended(services, &token.user_hash).await {
-        return Err(SUSPENDED.into());
+        return Err(ToolError::from(SUSPENDED).http(StatusCode::FORBIDDEN, crate::error::codes::AGENTS_SUSPENDED));
     }
     if def.name == "send_draft" {
         state.take_send(&token.id)?;
     }
     #[cfg(feature = "matrix")]
     if tools::is_chat_send(def.name) {
-        state.take_chat_send(&token.id)?;
+        state
+            .take_chat_send(&token.id)
+            .map_err(|m| ToolError::from(m).http(StatusCode::TOO_MANY_REQUESTS, crate::error::codes::RATE_LIMITED))?;
     }
     let config = &services.config;
     let login = match kept_login((state.creds)(&token.user_hash), (config.imap_host.as_deref(), config.imap_port, config.tls_enabled)) {
@@ -907,6 +1057,17 @@ pub fn routes() -> rave_core::routes::Routes {
         .authed()
 }
 
+/// `chat_send_message` over plain HTTP ([`chat_send`]): only in builds with chat.
+#[cfg(feature = "matrix")]
+fn chat_routes() -> rave_core::routes::Routes {
+    rave_core::routes::Routes::new().route("/mcp/chat/send", axum::routing::post(chat_send))
+}
+
+#[cfg(not(feature = "matrix"))]
+fn chat_routes() -> rave_core::routes::Routes {
+    rave_core::routes::Routes::new()
+}
+
 /// AI agents' own routes (`routes::registry`): MCP over Streamable HTTP
 /// with an app token with MCP scopes, and OAuth for MCP clients
 /// (`oauth`). No session and no cookies (the authorization endpoint only
@@ -925,6 +1086,7 @@ pub fn public_routes(limits: &rave_core::rate_limits::RateLimits) -> rave_core::
 
     Routes::new()
         .route("/mcp", post(self::post).get(other_method).delete(other_method))
+        .merge(chat_routes())
         .merge(
             Routes::new()
                 .route("/oauth/register", post(oauth::register))
@@ -989,6 +1151,17 @@ mod unit_tests {
         assert!(s.take_chat_send("t").is_err(), "three a day");
         let d = McpLimits::default();
         assert_eq!((d.chat_sends_per_minute, d.chat_sends_per_day), (10, 100));
+    }
+
+    #[cfg(feature = "matrix")]
+    #[test]
+    fn room_ids_are_taken_as_the_address_bar_has_them() {
+        assert_eq!(room_id(" !abc:example.com "), "!abc:example.com");
+        assert_eq!(room_id("!abc%3Aexample.com"), "!abc:example.com");
+        assert_eq!(room_id("!abc%3aexample.com%3A8448"), "!abc:example.com:8448");
+        // An id with its `:` is taken as it is; a stray % stays.
+        assert_eq!(room_id("!a%3A:example.com"), "!a%3A:example.com");
+        assert_eq!(room_id("!abc%zz%3"), "!abc%zz%3");
     }
 
     #[test]

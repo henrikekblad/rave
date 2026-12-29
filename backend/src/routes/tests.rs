@@ -9241,6 +9241,7 @@ exit 0
                 ("GET", "/api/chat/connect/oauth/callback?state=x"),
                 ("GET", "/api/chat/connect/device-code"),
                 ("GET", "/api/chat/bridges"),
+                ("POST", "/api/mcp/chat/send"),
             ]);
             for (method, uri) in refused {
                 let (status, body, _) = send(&app, method, uri, b"{}".to_vec()).await;
