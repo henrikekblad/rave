@@ -85,6 +85,42 @@ describe("SendThroughForm", () => {
     expect(screen.queryByLabelText("Password")).toBeNull();
   });
 
+  it("sends through a JMAP account's own server, with a token only there", async () => {
+    api.get.mockImplementation(async (path: string) => {
+      if (path === "/health") return { status: "ok", capabilities: ["fetch_accounts", "identity_smtp"] };
+      if (path === "/fetch-accounts") {
+        return {
+          accounts: [
+            { id: 8, name: "Fastmail", username: "anna@fastmail.example", host: "api.fastmail.example", protocol: "jmap", auth: "token" },
+            { id: 9, name: "Stalwart", username: "anna@mail.example.com", host: "mail.example.com", protocol: "jmap", auth: "password" },
+          ],
+          lmtp: true,
+          allow_plain: false,
+          oauth: [],
+        };
+      }
+      throw new Error(path);
+    });
+    api.put.mockResolvedValue({ smtp: { mode: "account" } });
+    renderIt();
+    await waitFor(() => expect(screen.getByRole("option", { name: "A connected account" })).toBeDefined());
+    fireEvent.change(screen.getByLabelText("Send through"), { target: { value: "account" } });
+    fireEvent.change(screen.getByLabelText("Account"), { target: { value: "8" } });
+    expect((screen.getByLabelText("How it sends") as HTMLSelectElement).value).toBe("jmap");
+    expect(screen.queryByRole("option", { name: "An SMTP server" })).toBeNull();
+    expect(screen.queryByLabelText("SMTP server")).toBeNull();
+    expect(api.get.mock.calls.some((c) => String(c[0]).includes("autoconfig"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /Save/ }));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith("/identities/4/smtp", expect.objectContaining({ mode: "account", account_id: 8, security: "jmap", host: "api.fastmail.example" })),
+    );
+    // Signed in with the password: an SMTP server may be given instead.
+    fireEvent.change(screen.getByLabelText("Account"), { target: { value: "9" } });
+    fireEvent.change(screen.getByLabelText("How it sends"), { target: { value: "smtp" } });
+    expect(screen.getByLabelText("SMTP server")).toBeDefined();
+    expect(screen.getByRole("button", { name: /Save/ }).hasAttribute("disabled")).toBe(true);
+  });
+
   it("shows a refused login in Swedish", async () => {
     const { ApiRequestError } = await import("@/lib/apiErrors");
     api.post.mockRejectedValue(new ApiRequestError({ code: "SMTP_AUTH_FAILED", message: "auth" }, 503));

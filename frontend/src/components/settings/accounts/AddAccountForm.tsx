@@ -74,7 +74,7 @@ export function AddAccountForm({
   const [senderName, setSenderName] = useState("");
   const [receive, setReceive] = useState(ctx.fetchEnabled && mail);
   // Not for a JMAP account: its token is no SMTP password, and its address gets an outgoing server of its own.
-  const [send, setSend] = useState(ctx.identitySmtp && ctx.fetchEnabled && mail && !jmap);
+  const [send, setSend] = useState(ctx.identitySmtp && ctx.fetchEnabled && mail);
   // Google: what else the account is used for, asked of Google with the one sign-in.
   const [calendar, setCalendar] = useState(true);
   const [contacts, setContacts] = useState(false);
@@ -325,12 +325,7 @@ export function AddAccountForm({
               />
             </div>
           )}
-          <CheckRow
-            checked={send}
-            disabled={!ctx.identitySmtp || !ctx.fetchEnabled || jmap}
-            onChange={() => setSend(!send)}
-            hint={!ctx.identitySmtp ? t("notOffered") : jmap ? t("jmap.sendLater") : undefined}
-          >
+          <CheckRow checked={send} disabled={!ctx.identitySmtp || !ctx.fetchEnabled} onChange={() => setSend(!send)} hint={!ctx.identitySmtp ? t("notOffered") : undefined}>
             {t("serviceSend", { email: email.trim() })}
           </CheckRow>
           {calendarOffered ? (

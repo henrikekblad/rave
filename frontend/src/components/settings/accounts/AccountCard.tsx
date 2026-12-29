@@ -129,9 +129,6 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
     }
   };
 
-  // A JMAP account signed in with an API token: no SMTP server takes that.
-  const tokenOnly = mail.auth === "token";
-
   const toggleSend = (on: boolean) => {
     if (!on) {
       // Turning off removes every route through the account: say which first.
@@ -141,8 +138,9 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
     const go = (server?: { host: string; port: number; security: string }) =>
       setSend.mutate({ id: mail.id, enabled: true, ...server }, { onSuccess: sendResult(true), onError: (e) => toast.error(errorMessage(e)) });
     // The outgoing server from the lookup is only a suggestion; the server
-    // keeps the login to the account's own.
-    if (mail.auth === "password" && mail.username.includes("@")) {
+    // keeps the login to the account's own. A JMAP account sends through its
+    // JMAP server when that offers sending: no lookup.
+    if (mail.protocol !== "jmap" && mail.auth === "password" && mail.username.includes("@")) {
       autoconfig.mutate(mail.username, {
         onSuccess: (r) => go(r.smtp ? { host: r.smtp.host, port: r.smtp.port, security: r.smtp.security } : undefined),
         onError: () => go(),
@@ -179,15 +177,13 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
       <ServiceRow
         icon={Send}
         title={t("send")}
-        description={
-          !ctx.identitySmtp ? t("sendUnavailable") : tokenOnly && !sending ? t("jmap.sendToken") : t("sendDescription", { email: account.email })
-        }
+        description={ctx.identitySmtp ? t("sendDescription", { email: account.email }) : t("sendUnavailable")}
         testId="service-send"
         control={
           <Switch
             aria-label={t("send")}
             checked={sending}
-            disabled={!ctx.identitySmtp || setSend.isPending || autoconfig.isPending || confirmOff || (tokenOnly && !sending)}
+            disabled={!ctx.identitySmtp || setSend.isPending || autoconfig.isPending || confirmOff}
             onChange={toggleSend}
           />
         }

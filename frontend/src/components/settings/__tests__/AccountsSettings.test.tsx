@@ -642,7 +642,7 @@ describe("Accounts", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
   });
 
-  it("adds a JMAP account: its server and an API token, no lookup, no sending through it", async () => {
+  it("adds a JMAP account: its server and an API token, no lookup, sending through it", async () => {
     api.post.mockImplementation(async (path: string) => {
       if (path === "/fetch-accounts") return { ...work, id: 3, protocol: "jmap", auth: "token", send_error: null };
       throw new Error(`unexpected POST ${path}`);
@@ -656,7 +656,7 @@ describe("Accounts", () => {
     await screen.findByTestId("jmap-fields");
     expect(api.get.mock.calls.some((c) => String(c[0]).includes("autoconfig"))).toBe(false);
     expect((screen.getByLabelText("Server") as HTMLInputElement).value).toBe("example.com");
-    expect(screen.getByRole("checkbox", { name: /Send mail as/ }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("checkbox", { name: /Send mail as/ }).hasAttribute("disabled")).toBe(false);
     fireEvent.change(screen.getByLabelText("Server"), { target: { value: "mail.example.com" } });
     fireEvent.change(screen.getAllByLabelText("API token")[1], { target: { value: "tok-1" } });
     fireEvent.click(screen.getByRole("button", { name: /^Add account$/ }));
@@ -668,7 +668,7 @@ describe("Accounts", () => {
       username: "alice@example.com",
       password: "tok-1",
       enabled: true,
-      send: false,
+      send: true,
     });
   });
 

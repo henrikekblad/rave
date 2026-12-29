@@ -13,8 +13,9 @@ import type { Identity, IdentitySmtpInput, IdentitySmtpMode } from "@/types/iden
 import { fieldLabelClass, inputClass, selectClass } from "./SettingsUi";
 import { withAddress } from "./accounts/model";
 
-type Security = "tls" | "starttls";
-const PORT: Record<Security, number> = { tls: 465, starttls: 587 };
+/** "jmap": a JMAP account's own server sends (EmailSubmission), no SMTP. */
+type Security = "tls" | "starttls" | "jmap";
+const PORT: Record<Security, number> = { tls: 465, starttls: 587, jmap: 443 };
 
 /** Settings → Identities → Send through: the server mail from this identity goes out through. */
 export function SendThroughForm({
@@ -50,6 +51,11 @@ export function SendThroughForm({
   const save = useSaveIdentitySmtp();
   const test = useTestIdentitySmtp();
   const autoconfig = useAutoconfig();
+  const chosen = mode === "account" ? accounts.find((a) => a.id === accountId) : undefined;
+  // A JMAP account sends through its own server; with an API token, only there.
+  const jmapAccount = chosen?.protocol === "jmap";
+  const tokenOnly = jmapAccount && chosen?.auth === "token";
+  const viaJmap = jmapAccount && security === "jmap";
 
   const input = (): IdentitySmtpInput =>
     mode === "default"
@@ -69,6 +75,16 @@ export function SendThroughForm({
     setAccountId(id);
     setResult(null);
     const account = accounts.find((a) => a.id === id);
+    if (account?.protocol === "jmap") {
+      setSecurity("jmap");
+      setHost(account.host);
+      setPort(String(PORT.jmap));
+      return;
+    }
+    if (security === "jmap") {
+      setSecurity("starttls");
+      setPort(String(PORT.starttls));
+    }
     if (!account || !account.username.includes("@")) return;
     autoconfig.mutate(account.username, {
       onSuccess: (r) => {
@@ -105,7 +121,9 @@ export function SendThroughForm({
 
   const ready =
     mode === "default" ||
-    (host.trim() && (mode === "account" ? accountId != null : username.trim() && (password || s?.has_password)));
+    (mode === "account"
+      ? accountId != null && (viaJmap || (!!host.trim() && security !== "jmap"))
+      : host.trim() && username.trim() && (password || s?.has_password));
 
   return (
     <div className="space-y-3 rounded-lg border border-border bg-accent/30 p-4" data-testid="send-through">
@@ -152,7 +170,29 @@ export function SendThroughForm({
         </div>
       )}
 
-      {mode !== "default" && (
+      {jmapAccount && (
+        <div>
+          <label htmlFor={`smtp-via-${identity.id}`} className={fieldLabelClass}>{t("viaLabel")}</label>
+          <select
+            id={`smtp-via-${identity.id}`}
+            value={security === "jmap" ? "jmap" : "smtp"}
+            onChange={(e) => {
+              const v: Security = e.target.value === "jmap" ? "jmap" : "starttls";
+              setSecurity(v);
+              setPort(String(PORT[v]));
+              if (v !== "jmap") setHost("");
+              setResult(null);
+            }}
+            className={`${selectClass} w-full py-2`}
+          >
+            <option value="jmap">{t("viaJmap")}</option>
+            {!tokenOnly && <option value="smtp">{t("viaSmtp")}</option>}
+          </select>
+          <p className="mt-1 text-xs text-muted-foreground">{tokenOnly ? t("viaJmapTokenHint") : t("viaJmapHint")}</p>
+        </div>
+      )}
+
+      {mode !== "default" && !viaJmap && (
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor={`smtp-host-${identity.id}`} className={fieldLabelClass}>{t("smtpHost")}</label>
@@ -167,11 +207,12 @@ export function SendThroughForm({
               <label htmlFor={`smtp-security-${identity.id}`} className={fieldLabelClass}>{t("smtpSecurity")}</label>
               <select
                 id={`smtp-security-${identity.id}`}
-                value={security}
+                value={security === "jmap" ? "starttls" : security}
                 onChange={(e) => {
                   const v = e.target.value as Security;
                   setSecurity(v);
                   setPort(String(PORT[v]));
+                  setResult(null);
                 }}
                 className={`${selectClass} w-full py-2`}
               >

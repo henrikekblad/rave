@@ -23,7 +23,8 @@ export interface IdentitySmtp {
   account_id: number | null;
   host: string;
   port: number;
-  security: "tls" | "starttls";
+  /** "jmap": a JMAP account's own server sends (mode "account"). */
+  security: "tls" | "starttls" | "jmap";
   username: string;
   has_password: boolean;
 }
@@ -34,7 +35,7 @@ export interface IdentitySmtpInput {
   account_id?: number | null;
   host?: string;
   port?: number;
-  security?: "tls" | "starttls";
+  security?: "tls" | "starttls" | "jmap";
   username?: string;
   password?: string;
 }
