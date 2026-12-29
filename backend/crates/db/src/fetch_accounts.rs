@@ -65,9 +65,9 @@ pub struct FetchAccount {
     /// Scan its fetched inbox mail for spam when the server scans (kept in
     /// user_meta, see `spam_scan`); on unless the user turned it off.
     pub spam_scan: bool,
-    /// "imap", or "jmap" for an account on a JMAP server (V175).
+    /// "imap", or "jmap" for an account on a JMAP server (V178).
     pub protocol: String,
-    /// A JMAP account's session resource URL (V175).
+    /// A JMAP account's session resource URL (V178).
     pub jmap_url: Option<String>,
 }
 

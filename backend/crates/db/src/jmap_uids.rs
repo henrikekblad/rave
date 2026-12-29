@@ -1,4 +1,4 @@
-//! Synthetic UIDs for the mailboxes of JMAP accounts (V175, #259).
+//! Synthetic UIDs for the mailboxes of JMAP accounts (V178, #259).
 //!
 //! JMAP names an email with a string id that is the same in every mailbox;
 //! the fetch code works with IMAP's numbers per folder (the ledger, the

@@ -306,7 +306,7 @@ JMAP account never needs MOVE or UIDPLUS; flags are its keywords (`$seen`, `$fla
   time Rave opens a mailbox it numbers every email there by arrival (Email/query, in pages); after
   that it asks only what changed since (Email/changes) and numbers new mail on. When the server can
   no longer say what changed (`cannotCalculateChanges`), Rave lists the mailbox again and compares.
-  The numbers are kept per account (`jmap_mailboxes`, `jmap_uids`, V175) and forgotten when the
+  The numbers are kept per account (`jmap_mailboxes`, `jmap_uids`, V178) and forgotten when the
   account points at another server or username.
 - **Push instead of IDLE**: while it waits, Rave keeps the server's EventSource open (RFC 8620
   7.3, with a ping every 30 seconds) and checks as soon as the server pushes a new Email state, as
