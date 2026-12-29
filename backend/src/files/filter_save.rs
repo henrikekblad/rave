@@ -36,6 +36,9 @@
 //! - **Files' own rules**: the user's quota and upload limit (a full quota
 //!   skips the rest and logs it; the mail is not held up), an upload slot,
 //!   the text inside read for search and OCR as any new file.
+//! - **Notify a webhook** (`crate::webhooks::filtered`) is Rave's too: the
+//!   arrival paths here ([`folder_arrivals`], [`script_inbox_arrivals`])
+//!   match the rules that notify as well, also with Files off.
 
 use std::sync::{Arc, OnceLock};
 
@@ -146,14 +149,13 @@ pub struct FilterSaver {
 
 static GLOBAL: OnceLock<Arc<FilterSaver>> = OnceLock::new();
 
-/// Set up the saver (with Files on).
+/// Set up the saver. Also with Files off: the arrival paths run the rules
+/// that notify a webhook too (saving itself checks that Files is on).
 pub fn init(saver: FilterSaver) {
-    if saver.config.files_enabled {
-        let _ = GLOBAL.set(Arc::new(saver));
-    }
+    let _ = GLOBAL.set(Arc::new(saver));
 }
 
-/// The saver, when Files is on.
+/// The saver, once set up.
 pub fn global() -> Option<&'static Arc<FilterSaver>> {
     GLOBAL.get()
 }
@@ -165,6 +167,17 @@ pub fn global() -> Option<&'static Arc<FilterSaver>> {
 /// so moving or renaming it, or changing its other actions, does not save
 /// the same attachments again.
 pub fn save_key(rule: &FilterRule) -> String {
+    script_key(rule, false)
+}
+
+/// What a script's rule that saves or notifies is known by from one read
+/// of the script to the next (`crate::sieve::script_rules`): [`save_key`],
+/// with the webhooks it notifies (none: the same as [`save_key`]).
+pub fn seen_key(rule: &FilterRule) -> String {
+    script_key(rule, true)
+}
+
+fn script_key(rule: &FilterRule, with_notify: bool) -> String {
     if rule.version.is_none() {
         return rule.id.clone();
     }
@@ -178,6 +191,10 @@ pub fn save_key(rule: &FilterRule) -> String {
     }
     for a in rule.actions.iter().filter(|a| a.action_type == ACTION) {
         h.update([1]);
+        h.update(a.action_value.as_deref().unwrap_or("").trim().as_bytes());
+    }
+    for a in rule.actions.iter().filter(|a| with_notify && a.action_type == crate::webhooks::filtered::ACTION) {
+        h.update([2]);
         h.update(a.action_value.as_deref().unwrap_or("").trim().as_bytes());
     }
     let hex: String = h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect();
@@ -464,21 +481,27 @@ pub async fn script_inbox_arrivals(user: &str, creds: &ImapCredentials, imap: &d
 }
 
 impl FilterSaver {
+    /// Whether Rave runs one of `rule`'s actions here: saving (with Files
+    /// on) or notifying a webhook.
+    fn runs(&self, rule: &FilterRule) -> bool {
+        (self.config.files_enabled && saves(rule)) || crate::webhooks::filtered::notifies(rule)
+    }
+
     /// The rules of a server-side script, when this login has one and one of
-    /// them saves to Files (None otherwise; read only when needed).
+    /// them saves to Files or notifies (None otherwise; read only when needed).
     async fn script_rules(&self, creds: &ImapCredentials) -> Option<Vec<FilterRule>> {
         let ep = crate::auth::session::ServerEndpoint::of_imap(creds);
         let rules = crate::sieve::script_rules(&self.config, &ep, &creds.email, &creds.password).await?;
-        rules.iter().any(saves).then(|| rules.as_ref().clone())
+        rules.iter().any(|r| self.runs(r)).then(|| rules.as_ref().clone())
     }
 
     /// [`script_inbox_arrivals`] with this saver.
     pub(crate) async fn script_inbox_arrivals(&self, mb: Mailbox<'_>, messages: &[db::messages::CachedMessage]) {
-        if !self.config.files_enabled || !messages.iter().any(|m| m.has_attachments) {
+        if messages.is_empty() {
             return;
         }
         let Some(rules) = self.script_rules(mb.creds).await else { return };
-        let messages: Vec<&db::messages::CachedMessage> = messages.iter().filter(|m| m.has_attachments).collect();
+        let messages: Vec<&db::messages::CachedMessage> = messages.iter().collect();
         // New in the inbox: no time limit, as Rave's own rules there.
         self.run_in_order(mb, "INBOX", &rules, &messages, None).await;
     }
@@ -501,9 +524,10 @@ impl FilterSaver {
             return;
         }
         let now = chrono::Utc::now().timestamp();
+        // Mail with attachments may be saved, any mail notified.
         let candidates: Vec<u32> = headers
             .iter()
-            .filter(|h| !quiet.contains(&h.uid) && h.has_attachments && now - h.arrived.unwrap_or(h.date_epoch) <= ARRIVED_WITHIN_SECS)
+            .filter(|h| !quiet.contains(&h.uid) && now - h.arrived.unwrap_or(h.date_epoch) <= ARRIVED_WITHIN_SECS)
             .map(|h| h.uid)
             .collect();
         if candidates.is_empty() {
@@ -520,12 +544,14 @@ impl FilterSaver {
         };
         let arrived: std::collections::HashMap<u32, i64> = headers.iter().map(|h| (h.uid, h.arrived.unwrap_or(h.date_epoch))).collect();
         let f = folder.to_string();
+        let files = self.config.files_enabled;
         let found: Result<_, String> = db::pool::with_user_db(&self.pools, user, move |c| {
             let rules = match script_rules {
                 Some(r) => r,
                 None => server_rules(db::filters::list_filters(c)?),
             };
-            if !rules.iter().any(saves) {
+            let notifies = rules.iter().any(crate::webhooks::filtered::notifies);
+            if !notifies && !(files && rules.iter().any(saves)) {
                 return Ok(None);
             }
             let flags = db::folders::get_folder(c, &f)?.map(|x| x.flags).unwrap_or_default();
@@ -534,7 +560,9 @@ impl FilterSaver {
             }
             let mut messages = Vec::new();
             for uid in candidates {
-                if let Some(m) = db::messages::get_single_message(c, &f, uid)? {
+                if let Some(m) = db::messages::get_single_message(c, &f, uid)?
+                    && (notifies || m.has_attachments)
+                {
                     messages.push(m);
                 }
             }
@@ -555,7 +583,8 @@ impl FilterSaver {
 
     /// Match `rules` (those the server ran) against each message in order,
     /// stopping where the server stopped, and save for the matching rules
-    /// that save. With `arrived`, only for mail that came after the rule's
+    /// that save (mail with attachments) and notify for those that notify a
+    /// webhook. With `arrived`, only for mail that came after the rule's
     /// last change.
     async fn run_in_order(
         &self,
@@ -575,8 +604,11 @@ impl FilterSaver {
             let at = arrived.map(|a| a.get(&m.uid).copied().unwrap_or(0));
             let ctx = message_context(m, spam.contains(&m.uid));
             for rule in db::filters::matching_rules_in(rules.to_vec(), &ctx) {
-                if saves(&rule) && at.is_none_or(|at| at >= changed_at(&rule)) {
-                    self.run_rule(mb, folder, m.uid, &rule).await;
+                if at.is_none_or(|at| at >= changed_at(&rule)) {
+                    if self.config.files_enabled && m.has_attachments && saves(&rule) {
+                        self.run_rule(mb, folder, m.uid, &rule).await;
+                    }
+                    crate::webhooks::filtered::run_rule(mb.user, &mb.creds.email, &rule, m, folder, Some(m.uid)).await;
                 }
                 // The server stopped there too.
                 if rule.stop_processing {

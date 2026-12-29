@@ -560,3 +560,97 @@ async fn an_inbox_first_load_never_announces_its_mail() {
     let log = db::pool::with_user_db(&e.svc.pool, USER, move |c| db::webhooks::attempts(c, &id, 10)).await.unwrap();
     assert!(log.is_empty(), "no burst row either: it was never news");
 }
+
+// --- message.filtered (filter rules' *Notify a webhook*) ---------------------
+
+fn filter_rule(id: &str, hooks: &[&str]) -> crate::db::filters::FilterRule {
+    crate::db::filters::FilterRule {
+        id: id.into(),
+        name: "Alarm".into(),
+        enabled: true,
+        priority: 0,
+        conditions: vec![],
+        match_mode: "all".into(),
+        actions: hooks
+            .iter()
+            .map(|h| crate::db::filters::FilterAction { action_type: filtered::ACTION.into(), action_value: Some((*h).into()) })
+            .collect(),
+        stop_processing: false,
+        created_at: String::new(),
+        updated_at: String::new(),
+        raw: None,
+        agent: false,
+        version: None,
+    }
+}
+
+fn filtered_meta(uid: u32) -> filtered::FilteredMeta {
+    filtered::FilteredMeta {
+        folder: "Alerts".into(),
+        uid: Some(uid),
+        subject: "Alarm: front door".into(),
+        from_name: "Alarm Company".into(),
+        from_address: "alarm@example.com".into(),
+        date_epoch: 1_800_000_000,
+        message_id: Some(format!("<alarm-{uid}@example.com>")),
+    }
+}
+
+#[test]
+fn filtered_payload_has_the_rule_sender_and_subject_only() {
+    let v = filtered::payload("e1", 1_800_000_003, "alex@example.com", "wh_x", &filter_rule("r1", &["wh_x"]), 9, &filtered_meta(4));
+    assert_eq!(v["event"], EVENT_FILTERED);
+    assert_eq!(v["rule"], json!({ "id": "r1", "name": "Alarm" }));
+    assert_eq!((v["folder"].as_str(), v["uid"].as_u64(), v["uid_validity"].as_u64()), (Some("Alerts"), Some(4), Some(9)));
+    assert_eq!((v["from_address"].as_str(), v["from_name"].as_str()), (Some("alarm@example.com"), Some("Alarm Company")));
+    assert_eq!((v["subject"].as_str(), v["date_epoch"].as_i64()), (Some("Alarm: front door"), Some(1_800_000_000)));
+    for key in ["body", "snippet", "text", "message_id", "to", "cc", "size", "has_attachments"] {
+        assert!(v.get(key).is_none(), "{key}");
+    }
+    // A move that did not say where the message went.
+    let moved = filtered::FilteredMeta { uid: None, ..filtered_meta(4) };
+    assert!(filtered::payload("e1", 0, "a", "wh_x", &filter_rule("r1", &[]), 0, &moved)["uid"].is_null());
+    assert_eq!(scope_of(EVENT_FILTERED), Some("mail.read"));
+    let (events, scopes) = event_lists(&["message.filtered".into(), "message.received".into()]).unwrap();
+    assert_eq!((events.as_str(), scopes.as_str()), ("message.received message.filtered", "mail.read"));
+}
+
+/// Only the hook the rule names, when it takes the event and is on; once per
+/// rule and message; signed and delivered like any event.
+#[tokio::test]
+async fn a_filter_rule_notifies_the_hook_it_names() {
+    let e = env();
+    let (url, rx) = receiver().await;
+    let named = add_hook(&e.svc, &url, "whsec_rule", None).await;
+    let other = add_hook(&e.svc, &url, "whsec_other", None).await;
+    for id in [&named, &other] {
+        let mut h = hook(&e.svc, id).await;
+        h.events = format!("{EVENT_MAIL} {EVENT_FILTERED}");
+        db::pool::with_user_db(&e.svc.pool, USER, move |c| db::webhooks::save(c, &h)).await.unwrap();
+    }
+    let mail_only = add_hook(&e.svc, &url, "whsec_mail", None).await;
+    assert!(e.svc.watches_mail(USER).await);
+
+    let rule = filter_rule("r1", &[named.as_str(), mail_only.as_str(), "wh_gone"]);
+    assert_eq!(e.svc.mail_filtered(USER, "alex@example.com", &rule, &filtered_meta(4)).await, 1, "the named hook that takes it");
+    assert_eq!(e.svc.mail_filtered(USER, "alex@example.com", &rule, &filtered_meta(4)).await, 0, "once per rule and message");
+    let q = heads(&e.svc).await;
+    assert_eq!(q.len(), 1);
+    assert_eq!((q[0].hook_id.as_str(), q[0].event_type.as_str()), (named.as_str(), EVENT_FILTERED));
+
+    e.svc.deliver(USER, q[0].clone()).await;
+    let got = rx.got.lock().unwrap().clone();
+    assert_eq!(got.len(), 1);
+    let (headers, body) = &got[0];
+    let ts: i64 = headers["x-rave-timestamp"].to_str().unwrap().parse().unwrap();
+    assert_eq!(headers["x-rave-signature"].to_str().unwrap(), sign("whsec_rule", ts, body));
+    assert_eq!(headers["x-rave-event"], EVENT_FILTERED);
+    let v: Value = serde_json::from_slice(body).unwrap();
+    assert_eq!((v["hook"].as_str(), v["rule"]["id"].as_str(), v["subject"].as_str()), (Some(named.as_str()), Some("r1"), Some("Alarm: front door")));
+
+    // A hook turned off gets nothing.
+    let mut h = hook(&e.svc, &named).await;
+    h.enabled = false;
+    db::pool::with_user_db(&e.svc.pool, USER, move |c| db::webhooks::save(c, &h)).await.unwrap();
+    assert_eq!(e.svc.mail_filtered(USER, "alex@example.com", &rule, &filtered_meta(5)).await, 0);
+}

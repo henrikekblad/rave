@@ -299,3 +299,45 @@ async fn an_expired_agent_token_cannot_take_a_hook() {
     let (status, _) = env.send("PATCH", &path, Some(&auth), Some(json!({ "enabled": true }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+/// *Notify a webhook* (`message.filtered`): a rule may name only one of the
+/// user's hooks that takes the event, and such a hook is not deleted while
+/// a rule names it (the error lists the rules).
+#[tokio::test]
+async fn filter_rules_name_hooks_that_take_their_mail_and_keep_them() {
+    crate::webhooks::install_for_tests();
+    let env = Env::new().await;
+    let auth = env.session(USER);
+    let hook = |events: serde_json::Value| json!({ "name": "Home", "url": "https://hooks.example.com/in", "events": events });
+    let (_, body) = env.send("POST", "/api/webhooks", Some(&auth), Some(hook(json!(["message.filtered"])))).await;
+    let filtered = body["webhook"]["id"].as_str().unwrap().to_string();
+    assert_eq!(body["webhook"]["scopes"], json!(["mail.read"]));
+    let (_, body) = env.send("POST", "/api/webhooks", Some(&auth), Some(hook(json!(["message.received"])))).await;
+    let mail_only = body["webhook"]["id"].as_str().unwrap().to_string();
+
+    let rule = |hook_id: &str| {
+        json!({
+            "name": "Alarm",
+            "conditions": [{ "field": "from", "op": "contains", "value": "alarm@example.com" }],
+            "actions": [{ "action_type": "notify_webhook", "action_value": hook_id }],
+        })
+    };
+    for bad in ["wh_unknown", mail_only.as_str()] {
+        let (status, body) = env.send("POST", "/api/filters", Some(&auth), Some(rule(bad))).await;
+        assert_eq!((status, code(&body)), (StatusCode::BAD_REQUEST, "FILTER_WEBHOOK_MISSING"), "{bad}: {body}");
+    }
+    let (status, body) = env.send("POST", "/api/filters", Some(&auth), Some(rule(&filtered))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rule_id = body["id"].as_str().unwrap().to_string();
+
+    let (status, body) = env.send("DELETE", &format!("/api/webhooks/{filtered}"), Some(&auth), None).await;
+    assert_eq!((status, code(&body)), (StatusCode::CONFLICT, "WEBHOOK_IN_USE"), "{body}");
+    assert_eq!(body["error"]["detail"], "Alarm");
+    let (status, _) = env.send("DELETE", &format!("/api/webhooks/{mail_only}"), Some(&auth), None).await;
+    assert_eq!(status, StatusCode::OK, "a hook no rule names goes");
+
+    let (status, _) = env.send("DELETE", &format!("/api/filters/{rule_id}"), Some(&auth), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = env.send("DELETE", &format!("/api/webhooks/{filtered}"), Some(&auth), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}

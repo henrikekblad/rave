@@ -218,14 +218,14 @@ static SCRIPT_RULES: std::sync::LazyLock<dashmap::DashMap<String, CachedRules>> 
 /// Per login, how often Rave saved the script (a read that a save overtook is not cached).
 static SCRIPT_SAVES: std::sync::LazyLock<dashmap::DashMap<String, u64>> = std::sync::LazyLock::new(dashmap::DashMap::new);
 /// Per login, when Rave first read each of the script's rules that save to
-/// Files (by [`crate::files::filter_save::save_key`]), Unix time; 0 for the
-/// rules there at the first read since Rave started.
+/// Files or notify a webhook (by [`crate::files::filter_save::seen_key`]),
+/// Unix time; 0 for the rules there at the first read since Rave started.
 static FIRST_SEEN: std::sync::LazyLock<dashmap::DashMap<String, std::collections::HashMap<String, i64>>> =
     std::sync::LazyLock::new(dashmap::DashMap::new);
 
 /// The rules of a login's server-side script that Rave matches new mail
-/// against for its own actions (*Save attachments to Files*, which Sieve
-/// cannot do): the enabled rules the editor can show (raw Sieve is not
+/// against for its own actions (*Save attachments to Files* and *Notify a
+/// webhook*, which Sieve cannot do): the enabled rules the editor can show (raw Sieve is not
 /// evaluated), in the script's order. Read over ManageSieve at most every
 /// [`SCRIPT_RULES_TTL`] and again after Rave saved the script. A rule's
 /// `updated_at` is when Rave first read it (empty for the rules there when
@@ -309,14 +309,14 @@ fn may_stop(raw: &str) -> bool {
     })
 }
 
-/// Give the rules that save to Files the time Rave first read them as their
-/// `updated_at` (see [`script_rules`]), and remember it.
+/// Give the rules that save to Files or notify a webhook the time Rave first
+/// read them as their `updated_at` (see [`script_rules`]), and remember it.
 fn stamp_first_seen(email: &str, mut rules: Vec<FilterRule>, now: i64) -> Vec<FilterRule> {
     // None: the first read since Rave started, when every rule counts as old.
     let before = FIRST_SEEN.get(email).map(|m| m.clone());
     let mut seen = std::collections::HashMap::new();
-    for r in rules.iter_mut().filter(|r| crate::files::filter_save::saves(r)) {
-        let key = crate::files::filter_save::save_key(r);
+    for r in rules.iter_mut().filter(|r| crate::files::filter_save::saves(r) || crate::webhooks::filtered::notifies(r)) {
+        let key = crate::files::filter_save::seen_key(r);
         let at = before.as_ref().map_or(0, |m| m.get(&key).copied().unwrap_or(now));
         if at > 0 {
             r.updated_at = chrono::DateTime::from_timestamp(at, 0).map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();

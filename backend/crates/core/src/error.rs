@@ -224,6 +224,9 @@ pub mod codes {
     pub const SIEVE_NOT_CONFIGURED: &str = "SIEVE_NOT_CONFIGURED";
     /// The rule cannot be saved as given; `detail` has why.
     pub const FILTER_INVALID: &str = "FILTER_INVALID";
+    /// A *Notify a webhook* action names no webhook of the user's that takes
+    /// mail from filter rules (`message.filtered`), or webhooks are off.
+    pub const FILTER_WEBHOOK_MISSING: &str = "FILTER_WEBHOOK_MISSING";
     /// Server-side Sieve mode: the rule at that place in the script is no
     /// longer the one the client listed (the script changed meanwhile).
     pub const FILTER_CHANGED: &str = "FILTER_CHANGED";
@@ -297,6 +300,8 @@ pub mod codes {
     pub const WEBHOOK_LIMIT: &str = "WEBHOOK_LIMIT";
     /// The webhook address is not allowed; `detail`: bad_url | refused | http_not_allowed.
     pub const WEBHOOK_URL_REFUSED: &str = "WEBHOOK_URL_REFUSED";
+    /// Filter rules notify the webhook, so it is not deleted; `detail`: their names.
+    pub const WEBHOOK_IN_USE: &str = "WEBHOOK_IN_USE";
     /// No Immich server is connected (Settings → Accounts).
     pub const IMMICH_NOT_CONNECTED: &str = "IMMICH_NOT_CONNECTED";
     /// The Immich address is not allowed; `detail`: bad_url | refused | http_not_allowed.

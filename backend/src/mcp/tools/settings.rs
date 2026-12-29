@@ -102,6 +102,8 @@ pub(super) fn action_text(a: &FilterAction, tags: &HashMap<String, String>) -> S
         "mark_starred" => "mark starred".to_string(),
         "delete" => "delete".to_string(),
         "save_files" => "save attachments to Files".to_string(),
+        // Sender, subject and date to one of the user's webhooks (`message.filtered`).
+        "notify_webhook" => format!("notify the webhook {value:?} (sender and subject)"),
         other if value.is_empty() => other.replace('_', " "),
         other => format!("{} {value:?}", other.replace('_', " ")),
     }
@@ -115,6 +117,12 @@ pub(super) async fn list_filters(ctx: &ToolCtx) -> Result<ToolOutput, ToolError>
     }
     let mut rules = outcome(crate::filters::current_rules(&s.config, &ctx.session, &s.db_pool_manager).await).await?;
     let tags: HashMap<String, String> = user_db(ctx, |c| db::tags::list_tags(c).map_err(String::from)).await?.into_iter().map(|t| (t.id, t.name)).collect();
+    // A rule's webhook by its name, as Settings shows it.
+    let hooks: HashMap<String, String> = user_db(ctx, |c| db::webhooks::list(c).map_err(String::from)).await?.into_iter().map(|h| (h.id, h.name)).collect();
+    let action = |a: &FilterAction| match a.action_value.as_deref().and_then(|v| hooks.get(v)) {
+        Some(name) if a.action_type == crate::webhooks::filtered::ACTION => format!("notify the webhook {name:?} (sender and subject)"),
+        _ => action_text(a, &tags),
+    };
     rules.sort_by_key(|r| r.priority);
     let rows: Vec<Value> = rules
         .iter()
@@ -125,7 +133,7 @@ pub(super) async fn list_filters(ctx: &ToolCtx) -> Result<ToolOutput, ToolError>
                 "enabled": r.enabled,
                 "match": if r.match_mode == "any" { "any" } else { "all" },
                 "conditions": r.conditions.iter().map(condition_text).collect::<Vec<_>>(),
-                "actions": r.actions.iter().map(|a| action_text(a, &tags)).collect::<Vec<_>>(),
+                "actions": r.actions.iter().map(action).collect::<Vec<_>>(),
                 "stop_after": r.stop_processing,
                 "agent": r.agent,
             });

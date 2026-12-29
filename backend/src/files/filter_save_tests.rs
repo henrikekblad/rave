@@ -491,3 +491,77 @@ async fn the_script_inbox_path_needs_a_script() {
     fx.saver.script_inbox_arrivals(fx.mb(), &[m]).await;
     assert!(fx.files().await.is_empty());
 }
+
+/// *Notify a webhook* is matched here too (`webhooks::filtered`): mail the
+/// server's Sieve filed into another folder, without attachments and with
+/// Files off, notifies the rule's hook once; Sent does not.
+#[tokio::test]
+async fn folder_arrivals_notify_the_rules_webhook() {
+    use crate::webhooks::filtered::test_support;
+    let (user, hook) = test_support::user_with_hook("message.filtered").await;
+    let mut fx = fixture(None);
+    let mut config = (*fx.saver.config).clone();
+    config.files_enabled = false;
+    fx.saver.config = Arc::new(config);
+    fx.saver.pools = test_support::pool();
+    let hook_id = hook.clone();
+    db::pool::with_user_db(&fx.saver.pools, &user, move |c| {
+        for folder in ["Alerts", "Sent"] {
+            db::folders::upsert_folder(
+                c,
+                db::folders::UpsertFolderParams { name: folder, delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 1, unread_count: 1, uid_validity: 3, highest_modseq: 0 },
+            )?;
+            db::messages::upsert_message(
+                c,
+                folder,
+                8,
+                db::messages::UpsertMessageParams {
+                    message_id: Some("<alarm-8@example.com>"),
+                    in_reply_to: None,
+                    references_header: None,
+                    subject: "Alarm: front door",
+                    from_address: "alarm@example.com",
+                    from_name: "Alarm Company",
+                    to_json: "[]",
+                    cc_json: "[]",
+                    date: "",
+                    date_epoch: 1,
+                    flags_csv: "",
+                    size: 900,
+                    has_attachments: false,
+                    snippet: "",
+                    reaction: None,
+                },
+            )?;
+        }
+        db::filters::create_filter(
+            c,
+            &CreateFilterRule {
+                name: "Alarm".into(),
+                enabled: true,
+                priority: 0,
+                conditions: vec![FilterCondition { field: "from".into(), op: "contains".into(), value: "alarm@".into() }],
+                match_mode: "all".into(),
+                actions: vec![
+                    FilterAction { action_type: crate::webhooks::filtered::ACTION.into(), action_value: Some(hook_id) },
+                    FilterAction { action_type: "move".into(), action_value: Some("Alerts".into()) },
+                ],
+                stop_processing: false,
+            },
+        )
+        .map(|_| ())
+    })
+    .await
+    .unwrap();
+    let now = chrono::Utc::now().timestamp() + 5;
+    let arrived = [ImapMessageHeader { has_attachments: false, ..header(8, "alarm@example.com", now) }];
+    let mb = Mailbox { imap: &fx.imap, creds: &fx.creds, user: &user };
+    fx.saver.folder_arrivals(mb, "Sent", &arrived, &HashSet::new()).await;
+    assert!(test_support::queued(&user).await.is_empty(), "Sent");
+    fx.saver.folder_arrivals(mb, "Alerts", &arrived, &HashSet::new()).await;
+    fx.saver.folder_arrivals(mb, "Alerts", &arrived, &HashSet::new()).await;
+    let q = test_support::queued(&user).await;
+    assert_eq!(q.len(), 1, "once: {q:?}");
+    assert_eq!((q[0]["folder"].as_str(), q[0]["uid"].as_u64(), q[0]["hook"].as_str()), (Some("Alerts"), Some(8), Some(hook.as_str())));
+    assert_eq!(q[0]["rule"]["name"], "Alarm");
+}

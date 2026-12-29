@@ -23,6 +23,8 @@
 //! - Not in DEMO_MODE, nor with `WEBHOOKS_ENABLED=false`.
 //! - Task events ([`tasks`]): the task store notes changes
 //!   (`crate::tasks::hooks`); they go out in batches, with a cap per minute.
+//! - `message.filtered` ([`filtered`]): a filter rule's *Notify a webhook*
+//!   action sends the mail it matches to the one hook it names.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -42,6 +44,8 @@ use crate::secret_box::SecretBox;
 
 pub const EVENT_MAIL: &str = "message.received";
 pub const EVENT_CHAT: &str = "chat.message.received";
+/// Mail a filter rule sends to this hook ([`filtered`]).
+pub const EVENT_FILTERED: &str = "message.filtered";
 pub const EVENT_TEST: &str = "webhook.test";
 pub const EVENT_TASK_CREATED: &str = "task.created";
 pub const EVENT_TASK_UPDATED: &str = "task.updated";
@@ -52,7 +56,7 @@ pub const EVENT_TASK_MANY: &str = "task.many_changed";
 /// The task events a user can pick.
 pub const TASK_EVENTS: &[&str] = &[EVENT_TASK_CREATED, EVENT_TASK_UPDATED, EVENT_TASK_COMPLETED, EVENT_TASK_DELETED];
 /// The events a user can pick.
-pub const EVENTS: &[&str] = &[EVENT_MAIL, EVENT_CHAT, EVENT_TASK_CREATED, EVENT_TASK_UPDATED, EVENT_TASK_COMPLETED, EVENT_TASK_DELETED];
+pub const EVENTS: &[&str] = &[EVENT_MAIL, EVENT_FILTERED, EVENT_CHAT, EVENT_TASK_CREATED, EVENT_TASK_UPDATED, EVENT_TASK_COMPLETED, EVENT_TASK_DELETED];
 
 pub const MAX_PER_USER: i64 = 5;
 pub const MAX_NAME_CHARS: usize = 64;
@@ -93,7 +97,7 @@ pub use rave_push::reasons;
 /// The scope an event needs (`auth::app_tokens`).
 pub fn scope_of(event: &str) -> Option<&'static str> {
     match event {
-        EVENT_MAIL => Some(crate::auth::app_tokens::SCOPE_MAIL_READ),
+        EVENT_MAIL | EVENT_FILTERED => Some(crate::auth::app_tokens::SCOPE_MAIL_READ),
         // chat.read (`app_tokens::SCOPE_CHAT_READ` exists with the matrix feature only).
         EVENT_CHAT => Some("chat.read"),
         e if TASK_EVENTS.contains(&e) => Some(crate::auth::app_tokens::SCOPE_TASKS_READ),
@@ -652,6 +656,8 @@ impl WithoutUrlRef for reqwest::Error {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Wants {
     mail: bool,
+    /// Takes `message.filtered` (filter rules may send to it).
+    filtered: bool,
     chat: bool,
 }
 
@@ -705,6 +711,10 @@ pub async fn init(
     Ok(())
 }
 
+/// The data directory of [`install_for_tests`]' service.
+#[cfg(test)]
+static TEST_DIR: OnceLock<String> = OnceLock::new();
+
 /// The service for the router tests (`routes::tests::webhooks`): its own
 /// data directory, private hosts on 127.0.0.1 allowed, no dispatcher.
 #[cfg(test)]
@@ -713,6 +723,7 @@ pub fn install_for_tests() -> &'static Arc<Webhooks> {
     GLOBAL.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap().keep();
         let dir = dir.to_str().unwrap().to_string();
+        let _ = TEST_DIR.set(dir.clone());
         let pool = Arc::new(db::pool::DbPoolManager::new(dir.clone(), 2, Duration::from_secs(600), 10));
         let server_db = Arc::new(db::server::ServerDb::open(&dir).unwrap());
         let policy = PrivateHosts::parse_for("127.0.0.1/32", "WEBHOOK_ALLOWED_PRIVATE_HOSTS").unwrap();
@@ -821,7 +832,11 @@ impl Webhooks {
             return *w;
         }
         let w = db::pool::with_user_db(&self.pool, user, |c| {
-            Ok::<_, crate::db::DbError>(Wants { mail: db::webhooks::has_enabled_for(c, EVENT_MAIL), chat: db::webhooks::has_enabled_for(c, EVENT_CHAT) })
+            Ok::<_, crate::db::DbError>(Wants {
+                mail: db::webhooks::has_enabled_for(c, EVENT_MAIL),
+                filtered: db::webhooks::has_enabled_for(c, EVENT_FILTERED),
+                chat: db::webhooks::has_enabled_for(c, EVENT_CHAT),
+            })
         })
         .await
         .unwrap_or_default();
@@ -829,10 +844,17 @@ impl Webhooks {
         w
     }
 
-    /// Whether the user has an enabled hook for new mail (keeps their login
-    /// watched, `realtime::background`).
+    /// Whether the user has an enabled hook for new mail.
     pub async fn wants_mail(&self, user: &str) -> bool {
         self.wants(user).await.mail
+    }
+
+    /// Whether new mail must be seen without a browser open for one of the
+    /// user's hooks: one for new mail, or one filter rules send to (keeps
+    /// their login watched, `realtime::background`).
+    pub async fn watches_mail(&self, user: &str) -> bool {
+        let w = self.wants(user).await;
+        w.mail || w.filtered
     }
 
     #[cfg_attr(not(feature = "matrix"), allow(dead_code))]
@@ -1230,6 +1252,7 @@ impl Webhooks {
     }
 }
 
+pub mod filtered;
 pub mod folders;
 pub mod tasks;
 pub use folders::note_left;

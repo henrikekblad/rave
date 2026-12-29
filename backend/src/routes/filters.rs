@@ -380,6 +380,7 @@ pub async fn apply_filters_handler(
                             }
                         }
                     }
+                    // notify_webhook: new mail only; a run over the inbox is no news.
                     _ => {}
                 }
             }

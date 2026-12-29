@@ -515,14 +515,14 @@ fn filter_plan(conn: &rusqlite::Connection, folders: &[db::folders::CachedFolder
                 }
                 plan.to = Some(to);
             }
-            // Forwarding and saving to Files are for new mail (a job over
-            // old mail sends nothing on and saves nothing).
-            "move" | "delete" | "forward" | crate::files::filter_save::ACTION => {}
+            // Forwarding, saving to Files and notifying a webhook are for
+            // new mail (a job over old mail sends nothing on and saves nothing).
+            "move" | "delete" | "forward" | crate::files::filter_save::ACTION | crate::webhooks::filtered::ACTION => {}
             other => return Err(AppError::BadRequest(format!("Invalid action_type: {other}"))),
         }
     }
     if plan.flags.is_empty() && plan.tags.is_empty() && plan.to.is_none() {
-        return Err(AppError::BadRequest("The filter does nothing to mail already there (forwarding and saving to Files are for new mail only)".into()));
+        return Err(AppError::BadRequest("The filter does nothing to mail already there (forwarding, saving to Files and notifying a webhook are for new mail only)".into()));
     }
     Ok(plan)
 }

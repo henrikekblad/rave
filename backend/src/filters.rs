@@ -183,6 +183,35 @@ fn checked_save_files(actions: Vec<FilterAction>) -> Result<Vec<FilterAction>, A
         .collect()
 }
 
+/// *Notify a webhook*: each names one of the user's webhooks that takes mail
+/// from filter rules (`message.filtered`, ticked in the hook's settings, which
+/// asks for the password). A hook turned off still counts (the rule waits for
+/// it); one deleted or unticked later is skipped when the rule runs
+/// (`webhooks::filtered`).
+async fn check_webhook_actions(db_pool_manager: &db::pool::DbPoolManager, user_hash: &str, actions: &[FilterAction]) -> Result<(), AppError> {
+    let ids: Vec<String> = actions
+        .iter()
+        .filter(|a| a.action_type == crate::webhooks::filtered::ACTION)
+        .map(|a| a.action_value.as_deref().unwrap_or("").trim().to_string())
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let missing = || {
+        AppError::BadRequest("Choose a webhook that takes mail from filter rules (Settings → Apps & access → Webhooks)".into())
+            .with_code(crate::error::codes::FILTER_WEBHOOK_MISSING)
+    };
+    if crate::webhooks::global().is_none() {
+        return Err(missing());
+    }
+    let hooks = db::pool::with_user_db(db_pool_manager, user_hash, db::webhooks::list).await.map_err(AppError::from)?;
+    if ids.iter().all(|id| hooks.iter().any(|h| h.id == *id && h.has_event(crate::webhooks::EVENT_FILTERED))) {
+        Ok(())
+    } else {
+        Err(missing())
+    }
+}
+
 /// The editor's tag ids in "tag" actions as the keywords a Sieve script sets,
 /// and Delete as filing into the trash folder: mail a filter deletes goes to
 /// the Trash, as with Rave's own filters and "Also apply", not discarded for
@@ -310,6 +339,7 @@ pub(crate) async fn create_filter(
         agent_actions_allowed(raw.is_some(), &body.actions)?;
     }
     refuse_forward_in_demo(config, Some(&body.actions))?;
+    check_webhook_actions(db_pool_manager, &session.user_hash, &body.actions).await?;
     if config.demo.mode && raw.is_some() {
         return Err(demo_refused("Not available in the demo"));
     }
@@ -382,6 +412,7 @@ pub(crate) async fn update_filter(
         }
     }
     refuse_forward_in_demo(config, body.actions.as_deref())?;
+    check_webhook_actions(db_pool_manager, &session.user_hash, body.actions.as_deref().unwrap_or_default()).await?;
     if config.demo.mode && raw.is_some() {
         return Err(demo_refused("Not available in the demo"));
     }

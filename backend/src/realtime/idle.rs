@@ -738,6 +738,9 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
                     saver.run_rule(crate::files::filter_save::Mailbox { imap: imap_client.as_ref(), creds, user: user_hash }, "INBOX", msg.uid, &rule).await;
                 }
                 if sieve_active && crate::sieve::is_sieve_capable(&rule) && !appended.contains(&msg.uid) {
+                    // The server ran it and left the mail in the inbox (what it
+                    // filed elsewhere is notified from there, files::filter_save).
+                    crate::webhooks::filtered::run_rule(user_hash, &creds.email, &rule, msg, "INBOX", Some(msg.uid)).await;
                     // The server ran it; its stop holds for the rules after it here too.
                     if rule.stop_processing {
                         break;
@@ -776,37 +779,36 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
                         }
                         "move" => {
                             if let Some(ref target) = action.action_value {
-                                if let Err(e) = imap_client
-                                    .move_message(creds, "INBOX", msg.uid, target)
-                                    .await
-                                {
-                                    tracing::warn!(error = %e, uid = msg.uid, target = %target, "filter move failed");
-                                } else {
+                                match imap_client.move_message(creds, "INBOX", msg.uid, target).await {
+                                    Err(e) => tracing::warn!(error = %e, uid = msg.uid, target = %target, "filter move failed"),
+                                    Ok(new_uid) => {
+                                        let uid = msg.uid;
+                                        let _ = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
+                                            db::messages::delete_message(conn, "INBOX", uid)
+                                        })
+                                        .await;
+                                        removed_uids.insert(msg.uid);
+                                        // Where it went, for the rule's webhook.
+                                        crate::webhooks::filtered::run_rule(user_hash, &creds.email, &rule, msg, target, new_uid).await;
+                                        // Message is no longer in INBOX; skip remaining actions.
+                                        continue 'msg;
+                                    }
+                                }
+                            }
+                        }
+                        "delete" => {
+                            match imap_client.move_message(creds, "INBOX", msg.uid, &trash).await {
+                                Err(e) => tracing::warn!(error = %e, uid = msg.uid, "filter delete failed"),
+                                Ok(new_uid) => {
                                     let uid = msg.uid;
                                     let _ = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
                                         db::messages::delete_message(conn, "INBOX", uid)
                                     })
                                     .await;
                                     removed_uids.insert(msg.uid);
-                                    // Message is no longer in INBOX; skip remaining actions.
+                                    crate::webhooks::filtered::run_rule(user_hash, &creds.email, &rule, msg, &trash, new_uid).await;
                                     continue 'msg;
                                 }
-                            }
-                        }
-                        "delete" => {
-                            if let Err(e) = imap_client
-                                .move_message(creds, "INBOX", msg.uid, &trash)
-                                .await
-                            {
-                                tracing::warn!(error = %e, uid = msg.uid, "filter delete failed");
-                            } else {
-                                let uid = msg.uid;
-                                let _ = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| {
-                                    db::messages::delete_message(conn, "INBOX", uid)
-                                })
-                                .await;
-                                removed_uids.insert(msg.uid);
-                                continue 'msg;
                             }
                         }
                         "tag" => {
@@ -847,9 +849,12 @@ pub(crate) async fn process_new_messages(ctx: MessageProcessingCtx<'_>, max_uid_
                                 }
                             }
                         }
+                        // save_files ran above; notify_webhook below, once the
+                        // other actions are done.
                         _ => {}
                     }
                 }
+                crate::webhooks::filtered::run_rule(user_hash, &creds.email, &rule, msg, "INBOX", Some(msg.uid)).await;
                 if rule.stop_processing {
                     break;
                 }
@@ -1094,6 +1099,63 @@ mod tests {
         assert_eq!(process_new_messages(ctx, 0, None).await, Some(1));
         let left = db::pool::with_user_db(&dbm, "u1", |c| db::messages::get_single_message(c, "INBOX", 1)).await.unwrap();
         assert!(left.is_none(), "moved by the body rule");
+    }
+
+    /// *Notify a webhook*: matching new mail is queued for the rule's hook
+    /// with its sender and subject (never the text), after a move with the
+    /// folder it went to; mail the rule does not match is not.
+    #[tokio::test]
+    async fn a_rule_notifies_its_webhook_of_matching_mail_only() {
+        let (user, hook) = crate::webhooks::filtered::test_support::user_with_hook("message.filtered").await;
+        let dbm = crate::webhooks::filtered::test_support::pool();
+        let hook_id = hook.clone();
+        db::pool::with_user_db(&dbm, &user, move |c| {
+            db::folders::upsert_folder(c, db::folders::UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 3, unread_count: 3, uid_validity: 7, highest_modseq: 0 })?;
+            for (uid, from, subject) in [(1, "alarm@example.com", "Alarm: front door"), (2, "bob@example.com", "Lunch?"), (3, "alarm@example.com", "Alarm: garage")] {
+                let mid = format!("<m{uid}@example.com>");
+                db::messages::upsert_message(c, "INBOX", uid, db::messages::UpsertMessageParams { message_id: Some(&mid), in_reply_to: None, references_header: None, subject, from_address: from, from_name: "Sender", to_json: "[]", cc_json: "[]", date: "", date_epoch: 1_800_000_000, flags_csv: "", size: 100, has_attachments: false, snippet: "the secret text", reaction: None })?;
+            }
+            let notify = db::filters::FilterAction { action_type: "notify_webhook".into(), action_value: Some(hook_id.clone()) };
+            db::filters::create_filter(c, &db::filters::CreateFilterRule {
+                name: "Front door".into(), enabled: true, priority: 0,
+                conditions: vec![db::filters::FilterCondition { field: "subject".into(), op: "contains".into(), value: "front door".into() }],
+                match_mode: "all".into(),
+                actions: vec![notify.clone(), db::filters::FilterAction { action_type: "mark_read".into(), action_value: None }],
+                stop_processing: false,
+            })?;
+            db::filters::create_filter(c, &db::filters::CreateFilterRule {
+                name: "Garage".into(), enabled: true, priority: 1,
+                conditions: vec![db::filters::FilterCondition { field: "subject".into(), op: "contains".into(), value: "garage".into() }],
+                match_mode: "all".into(),
+                actions: vec![notify, db::filters::FilterAction { action_type: "move".into(), action_value: Some("Alerts".into()) }],
+                stop_processing: false,
+            })
+            .map(|_| ())
+        })
+        .await
+        .unwrap();
+        let imap: Arc<dyn ImapClient> = Arc::new(crate::imap::client::mock::MockImapClient::new());
+        let config = crate::config::AppConfig::test_defaults();
+        let transport = MailTransport::from_config(&config);
+        let smtp: Arc<dyn SmtpClient> = Arc::new(crate::smtp::client::mock::MockSmtpClient::new());
+        let bus = EventBus::new();
+        let creds = ImapCredentials { host: "h".into(), port: 993, tls: true, email: "notify-rule@here.example".into(), password: "pw".into() };
+        let ctx = MessageProcessingCtx { user_hash: &user, config: &config, creds: &creds, smtp_client: &smtp, imap_client: &imap, transport: &transport, event_bus: &bus, db_pool_manager: &dbm };
+        process_new_messages(ctx, 0, None).await;
+
+        let q = crate::webhooks::filtered::test_support::queued(&user).await;
+        assert_eq!(q.len(), 2, "{q:?}");
+        assert_eq!(q[0]["rule"]["name"], "Front door");
+        assert_eq!((q[0]["folder"].as_str(), q[0]["uid"].as_u64(), q[0]["uid_validity"].as_u64()), (Some("INBOX"), Some(1), Some(7)));
+        assert_eq!((q[0]["from_address"].as_str(), q[0]["from_name"].as_str(), q[0]["subject"].as_str()), (Some("alarm@example.com"), Some("Sender"), Some("Alarm: front door")));
+        assert_eq!(q[0]["login"], "notify-rule@here.example");
+        assert_eq!(q[0]["hook"], hook.as_str());
+        // Moved by its rule: where it went (the mock server gives no new UID).
+        assert_eq!((q[1]["rule"]["name"].as_str(), q[1]["folder"].as_str()), (Some("Garage"), Some("Alerts")));
+        assert!(q[1]["uid"].is_null());
+        for v in &q {
+            assert!(!v.to_string().contains("secret text"), "never the text");
+        }
     }
 
     /// "Marked as spam" (Rave's own filters) reads the scanner's header on

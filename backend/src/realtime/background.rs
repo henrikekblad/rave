@@ -482,9 +482,9 @@ impl BackgroundWatch {
         if push {
             return true;
         }
-        // A webhook for new mail needs the mailbox watched.
+        // A webhook for new mail (or one filter rules send to) needs the mailbox watched.
         if let Some(hooks) = crate::webhooks::global()
-            && hooks.wants_mail(user_hash).await
+            && hooks.watches_mail(user_hash).await
         {
             return true;
         }
@@ -541,7 +541,7 @@ impl BackgroundWatch {
         };
         // A webhook for new mail keeps the login, as connected accounts do.
         let hooked = match crate::webhooks::global() {
-            Some(h) => h.wants_mail(user_hash).await,
+            Some(h) => h.watches_mail(user_hash).await,
             None => false,
         };
         if expired && !scheduled && !hooked && !crate::fetch::user_fetches(&self.db_pool_manager, user_hash).await {

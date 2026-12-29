@@ -13,7 +13,8 @@
 //! - `POST /api/webhooks/{id}/test`: send `webhook.test` now.
 //! - `GET /api/webhooks/{id}/deliveries`: the delivery log and recent events.
 //! - `POST /api/webhooks/{id}/deliveries/{event_id}/redeliver`: queue one again.
-//! - `DELETE /api/webhooks/{id}`: delete it with its queue and log.
+//! - `DELETE /api/webhooks/{id}`: delete it with its queue and log; refused
+//!   (`WEBHOOK_IN_USE`, the rules' names) while filter rules notify it.
 //!
 //! Every change goes into the agents' activity log (`db::mcp_audit`, tool
 //! `webhook_changed`), next to token changes.
@@ -528,12 +529,27 @@ pub async fn redeliver(
 
 pub async fn remove(
     Extension(session): Extension<SessionState>,
+    Extension(config): Extension<Arc<crate::config::AppConfig>>,
     Extension(pool): Extension<Arc<db::pool::DbPoolManager>>,
     Path(id): Path<String>,
 ) -> Result<Response, AppError> {
     let svc = service()?;
     let user = session.user_hash.clone();
     let h = load(&pool, &user, &id).await?;
+    // Filter rules that notify it would stop without a word: they are named
+    // instead, to be changed first.
+    let rules = crate::filters::current_rules(&config, &session, &pool).await?;
+    let using: Vec<String> = rules.iter().filter(|r| hooks::filtered::hooks_of(r).contains(&id)).map(|r| r.name.clone()).collect();
+    if !using.is_empty() {
+        let names = using.join(", ");
+        return Err(AppError::Status {
+            status: StatusCode::CONFLICT,
+            code: "CONFLICT",
+            message: format!("Filter rules send mail to this webhook ({names}). Change them first"),
+        }
+        .with_code(codes::WEBHOOK_IN_USE)
+        .with_detail(names));
+    }
     let hid = id.clone();
     db::pool::with_user_db(&pool, &user, move |c| db::webhooks::delete(c, &hid)).await.map_err(|e| db_error(e.to_string()))?;
     svc.changed(&user);
