@@ -10,7 +10,7 @@ it under Settings → Automations & scenes → Blueprints.
 | [Mail a filter rule sends](automation/rave/mail_rule.yaml) | Runs your actions when a Rave filter rule with *Notify a webhook* matches new mail, optionally only for one rule or when the sender or subject contains a word | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fhenrikekblad%2Frave%2Fdevelop%2Fdeploy%2Fhomeassistant%2Fblueprints%2Fautomation%2Frave%2Fmail_rule.yaml) |
 | [Invoice mail to a to-do](automation/rave/invoice_todo.yaml) | Puts invoice mail a filter rule sends on a to-do list, due a number of days later | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fhenrikekblad%2Frave%2Fdevelop%2Fdeploy%2Fhomeassistant%2Fblueprints%2Fautomation%2Frave%2Finvoice_todo.yaml) |
 | [Away mode during trips](automation/rave/trip_away.yaml) | Runs actions when a trip in a calendar starts, and again a while before it ends | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fhenrikekblad%2Frave%2Fdevelop%2Fdeploy%2Fhomeassistant%2Fblueprints%2Fautomation%2Frave%2Ftrip_away.yaml) |
-| [Tell the family chat](automation/rave/family_chat.yaml) | Posts a message, optionally with a camera snapshot, in a Matrix room when something changes | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fhenrikekblad%2Frave%2Fdevelop%2Fdeploy%2Fhomeassistant%2Fblueprints%2Fautomation%2Frave%2Ffamily_chat.yaml) |
+| [Tell the family chat](automation/rave/family_chat.yaml) | Posts a message as you in a chat in Rave (a WhatsApp, Signal or Telegram group too) when something changes | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fhenrikekblad%2Frave%2Fdevelop%2Fdeploy%2Fhomeassistant%2Fblueprints%2Fautomation%2Frave%2Ffamily_chat.yaml) |
 
 ## Mail a filter rule sends, Invoice mail to a to-do
 
@@ -53,14 +53,50 @@ event added less than 15 minutes before it starts may start without the actions.
 
 ## Tell the family chat
 
-Uses Home Assistant's [Matrix integration](https://www.home-assistant.io/integrations/matrix/)
-with a bot account on a homeserver Home Assistant can reach (matrix.org or your own). With your own
-Matrix account connected in Rave (Settings → Chat), the room shows in Rave's chat like any other.
-Rave's internal chat server cannot be reached from Home Assistant, so the bot cannot post in rooms
-bridged by Rave (WhatsApp, Signal, Telegram).
+Posts through Rave's `POST /api/mcp/chat/send` ([AI agents](../../../docs/mcp.md#post-to-a-chat-room-from-an-automation)):
+the message goes out from your own chat account in Rave, so a WhatsApp, Signal or Telegram group
+bridged into Rave gets it from you, as if you had typed it. Home Assistant only needs to reach
+Rave. Set it up once:
 
-The room is its id (`!abc123:matrix.example.com`) or an address (`#family:matrix.example.com`)
-listed under the integration's `rooms`; the bot must have joined it. For a camera snapshot, the
-folder must be in `allowlist_external_dirs`; the default `/media/rave` is (`/media` is allowed
-out of the box). Don't use `/config/www`, which Home Assistant serves to anyone without signing in.
-Each automation keeps one picture there and replaces it every time.
+1. In Rave, **Settings → Apps & access → Give access → An AI agent**: untick everything and tick
+   only **Send chat messages**. Rave asks for your password again. Copy the token.
+2. In `secrets.yaml`:
+
+   ```yaml
+   rave_chat_token: "Bearer rave_…"
+   ```
+
+3. In `configuration.yaml`, then restart Home Assistant (the blueprint calls
+   `rest_command.rave_chat_send`, so keep that name):
+
+   ```yaml
+   rest_command:
+     rave_chat_send:
+       url: "https://mail.example.com/api/mcp/chat/send"
+       method: post
+       headers:
+         authorization: !secret rave_chat_token
+       content_type: "application/json"
+       payload: '{"room": {{ room | to_json }}, "text": {{ text | to_json }}}'
+   ```
+
+The chat is its id: open the chat in Rave, and the address ends in `#/chat/` and the id
+(`!abc123%3Achat.example.com`). Paste the part after `#/chat/` as it is, or with `:` for `%3A`.
+The message is Markdown, at most 4000 characters; Rave allows a token 10 chat messages a minute
+and 100 a day, and lists each in the token's activity under Settings → Apps & access.
+
+The message is text only. A REST command's body is made from a template, and a template cannot
+read a file, so a camera snapshot cannot go with it. If you pick a camera, its snapshot is saved
+in Home Assistant to look at under Media. The folder must be in `allowlist_external_dirs`; the
+default `/media/rave` is (`/media` is allowed out of the box). Don't use `/config/www`, which
+Home Assistant serves to anyone without signing in. Each automation keeps one picture there and
+replaces it every time.
+
+The same REST command works in any automation or script:
+
+```yaml
+action: rest_command.rave_chat_send
+data:
+  room: "!abc123:chat.example.com"
+  text: "The washing machine is done"
+```

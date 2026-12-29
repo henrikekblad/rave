@@ -1,13 +1,29 @@
 blueprint:
   name: Rave – tell the family chat
-  description: >-
-    Posts a message in a Matrix room when something happens, through Home
-    Assistant's Matrix integration and a bot account on a homeserver Home
-    Assistant can reach (matrix.org or your own). With your own Matrix account
-    connected in Rave (Settings → Chat), the room shows in Rave's chat. Rave's
-    internal chat server, and so the rooms of its WhatsApp, Signal or Telegram
-    bridges, is not reachable from Home Assistant. Optionally with a camera
-    snapshot, saved in a folder listed in `allowlist_external_dirs`.
+  description: |-
+    Posts a message as you in a chat in Rave when something happens: a WhatsApp, Signal or
+    Telegram group bridged into Rave, or any other chat you are in there, gets it from your own
+    account. It goes through Rave's `POST /api/mcp/chat/send` with an agent token that may only
+    send chat messages, so Home Assistant needs to reach Rave, not its chat server.
+
+    Set up once (see the blueprints README): in Rave, Settings → Apps & access → Give access →
+    An AI agent, with only **Send chat messages** ticked; put the token in `secrets.yaml` as
+    `rave_chat_token: "Bearer rave_…"`, and add to `configuration.yaml`:
+
+    ```yaml
+    rest_command:
+      rave_chat_send:
+        url: "https://mail.example.com/api/mcp/chat/send"
+        method: post
+        headers:
+          authorization: !secret rave_chat_token
+        content_type: "application/json"
+        payload: '{"room": {{ room | to_json }}, "text": {{ text | to_json }}}'
+    ```
+
+    The message is text only: a REST command's body is made from a template, and a template
+    cannot read a picture. A camera snapshot, if you pick a camera, is saved in Home Assistant's
+    Media to look at there.
   domain: automation
   source_url: https://github.com/henrikekblad/rave/blob/develop/deploy/homeassistant/blueprints/automation/rave/family_chat.yaml
   input:
@@ -31,18 +47,22 @@ blueprint:
           max: 240
           unit_of_measurement: min
     room:
-      name: Chat room
-      description: The room's id, e.g. "!abc123:matrix.example.com", or an address such as "#family:matrix.example.com" that is listed under the Matrix integration's `rooms`. The bot must have joined it.
+      name: Chat
+      description: >-
+        The chat's id in Rave. Open the chat in Rave: the address ends in
+        #/chat/ and the id, e.g. "!abc123%3Achat.example.com"; paste the part
+        after #/chat/ as it is, or with ":" for "%3A".
       selector:
         text: {}
     message:
       name: Message
-      description: Templates work, e.g. "{{ state_attr(trigger.entity_id, 'friendly_name') }} is {{ trigger.to_state.state }}".
+      description: Markdown, at most 4000 characters. Templates work, e.g. "{{ state_attr(trigger.entity_id, 'friendly_name') }} is {{ trigger.to_state.state }}".
       selector:
         text:
           multiline: true
     camera:
       name: Camera snapshot (optional)
+      description: Saved in Home Assistant when the message is sent, to look at under Media. It is not sent to the chat.
       default: ""
       selector:
         entity:
@@ -91,15 +111,10 @@ actions:
           entity_id: "{{ camera }}"
         data:
           filename: "{{ file }}"
-      - action: matrix.send_message
-        data:
-          target: !input room
-          message: !input message
-          data:
-            images:
-              - "{{ file }}"
-    else:
-      - action: matrix.send_message
-        data:
-          target: !input room
-          message: !input message
+        # The snapshot is not part of the message: a camera that is off or
+        # unreachable must not keep the family from hearing about it.
+        continue_on_error: true
+  - action: rest_command.rave_chat_send
+    data:
+      room: !input room
+      text: !input message
