@@ -1,0 +1,74 @@
+blueprint:
+  name: Rave – away mode during trips
+  description: >-
+    Uses a Rave calendar (through Home Assistant's CalDAV integration) to run
+    actions when a trip starts and again before it ends: lower the heating,
+    arm the alarm, then warm the house up before you are back. A trip is an
+    event whose title contains one of the words you give (bookings Rave found
+    in your mail and added to the calendar have the airline, hotel or train
+    in their title).
+  domain: automation
+  source_url: https://github.com/henrikekblad/rave/blob/develop/deploy/homeassistant/blueprints/automation/rave/trip_away.yaml
+  input:
+    calendar:
+      name: Calendar
+      selector:
+        entity:
+          domain: calendar
+    words:
+      name: Title contains any of
+      description: Comma-separated, any case.
+      default: "flight, hotel, train, trip, resa, flyg"
+      selector:
+        text: {}
+    before_return:
+      name: Run the "coming home" actions this long before the trip ends
+      description: A negative time, hours:minutes:seconds (the calendar trigger's offset).
+      default: "-12:00:00"
+      selector:
+        text: {}
+    away_actions:
+      name: When the trip starts
+      default: []
+      selector:
+        action: {}
+    home_actions:
+      name: Before the trip ends
+      default: []
+      selector:
+        action: {}
+
+mode: queued
+max: 10
+
+triggers:
+  - trigger: calendar
+    event: start
+    entity_id: !input calendar
+    id: start
+  - trigger: calendar
+    event: end
+    entity_id: !input calendar
+    offset: !input before_return
+    id: end
+
+variables:
+  words: !input words
+  title: "{{ trigger.calendar_event.summary | default('') | lower }}"
+  is_trip: >-
+    {{ words.split(',') | map('trim') | map('lower') | reject('eq', '') | select('in', title) | list | count > 0 }}
+
+conditions:
+  - condition: template
+    value_template: "{{ is_trip }}"
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: start
+        sequence: !input away_actions
+      - conditions:
+          - condition: trigger
+            id: end
+        sequence: !input home_actions

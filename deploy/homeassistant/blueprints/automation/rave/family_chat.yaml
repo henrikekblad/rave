@@ -1,0 +1,94 @@
+blueprint:
+  name: Rave – tell the family chat
+  description: >-
+    Posts a message in a Rave chat room when something happens, through Home
+    Assistant's Matrix integration and a bot account on Rave's chat server. A
+    room bridged to WhatsApp, Signal or Telegram gets it there too. Optionally
+    with a camera snapshot (the folder must be in `allowlist_external_dirs`).
+  domain: automation
+  source_url: https://github.com/henrikekblad/rave/blob/develop/deploy/homeassistant/blueprints/automation/rave/family_chat.yaml
+  input:
+    trigger_entity:
+      name: When this changes
+      description: The entity to watch (a door, the washing machine, a doorbell).
+      selector:
+        entity: {}
+    to_state:
+      name: To this state
+      description: Leave empty for any change.
+      default: ""
+      selector:
+        text: {}
+    for_minutes:
+      name: For at least (minutes)
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 240
+          unit_of_measurement: min
+    room:
+      name: Chat room
+      description: The room's id or address, e.g. "!abc123:chat.example.com" or "#family:chat.example.com". The bot must have joined it.
+      selector:
+        text: {}
+    message:
+      name: Message
+      description: Templates work, e.g. "{{ state_attr(trigger.entity_id, 'friendly_name') }} is {{ trigger.to_state.state }}".
+      selector:
+        text:
+          multiline: true
+    camera:
+      name: Camera snapshot (optional)
+      default: []
+      selector:
+        entity:
+          domain: camera
+          multiple: true
+    snapshot_dir:
+      name: Folder for snapshots
+      default: /config/www/rave
+      selector:
+        text: {}
+
+mode: queued
+max: 5
+
+triggers:
+  - trigger: state
+    entity_id: !input trigger_entity
+    for:
+      minutes: !input for_minutes
+
+variables:
+  to_state: !input to_state
+  cameras: !input camera
+  snapshot_dir: !input snapshot_dir
+  file: "{{ snapshot_dir }}/rave-{{ now().timestamp() | int }}.jpg"
+
+conditions:
+  - condition: template
+    value_template: "{{ to_state == '' or trigger.to_state.state == to_state }}"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ cameras | count > 0 }}"
+    then:
+      - action: camera.snapshot
+        target:
+          entity_id: "{{ cameras[0] }}"
+        data:
+          filename: "{{ file }}"
+      - action: matrix.send_message
+        data:
+          target: !input room
+          message: !input message
+          data:
+            images:
+              - "{{ file }}"
+    else:
+      - action: matrix.send_message
+        data:
+          target: !input room
+          message: !input message
