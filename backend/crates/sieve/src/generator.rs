@@ -6,9 +6,10 @@ use crate::rules::{FilterRule, FilterCondition, FilterAction};
 /// must stay in the IDLE path (a rule that left one out would be broader in
 /// Sieve, or missing from it while IDLE skipped it).
 ///
-/// *Save attachments to Files* is left out of the question: Sieve cannot do
-/// it, so Rave always does (`crate::files::filter_save`), and the rule's
-/// other actions still go to the server.
+/// *Save attachments to Files* and *Notify a webhook* are left out of the
+/// question: Sieve cannot do them, so Rave always does
+/// (`crate::files::filter_save`, `crate::webhooks::filtered`), and the
+/// rule's other actions still go to the server.
 pub fn is_sieve_capable(rule: &FilterRule) -> bool {
     !rule.conditions.is_empty()
         && rule.conditions.iter().all(|c| condition_to_sieve(c).is_some())
@@ -17,7 +18,7 @@ pub fn is_sieve_capable(rule: &FilterRule) -> bool {
 
 /// An action Rave runs itself even for a rule the server runs.
 fn rave_only(action: &FilterAction) -> bool {
-    action.action_type == crate::rules::SAVE_FILES_ACTION
+    crate::rules::RAVE_ACTIONS.contains(&action.action_type.as_str())
 }
 
 /// Generate a Sieve script from all enabled, Sieve-capable rules. Delete
@@ -72,7 +73,7 @@ pub fn generate_sieve_script(rules: &[FilterRule], trash: &str) -> String {
         };
 
         let lines: Vec<String> = rule.actions.iter().filter(|a| !rave_only(a)).filter_map(|a| action_to_sieve(a, trash)).collect();
-        // Nothing for the server to do (it only saves to Files).
+        // Nothing for the server to do (it only saves to Files or notifies).
         if lines.is_empty() && !rule.stop_processing {
             continue;
         }
@@ -289,5 +290,17 @@ mod tests {
         // A tag (Rave-only) still keeps the whole rule in Rave.
         let tagged = rule(vec![("from", "contains", "a@example.com")], vec![("save_files", Some(opts)), ("tag", Some("t1"))]);
         assert!(!is_sieve_capable(&tagged));
+    }
+
+    /// So is notifying a webhook: the server files the mail, Rave sends the notice.
+    #[test]
+    fn notify_webhook_stays_in_rave_and_the_rest_is_pushed() {
+        let both = rule(vec![("from", "contains", "alerts@example.com")], vec![("notify_webhook", Some("wh_abc")), ("move", Some("Alerts"))]);
+        assert!(is_sieve_capable(&both));
+        let script = generate_sieve_script(std::slice::from_ref(&both), "Trash");
+        assert!(script.contains("{\n    fileinto \"Alerts\";\n}"), "{script}");
+        assert!(!script.contains("wh_abc") && !script.contains("notify"), "{script}");
+        let only = rule(vec![("from", "contains", "alerts@example.com")], vec![("notify_webhook", Some("wh_abc"))]);
+        assert_eq!(generate_sieve_script(&[only], "Trash"), "# rav-filters\n");
     }
 }

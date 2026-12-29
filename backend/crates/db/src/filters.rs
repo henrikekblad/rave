@@ -568,6 +568,13 @@ fn validate_action(action: &FilterAction) -> Result<(), DbError> {
         rave_sieve::rules::SAVE_FILES_ACTION => {
             SaveFilesOptions::parse(action.action_value.as_deref())?;
         }
+        // Which webhook, and that it takes `message.filtered`, is checked
+        // where the rule is saved (`crate::filters`), also for a Sieve script.
+        rave_sieve::rules::NOTIFY_WEBHOOK_ACTION => {
+            if action.action_value.as_deref().unwrap_or("").trim().is_empty() {
+                return Err(DbError::invalid("notify_webhook action requires action_value (webhook id)"));
+            }
+        }
         "mark_read" | "mark_starred" | "delete" => {}
         other => return Err(DbError::invalid(format!("Invalid action_type: {other}"))),
     }

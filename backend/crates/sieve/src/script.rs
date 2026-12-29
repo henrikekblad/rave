@@ -27,8 +27,12 @@
 //! }
 //! ```
 //!
+//! *Notify a webhook* (`notify_webhook`) is held the same way, [`NOTIFY_WEBHOOK_MARK`]
+//! followed by the webhook's id (`# rave:notify_webhook wh_8f2c1aQx7z`); Rave sends the
+//! notice (`crate::webhooks::filtered`).
+//!
 //! Another editor that rewrites the script may drop the comment; the rule then just
-//! stops saving (as [`AGENT_MARK`], a mark can be lost, never gained).
+//! stops saving or notifying (as [`AGENT_MARK`], a mark can be lost, never gained).
 
 use crate::rules::{FilterAction, FilterCondition, FilterRule};
 use crate::imap_utf7;
@@ -395,6 +399,19 @@ pub const AGENT_MARK: &str = "# rave:agent";
 /// The comment that holds a *Save attachments to Files* action in a rule's
 /// block, followed by its options as JSON (see the module notes).
 pub const SAVE_FILES_MARK: &str = "# rave:save_files";
+
+/// The comment that holds a *Notify a webhook* action in a rule's block,
+/// followed by the webhook's id (see the module notes).
+pub const NOTIFY_WEBHOOK_MARK: &str = "# rave:notify_webhook";
+
+/// The comment that holds each of Rave's own actions ([`crate::rules::RAVE_ACTIONS`]).
+fn mark_of(action_type: &str) -> Option<&'static str> {
+    match action_type {
+        crate::rules::SAVE_FILES_ACTION => Some(SAVE_FILES_MARK),
+        crate::rules::NOTIFY_WEBHOOK_ACTION => Some(NOTIFY_WEBHOOK_MARK),
+        _ => None,
+    }
+}
 
 /// A rule's version (see `FilterRule::version`): a hash of its name, marks
 /// and text as they are in the script.
@@ -814,9 +831,9 @@ fn parse_rule(text: &str) -> Option<RuleData> {
     // Rave's own actions, held as comments (Sieve skips them), come first, as
     // `generate_rule` writes them.
     let mut actions = actions;
-    let saves = save_files_actions(text);
-    if !saves.is_empty() {
-        actions.splice(0..0, saves);
+    let own = rave_actions(text);
+    if !own.is_empty() {
+        actions.splice(0..0, own);
     }
     if actions.is_empty() {
         return None;
@@ -824,9 +841,10 @@ fn parse_rule(text: &str) -> Option<RuleData> {
     Some(RuleData { enabled, match_mode: match_mode.into(), conditions, actions, stop_processing: stop })
 }
 
-/// The `save_files` actions of a rule: its [`SAVE_FILES_MARK`] comments, each
-/// with the action's options (the rest of the line; none: the defaults).
-fn save_files_actions(text: &str) -> Vec<FilterAction> {
+/// Rave's own actions in a rule, in their order: its [`SAVE_FILES_MARK`]
+/// comments, each with the action's options (the rest of the line; none: the
+/// defaults), and its [`NOTIFY_WEBHOOK_MARK`] comments with the webhook's id.
+fn rave_actions(text: &str) -> Vec<FilterAction> {
     let b = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -834,14 +852,14 @@ fn save_files_actions(text: &str) -> Vec<FilterAction> {
         match skip_lexeme(b, i) {
             Some(end) if b[i] == b'#' => {
                 let comment = text[i..end].trim();
-                if let Some(rest) = comment.strip_prefix(SAVE_FILES_MARK)
-                    && (rest.is_empty() || rest.starts_with([' ', '\t']))
-                {
-                    let value = rest.trim();
-                    out.push(FilterAction {
-                        action_type: crate::rules::SAVE_FILES_ACTION.into(),
-                        action_value: (!value.is_empty()).then(|| value.to_string()),
-                    });
+                for &action_type in crate::rules::RAVE_ACTIONS {
+                    let Some(mark) = mark_of(action_type) else { continue };
+                    if let Some(rest) = comment.strip_prefix(mark)
+                        && (rest.is_empty() || rest.starts_with([' ', '\t']))
+                    {
+                        let value = rest.trim();
+                        out.push(FilterAction { action_type: action_type.into(), action_value: (!value.is_empty()).then(|| value.to_string()) });
+                    }
                 }
                 i = end;
             }
@@ -1069,20 +1087,24 @@ fn generate_rule(d: &RuleData) -> Result<String, String> {
 
     let mut body = String::new();
     // Rave's own actions first, as comments: the server skips them.
-    for a in d.actions.iter().filter(|a| a.action_type == crate::rules::SAVE_FILES_ACTION) {
+    for a in d.actions.iter() {
+        let Some(mark) = mark_of(&a.action_type) else { continue };
         let value = a.action_value.as_deref().map(str::trim).unwrap_or("");
+        if a.action_type == crate::rules::NOTIFY_WEBHOOK_ACTION && (value.is_empty() || value.contains(char::is_whitespace)) {
+            return Err("Notify a webhook needs a webhook".into());
+        }
         if value.contains(['\n', '\r']) {
             return Err("The options of Save attachments to Files must be on one line".into());
         }
         body.push_str("    ");
-        body.push_str(SAVE_FILES_MARK);
+        body.push_str(mark);
         if !value.is_empty() {
             body.push(' ');
             body.push_str(value);
         }
         body.push('\n');
     }
-    for a in ordered.filter(|a| a.action_type != crate::rules::SAVE_FILES_ACTION) {
+    for a in ordered.filter(|a| mark_of(&a.action_type).is_none()) {
         let line = match a.action_type.as_str() {
             "move" => {
                 let folder = a.action_value.as_deref().filter(|f| !f.is_empty()).ok_or("Move needs a folder")?;
@@ -1679,6 +1701,34 @@ if header :contains "subject" "x" {
         let out = s.to_text();
         assert!(out.contains("{\r\n    # rave:save_files {\"kinds\":\"pdf\"}\r\n    fileinto \"Bills\";\r\n}"), "{out:?}");
         assert!(!out.replace("\r\n", "").contains('\n'));
+    }
+
+    /// Notify a webhook is a comment too, with the webhook's id, in order with
+    /// Save attachments to Files; a missing id is refused.
+    #[test]
+    fn notify_webhook_is_a_comment_with_the_hook_id() {
+        let mut s = Script::parse("");
+        let notify = FilterAction { action_type: "notify_webhook".into(), action_value: Some("wh_8f2c1aQx7z".into()) };
+        let data = RuleData {
+            enabled: true,
+            match_mode: "all".into(),
+            conditions: from_billing(),
+            actions: vec![notify.clone(), save_files(r#"{"kinds":"pdf"}"#), FilterAction { action_type: "move".into(), action_value: Some("Bills".into()) }],
+            stop_processing: false,
+        };
+        s.add(RuleEdit::Structured { name: "Bills".into(), data: data.clone() }).unwrap();
+        let out = s.to_text();
+        assert!(
+            out.contains("{\n    # rave:notify_webhook wh_8f2c1aQx7z\n    # rave:save_files {\"kinds\":\"pdf\"}\n    fileinto \"Bills\";\n}"),
+            "{out}"
+        );
+        assert_eq!(Script::parse(&out).rules()[0].actions, data.actions);
+        // Only notifies: an empty block for the server.
+        let only = Script::parse("if true {\n    # rave:notify_webhook wh_x\n}\n").rules().remove(0);
+        assert!(only.raw.is_none());
+        assert_eq!(only.actions, vec![FilterAction { action_type: "notify_webhook".into(), action_value: Some("wh_x".into()) }]);
+        let none = RuleData { actions: vec![FilterAction { action_type: "notify_webhook".into(), action_value: None }], ..data };
+        assert!(Script::parse("").add(RuleEdit::Structured { name: "x".into(), data: none }).is_err());
     }
 
     /// Other comments are not the action, and an untouched script with the

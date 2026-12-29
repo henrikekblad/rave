@@ -9,6 +9,15 @@ use serde::{Deserialize, Serialize};
 /// `files::filter_save::ACTION`): Rave runs it itself, Sieve cannot.
 pub const SAVE_FILES_ACTION: &str = "save_files";
 
+/// The action type *Notify a webhook* (the server's `webhooks::filtered`):
+/// the matching message's sender and subject go to one of the user's
+/// webhooks as a `message.filtered` event. Rave runs it itself, Sieve cannot.
+pub const NOTIFY_WEBHOOK_ACTION: &str = "notify_webhook";
+
+/// The actions Rave runs itself, also for a rule the mail server's Sieve
+/// runs (the rule's other actions still go to the server).
+pub const RAVE_ACTIONS: &[&str] = &[SAVE_FILES_ACTION, NOTIFY_WEBHOOK_ACTION];
+
 /// `Yes` when the scanner took the message for spam, else `No` (the
 /// server's `fetch::spam_scan` writes it; the condition "Marked as spam"
 /// reads it).
@@ -43,12 +52,13 @@ pub struct FilterCondition {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct FilterAction {
     /// "move" | "tag" | "mark_read" | "mark_starred" | "delete" | "forward"
-    /// | "save_files"
+    /// | "save_files" | "notify_webhook"
     pub action_type: String,
     /// - move: target folder name
     /// - tag: tag id
     /// - forward: destination email address
     /// - save_files: its options as JSON (`crate::files::filter_save::SaveFilesOptions`)
+    /// - notify_webhook: the id of one of the user's webhooks (`wh_…`)
     /// - mark_read / mark_starred / delete: null
     pub action_value: Option<String>,
 }
