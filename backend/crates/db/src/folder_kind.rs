@@ -57,11 +57,12 @@ fn has_flag(flags_csv: &str, flag: &str) -> bool {
 /// Whether `folder` may be emptied, and as which: it carries `\\Trash` or
 /// `\\Junk`, or else its whole name is one the trash or the spam folder goes
 /// by ([`crate::folders::SpecialFolder`]'s names: "Deleted Items",
-/// `INBOX.Trash`) and no folder in the account's list (`folders`: name and
-/// flags) carries that flag. Unlike [`is_junk_or_trash_name`], a leaf name is
-/// not enough (`Work/Trash`). Every such name counts, so automatic emptying
-/// sees two candidates (`Spam` and `Junk`) as ambiguous; the web app offers
-/// to empty only the one the server names (`role`), a subset of these.
+/// `INBOX.Trash`) and none of the account's own folders (`folders`: name and
+/// flags; a shared mailbox's do not count, as for
+/// [`crate::folders::special_folder_in`]) carries that flag. Unlike
+/// [`is_junk_or_trash_name`], a leaf name is not enough (`Work/Trash`). Every
+/// such name counts; the web app offers to empty only the one the server
+/// names (`role`), and automatic emptying takes that one of several.
 pub fn emptiable(folder: &str, folders: &[(String, String)]) -> Option<Emptiable> {
     use crate::folders::SpecialFolder;
     let flags = folders.iter().find(|(name, _)| name == folder).map_or("", |(_, f)| f.as_str());
@@ -79,7 +80,7 @@ pub fn emptiable(folder: &str, folders: &[(String, String)]) -> Option<Emptiable
     } else {
         return None;
     };
-    (!folders.iter().any(|(_, f)| has_flag(f, flag))).then_some(kind)
+    (!folders.iter().any(|(n, f)| has_flag(f, flag) && !crate::shared_mailbox_names::is_shared(n))).then_some(kind)
 }
 
 /// Whether a `\`-flag list marks a junk or trash folder.
@@ -181,6 +182,12 @@ mod tests {
         assert_eq!(emptiable("Gelöscht", &flagged), Some(Emptiable::Trash));
         assert_eq!(emptiable("Trash", &flagged), None, "a leftover Trash beside the flagged one");
         assert_eq!(emptiable("Spam", &flagged), Some(Emptiable::Spam), "no folder is flagged \\Junk");
+
+        // A shared mailbox's trash is not the account's.
+        crate::shared_mailbox_names::note_owner("kind-team@example.com", 9601, "Team");
+        let shared = list(&[("INBOX", ""), ("Trash", ""), ("shared/kind-team@example.com/Trash", "\\Trash")]);
+        assert_eq!(emptiable("Trash", &shared), Some(Emptiable::Trash));
+        crate::shared_mailbox_names::forget_owner("kind-team@example.com");
     }
 
     #[test]
