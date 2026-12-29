@@ -9,6 +9,8 @@ version may change configuration or behaviour. Details of each change are in
 ### Fixed
 
 - **Turning off a Google calendar with *Keep the events* a second time** updates the calendar kept the first time instead of making a second copy. Events you added to it stay. See [Other accounts](docs/other-accounts.md#google-tasks-contacts-and-drive). ([#189](https://github.com/henrikekblad/rave/issues/189))
+- **Read in Gmail's app right after it arrived now shows as read in Rave.** If Rave hadn't cached the new message yet, the change was skipped and never asked for again.
+- **Reading a mail in Gmail no longer marks a team mailbox's copy read.** Rave leaves shared mailboxes alone. A folder that refuses the change is skipped, and the others are still updated instead of all waiting up to six hours.
 
 ## [0.29.0] – 2026-12-28
 
