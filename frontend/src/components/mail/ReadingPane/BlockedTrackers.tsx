@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { Popover } from "radix-ui";
-import { EyeOff } from "lucide-react";
+import { ChevronDown, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n";
 import { useUiStore } from "@/stores/useUiStore";
@@ -22,10 +23,72 @@ function byHost(trackers: BlockedTracker[]): Map<string, Listed[]> {
   return groups;
 }
 
+/** One host: its name, and on click what was removed from it. */
+function HostRow({
+  host,
+  group,
+  shown,
+  onShow,
+}: {
+  host: string;
+  group: Listed[];
+  shown: ShownTrackers;
+  onShow?: (index: number, tracker: BlockedTracker) => void;
+}) {
+  const t = useTranslations("reader.trackers");
+  const [open, setOpen] = useState(false);
+  const service = group[0].tracker.service;
+  // No host: an address the proxy cannot load.
+  const canShow = !!onShow && !!host;
+  return (
+    <li className="rounded-md border border-border text-xs">
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-accent active:bg-accent/70"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="min-w-0 flex-1 truncate font-medium">
+          {host || group[0].tracker.url}
+          {service && <span className="font-normal text-muted-foreground"> · {service}</span>}
+        </span>
+        {group.length > 1 && <span className="text-muted-foreground tabular-nums">{group.length}</span>}
+        <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="space-y-2 border-t border-border px-2.5 py-2">
+          {canShow && <p className="text-muted-foreground">{t("hint")}</p>}
+          <ul className="space-y-3">
+            {group.map(({ tracker, index }) => (
+              <li key={index}>
+                <div className="flex min-h-6 items-center justify-between gap-2">
+                  <span>{t(`kind.${tracker.kind}`)}</span>
+                  {canShow && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 shrink-0 text-xs"
+                      disabled={shown.has(index)}
+                      onClick={() => onShow(index, tracker)}
+                    >
+                      {shown.has(index) ? t("shown") : t("show")}
+                    </Button>
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] break-all text-muted-foreground select-text">{tracker.url}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </li>
+  );
+}
+
 /**
  * On the From line when the image proxy removed tracking images from the
  * message: how many (on phones only the icon, which leaves room for the date),
- * and their addresses on click. The addresses are text,
+ * and their hosts on click, each opening to its addresses. The addresses are text,
  * never links: opening one would tell the sender what the proxy kept back.
  * `onShow` puts one image back in the message; left out while the message's
  * HTML is not on screen.
@@ -72,41 +135,12 @@ export function BlockedTrackersMark({
           collisionPadding={8}
         >
           <p className="text-sm font-medium">{label}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{canShow ? t("hint") : t("description")}</p>
-          {[...byHost(trackers)].map(([host, group]) => (
-            <div key={host} className="mt-2 border-t border-border pt-2 text-xs">
-              {host && (
-                <p className="font-medium break-all">
-                  {host}
-                  {group[0].tracker.service && (
-                    <span className="font-normal text-muted-foreground"> · {group[0].tracker.service}</span>
-                  )}
-                </p>
-              )}
-              <ul className="mt-1 space-y-2">
-                {group.map(({ tracker, index }) => (
-                  <li key={index} className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p>{t(`kind.${tracker.kind}`)}</p>
-                      <p className="text-[11px] break-all text-muted-foreground select-text">{tracker.url}</p>
-                    </div>
-                    {/* No host: an address the proxy cannot load. */}
-                    {onShow && host && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-6 shrink-0 text-xs"
-                        disabled={shown.has(index)}
-                        onClick={() => onShow(index, tracker)}
-                      >
-                        {shown.has(index) ? t("shown") : t("show")}
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          {!canShow && <p className="mt-1 text-xs text-muted-foreground">{t("description")}</p>}
+          <ul className="mt-2 space-y-1.5">
+            {[...byHost(trackers)].map(([host, group]) => (
+              <HostRow key={host} host={host} group={group} shown={shown} onShow={onShow} />
+            ))}
+          </ul>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

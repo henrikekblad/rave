@@ -18,43 +18,57 @@ describe("BlockedTrackersMark", () => {
     expect(screen.queryByTestId("blocked-trackers-mark")).toBeNull();
   });
 
-  it("shows the number, and the addresses by host as text on click", () => {
+  it("lists the hosts on click, and each host's addresses as text when opened", () => {
     render(<BlockedTrackersMark trackers={trackers} shown={none} />);
     const mark = screen.getByRole("button", { name: "3 trackers blocked" });
     expect(mark.textContent).toBe("3");
     fireEvent.click(mark);
 
     const popover = screen.getByRole("dialog");
-    const lists = popover.querySelectorAll("ul");
-    expect([...lists].map((ul) => [...ul.children].map((li) => li.textContent))).toEqual([
+    const mailchimp = screen.getByRole("button", { name: /^u1\.list-manage\.com/ });
+    expect(mailchimp.textContent).toBe("u1.list-manage.com · Mailchimp2");
+    expect(popover.textContent).not.toContain(trackers[0].url);
+    fireEvent.click(mailchimp);
+    expect(popover.textContent).not.toContain(trackers[1].url);
+    fireEvent.click(screen.getByRole("button", { name: "t.example.com" }));
+    expect([...popover.querySelectorAll("ul ul")].map((ul) => [...ul.children].map((li) => li.textContent))).toEqual([
       [`Possible tracker${trackers[0].url}`, `Possible tracker${trackers[2].url}`],
       [`Tiny image${trackers[1].url}`],
     ]);
-    expect(screen.getByText("u1.list-manage.com").textContent).toBe("u1.list-manage.com · Mailchimp");
     // Opening or loading one would tell the sender.
     expect(popover.querySelector("a, img")).toBeNull();
     // Nowhere to show one while the plain text is on screen: what they are instead.
     expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+    expect(screen.queryByText(/^Showing an image can tell/)).toBeNull();
     expect(screen.getByText(/^Images that can tell the sender/)).toBeTruthy();
+
+    fireEvent.click(mailchimp);
+    expect(popover.textContent).not.toContain(trackers[0].url);
   });
 
   it("shows the one asked for, by its place in the message's list", () => {
     const onShow = vi.fn();
     const { rerender } = render(<BlockedTrackersMark trackers={trackers} shown={none} onShow={onShow} />);
     fireEvent.click(screen.getByRole("button", { name: "3 trackers blocked" }));
+    fireEvent.click(screen.getByRole("button", { name: /^u1\.list-manage\.com/ }));
+    // As text, not a tooltip: phones have no hover.
+    expect(screen.getByText(/^Showing an image can tell the sender/)).toBeTruthy();
+    expect(screen.queryByText(/^Images that can tell/)).toBeNull();
     // Grouped by host: the second row is the third tracker.
     fireEvent.click(screen.getAllByRole("button", { name: "Show" })[1]);
     expect(onShow).toHaveBeenCalledExactlyOnceWith(2, trackers[2]);
 
     rerender(<BlockedTrackersMark trackers={trackers} shown={new Map([[2, trackers[2]]])} onShow={onShow} />);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Shown" }).disabled).toBe(true);
-    expect(screen.getAllByRole("button", { name: "Show" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Show" })).toHaveLength(1);
   });
 
   it("offers nothing for an address that cannot be loaded", () => {
     const broken = { ...trackers[0], url: "https://[bad/o.gif", host: "", service: null };
     render(<BlockedTrackersMark trackers={[broken]} shown={none} onShow={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "1 tracker blocked" }));
+    fireEvent.click(screen.getByRole("button", { name: broken.url }));
+    expect(screen.getByText("Possible tracker")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
   });
 });
