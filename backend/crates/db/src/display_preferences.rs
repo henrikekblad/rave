@@ -156,6 +156,10 @@ const META_ACCOUNT_DOTS: &str = "display.account_dots";
 /// The calendar's side panel on wide screens (mini months, the calendars
 /// shown) open (default) or closed. In `user_meta`.
 const META_CALENDAR_SIDE_PANEL: &str = "display.calendar_side_panel";
+/// The side panel's sections open (default) or folded: the calendars shown,
+/// and Happening soon. In `user_meta`.
+const META_CALENDAR_PANEL_CALENDARS: &str = "display.calendar_panel_calendars";
+const META_CALENDAR_PANEL_SOON: &str = "display.calendar_panel_soon";
 /// Gmail's advanced keyboard shortcuts (`.`, `;`, `[`, `{`, …) on (default)
 /// or off, the switch in the web app's ? list. In `user_meta`.
 const META_KEYBOARD_ADVANCED: &str = "display.keyboard_advanced";
@@ -510,6 +514,8 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
         .unwrap_or_else(|| crate::fetch_accounts::colour::AUTO.to_string());
     prefs.account_dots = meta_get(conn, META_ACCOUNT_DOTS)?.is_none_or(|v| v != "0");
     prefs.calendar_side_panel = meta_get(conn, META_CALENDAR_SIDE_PANEL)?.is_none_or(|v| v != "0");
+    prefs.calendar_panel_calendars = meta_get(conn, META_CALENDAR_PANEL_CALENDARS)?.is_none_or(|v| v != "0");
+    prefs.calendar_panel_soon = meta_get(conn, META_CALENDAR_PANEL_SOON)?.is_none_or(|v| v != "0");
     prefs.keyboard_advanced = meta_get(conn, META_KEYBOARD_ADVANCED)?.is_none_or(|v| v != "0");
     prefs.nav_next_unread = meta_get(conn, META_NAV_NEXT_UNREAD)?.is_some_and(|v| v == "1");
     prefs.hint_select_seen = meta_get(conn, META_HINT_SELECT_SEEN)?.is_some_and(|v| v == "1");
@@ -677,6 +683,9 @@ pub struct DisplayPreferences {
     pub account_dots: bool,
     /// The calendar's side panel on wide screens (default open).
     pub calendar_side_panel: bool,
+    /// Its sections open: the calendars shown, and Happening soon (default open).
+    pub calendar_panel_calendars: bool,
+    pub calendar_panel_soon: bool,
     /// Gmail's advanced keyboard shortcuts (default on).
     pub keyboard_advanced: bool,
     /// Clicking Mail, Chat or Tasks again opens the next unread (default off).
@@ -816,6 +825,10 @@ pub struct UpdateDisplayPreferences {
     #[serde(default)]
     pub calendar_side_panel: Option<bool>,
     #[serde(default)]
+    pub calendar_panel_calendars: Option<bool>,
+    #[serde(default)]
+    pub calendar_panel_soon: Option<bool>,
+    #[serde(default)]
     pub keyboard_advanced: Option<bool>,
     #[serde(default)]
     pub nav_next_unread: Option<bool>,
@@ -935,6 +948,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError>
                 mailbox_colour: String::new(),
                 account_dots: true,
                 calendar_side_panel: true,
+                calendar_panel_calendars: true,
+                calendar_panel_soon: true,
                 keyboard_advanced: true,
                 nav_next_unread: false,
                 hint_select_seen: false,
@@ -997,6 +1012,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError>
             mailbox_colour: String::new(),
             account_dots: true,
             calendar_side_panel: true,
+            calendar_panel_calendars: true,
+            calendar_panel_soon: true,
             keyboard_advanced: true,
             nav_next_unread: false,
             hint_select_seen: false,
@@ -1282,6 +1299,8 @@ pub fn update_preferences(
         (META_CHAT_STATUS_UPDATES, data.chat_status_updates),
         (META_ACCOUNT_DOTS, data.account_dots),
         (META_CALENDAR_SIDE_PANEL, data.calendar_side_panel),
+        (META_CALENDAR_PANEL_CALENDARS, data.calendar_panel_calendars),
+        (META_CALENDAR_PANEL_SOON, data.calendar_panel_soon),
         (META_KEYBOARD_ADVANCED, data.keyboard_advanced),
         (META_NAV_NEXT_UNREAD, data.nav_next_unread),
         (META_HINT_SELECT_SEEN, data.hint_select_seen),
@@ -2391,6 +2410,17 @@ mod tests {
         let prefs = update_preferences(&conn, &UpdateDisplayPreferences { theme: Some("dark".into()), ..Default::default() }).unwrap();
         assert!(!prefs.calendar_side_panel, "other updates leave it closed");
         assert!(set(true).unwrap().calendar_side_panel);
+    }
+
+    #[test]
+    fn calendar_panel_sections_fold_one_at_a_time() {
+        let conn = open_test_db();
+        let prefs = get_preferences(&conn).unwrap();
+        assert!(prefs.calendar_panel_calendars && prefs.calendar_panel_soon, "both open at first");
+        let prefs = update_preferences(&conn, &UpdateDisplayPreferences { calendar_panel_calendars: Some(false), ..Default::default() }).unwrap();
+        assert!(!prefs.calendar_panel_calendars && prefs.calendar_panel_soon);
+        let prefs = update_preferences(&conn, &UpdateDisplayPreferences { calendar_panel_soon: Some(false), ..Default::default() }).unwrap();
+        assert!(!prefs.calendar_panel_calendars && !prefs.calendar_panel_soon);
     }
 
     #[test]

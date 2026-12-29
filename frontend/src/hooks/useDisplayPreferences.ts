@@ -64,6 +64,9 @@ export interface DisplayPreferences {
   account_dots?: boolean;
   /** The calendar's side panel on wide screens: mini months and the calendars shown (open unless closed). */
   calendar_side_panel?: boolean;
+  /** The side panel's sections open or folded: the calendars shown, and Happening soon (open unless folded). */
+  calendar_panel_calendars?: boolean;
+  calendar_panel_soon?: boolean;
   /** The dot colour of the mailbox's own mail (lib/accountColours.ts): "auto" (default), "none" or a colour. */
   mailbox_colour?: string;
   /** Automatic email theme, light-designed mail in the dark app theme: dim (default), invert or show. */
@@ -179,6 +182,9 @@ interface UpdateDisplayPreferences {
   account_dots?: boolean;
   /** The calendar's side panel on wide screens: mini months and the calendars shown (open unless closed). */
   calendar_side_panel?: boolean;
+  /** The side panel's sections open or folded: the calendars shown, and Happening soon (open unless folded). */
+  calendar_panel_calendars?: boolean;
+  calendar_panel_soon?: boolean;
   /** The dot colour of the mailbox's own mail (lib/accountColours.ts): "auto" (default), "none" or a colour. */
   mailbox_colour?: string;
   /** Automatic email theme, light-designed mail in the dark app theme: dim (default), invert or show. */
@@ -372,7 +378,9 @@ export function useUpdateDisplayPreferences() {
       const quickAll = data.calendar_quick_hidden;
       const keys = data.shortcut_overrides;
       const panel = data.calendar_side_panel;
-      if (demo || (!choice && !quick && !quickAll && !keys && panel === undefined)) return;
+      const sections = { calendar_panel_calendars: data.calendar_panel_calendars, calendar_panel_soon: data.calendar_panel_soon };
+      const folded = Object.fromEntries(Object.entries(sections).filter(([, v]) => v !== undefined));
+      if (demo || (!choice && !quick && !quickAll && !keys && panel === undefined && !Object.keys(folded).length)) return;
       queryClient.setQueryData<DisplayPreferences>(["display-preferences"], (prev) => {
         if (!prev) return prev;
         let next = prev;
@@ -381,11 +389,12 @@ export function useUpdateDisplayPreferences() {
         if (quick) next = { ...next, calendar_quick_hidden: withCalendarQuick(next.calendar_quick_hidden, quick) };
         if (keys) next = { ...next, keyboard_shortcut_overrides: shortcutOverridesAfter(next.keyboard_shortcut_overrides, keys) };
         if (panel !== undefined) next = { ...next, calendar_side_panel: panel };
+        if (Object.keys(folded).length) next = { ...next, ...folded };
         return next;
       });
     },
     onError: (_err, data) => {
-      if (data.calendar_task_list || data.calendar_quick || data.calendar_quick_hidden || data.shortcut_overrides || data.calendar_side_panel !== undefined) {
+      if (data.calendar_task_list || data.calendar_quick || data.calendar_quick_hidden || data.shortcut_overrides || data.calendar_side_panel !== undefined || data.calendar_panel_calendars !== undefined || data.calendar_panel_soon !== undefined) {
         void queryClient.invalidateQueries({ queryKey: ["display-preferences"] });
       }
     },
