@@ -1,3 +1,4 @@
+import { dropTrackerMarkers } from "@/lib/blockedTrackers";
 import { appLocale } from "@/lib/dateLocale";
 import { translate } from "@/lib/i18n/runtime";
 /**
@@ -178,10 +179,11 @@ export function outgoingHtml(html: string): string {
 /**
  * Another message's HTML to put inside ours (a quote or a forward): its
  * document shell and <head> go, so the <style> rules there (Outlook's
- * `P {margin:0}`) do not apply to the whole reply.
+ * `P {margin:0}`) do not apply to the whole reply, and so do the marks where
+ * trackers were.
  */
 export function quotableHtml(html: string): string {
-  return html
+  return dropTrackerMarkers(html)
     .replace(/<!doctype[^>]*>/gi, "")
     .replace(/<head[\s>][\s\S]*?<\/head>/gi, "")
     .replace(/<\/?(?:html|body)(?:\s[^>]*)?>/gi, "")

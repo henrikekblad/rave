@@ -4642,7 +4642,14 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# tracker blocked} other {# trackers blocked}}",
-      "description": "Images that can tell the sender when you open the message. Rave removed them without loading them."
+      "hint": "Showing an image tells the sender you opened this",
+      "kind": {
+        "address": "Tracking URL",
+        "hidden": "Hidden image",
+        "pixel": "Tracking pixel"
+      },
+      "show": "Show",
+      "shown": "Shown"
     },
     "trust": {
       "title": "Sender check",

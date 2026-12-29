@@ -40,11 +40,13 @@ import { markReadDelayMs } from "@/lib/layoutPrefs";
 import { EmailRenderer, hasRemoteResources } from "./EmailRenderer";
 import { remoteContentKey, useRemoteContentStore } from "@/stores/useRemoteContentStore";
 import { remoteImageView } from "@/lib/remoteImages";
+import type { ShownTrackers } from "@/lib/blockedTrackers";
 import { useAllowImagesFrom, useRemoteImageSettings } from "@/hooks/useRemoteImages";
 import { toast } from "sonner";
 import { ThreadView } from "./ThreadView";
 import { Button } from "@/components/ui/button";
 import type { MessageDetail } from "@/types/message";
+import type { BlockedTracker } from "@/types/generated/BlockedTracker";
 import { usePgpKeys, useServerCapability } from "@/hooks/usePgp";
 import { useTranslations } from "@/lib/i18n";
 import { LocalFiles } from "./ReadingPane/LocalFiles";
@@ -77,11 +79,14 @@ import { InlinePgpView, encryptedAttachments, inlinePgpSource } from "./ReadingP
 
 type HeaderMode = "summary" | "details";
 
+const NONE_SHOWN: ShownTrackers = new Map();
+
 type PgpBodyViewProps = {
   message: MessageDetail;
   emailTheme: "light" | "dark" | "auto";
   blockRemoteResources: boolean;
   blockProxiedImages: boolean;
+  shownTrackers: ShownTrackers;
   lightEmailsDark: LightEmailsDark;
 };
 
@@ -101,7 +106,7 @@ export function DecryptedAttachments({ files }: { files: import("@/lib/pgp/mime"
   return <LocalFiles files={files} testId="pgp-attachments" />;
 }
 
-function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedImages, lightEmailsDark }: PgpBodyViewProps) {
+function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedImages, shownTrackers, lightEmailsDark }: PgpBodyViewProps) {
   const t = useTranslations("reader.pgp");
   const [pgpDecrypted, setPgpDecrypted] = useState<import("@/types/pgp").DecryptResult | null>(null);
   const [pgpDecryptPassphrase, setPgpDecryptPassphrase] = useState("");
@@ -202,6 +207,7 @@ function PgpBodyView({ message, emailTheme, blockRemoteResources, blockProxiedIm
       text={message.text}
       blockRemoteResources={blockRemoteResources}
       blockProxiedImages={blockProxiedImages}
+      shownTrackers={shownTrackers}
       theme={emailTheme}
       emailTheme={message.email_theme}
       lightEmailsDark={lightEmailsDark}
@@ -381,6 +387,11 @@ export function ReadingPane() {
     key: null,
     theme: "auto",
   });
+  // Blocked images shown anyway, only while this message is open.
+  const [shownTrackersState, setShownTrackersState] = useState<{ key: string; shown: ShownTrackers }>({
+    key: "",
+    shown: NONE_SHOWN,
+  });
   const allowedRemote = useRemoteContentStore((s) => s.allowed);
   const allowRemote = useRemoteContentStore((s) => s.allow);
   const allowImagesFrom = useAllowImagesFrom();
@@ -428,6 +439,9 @@ export function ReadingPane() {
   const paneVariants = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "x"), [effectiveAnimationMode]);
   const messageKey = data ? remoteContentKey(data.folder_name, data.uid) : "";
   const emailTheme = emailThemeState.key === messageKey ? emailThemeState.theme : "auto";
+  // Another message opened: forget them, also for coming back to this one.
+  if (shownTrackersState.key !== messageKey) setShownTrackersState({ key: messageKey, shown: NONE_SHOWN });
+  const shownTrackers = shownTrackersState.key === messageKey ? shownTrackersState.shown : NONE_SHOWN;
 
   // When a message is not found on the server (stale cache), deselect it and
   // refresh the message list and search results so the ghost entry disappears.
@@ -551,6 +565,19 @@ export function ReadingPane() {
     });
   };
 
+  const showTracker = (index: number, tracker: BlockedTracker) =>
+    setShownTrackersState((prev) => ({
+      key: messageKey,
+      shown: new Map(prev.key === messageKey ? prev.shown : NONE_SHOWN).set(index, tracker),
+    }));
+  const blockedTrackersMark = (
+    <BlockedTrackersMark
+      trackers={data.blocked_trackers}
+      shown={shownTrackers}
+      onShow={bodyMode === "html" && !showHeaders ? showTracker : undefined}
+    />
+  );
+
   const cycleEmailTheme = () => {
     setEmailThemeState((prev) => {
       const current = prev.key === messageKey ? prev.theme : "auto";
@@ -610,7 +637,7 @@ export function ReadingPane() {
             </div>
             <div className="flex min-w-0 max-w-[50%] items-center gap-1">
               <SenderTrustMark message={data} />
-              <BlockedTrackersMark trackers={data.blocked_trackers} />
+              {blockedTrackersMark}
               <UnsubscribeButton message={data} />
               <MailSourceLine fetchedFrom={data.fetched_from} />
               {mobileHeaderControls}
@@ -631,7 +658,7 @@ export function ReadingPane() {
               </div>
               <div className="flex h-8 min-w-0 max-w-[50%] items-center gap-1">
                 <SenderTrustMark message={data} />
-                <BlockedTrackersMark trackers={data.blocked_trackers} />
+                {blockedTrackersMark}
               <UnsubscribeButton message={data} />
                 <MailSourceLine fetchedFrom={data.fetched_from} />
                 {mobileHeaderControls}
@@ -880,6 +907,7 @@ export function ReadingPane() {
             emailTheme={emailTheme}
             blockRemoteResources={remoteView.blockRemote}
             blockProxiedImages={remoteView.blockProxied}
+            shownTrackers={shownTrackers}
             lightEmailsDark={lightEmailsDark} />
         )}
       </div>

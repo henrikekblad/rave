@@ -1,21 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { insertShownTrackers, dropTrackerMarkers } from "@/lib/blockedTrackers";
+import type { BlockedTracker } from "@/types/generated/BlockedTracker";
 import { BlockedTrackersMark } from "../ReadingPane/BlockedTrackers";
 
-const trackers = [
-  { url: "https://u1.list-manage.com/track/open.php?u=1", host: "u1.list-manage.com", service: "Mailchimp" },
-  { url: "https://t.example.com/a.gif", host: "t.example.com", service: null },
-  { url: "https://u1.list-manage.com/track/open.php?u=2", host: "u1.list-manage.com", service: "Mailchimp" },
+const none = new Map<number, BlockedTracker>();
+const image = { image: "/api/img/u/1/s/x", width: null, height: null };
+const trackers: BlockedTracker[] = [
+  { url: "https://u1.list-manage.com/track/open.php?u=1", host: "u1.list-manage.com", service: "Mailchimp", kind: "address", ...image },
+  { url: "https://t.example.com/a.gif", host: "t.example.com", service: null, kind: "pixel", ...image },
+  { url: "https://u1.list-manage.com/track/open.php?u=2", host: "u1.list-manage.com", service: "Mailchimp", kind: "address", ...image },
 ];
 
 describe("BlockedTrackersMark", () => {
   it("is left out when nothing was removed", () => {
-    render(<BlockedTrackersMark trackers={undefined} />);
+    render(<BlockedTrackersMark trackers={undefined} shown={none} />);
     expect(screen.queryByTestId("blocked-trackers-mark")).toBeNull();
   });
 
   it("shows the number, and the addresses by host as text on click", () => {
-    render(<BlockedTrackersMark trackers={trackers} />);
+    render(<BlockedTrackersMark trackers={trackers} shown={none} />);
     const mark = screen.getByRole("button", { name: "3 trackers blocked" });
     expect(mark.textContent).toBe("3");
     fireEvent.click(mark);
@@ -23,11 +27,70 @@ describe("BlockedTrackersMark", () => {
     const popover = screen.getByRole("dialog");
     const lists = popover.querySelectorAll("ul");
     expect([...lists].map((ul) => [...ul.children].map((li) => li.textContent))).toEqual([
-      [trackers[0].url, trackers[2].url],
-      [trackers[1].url],
+      [`Tracking URL${trackers[0].url}`, `Tracking URL${trackers[2].url}`],
+      [`Tracking pixel${trackers[1].url}`],
     ]);
     expect(screen.getByText("u1.list-manage.com").textContent).toBe("u1.list-manage.com · Mailchimp");
     // Opening or loading one would tell the sender.
     expect(popover.querySelector("a, img")).toBeNull();
+    // Nowhere to show one while the plain text is on screen.
+    expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+  });
+
+  it("shows the one asked for, by its place in the message's list", () => {
+    const onShow = vi.fn();
+    const { rerender } = render(<BlockedTrackersMark trackers={trackers} shown={none} onShow={onShow} />);
+    fireEvent.click(screen.getByRole("button", { name: "3 trackers blocked" }));
+    // Grouped by host: the second row is the third tracker.
+    fireEvent.click(screen.getAllByRole("button", { name: "Show" })[1]);
+    expect(onShow).toHaveBeenCalledExactlyOnceWith(2, trackers[2]);
+
+    rerender(<BlockedTrackersMark trackers={trackers} shown={new Map([[2, trackers[2]]])} onShow={onShow} />);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Shown" }).disabled).toBe(true);
+    expect(screen.getAllByRole("button", { name: "Show" })).toHaveLength(2);
+  });
+
+  it("offers nothing for an address that cannot be loaded", () => {
+    const broken = { ...trackers[0], url: "https://[bad/o.gif", host: "", service: null };
+    render(<BlockedTrackersMark trackers={[broken]} shown={none} onShow={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "1 tracker blocked" }));
+    expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+  });
+});
+
+describe("tracker markers", () => {
+  const html = "<p>a<span data-blocked-tracker=0></span>b<span data-blocked-tracker=1></span></p>";
+  const parse = (source: string) => new DOMParser().parseFromString(source, "text/html");
+  const shown = new Map([[1, { ...trackers[1], image: "/api/img/u/1/s/y", width: 200, height: 80 }]]);
+
+  it("puts only the shown image back, once, at the message's size", () => {
+    const doc = parse(html);
+    insertShownTrackers(doc, shown);
+    insertShownTrackers(doc, shown);
+    expect(doc.querySelectorAll("img")).toHaveLength(1);
+    const img = doc.querySelector("img")!;
+    expect(img.previousSibling?.textContent).toBe("b");
+    expect(["src", "width", "height"].map((name) => img.getAttribute(name))).toEqual(["/api/img/u/1/s/y", "200", "80"]);
+  });
+
+  it("does not let a marker inside an attribute or a comment turn into tags", () => {
+    const marker = "<span data-blocked-tracker=1></span>";
+    const forged = `<div title="${marker}<a href='https://paypa1.example'>Sign in</a>">Hi</div><!-- ${marker} -->`;
+    const doc = parse(forged);
+    const before = doc.body.innerHTML;
+    insertShownTrackers(doc, shown);
+    expect(doc.body.innerHTML).toBe(before);
+    expect(doc.querySelector("a, img")).toBeNull();
+  });
+
+  it("keeps what follows a marker cut open by the size limit", () => {
+    const doc = parse("<p>a</p><span data-blocked-tracker=1><div>Clipped</div>");
+    insertShownTrackers(doc, shown);
+    expect(doc.querySelector("img")).not.toBeNull();
+    expect(doc.body.textContent).toContain("Clipped");
+  });
+
+  it("leaves none in quoted mail", () => {
+    expect(dropTrackerMarkers(html)).toBe("<p>ab</p>");
   });
 });

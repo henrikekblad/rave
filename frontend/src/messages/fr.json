@@ -4642,7 +4642,14 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# traqueur bloqué} other {# traqueurs bloqués}}",
-      "description": "Images qui peuvent indiquer à l'expéditeur quand vous ouvrez le message. Rave les a retirées sans les charger."
+      "hint": "Afficher une image indique à l'expéditeur que vous avez ouvert le message",
+      "kind": {
+        "address": "URL de suivi",
+        "hidden": "Image masquée",
+        "pixel": "Pixel de suivi"
+      },
+      "show": "Afficher",
+      "shown": "Affichée"
     },
     "trust": {
       "title": "Vérification de l'expéditeur",

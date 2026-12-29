@@ -88,10 +88,21 @@ async fn with_the_proxy_each_mode_decides_and_show_images_still_uses_it() {
     let msg = open(&t).await;
     assert_eq!(msg["remote_images"], "load", "today's behaviour by default");
     assert!(msg["html"].as_str().unwrap().contains("/api/img/"));
+    let image = msg["blocked_trackers"][0]["image"].as_str().unwrap();
+    assert!(image.starts_with(&format!("/api/img/{}/", t.user_hash)), "{image}");
     assert_eq!(
         msg["blocked_trackers"],
-        json!([{ "url": "https://u1.list-manage.com/track/open.php?u=1", "host": "u1.list-manage.com", "service": "Mailchimp" }])
+        json!([{
+            "url": "https://u1.list-manage.com/track/open.php?u=1",
+            "host": "u1.list-manage.com",
+            "service": "Mailchimp",
+            "kind": "address",
+            "image": image,
+            "width": null,
+            "height": null,
+        }])
     );
+    assert!(!msg["html"].as_str().unwrap().contains(image), "only shown when asked for");
 
     // Only contacts and allowed senders: a@b.com is neither.
     let (status, s) = t

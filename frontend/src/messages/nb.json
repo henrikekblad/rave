@@ -4642,7 +4642,14 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# sporer blokkert} other {# sporere blokkert}}",
-      "description": "Bilder som kan fortelle avsenderen når du åpner meldingen. Rave fjernet dem uten å hente dem."
+      "hint": "Viser du et bilde, ser avsenderen at du har åpnet meldingen",
+      "kind": {
+        "address": "Sporingsadresse",
+        "hidden": "Skjult bilde",
+        "pixel": "Sporingspiksel"
+      },
+      "show": "Vis",
+      "shown": "Vist"
     },
     "trust": {
       "title": "Avsenderkontroll",

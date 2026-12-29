@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Show a blocked tracker.** The list of blocked trackers says what each one is, and *Show* puts an image removed by mistake back in the message, until you open another. See [Privacy and security](docs/privacy-security.md). ([#181](https://github.com/henrikekblad/rave/issues/181))
+
 ### Fixed
 
 - **Turning off a Google calendar with *Keep the events* a second time** updates the calendar kept the first time instead of making a second copy. Events you added to it stay. See [Other accounts](docs/other-accounts.md#google-tasks-contacts-and-drive). ([#189](https://github.com/henrikekblad/rave/issues/189))
