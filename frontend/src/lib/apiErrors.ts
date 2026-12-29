@@ -138,6 +138,8 @@ export const SERVER_ERROR_KEYS = {
   TOKEN_EXPIRY: "tokenExpiry",
   CONNECTION_ENDED: "connectionEnded",
   OAUTH_DISABLED: "oauthDisabled",
+  OAUTH_CLIENT_LIMIT: "oauthClientLimit",
+  HA_ADDRESS_INVALID: "haAddressInvalid",
   WEBHOOKS_DISABLED: "webhooksDisabled",
   WEBHOOK_LIMIT: "webhookLimit",
   WEBHOOK_URL_REFUSED: "webhookUrlRefused",

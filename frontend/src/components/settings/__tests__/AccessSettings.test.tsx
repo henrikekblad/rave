@@ -36,6 +36,11 @@ vi.mock("@/hooks/useAppTokens", async (importOriginal) => ({
   useUpdateAppToken: () => ({ mutate: h.update, isPending: false }),
   useTokenSharedMailboxes: () => ({ data: h.sharedMailboxes }),
 }));
+vi.mock("@/hooks/useOAuthClients", () => ({
+  useOAuthClients: () => ({ data: { clients: [], mcp_url: "https://mail.example.com/api/mcp" } }),
+  useCreateHomeAssistantClient: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeleteOAuthClient: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/hooks/usePgp", () => ({ useServerCapability: (cap: string) => h.caps.has(cap) }));
 vi.mock("@/hooks/useSettingsRequirements", () => ({ useSettingsRequirements: () => (r: string) => h.caps.has(r) }));
 vi.mock("@/hooks/useMfa", () => ({ useMfaStatus: () => ({ data: { totp_enabled: false, passkey_count: 0, second_factor_count: 0 } }) }));
@@ -288,6 +293,28 @@ describe("AccessSettings", () => {
     fireEvent.click(within(form).getByRole("switch", { name: "Contacts" }));
     fireEvent.click(create);
     expect(h.createCaldav).toHaveBeenCalledWith({ name: "Phone", calendars: false, contacts: true, withFiles: false, expires_at: null }, expect.anything());
+  });
+
+  it("has a Home Assistant section, saying when apps cannot sign in", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(<AccessSettings />);
+    expect(screen.getByTestId("ha-oauth-off")).toBeDefined();
+    fireEvent.click(screen.getByTestId("give-access"));
+    expect(give("homeassistant")).toBeNull();
+  });
+
+  it("offers Home Assistant in Give access where apps may sign in, and leads to its section", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    h.caps = new Set(["mcp", "mcp_oauth", "calendar_dav"]);
+    render(<AccessSettings />);
+    expect(screen.getByTestId("ha-mcp-url").textContent).toBe("https://mail.example.com/api/mcp");
+    fireEvent.click(screen.getByTestId("give-access"));
+    expect(give("homeassistant")!.textContent).toMatch(/client ID and secret/);
+    fireEvent.click(give("homeassistant")!);
+    expect(screen.queryByTestId("give-chooser")).toBeNull();
+    // Its CalDAV part opens the phone app password form.
+    fireEvent.click(screen.getByTestId("ha-app-password"));
+    expect(document.getElementById("setting-give-form")).not.toBeNull();
   });
 
   it("revokes after confirming, saying a connected app is disconnected", async () => {

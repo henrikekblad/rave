@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Bot, CalendarDays, HardDrive, KeyRound, Plug, Plus, Webhook, type LucideIcon } from "lucide-react";
+import { Bot, CalendarDays, HardDrive, Home, KeyRound, Plug, Plus, Webhook, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +45,7 @@ import { AgentForm, BadgeForm, CaldavForm, WebdavForm, type GiveKind } from "./A
 import { CaldavHowTo, CopyField, WebdavHowTo, caldavUrl, raveUrl, webdavUrl } from "./dav";
 import { ExpiryField, expiryAt, expiryOf, type Expiry } from "./ExpiryField";
 import { WebhooksSection } from "../WebhooksSettings";
+import { HOME_ASSISTANT_TARGET, HomeAssistantSection } from "./homeassistant";
 import { AddChooser, type AddChoice } from "../accounts/AddChooser";
 
 /** More rows than this: a filter by kind above the list. */
@@ -101,6 +102,7 @@ export function AccessSettings() {
   const ta = useTranslations("settings.agents");
   const has = useSettingsRequirements();
   const mcp = useServerCapability("mcp", false);
+  const mcpOauth = useServerCapability("mcp_oauth", false);
   const webdav = useServerCapability("files_webdav", false);
   const caldav = useServerCapability("calendar_dav", false);
   const carddav = useServerCapability("contacts_dav", false);
@@ -147,6 +149,19 @@ export function AccessSettings() {
         focusSettingsTarget("setting-give-form");
       },
     })),
+    // Home Assistant signs in with a client ID and secret made in its section.
+    ...(mcp && mcpOauth
+      ? [
+          {
+            id: "homeassistant",
+            group: "agents" as const,
+            icon: <Home className="size-5" />,
+            label: t("choose.homeAssistant"),
+            hint: t("choose.homeAssistantHint"),
+            onPick: () => focusSettingsTarget(HOME_ASSISTANT_TARGET),
+          },
+        ]
+      : []),
     ...(has("webhooks")
       ? [
           {
@@ -245,6 +260,18 @@ export function AccessSettings() {
       </SettingsSection>
 
       {mcp && <AgentSetupSection token={created?.kind === "agent" ? created.token.token : null} />}
+      {mcp && (
+        <HomeAssistantSection
+          onAppPassword={
+            caldav
+              ? () => {
+                  setGiving("caldav");
+                  focusSettingsTarget("setting-give-form");
+                }
+              : undefined
+          }
+        />
+      )}
       {mcp && <AgentAuditSection enabled />}
       {choosing && (
         <AddChooser

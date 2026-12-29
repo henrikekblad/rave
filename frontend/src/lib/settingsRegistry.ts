@@ -459,6 +459,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "access", id: "setting-calendar-dav", key: "calendarDav", requires: "calendar_dav" },
   { tab: "access", id: "setting-contacts-dav", key: "contactsDav", requires: "contacts_dav" },
   { tab: "access", id: "setting-mcp", key: "mcp", requires: "mcp" },
+  { tab: "access", id: "setting-home-assistant", key: "homeAssistant", requires: "mcp" },
   // Sharing (each kind's place is findable here, and from its own app's tab)
   { tab: "sharing", id: "setting-sharing-overview", key: "sharingOverview" },
   { tab: "sharing", id: "setting-shared-with-me", key: "sharedWithMe" },

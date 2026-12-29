@@ -158,11 +158,20 @@ describe("settings registry", () => {
 
   it("finds Webhooks on Apps & access by its words, only where the server has them", () => {
     expect(top("webhooks")).toBe("Apps & access › Webhooks");
-    expect(top("home assistant")).toBe("Apps & access › Webhooks");
+    // Home Assistant's own section comes first (it connects in); webhooks tell it about mail.
+    expect(searchSettings("home assistant").map((e) => e.id)).toContain("setting-webhooks");
     expect(top("outgoing webhook")).toBe("Apps & access › Webhooks");
     expect(searchSettings("webhooks", (r) => r !== "webhooks").map((e) => e.id)).not.toContain("setting-webhooks");
     expect(normalizeSettingsTab("webhooks")).toBe("access");
     expect(settingsTab("webhooks")).toBeUndefined();
+  });
+
+  it("finds connecting Home Assistant by its names and by MCP, only where agents are on", () => {
+    expect(top("home assistant")).toBe("Apps & access › Home Assistant");
+    expect(top("hass")).toBe("Apps & access › Home Assistant");
+    expect(top("homeassistant")).toBe("Apps & access › Home Assistant");
+    expect(searchSettings("mcp").map((e) => e.id)).toContain("setting-home-assistant");
+    expect(searchSettings("home assistant", (r) => r !== "mcp").map((e) => e.id)).not.toContain("setting-home-assistant");
   });
 
   it("has an entry for every kind of account + Add offers, so a search never stops at a generic Add account", () => {
