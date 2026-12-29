@@ -186,6 +186,7 @@ describe("ReadingPane remote images", () => {
     show(6, "load");
     const { rerender } = render(<ReadingPane />);
     fireEvent.click(screen.getByRole("button", { name: "2 trackers blocked" }));
+    fireEvent.click(screen.getByRole("button", { name: /^t\.example\.com/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Show" })[1]);
     expect(renderer().dataset.shownTrackers).toBe("1");
 
