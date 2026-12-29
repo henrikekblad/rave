@@ -274,7 +274,10 @@ Some providers and servers speak JMAP (RFC 8620 and 8621) besides or instead of 
 - **Server**: the server's name (`mail.example.com`, filled in with the address's domain to start
   with) or its JMAP session URL. A name alone is asked at `https://<name>/.well-known/jmap`, which
   leads to the session resource (RFC 8620 2.2); a URL with a path is taken as the session
-  resource itself. Fastmail: `api.fastmail.com`.
+  resource itself. Fastmail: `api.fastmail.com`. When `/.well-known/jmap` sends Rave on to
+  another host (`mail.example.com` to `api.example.com`), the login does not go along, so that a
+  redirect cannot hand it to another server, and Rave says so (`FETCH_JMAP_OTHER_HOST`): enter
+  that host, or its session URL, instead.
 - **Sign in with**: an **API token** (at Fastmail, a new API token made under Settings → Privacy &
   Security → Manage API tokens, with access to *Email*, and to *Email submission* to send through
   it), sent as `Authorization: Bearer`; or the **password**, sent with the username (HTTP Basic).

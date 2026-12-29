@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Det gick inte att lägga in hämtad e-post här: {detail}",
       "fetchNeedsLogin": "Väntar på att du loggar in i Rave: utan LMTP sparas hämtad e-post med din inloggning",
       "fetchInvalid": "Kontrollera fältet: {detail}",
+      "fetchJmapOtherHost": "Servern skickar Rave vidare till {detail}, som inte får din inloggning från Rave. Ange sessionens adress på {detail} i stället (till exempel https://{detail}/jmap/session; din leverantörs hjälp anger den).",
       "identitySmtpDisabled": "Att skicka via andra servrar är avstängt på den här servern",
       "identitySmtpInvalid": "Kontrollera fältet: {detail}",
       "identitySmtpAccountMissing": "Kontot som identiteten skickar via finns inte längre. Välj ett annat sätt att skicka",

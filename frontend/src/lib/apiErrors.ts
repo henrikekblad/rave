@@ -85,6 +85,7 @@ export const SERVER_ERROR_KEYS = {
   FETCH_DELIVERY_FAILED: "fetchDeliveryFailed",
   FETCH_NEEDS_LOGIN: "fetchNeedsLogin",
   FETCH_INVALID: "fetchInvalid",
+  FETCH_JMAP_OTHER_HOST: "fetchJmapOtherHost",
   FETCH_RECIPIENT_REFUSED: "fetchRecipientRefused",
   FETCH_TOO_MANY_ACCOUNTS: "fetchTooManyAccounts",
   FETCH_PASSWORD_REQUIRED: "fetchPasswordRequired",

@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Kunne ikke lagre hentet e-post her: {detail}",
       "fetchNeedsLogin": "Venter på at du logger på Rave: uten LMTP lagres hentet e-post med påloggingen din",
       "fetchInvalid": "Sjekk feltet: {detail}",
+      "fetchJmapOtherHost": "Serveren sender Rave videre til {detail}, som ikke får innloggingen din fra Rave. Skriv inn øktens adresse på {detail} i stedet (f.eks. https://{detail}/jmap/session; hjelpesidene til leverandøren oppgir den).",
       "identitySmtpDisabled": "Sending via andre servere er slått av på denne serveren",
       "identitySmtpInvalid": "Sjekk feltet: {detail}",
       "identitySmtpAccountMissing": "Kontoen denne identiteten sender via, finnes ikke lenger; velg en annen måte å sende på",

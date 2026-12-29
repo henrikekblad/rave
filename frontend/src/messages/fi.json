@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Noudetun postin tallentaminen tänne epäonnistui: {detail}",
       "fetchNeedsLogin": "Odotetaan, että kirjaudut Raveen: ilman LMTP:tä noudettu posti tallennetaan kirjautumistiedoillasi",
       "fetchInvalid": "Tarkista kenttä: {detail}",
+      "fetchJmapOtherHost": "Palvelin ohjaa Raven osoitteeseen {detail}, joka ei saa kirjautumistietojasi Ravelta. Kirjoita sen sijaan istunnon osoite palvelimella {detail} (esim. https://{detail}/jmap/session; palveluntarjoajasi ohjeet kertovat sen).",
       "identitySmtpDisabled": "Lähettäminen muiden palvelimien kautta on poistettu käytöstä tällä palvelimella",
       "identitySmtpInvalid": "Tarkista kenttä: {detail}",
       "identitySmtpAccountMissing": "Tili, jonka kautta tämä identiteetti lähettää, on poistettu; valitse toinen lähetystapa",

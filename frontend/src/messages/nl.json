@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Opgehaalde e-mail hier opslaan is mislukt: {detail}",
       "fetchNeedsLogin": "Wacht tot je inlogt bij Rave: zonder LMTP wordt opgehaalde e-mail met jouw login opgeslagen",
       "fetchInvalid": "Controleer het veld: {detail}",
+      "fetchJmapOtherHost": "De server stuurt Rave door naar {detail}, dat je aanmelding niet van Rave krijgt. Vul in plaats daarvan het adres van de sessie op {detail} in (zoals https://{detail}/jmap/session; de hulp van je provider noemt het).",
       "identitySmtpDisabled": "Verzenden via andere servers is uitgeschakeld op deze server",
       "identitySmtpInvalid": "Controleer het veld: {detail}",
       "identitySmtpAccountMissing": "Het account waarlangs deze identiteit verzendt bestaat niet meer; kies een andere manier van verzenden",

@@ -87,6 +87,10 @@ pub mod codes {
     /// A JMAP submission was sent but its answer did not come back: the
     /// server may have sent the message, so it is not sent again.
     pub const SEND_UNCONFIRMED: &str = "FETCH_JMAP_SEND_UNCONFIRMED";
+    /// The JMAP server redirected the session request to another host, which
+    /// refused it without the login (`detail`: that host): the session's
+    /// address there is to be entered instead.
+    pub const JMAP_OTHER_HOST: &str = "FETCH_JMAP_OTHER_HOST";
 }
 
 /// A failure with a code for the frontend and an English message.

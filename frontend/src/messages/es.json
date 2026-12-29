@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "No se pudo guardar aquí el correo recogido: {detail}",
       "fetchNeedsLogin": "Esperando a que inicies sesión en Rave: sin LMTP, el correo recogido se guarda con tu inicio de sesión",
       "fetchInvalid": "Revisa el campo: {detail}",
+      "fetchJmapOtherHost": "El servidor envía Rave a {detail}, que no recibe tu inicio de sesión desde Rave. Escribe en su lugar la dirección de la sesión en {detail} (como https://{detail}/jmap/session; la ayuda de tu proveedor la indica).",
       "identitySmtpDisabled": "El envío a través de otros servidores está desactivado en este servidor",
       "identitySmtpInvalid": "Revisa el campo: {detail}",
       "identitySmtpAccountMissing": "La cuenta a través de la que envía esta identidad ya no existe; elige otra forma de enviar",

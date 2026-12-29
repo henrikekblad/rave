@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Storing fetched mail here failed: {detail}",
       "fetchNeedsLogin": "Waiting for you to sign in to Rave: without LMTP, fetched mail is stored with your login",
       "fetchInvalid": "Check the field: {detail}",
+      "fetchJmapOtherHost": "The server sends Rave on to {detail}, which does not get your login from Rave. Enter the session's address on {detail} instead (such as https://{detail}/jmap/session; your provider's help names it).",
       "identitySmtpDisabled": "Sending through other servers is turned off on this server",
       "identitySmtpInvalid": "Check the field: {detail}",
       "identitySmtpAccountMissing": "The account this identity sends through is gone; choose another way to send",

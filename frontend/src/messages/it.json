@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Impossibile salvare qui la posta recuperata: {detail}",
       "fetchNeedsLogin": "In attesa che tu acceda a Rave: senza LMTP, la posta recuperata viene salvata con il tuo accesso",
       "fetchInvalid": "Controlla il campo: {detail}",
+      "fetchJmapOtherHost": "Il server rimanda Rave a {detail}, che non riceve il tuo accesso da Rave. Inserisci invece l’indirizzo della sessione su {detail} (ad esempio https://{detail}/jmap/session; la guida del tuo provider lo indica).",
       "identitySmtpDisabled": "L'invio tramite altri server è disattivato su questo server",
       "identitySmtpInvalid": "Controlla il campo: {detail}",
       "identitySmtpAccountMissing": "L'account tramite cui questa identità invia non esiste più; scegli un altro modo di inviare",

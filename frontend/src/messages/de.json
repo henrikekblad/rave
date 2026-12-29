@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Abgerufene E-Mails konnten hier nicht gespeichert werden: {detail}",
       "fetchNeedsLogin": "Wartet darauf, dass du dich bei Rave anmeldest: Ohne LMTP werden abgerufene E-Mails mit deiner Anmeldung gespeichert",
       "fetchInvalid": "Prüfe das Feld: {detail}",
+      "fetchJmapOtherHost": "Der Server leitet Rave an {detail} weiter, das deine Anmeldung von Rave nicht erhält. Gib stattdessen die Adresse der Sitzung auf {detail} ein (etwa https://{detail}/jmap/session; die Hilfe deines Anbieters nennt sie).",
       "identitySmtpDisabled": "Das Senden über andere Server ist auf diesem Server ausgeschaltet",
       "identitySmtpInvalid": "Prüfe das Feld: {detail}",
       "identitySmtpAccountMissing": "Das Konto, über das diese Identität sendet, existiert nicht mehr; wähle einen anderen Weg zum Senden",

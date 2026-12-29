@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "把收取的邮件存到此处失败：{detail}",
       "fetchNeedsLogin": "等待你登录 Rave：未配置 LMTP 时，收取的邮件需要使用你的登录凭据存入",
       "fetchInvalid": "请检查该字段：{detail}",
+      "fetchJmapOtherHost": "服务器将 Rave 转到 {detail}，而 {detail} 不会从 Rave 收到你的登录信息。请改为输入 {detail} 上的会话地址（例如 https://{detail}/jmap/session；你的服务商帮助中会写明）。",
       "identitySmtpDisabled": "此服务器已关闭通过其他服务器发信的功能",
       "identitySmtpInvalid": "请检查该字段：{detail}",
       "identitySmtpAccountMissing": "该发件身份使用的账户已不存在，请选择其他发信方式",

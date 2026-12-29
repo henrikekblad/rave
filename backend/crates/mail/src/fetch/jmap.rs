@@ -489,6 +489,23 @@ fn http_failed(e: &reqwest::Error) -> FetchError {
     FetchError::new(c.code(), &c.to_string())
 }
 
+/// A refused login after a redirect to another host: the login did not go
+/// along (reqwest drops the Authorization header when a redirect leaves the
+/// host, so a server the request is sent on to never gets it), and the
+/// refusal is not the user's password. This happens when a provider's
+/// `/.well-known/jmap` on its web host sends on to its API host
+/// (mail.example.com to api.example.com). Rave does not send the login on to
+/// the other host by itself, which would hand it to wherever a redirect
+/// points; the user enters the session's address at that host instead.
+fn login_left_behind(asked: &reqwest::Url, at: &reqwest::Url, status: reqwest::StatusCode) -> Option<FetchError> {
+    let moved = asked.host_str() != at.host_str() || asked.port_or_known_default() != at.port_or_known_default();
+    let host = at.host_str()?;
+    (moved && matches!(status.as_u16(), 401 | 403)).then(|| {
+        FetchError::new(codes::JMAP_OTHER_HOST, "The server sends Rave on to another host, which does not get the login: enter the session's address there")
+            .with_detail(host.to_string())
+    })
+}
+
 /// A status other than success.
 fn status_failed(status: reqwest::StatusCode) -> FetchError {
     match status.as_u16() {
@@ -580,12 +597,15 @@ impl Transport for HttpTransport {
         let url = check_url(&self.policy, &self.session_url)?;
         let resp = self
             .client
-            .get(url)
+            .get(url.clone())
             .header(reqwest::header::AUTHORIZATION, &self.authorization)
             .header(reqwest::header::ACCEPT, "application/json")
             .send()
             .await
             .map_err(|e| http_failed(&e))?;
+        if let Some(e) = login_left_behind(&url, resp.url(), resp.status()) {
+            return Err(e);
+        }
         // Where the redirects (from /.well-known/jmap) ended: the session resource.
         let at = resp.url().to_string();
         Ok((at, Self::json(resp).await?))
@@ -728,6 +748,18 @@ mod tests {
 
     fn policy() -> NetPolicy {
         NetPolicy { allowed_ports: vec![993, 143], allow_private: false, allow_plain: false, extra_ca: None }
+    }
+
+    #[test]
+    fn a_login_refused_after_a_redirect_to_another_host_says_so() {
+        let u = |s: &str| reqwest::Url::parse(s).unwrap();
+        let asked = u("https://mail.example.com/.well-known/jmap");
+        let e = login_left_behind(&asked, &u("https://api.example.com/jmap/session"), reqwest::StatusCode::UNAUTHORIZED).unwrap();
+        assert_eq!((e.code, e.detail.as_deref()), (codes::JMAP_OTHER_HOST, Some("api.example.com")));
+        assert!(login_left_behind(&asked, &u("https://mail.example.com:8443/jmap"), reqwest::StatusCode::FORBIDDEN).is_some(), "another port");
+        // On the same host the login went along: a wrong password.
+        assert!(login_left_behind(&asked, &u("https://mail.example.com/jmap/session"), reqwest::StatusCode::UNAUTHORIZED).is_none());
+        assert!(login_left_behind(&asked, &u("https://api.example.com/jmap/session"), reqwest::StatusCode::OK).is_none());
     }
 
     #[test]

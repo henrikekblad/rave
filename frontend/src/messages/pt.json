@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Não foi possível armazenar aqui os e-mails buscados: {detail}",
       "fetchNeedsLogin": "Aguardando você fazer login no Rave: sem LMTP, os e-mails buscados são armazenados com o seu login",
       "fetchInvalid": "Verifique o campo: {detail}",
+      "fetchJmapOtherHost": "O servidor reencaminha o Rave para {detail}, que não recebe o seu início de sessão do Rave. Introduza antes o endereço da sessão em {detail} (como https://{detail}/jmap/session; a ajuda do seu fornecedor indica-o).",
       "identitySmtpDisabled": "O envio por outros servidores está desativado neste servidor",
       "identitySmtpInvalid": "Verifique o campo: {detail}",
       "identitySmtpAccountMissing": "A conta pela qual esta identidade envia não existe mais; escolha outra forma de envio",

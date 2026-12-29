@@ -5374,6 +5374,7 @@
       "fetchDeliveryFailed": "Hentet mail kunne ikke gemmes her: {detail}",
       "fetchNeedsLogin": "Venter på, at du logger ind på Rave: uden LMTP gemmes hentet mail med dit login",
       "fetchInvalid": "Tjek feltet: {detail}",
+      "fetchJmapOtherHost": "Serveren sender Rave videre til {detail}, som ikke får dit login fra Rave. Skriv sessionens adresse på {detail} i stedet (fx https://{detail}/jmap/session; din udbyders hjælp oplyser den).",
       "identitySmtpDisabled": "Afsendelse via andre servere er slået fra på denne server",
       "identitySmtpInvalid": "Tjek feltet: {detail}",
       "identitySmtpAccountMissing": "Kontoen, som denne identitet sender via, findes ikke længere; vælg en anden måde at sende på",
