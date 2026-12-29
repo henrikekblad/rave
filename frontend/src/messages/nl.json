@@ -7597,6 +7597,8 @@
     "matrixId": "Matrix-ID",
     "copyMatrixId": "Matrix-ID kopiëren",
     "matrixIdCopied": "Matrix-ID gekopieerd",
+    "copyRoomId": "Ruimte-ID kopiëren",
+    "roomIdCopied": "Ruimte-ID gekopieerd",
     "profileNetwork": "Netwerk",
     "profileBridgedBy": "Via de bridge {bridge}",
     "profileOnNetwork": "Op {network}",

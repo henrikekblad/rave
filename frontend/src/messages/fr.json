@@ -7597,6 +7597,8 @@
     "matrixId": "Identifiant Matrix",
     "copyMatrixId": "Copier l’identifiant Matrix",
     "matrixIdCopied": "Identifiant Matrix copié",
+    "copyRoomId": "Copier l’identifiant du salon",
+    "roomIdCopied": "Identifiant du salon copié",
     "profileNetwork": "Réseau",
     "profileBridgedBy": "Via le pont {bridge}",
     "profileOnNetwork": "Sur {network}",

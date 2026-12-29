@@ -7597,6 +7597,8 @@
     "matrixId": "Идентификатор Matrix",
     "copyMatrixId": "Копировать идентификатор Matrix",
     "matrixIdCopied": "Идентификатор Matrix скопирован",
+    "copyRoomId": "Копировать идентификатор комнаты",
+    "roomIdCopied": "Идентификатор комнаты скопирован",
     "profileNetwork": "Сеть",
     "profileBridgedBy": "Подключено через мост {bridge}",
     "profileOnNetwork": "В сети {network}",

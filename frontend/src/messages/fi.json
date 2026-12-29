@@ -7597,6 +7597,8 @@
     "matrixId": "Matrix-tunnus",
     "copyMatrixId": "Kopioi Matrix-tunnus",
     "matrixIdCopied": "Matrix-tunnus kopioitu",
+    "copyRoomId": "Kopioi huoneen tunnus",
+    "roomIdCopied": "Huoneen tunnus kopioitu",
     "profileNetwork": "Verkko",
     "profileBridgedBy": "Silta: {bridge}",
     "profileOnNetwork": "Verkossa {network}",

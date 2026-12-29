@@ -73,6 +73,9 @@ and search covers encrypted chats too. The other side of that is in
   instead, and further taps work through the rest. A double-click counts as one tap. Its menu
   (right-click or long press) has **Mark all chats as read**. The tab title and the app icon show
   mail and chat as one number.
+- **Copy room ID** in a chat's menu (right-click or long press it in the list, its ⋮, or the bell
+  in its header) copies its Matrix room ID, such as `!abc123:chat.example.com`, for an automation
+  or another Matrix app that asks for it.
 - The divider between the list and the open chat can be dragged; the width is remembered.
 
 **Starting chats**

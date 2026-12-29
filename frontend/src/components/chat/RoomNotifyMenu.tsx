@@ -5,8 +5,9 @@ import { useRemoveHistory } from "@/hooks/useChatHistory";
 import { useDemo } from "@/components/shared/DemoLocked";
 import { roomTitle } from "@/lib/chat";
 import { usePersonLinkItems } from "./ContactLink";
-import { AtSign, BellOff, Check, Settings2, Trash2 } from "lucide-react";
+import { AtSign, BellOff, Check, Copy, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { useNavItemMenu, type NavMenuItem } from "@/components/shared/NavBadge";
 import { useSetRoomNotify, type ChatNotifyChange } from "@/hooks/useChatNotify";
 import { roomNotify } from "@/lib/chatBadge";
@@ -30,8 +31,9 @@ export function useMutedUntilLabel(): (until: number) => string {
 /**
  * A chat's notification menu (its row's right-click or long press, the ⋮ /
  * bell in its header): every message, mentions and replies only, or muted;
- * mute for a while; while muted for a while, until when and "Unmute now". In a
- * chat with one person, then Link to contact… (see ContactLink).
+ * mute for a while; while muted for a while, until when and "Unmute now"; Copy
+ * room ID (the `!abc:server` that automations and other Matrix tools ask
+ * for). In a chat with one person, then Link to contact… (see ContactLink).
  */
 export function useRoomNotifyMenu(room: ChatRoom) {
   const t = useTranslations("chat");
@@ -86,6 +88,12 @@ export function useRoomNotifyMenu(room: ChatRoom) {
       label: tn("settingsLink"),
       icon: <Settings2 className="size-4 shrink-0" aria-hidden />,
       onSelect: () => openNotificationSettings("setting-muted-chats"),
+    });
+    out.push({
+      key: "copy-room-id",
+      label: t("copyRoomId"),
+      icon: <Copy className="size-4 shrink-0" aria-hidden />,
+      onSelect: () => void copyText(room.id).then((ok) => (ok ? toast.success(t("roomIdCopied")) : toast.error(t("copyFailed")))),
     });
     const key = room.history_id;
     if (key && !demo) out.push({

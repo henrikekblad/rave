@@ -67,6 +67,7 @@ describe("a chat's notification menu", () => {
       "Mute until tomorrow 08:00",
       "Mute for a week",
       "Notification settings…",
+      "Copy room ID",
     ]);
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Mentions and replies only" }));
     await waitFor(() => expect(body()).toEqual({ level: "mentions" }));
@@ -74,6 +75,21 @@ describe("a chat's notification menu", () => {
     await waitFor(() =>
       expect((client.getQueryData(CHAT_ROOMS_KEY) as { rooms: ChatRoom[] }).rooms[0].notify).toBe("mentions"),
     );
+  });
+
+  it("copies the room's Matrix ID", async () => {
+    const { toast } = await import("sonner");
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    try {
+      setup(room({}));
+      fireEvent.contextMenu(screen.getByTestId("chat-room-row"), { clientX: 20, clientY: 20 });
+      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Copy room ID" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("!club:chat.example.com"));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Room ID copied"));
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("snoozes for an hour from the ⋮ button", async () => {

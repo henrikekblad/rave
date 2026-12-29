@@ -7597,6 +7597,8 @@
     "matrixId": "Matrix ID",
     "copyMatrixId": "复制 Matrix ID",
     "matrixIdCopied": "Matrix ID 已复制",
+    "copyRoomId": "复制房间 ID",
+    "roomIdCopied": "已复制房间 ID",
     "profileNetwork": "网络",
     "profileBridgedBy": "由 {bridge} 桥接",
     "profileOnNetwork": "在 {network} 上",
