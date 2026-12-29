@@ -12,6 +12,7 @@ version may change configuration or behaviour. Details of each change are in
 - **A side panel in the calendar on wide screens**, with two or three mini months, the calendars and *Happening soon*. Click a day or a week number to go there; the panel button in the toolbar hides it. See [Calendar](docs/calendar.md#what-it-does).
 - **Filter rules can notify a webhook.** A rule's new action *Notify a webhook* sends the sender, subject and date of the mail it matches to one of your webhooks, so Home Assistant or another service can react to the alarm company's mail without seeing the rest of your inbox. Never the message text. See [Webhooks](docs/webhooks.md#mail-a-filter-rule-sends-here).
 - **Show a blocked tracker.** The list of blocked trackers says what each one is, and *Show* puts an image removed by mistake back in the message, also the next time you open it. See [Privacy and security](docs/privacy-security.md). ([#181](https://github.com/henrikekblad/rave/issues/181))
+- **A fail2ban filter and jail** in `contrib/fail2ban`, for installs where Rave runs as a systemd service: block an address that keeps failing to sign in. See [Reverse proxy](docs/reverse-proxy.md#blocking-repeated-failed-sign-ins-fail2ban).
 
 ### Fixed
 

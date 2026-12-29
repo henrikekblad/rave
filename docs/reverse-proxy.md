@@ -58,6 +58,29 @@ examples also set `X-Real-IP` (replacing the client's) for other software that r
 `proxy_set_header X-Real-IP $remote_addr` does the same. Traefik drops `X-Forwarded-*` and
 `X-Real-Ip` from clients it does not trust (`forwardedHeaders.trustedIPs`) and sets its own.
 
+## Blocking repeated failed sign-ins (fail2ban)
+
+Rave limits sign-ins by itself: a burst of 5 per address, then one every 12 seconds. To shut out an
+address that keeps trying, [`contrib/fail2ban`](../contrib/fail2ban) has a fail2ban filter and a jail
+that blocks it on the web ports for an hour after 10 failed sign-ins within an hour. They read the
+systemd journal, so they fit an install where Rave runs as a systemd service, not the Docker images.
+
+```bash
+sudo cp contrib/fail2ban/filter.conf /etc/fail2ban/filter.d/rave.conf
+sudo cp contrib/fail2ban/jail.conf /etc/fail2ban/jail.d/rave.conf
+sudo fail2ban-client reload
+sudo fail2ban-client status rave
+```
+
+- `TRUSTED_PROXIES` must be right ([above](#the-clients-address)), or every failure counts for the
+  proxy's address.
+- fail2ban must run where the clients connect. With the proxy on another machine, a block on
+  Rave's own host does not stop them.
+- `RUST_LOG` must keep warnings (the default does): failed sign-ins are logged as `WARN`.
+- Attempts refused by Rave's own limit (429) are not logged as failed sign-ins and do not count.
+
+`sudo fail2ban-regex systemd-journal rave` shows how many lines in the journal the filter matches.
+
 ## Caddy
 
 Caddy gets a certificate by itself and handles WebSockets without extra configuration.
