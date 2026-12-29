@@ -30,6 +30,7 @@ mod tests {
             tls_params: None,
             starttls: None,
             xoauth2: false,
+            jmap: None,
         };
         let err = resolved_credentials(&c).await.unwrap_err();
         assert!(matches!(err, SmtpError::ConnectionFailed(_)), "{err}");

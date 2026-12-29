@@ -359,3 +359,123 @@ async fn new_mail_is_pushed_as_idle_reports_it() {
     let sel = s.select("INBOX").await.unwrap();
     assert_eq!(s.uids_after(sel.uid_next - 2).await.unwrap(), vec![sel.uid_next - 1]);
 }
+
+// ---------------------------------------------------------------------------
+// Sending as a JMAP account (EmailSubmission)
+// ---------------------------------------------------------------------------
+
+mod sending {
+    use super::*;
+    use rave_mail::smtp::client::{jmap_can_send, send_via_jmap, SendableMessage, SmtpError};
+    use rave_mail::smtp::types::{JmapRoute, SmtpCredentials};
+
+    fn message(from: &str) -> SendableMessage {
+        SendableMessage {
+            from: format!("Alice <{from}>"),
+            to: vec!["bob@example.com".into()],
+            cc: vec!["carol@example.com".into()],
+            bcc: vec!["dave@example.com".into()],
+            subject: "Lunch".into(),
+            text_body: "At noon?".into(),
+            html_body: None,
+            in_reply_to: None,
+            reply_to: None,
+            references: None,
+            attachments: vec![],
+            auto_submitted: false,
+            filter_forward: false,
+            pgp: None,
+            calendar: None,
+        }
+    }
+
+    async fn route(svc: &FetchService, account: &fa::FetchAccount) -> (JmapRoute, SmtpCredentials) {
+        let login = svc.login_for(USER, account).await.unwrap();
+        let jmap = JmapRoute { connector: Arc::clone(&svc.connector), login: login.clone() };
+        let creds = SmtpCredentials {
+            host: account.host.clone(),
+            connect_host: account.host.clone(),
+            connect_hosts: vec![],
+            port: account.port,
+            tls: true,
+            email: login.username.clone(),
+            password: String::new(),
+            tls_params: None,
+            starttls: None,
+            xoauth2: false,
+            jmap: Some(jmap.clone()),
+        };
+        (jmap, creds)
+    }
+
+    /// Imported into Drafts, sent with the whole envelope (Bcc too, which is
+    /// not in the headers), then filed in Sent by the server: one copy there.
+    #[tokio::test]
+    async fn a_message_is_submitted_and_filed_in_sent_once() {
+        let e = env();
+        let server = FakeJmap::new();
+        server.offer_sending();
+        let (svc, _) = setup(&e, &server);
+        let account = add_account(&svc, fields(false, None)).await;
+        let (jmap, creds) = route(&svc, &account).await;
+        jmap_can_send(&jmap).await.unwrap();
+
+        let id = send_via_jmap(&jmap, &creds, &message("alice@example.com")).await.unwrap();
+        assert!(id.starts_with('<') && id.ends_with("@example.com>"), "{id}");
+        let sent = server.state.lock().unwrap().sent.clone();
+        assert_eq!(sent.len(), 1);
+        let (email, from, mut rcpt) = sent[0].clone();
+        rcpt.sort();
+        assert_eq!(from, "alice@example.com");
+        assert_eq!(rcpt, vec!["bob@example.com", "carol@example.com", "dave@example.com"]);
+        assert_eq!(server.emails_in("mb-sent"), vec![email.clone()]);
+        assert!(server.emails_in("mb-drafts").is_empty(), "moved out of Drafts");
+        assert_eq!(server.keywords(&email), vec!["$seen".to_string()], "no $draft once sent");
+        let raw = String::from_utf8(server.state.lock().unwrap().emails[&email].raw.clone()).unwrap();
+        assert!(raw.contains("Subject: Lunch") && raw.contains(&format!("Message-ID: {id}")), "{raw}");
+        assert!(!raw.to_ascii_lowercase().contains("dave@example.com"), "Bcc stays out of the message");
+        let calls = server.calls();
+        assert!(calls.ends_with(&["Email/import".to_string(), "EmailSubmission/set".to_string()]), "{calls:?}");
+    }
+
+    /// A refused submission leaves nothing in Drafts and is not retried.
+    #[tokio::test]
+    async fn a_refused_message_is_not_kept() {
+        let e = env();
+        let server = FakeJmap::new();
+        server.offer_sending();
+        server.state.lock().unwrap().refuse_submission = Some("forbiddenToSend".into());
+        let (svc, _) = setup(&e, &server);
+        let account = add_account(&svc, fields(false, None)).await;
+        let (jmap, creds) = route(&svc, &account).await;
+        let err = send_via_jmap(&jmap, &creds, &message("alice@example.com")).await.unwrap_err();
+        assert!(matches!(&err, SmtpError::Rejected(d) if d.contains("forbiddenToSend")), "{err}");
+        assert!(server.emails_in("mb-drafts").is_empty());
+        assert!(server.state.lock().unwrap().sent.is_empty());
+
+        // An address the server has no identity for: refused before anything is uploaded.
+        server.state.lock().unwrap().refuse_submission = None;
+        let uploaded = server.state.lock().unwrap().blobs.len();
+        let err = send_via_jmap(&jmap, &creds, &message("other@example.net")).await.unwrap_err();
+        assert!(matches!(&err, SmtpError::Rejected(d) if d.contains("forbiddenFrom")), "{err}");
+        assert_eq!(server.state.lock().unwrap().blobs.len(), uploaded);
+    }
+
+    /// A server without the submission capability: a clear refusal, and
+    /// none of sending's methods are called.
+    #[tokio::test]
+    async fn a_server_without_submission_says_so() {
+        let e = env();
+        let server = FakeJmap::new();
+        let (svc, _) = setup(&e, &server);
+        let account = add_account(&svc, fields(false, None)).await;
+        let (jmap, creds) = route(&svc, &account).await;
+        assert!(matches!(jmap_can_send(&jmap).await, Err(SmtpError::NotOffered)));
+        assert!(matches!(send_via_jmap(&jmap, &creds, &message("alice@example.com")).await, Err(SmtpError::NotOffered)));
+        assert!(server.calls().is_empty(), "{:?}", server.calls());
+        // A wrong token is a failed login, as for SMTP.
+        let mut wrong = jmap.clone();
+        wrong.login.password = "wrong".into();
+        assert!(matches!(jmap_can_send(&wrong).await, Err(SmtpError::AuthenticationFailed)));
+    }
+}

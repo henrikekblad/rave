@@ -7,6 +7,10 @@
 //!     cargo test -p rave-fetch jmap_e2e -- --ignored --nocapture
 //! ```
 //!
+//! `jmap_e2e_send` sends as that user through the server's submission to a
+//! second local user (`RAVE_E2E_JMAP_TO`, `RAVE_E2E_JMAP_TO_PASSWORD`) and
+//! checks it arrives and is in the sender's Sent once.
+//!
 //! The server is reached over plain http on a private address, which the
 //! test's policy allows (`FETCH_ALLOW_PLAIN_IMAP`, `FETCH_ALLOW_PRIVATE_HOSTS`).
 //! Every run adds its own messages (with a run id in their Message-IDs).
@@ -32,6 +36,24 @@ struct Server {
 }
 
 impl Server {
+    /// The second user, the recipient of `jmap_e2e_send`.
+    fn recipient_from_env() -> Option<Self> {
+        Some(Server {
+            base: std::env::var("RAVE_E2E_JMAP").ok()?,
+            user: std::env::var("RAVE_E2E_JMAP_TO").ok()?,
+            password: std::env::var("RAVE_E2E_JMAP_TO_PASSWORD").ok()?,
+            http: reqwest::Client::new(),
+        })
+    }
+
+    /// The subjects of the emails in the mailbox with this role.
+    async fn subjects(&self, role: &str) -> Vec<String> {
+        let mailbox = self.mailbox(role).await;
+        let q = self.call("Email/query", json!({ "filter": { "inMailbox": mailbox }, "limit": 200 })).await;
+        let r = self.call("Email/get", json!({ "ids": q["ids"], "properties": ["subject"] })).await;
+        r["list"].as_array().unwrap().iter().filter_map(|e| e["subject"].as_str().map(str::to_string)).collect()
+    }
+
     fn from_env() -> Option<Self> {
         Some(Server {
             base: std::env::var("RAVE_E2E_JMAP").ok()?,
@@ -211,4 +233,82 @@ async fn jmap_e2e() {
     println!("push: {news:?} after {:?}", started.elapsed());
     assert!(news.unwrap(), "pushed");
     assert!(started.elapsed() < Duration::from_secs(30));
+}
+
+#[tokio::test]
+#[ignore = "needs a JMAP server with two users: RAVE_E2E_JMAP, RAVE_E2E_JMAP_TO"]
+async fn jmap_e2e_send() {
+    use rave_mail::smtp::client::{jmap_can_send, send_via_jmap, SendableMessage};
+    use rave_mail::smtp::types::{JmapRoute, SmtpCredentials};
+    let (Some(server), Some(to)) = (Server::from_env(), Server::recipient_from_env()) else { return };
+    let run = chrono::Utc::now().timestamp();
+    let url = reqwest::Url::parse(&server.base).unwrap();
+    let port = url.port_or_known_default().unwrap();
+    let connector: Arc<dyn RemoteConnector> = Arc::new(RealConnector {
+        policy: NetPolicy { allowed_ports: vec![port], allow_private: true, allow_plain: true, extra_ca: None },
+        max_literal: 51 << 20,
+    });
+    let mut login = RemoteLogin {
+        host: url.host_str().unwrap().to_string(),
+        port,
+        security: Security::Plain,
+        username: server.user.clone(),
+        password: server.password.clone(),
+        xoauth2: false,
+        jmap: None,
+    };
+    let session_url = connector.discover_jmap(&server.base, &login, false).await.unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().to_str().unwrap().to_string();
+    crate::auth::user_data::provision_user_data(&dir, USER).unwrap();
+    let db = Arc::new(db::pool::DbPoolManager::new(dir, 2, Duration::from_secs(600), 10));
+    login.jmap = Some(remote_jmap::JmapLogin { url: session_url, bearer: false, store: remote_jmap::UidStore { db, user_hash: USER.into(), account_id: 1 } });
+    let jmap = JmapRoute { connector, login };
+    jmap_can_send(&jmap).await.unwrap();
+    let creds = SmtpCredentials {
+        host: url.host_str().unwrap().to_string(),
+        connect_host: String::new(),
+        connect_hosts: vec![],
+        port,
+        tls: true,
+        email: server.user.clone(),
+        password: String::new(),
+        tls_params: None,
+        starttls: None,
+        xoauth2: false,
+        jmap: Some(jmap.clone()),
+    };
+    let subject = format!("Rave JMAP send {run}");
+    let message = SendableMessage {
+        from: format!("Alice <{}>", server.user),
+        to: vec![to.user.clone()],
+        cc: vec![],
+        bcc: vec![],
+        subject: subject.clone(),
+        text_body: "Sent through JMAP submission.".into(),
+        html_body: None,
+        in_reply_to: None,
+        reply_to: None,
+        references: None,
+        attachments: vec![],
+        auto_submitted: false,
+        filter_forward: false,
+        pgp: None,
+        calendar: None,
+    };
+    let id = send_via_jmap(&jmap, &creds, &message).await.unwrap();
+    println!("sent {id}");
+
+    let mut arrived = false;
+    for _ in 0..30 {
+        if to.subjects("inbox").await.contains(&subject) {
+            arrived = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    assert!(arrived, "delivered to {}", to.user);
+    let sent = server.subjects("sent").await;
+    assert_eq!(sent.iter().filter(|s| **s == subject).count(), 1, "in Sent once: {sent:?}");
+    assert!(!server.subjects("drafts").await.contains(&subject), "not left in Drafts");
 }

@@ -497,6 +497,8 @@ pub(crate) fn send_error(e: crate::smtp::error::SmtpError) -> AppError {
         SmtpError::InvalidAddress(addr) => {
             AppError::BadRequest(format!("Not a valid address: {addr}")).with_code(codes::INVALID_RECIPIENT).with_detail(addr)
         }
+        SmtpError::NotOffered => AppError::BadRequest("This account's server does not offer sending over JMAP".into())
+            .with_code(crate::smtp::identity::codes::NO_SUBMISSION),
     }
 }
 
@@ -1359,5 +1361,9 @@ mod tests {
         assert!(!is_retryable(&bad), "a bad address does not get better on retry");
         assert_eq!(bad.error_code(), "INVALID_RECIPIENT");
         assert!(!is_retryable(&send_error(SmtpError::AuthenticationFailed)));
+        // A JMAP account's server that does not send: not until it is set up otherwise.
+        let not_offered = send_error(SmtpError::NotOffered);
+        assert_eq!(not_offered.error_code(), "IDENTITY_SMTP_NO_SUBMISSION");
+        assert!(!is_retryable(&not_offered));
     }
 }

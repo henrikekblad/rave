@@ -87,6 +87,7 @@ impl MailTransportExt for MailTransport {
             password: password.to_string(),
             starttls: None,
             xoauth2: false,
+            jmap: None,
         };
         if !configured_smtp {
             if !tls {

@@ -11,7 +11,8 @@
 //! - `DELETE /api/fetch-accounts/{id}?identity=keep|delete&calendar=keep|disconnect`:
 //!   never touches local mail
 //! - `PUT /api/fetch-accounts/{id}/send`: send as the account's address through
-//!   its own SMTP server (the server is derived here, see `smtp::identity::account_smtp`)
+//!   its own SMTP server (the server is derived here, see `smtp::identity::account_smtp`),
+//!   or a JMAP account's through its JMAP server when that offers sending
 //! - `POST /api/fetch-accounts/{id}/fetch`: fetch now
 //! - `POST /api/fetch-accounts/{id}/cleanup`: preview (`execute: false`) or run a cleanup;
 //!   also the deletions mirrored to the source when the account has that on
@@ -777,10 +778,33 @@ pub async fn link_new_account_as(
     Ok(identity)
 }
 
-/// The SMTP settings for sending as `account`: its provider's server, else
-/// one in the account's own domain (the autoconfig lookup's, or the IMAP
-/// host with smtp. in front), checked by `account_smtp`.
+/// The settings for sending as `account`: a JMAP account's own server
+/// (unless an SMTP server was asked for, see `account_smtp`), else its
+/// provider's SMTP server, else one in the account's own domain (the
+/// autoconfig lookup's, or the IMAP host with smtp. in front).
 pub async fn account_send_settings(
+    account: &FetchAccount,
+    identity_id: i64,
+    asked: Option<(String, u16, String)>,
+) -> Result<crate::smtp::identity::Settings, AppError> {
+    if account.protocol == "jmap" && asked.is_none() {
+        let (host, port, security) = crate::smtp::identity::account_smtp(account, "", 0, "jmap")?;
+        return Ok(crate::smtp::identity::Settings {
+            identity_id,
+            mode: "account".into(),
+            account_id: Some(account.id),
+            host,
+            port,
+            security,
+            username: String::new(),
+            password_enc: None,
+        });
+    }
+    smtp_send_settings(account, identity_id, asked).await
+}
+
+/// [`account_send_settings`] over SMTP.
+async fn smtp_send_settings(
     account: &FetchAccount,
     identity_id: i64,
     asked: Option<(String, u16, String)>,
@@ -805,7 +829,10 @@ pub async fn account_send_settings(
             }
         }
     };
-    let security = if guess.2 == "starttls" { "starttls" } else { "tls" };
+    let security = match guess.2.as_str() {
+        "starttls" | "jmap" => guess.2.as_str(),
+        _ => "tls",
+    };
     let (host, port, security) = crate::smtp::identity::account_smtp(account, &guess.0, guess.1, security)?;
     Ok(crate::smtp::identity::Settings {
         identity_id,
@@ -900,12 +927,26 @@ async fn set_send(
     let Some(&first) = identities.first() else {
         return Ok(outcome);
     };
-    let settings = account_send_settings(account, first, asked).await?;
+    let mut settings = account_send_settings(account, first, asked).await?;
     // Log in once before it is saved.
-    let addrs = crate::smtp::identity::check_server(&settings.host, settings.port, config.fetch_allow_private_hosts).await?;
-    let mut creds = crate::smtp::identity::credentials_from(&settings, &user, Some(svc.as_ref())).await?;
-    crate::smtp::identity::pin(&mut creds, addrs.as_deref())?;
-    smtp.test_login(&creds).await.map_err(crate::send::send_error)?;
+    if settings.is_jmap() {
+        let creds = crate::smtp::identity::credentials_from(&settings, &user, Some(svc.as_ref())).await?;
+        match smtp.test_login(&creds).await.map_err(crate::send::send_error) {
+            Ok(()) => {}
+            // A JMAP server that does not send: a password may still go to
+            // the provider's SMTP server (a token may not, `account_smtp`).
+            Err(e) if e.error_code() == crate::smtp::identity::codes::NO_SUBMISSION && account.auth == "password" => {
+                settings = smtp_send_settings(account, first, None).await?;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    if !settings.is_jmap() {
+        let addrs = crate::smtp::identity::check_server(&settings.host, settings.port, config.fetch_allow_private_hosts).await?;
+        let mut creds = crate::smtp::identity::credentials_from(&settings, &user, Some(svc.as_ref())).await?;
+        crate::smtp::identity::pin(&mut creds, addrs.as_deref())?;
+        smtp.test_login(&creds).await.map_err(crate::send::send_error)?;
+    }
     db::pool::with_user_db(&svc.db, &user, move |c| {
         for identity_id in identities {
             let s = crate::smtp::identity::Settings { identity_id, ..settings.clone() };

@@ -1,16 +1,18 @@
 //! An in-memory JMAP server standing in for another account in tests (as
 //! `fake.rs` does for IMAP): the session resource, Mailbox/get, Email/get,
 //! Email/query, Email/changes, Email/set and downloads, with small limits so
-//! paging and batching are exercised.
+//! paging and batching are exercised; with [`FakeJmap::offer_sending`], also
+//! uploads, Identity/get, Email/import and EmailSubmission/set.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde_json::{json, Map, Value};
 
 use super::remote::{RemoteConnector, RemoteLogin, RemoteSession};
-use super::remote_jmap::{Transport, CORE, MAIL};
+use super::remote_jmap::{Transport, CORE, MAIL, SUBMISSION};
+use rave_mail::fetch::jmap_submit::{Outgoing, Submitted};
 use super::{codes, FetchError, FetchService, LmtpTarget};
 use crate::db;
 
@@ -54,6 +56,18 @@ pub struct JmapState {
     pub downloads: u32,
     /// Ids Email/query sends at most per page.
     pub page: usize,
+    /// The session offers sending (`offer_sending`).
+    pub submission: bool,
+    /// (id, email) of the identities that may send.
+    pub identities: Vec<(String, String)>,
+    /// Uploaded blobs by id.
+    pub blobs: HashMap<String, Vec<u8>>,
+    /// Every message sent: (email id, envelope sender, envelope recipients).
+    pub sent: Vec<(String, String, Vec<String>)>,
+    /// Refuse every submission with this SetError type.
+    pub refuse_submission: Option<String>,
+    /// The ids created in the request being answered (`#m` references).
+    created: HashMap<String, String>,
 }
 
 /// A fake server; clones share it.
@@ -77,6 +91,21 @@ impl FakeJmap {
         j.mailbox("mb-junk", "Junk Mail", None, Some("junk"));
         j.mailbox("mb-trash", "Trash", None, Some("trash"));
         j
+    }
+
+    /// Offer sending: Drafts and Sent mailboxes, an identity for
+    /// alice@example.com and the submission capability.
+    pub fn offer_sending(&self) {
+        self.mailbox("mb-drafts", "Drafts", None, Some("drafts"));
+        self.mailbox("mb-sent", "Sent", None, Some("sent"));
+        let mut s = self.state.lock().unwrap();
+        s.submission = true;
+        s.identities.push(("id-alice".into(), "alice@example.com".into()));
+    }
+
+    /// The ids of the emails in a mailbox.
+    pub fn emails_in(&self, mailbox: &str) -> Vec<String> {
+        self.state.lock().unwrap().emails.iter().filter(|(_, e)| e.mailboxes.contains(mailbox)).map(|(id, _)| id.clone()).collect()
     }
 
     pub fn mailbox(&self, id: &str, name: &str, parent: Option<&str>, role: Option<&str>) {
@@ -199,10 +228,112 @@ impl FakeJmap {
         }
     }
 
+    /// Apply an Email/set-style patch (`mailboxIds/x`, `keywords/y`).
+    fn patch(e: &mut FakeEmail, patch: &Value) {
+        for (path, v) in patch.as_object().cloned().unwrap_or_default() {
+            let on = v.as_bool() == Some(true);
+            if let Some(m) = path.strip_prefix("mailboxIds/") {
+                if on {
+                    e.mailboxes.insert(m.to_string());
+                } else {
+                    e.mailboxes.remove(m);
+                }
+            } else if let Some(k) = path.strip_prefix("keywords/") {
+                if on {
+                    e.keywords.insert(k.to_string());
+                } else {
+                    e.keywords.remove(k);
+                }
+            }
+        }
+    }
+
     fn method(s: &mut JmapState, name: &str, a: &Value) -> (String, Value) {
         s.calls.push(name.to_string());
         let err = |t: &str| ("error".to_string(), json!({ "type": t }));
         match name {
+            "Identity/get" => {
+                let list: Vec<Value> = s.identities.iter().map(|(id, email)| json!({ "id": id, "email": email, "name": "" })).collect();
+                (name.into(), json!({ "list": list, "state": "i1", "notFound": [] }))
+            }
+            "Email/import" => {
+                let mut created = Map::new();
+                let mut not_created = Map::new();
+                for (cid, e) in a["emails"].as_object().cloned().unwrap_or_default() {
+                    let Some(raw) = e["blobId"].as_str().and_then(|b| s.blobs.get(b)).cloned() else {
+                        not_created.insert(cid, json!({ "type": "blobNotFound" }));
+                        continue;
+                    };
+                    let id = format!("e{}", s.next_id);
+                    s.next_id += 1;
+                    let text = String::from_utf8_lossy(&raw).to_string();
+                    let header = |h: &str| {
+                        text.lines()
+                            .find(|l| l.len() > h.len() && l[..h.len()].eq_ignore_ascii_case(h) && l.as_bytes()[h.len()] == b':')
+                            .map(|l| l[h.len() + 1..].trim().to_string())
+                    };
+                    let email = FakeEmail {
+                        mailboxes: e["mailboxIds"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
+                        keywords: e["keywords"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
+                        received_at: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                        message_id: header("Message-ID").map(|m| m.trim_start_matches('<').trim_end_matches('>').to_string()),
+                        date: header("Date").unwrap_or_default(),
+                        subject: header("Subject").unwrap_or_default(),
+                        raw,
+                    };
+                    s.emails.insert(id.clone(), email);
+                    Self::change(s, &id, Kind::Created);
+                    s.created.insert(cid.clone(), id.clone());
+                    created.insert(cid, json!({ "id": id, "blobId": format!("blob-{id}") }));
+                }
+                (name.into(), json!({ "created": created, "notCreated": not_created, "newState": s.state.to_string() }))
+            }
+            "EmailSubmission/set" => {
+                let mut created = Map::new();
+                let mut not_created = Map::new();
+                let mut done: Vec<(String, String)> = Vec::new();
+                for (cid, sub) in a["create"].as_object().cloned().unwrap_or_default() {
+                    let email_ref = sub["emailId"].as_str().unwrap_or("");
+                    let email_id = email_ref.strip_prefix('#').and_then(|c| s.created.get(c).cloned()).unwrap_or_else(|| email_ref.to_string());
+                    let identity_ok = sub["identityId"].as_str().is_some_and(|i| s.identities.iter().any(|(id, _)| id == i));
+                    let refusal = if let Some(t) = s.refuse_submission.clone() {
+                        Some(t)
+                    } else if !s.emails.contains_key(&email_id) {
+                        Some("invalidProperties".to_string())
+                    } else if !identity_ok {
+                        Some("forbiddenFrom".to_string())
+                    } else {
+                        None
+                    };
+                    if let Some(t) = refusal {
+                        not_created.insert(cid, json!({ "type": t }));
+                        continue;
+                    }
+                    let from = sub.pointer("/envelope/mailFrom/email").and_then(Value::as_str).unwrap_or("").to_string();
+                    let rcpt: Vec<String> = sub
+                        .pointer("/envelope/rcptTo")
+                        .and_then(Value::as_array)
+                        .map(|v| v.iter().filter_map(|r| r["email"].as_str().map(str::to_string)).collect())
+                        .unwrap_or_default();
+                    s.sent.push((email_id.clone(), from, rcpt));
+                    let sid = format!("sub{}", s.sent.len());
+                    created.insert(cid.clone(), json!({ "id": sid }));
+                    done.push((format!("#{cid}"), email_id));
+                }
+                for (r, email_id) in done {
+                    if let Some(p) = a.get("onSuccessUpdateEmail").and_then(|u| u.get(&r)) {
+                        if let Some(e) = s.emails.get_mut(&email_id) {
+                            Self::patch(e, p);
+                        }
+                        Self::change(s, &email_id, Kind::Updated);
+                    }
+                    if a.get("onSuccessDestroyEmail").and_then(Value::as_array).is_some_and(|d| d.iter().any(|x| x.as_str() == Some(r.as_str()))) {
+                        s.emails.remove(&email_id);
+                        Self::change(s, &email_id, Kind::Destroyed);
+                    }
+                }
+                (name.into(), json!({ "created": created, "notCreated": not_created, "newState": "x" }))
+            }
             "Mailbox/get" => {
                 let list: Vec<Value> = s.mailboxes.iter().map(|(id, n, p, r)| json!({ "id": id, "name": n, "parentId": p, "role": r })).collect();
                 (name.into(), json!({ "list": list, "state": "m1", "notFound": [] }))
@@ -276,26 +407,18 @@ impl FakeJmap {
                         not_updated.insert(id, json!({ "type": "notFound" }));
                         continue;
                     };
-                    for (path, v) in patch.as_object().cloned().unwrap_or_default() {
-                        let on = v.as_bool() == Some(true);
-                        if let Some(m) = path.strip_prefix("mailboxIds/") {
-                            if on {
-                                e.mailboxes.insert(m.to_string());
-                            } else {
-                                e.mailboxes.remove(m);
-                            }
-                        } else if let Some(k) = path.strip_prefix("keywords/") {
-                            if on {
-                                e.keywords.insert(k.to_string());
-                            } else {
-                                e.keywords.remove(k);
-                            }
-                        }
-                    }
+                    Self::patch(e, &patch);
                     Self::change(s, &id, Kind::Updated);
                     updated.insert(id, Value::Null);
                 }
-                (name.into(), json!({ "updated": updated, "notUpdated": not_updated, "newState": s.state.to_string() }))
+                let mut destroyed = Vec::new();
+                for id in a["destroy"].as_array().cloned().unwrap_or_default().iter().filter_map(Value::as_str) {
+                    if s.emails.remove(id).is_some() {
+                        Self::change(s, id, Kind::Destroyed);
+                        destroyed.push(json!(id));
+                    }
+                }
+                (name.into(), json!({ "updated": updated, "notUpdated": not_updated, "destroyed": destroyed, "newState": s.state.to_string() }))
             }
             _ => err("unknownMethod"),
         }
@@ -305,27 +428,46 @@ impl FakeJmap {
 #[async_trait]
 impl Transport for FakeJmap {
     async fn session(&self) -> Result<(String, Value), FetchError> {
-        Ok((
-            SESSION_URL.to_string(),
-            json!({
-                "capabilities": { CORE: { "maxObjectsInGet": 3, "maxCallsInRequest": 2 }, MAIL: {} },
-                "accounts": { "acc1": { "name": "alice@example.com", "isPersonal": true } },
-                "primaryAccounts": { MAIL: "acc1" },
-                "apiUrl": "/jmap/api",
-                "downloadUrl": "https://jmap.example.com/jmap/download/{accountId}/{blobId}/{name}?type={type}",
-                "eventSourceUrl": "https://jmap.example.com/jmap/eventsource?types={types}&closeafter={closeafter}&ping={ping}",
-                "state": "s1",
-            }),
-        ))
+        let mut v = json!({
+            "capabilities": { CORE: { "maxObjectsInGet": 3, "maxCallsInRequest": 2 }, MAIL: {} },
+            "accounts": { "acc1": { "name": "alice@example.com", "isPersonal": true } },
+            "primaryAccounts": { MAIL: "acc1" },
+            "apiUrl": "/jmap/api",
+            "downloadUrl": "https://jmap.example.com/jmap/download/{accountId}/{blobId}/{name}?type={type}",
+            "uploadUrl": "https://jmap.example.com/jmap/upload/{accountId}/",
+            "eventSourceUrl": "https://jmap.example.com/jmap/eventsource?types={types}&closeafter={closeafter}&ping={ping}",
+            "state": "s1",
+        });
+        if self.state.lock().unwrap().submission {
+            v["capabilities"][SUBMISSION] = json!({ "maxDelayedSend": 0 });
+            v["primaryAccounts"][SUBMISSION] = json!("acc1");
+        }
+        Ok((SESSION_URL.to_string(), v))
+    }
+
+    async fn upload(&self, url: &str, _content_type: &str, bytes: &[u8]) -> Result<Value, FetchError> {
+        assert_eq!(url, "https://jmap.example.com/jmap/upload/acc1/");
+        let mut s = self.state.lock().unwrap();
+        let id = format!("up{}", s.blobs.len() + 1);
+        s.blobs.insert(id.clone(), bytes.to_vec());
+        Ok(json!({ "accountId": "acc1", "blobId": id, "type": "message/rfc822", "size": bytes.len() }))
     }
 
     async fn api(&self, url: &str, request: &Value) -> Result<Value, FetchError> {
         assert_eq!(url, "https://jmap.example.com/jmap/api");
         let mut s = self.state.lock().unwrap();
+        s.created.clear();
+        let using: Vec<&str> = request["using"].as_array().map(|u| u.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
         let mut responses = Vec::new();
         for c in request["methodCalls"].as_array().cloned().unwrap_or_default() {
             if c[1]["accountId"] != "acc1" {
                 responses.push(json!(["error", { "type": "accountNotFound" }, c[2]]));
+                continue;
+            }
+            // Sending's methods only with its capability, offered and used.
+            let sending = c[0].as_str().is_some_and(|m| m.starts_with("Identity/") || m.starts_with("EmailSubmission/"));
+            if sending && !(s.submission && using.contains(&SUBMISSION)) {
+                responses.push(json!(["error", { "type": "unknownMethod" }, c[2]]));
                 continue;
             }
             let (name, args) = Self::method(&mut s, c[0].as_str().unwrap_or(""), &c[1]);
@@ -377,6 +519,26 @@ impl RemoteConnector for FakeJmap {
             return Err(FetchError::new(codes::AUTH_FAILED, "The other server rejected the login"));
         }
         Ok(SESSION_URL.to_string())
+    }
+
+    async fn jmap_can_send(&self, login: &RemoteLogin) -> Result<(), FetchError> {
+        self.check_login(login)?;
+        rave_mail::fetch::jmap_submit::ready(self).await.map(|_| ())
+    }
+
+    async fn jmap_send(&self, login: &RemoteLogin, mail: &Outgoing<'_>) -> Result<Submitted, FetchError> {
+        self.check_login(login)?;
+        rave_mail::fetch::jmap_submit::submit(self, mail).await
+    }
+}
+
+impl FakeJmap {
+    fn check_login(&self, login: &RemoteLogin) -> Result<(), FetchError> {
+        assert!(login.jmap.is_some(), "a JMAP login");
+        if login.password != self.state.lock().unwrap().secret {
+            return Err(FetchError::new(codes::AUTH_FAILED, "The other server rejected the login"));
+        }
+        Ok(())
     }
 }
 

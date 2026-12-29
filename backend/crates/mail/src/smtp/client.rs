@@ -464,6 +464,9 @@ pub struct RealSmtpClient;
 #[async_trait]
 impl SmtpClient for RealSmtpClient {
     async fn test_login(&self, creds: &SmtpCredentials) -> Result<(), SmtpError> {
+        if let Some(jmap) = &creds.jmap {
+            return jmap_can_send(jmap).await;
+        }
         let creds = resolved_credentials(creds).await?;
         let hosts = connect_hosts(&creds);
         let last = hosts.len().saturating_sub(1);
@@ -493,11 +496,74 @@ impl SmtpClient for RealSmtpClient {
         creds: &SmtpCredentials,
         message: &SendableMessage,
     ) -> Result<String, SmtpError> {
+        if let Some(jmap) = &creds.jmap {
+            return send_via_jmap(jmap, creds, message).await;
+        }
+        use lettre::AsyncTransport;
         let creds = resolved_credentials(creds).await?;
+        let (message_id, envelope, bytes) = compose(&creds, message)?;
+        let hosts = connect_hosts(&creds);
+        let last = hosts.len().saturating_sub(1);
+        let mut last_err = None;
+        for (i, host) in hosts.into_iter().enumerate() {
+            let mut c = creds.clone();
+            c.connect_host = host;
+            let transport = build_transport(&c)?;
+            match transport.send_raw(&envelope, &bytes).await {
+                Ok(_) => return Ok(message_id),
+                Err(e) => {
+                    let not_opened = connection_not_opened(&e);
+                    let mapped = map_send_error(e, &creds.host);
+                    if i < last && not_opened {
+                        last_err = Some(mapped);
+                        continue;
+                    }
+                    return Err(mapped);
+                }
+            }
+        }
+        Err(last_err.unwrap_or(SmtpError::ConnectionFailed(ConnectError::Unreachable)))
+    }
+}
+
+/// A JMAP account's refusal or failure as a send error.
+fn jmap_error(e: crate::fetch::FetchError) -> SmtpError {
+    use crate::fetch::codes;
+    match e.code {
+        codes::AUTH_FAILED => SmtpError::AuthenticationFailed,
+        codes::NO_SUBMISSION => SmtpError::NotOffered,
+        // The message or its addresses refused: sending again cannot help.
+        codes::REFUSED => SmtpError::Rejected(e.detail.unwrap_or(e.message)),
+        // Unreachable, busy, an odd answer: worth another try.
+        _ => SmtpError::SendFailed(match e.detail {
+            Some(d) => format!("{}: {d}", e.message),
+            None => e.message,
+        }),
+    }
+}
+
+/// Whether a JMAP account may send (signs in, offers submission).
+pub async fn jmap_can_send(jmap: &crate::smtp::types::JmapRoute) -> Result<(), SmtpError> {
+    jmap.connector.jmap_can_send(&jmap.login).await.map_err(jmap_error)
+}
+
+/// Send `message` as a JMAP account: built as for SMTP, then handed to the
+/// account's server (`fetch::jmap_submit`). Returns its Message-ID.
+pub async fn send_via_jmap(jmap: &crate::smtp::types::JmapRoute, creds: &SmtpCredentials, message: &SendableMessage) -> Result<String, SmtpError> {
+    let (message_id, envelope, bytes) = compose(creds, message)?;
+    let from = envelope.from().map(|a| a.to_string()).unwrap_or_default();
+    let to: Vec<String> = envelope.to().iter().map(|a| a.to_string()).collect();
+    let mail = crate::fetch::jmap_submit::Outgoing { from: &from, to, raw: &bytes };
+    jmap.connector.jmap_send(&jmap.login, &mail).await.map_err(jmap_error)?;
+    Ok(message_id)
+}
+
+/// Build the message as it goes out: its Message-ID, envelope (Bcc
+/// recipients in it, not in the headers) and bytes.
+fn compose(creds: &SmtpCredentials, message: &SendableMessage) -> Result<(String, lettre::address::Envelope, Vec<u8>), SmtpError> {
         use lettre::message::{
             header::ContentType, Attachment, Mailbox, MessageBuilder, MultiPart, SinglePart,
         };
-        use lettre::AsyncTransport;
 
         // Build the email message.
         let from_mailbox: Mailbox = message
@@ -579,27 +645,7 @@ impl SmtpClient for RealSmtpClient {
                 .multipart(pgp_headers_only(pgp, &message.text_body))
                 .map_err(|e| SmtpError::SendFailed(e.to_string()))?;
             let pgp_bytes = wrap_pgp_mime(&email.formatted(), pgp).map_err(SmtpError::SendFailed)?;
-            let hosts = connect_hosts(&creds);
-            let last = hosts.len().saturating_sub(1);
-            let mut last_err = None;
-            for (i, host) in hosts.into_iter().enumerate() {
-                let mut c = creds.clone();
-                c.connect_host = host;
-                let transport = build_transport(&c)?;
-                match transport.send_raw(email.envelope(), &pgp_bytes).await {
-                    Ok(_) => return Ok(message_id),
-                    Err(e) => {
-                        let not_opened = connection_not_opened(&e);
-                        let mapped = map_send_error(e, &creds.host);
-                        if i < last && not_opened {
-                            last_err = Some(mapped);
-                            continue;
-                        }
-                        return Err(mapped);
-                    }
-                }
-            }
-            return Err(last_err.unwrap_or(SmtpError::ConnectionFailed(ConnectError::Unreachable)));
+            return Ok((message_id, email.envelope().clone(), pgp_bytes));
         }
 
         // Separate inline images (those with content_id referenced in HTML)
@@ -680,29 +726,7 @@ impl SmtpClient for RealSmtpClient {
                 .multipart(mixed)
                 .map_err(|e| SmtpError::SendFailed(e.to_string()))?
         };
-
-        let hosts = connect_hosts(&creds);
-        let last = hosts.len().saturating_sub(1);
-        let mut last_err = None;
-        for (i, host) in hosts.into_iter().enumerate() {
-            let mut c = creds.clone();
-            c.connect_host = host;
-            let transport = build_transport(&c)?;
-            match transport.send(email.clone()).await {
-                Ok(_) => return Ok(message_id),
-                Err(e) => {
-                    let not_opened = connection_not_opened(&e);
-                    let mapped = map_send_error(e, &creds.host);
-                    if i < last && not_opened {
-                        last_err = Some(mapped);
-                        continue;
-                    }
-                    return Err(mapped);
-                }
-            }
-        }
-        Err(last_err.unwrap_or(SmtpError::ConnectionFailed(ConnectError::Unreachable)))
-    }
+        Ok((message_id, email.envelope().clone(), email.formatted()))
 }
 
 // ---------------------------------------------------------------------------
@@ -960,6 +984,7 @@ mod auth_tests {
             tls_params: None,
             starttls: None,
             xoauth2,
+            jmap: None,
         }
     }
 
@@ -1153,6 +1178,7 @@ mod pgp_send_tests {
             tls_params: None,
             starttls: None,
             xoauth2: false,
+            jmap: None,
         }
     }
 
@@ -1300,6 +1326,7 @@ mod send_retry_tests {
             tls_params: None,
             starttls: None,
             xoauth2: false,
+            jmap: None,
         }
     }
 

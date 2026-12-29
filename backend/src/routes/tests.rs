@@ -6724,9 +6724,23 @@
             let (status, updated) = call_json(app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), a, switch).await;
             assert_eq!(status, StatusCode::OK, "{updated}");
             assert_eq!((&updated["protocol"], &updated["fetch_spam"], &updated["auth"]), (&serde_json::json!("jmap"), &serde_json::json!(true), &serde_json::json!("token")));
-            // A token is no SMTP password: sending through the account is refused.
+            // A token is no SMTP password: it sends through the JMAP server,
+            // which must offer sending.
             let (_, send) = call_json(app.clone(), "PUT", &format!("/api/fetch-accounts/{id}/send"), a, r#"{"enabled":true}"#).await;
-            assert_eq!(send["error"]["code"], "IDENTITY_SMTP_TOKEN_CANNOT_SEND", "{send}");
+            assert_eq!(send["error"]["code"], "IDENTITY_SMTP_NO_SUBMISSION", "{send}");
+            server.offer_sending();
+            let (status, send) = call_json(app.clone(), "PUT", &format!("/api/fetch-accounts/{id}/send"), a, r#"{"enabled":true}"#).await;
+            assert_eq!(status, StatusCode::OK, "{send}");
+            assert_eq!(send["updated"], serde_json::json!(["alice@example.com"]), "{send}");
+            let (_, ids) = call_json(app.clone(), "GET", "/api/identities", a, "").await;
+            let ids = ids["identities"].as_array().cloned().unwrap_or_default();
+            let alice = ids.iter().find(|i| i["email"] == "alice@example.com").expect("the account's identity");
+            assert_eq!((&alice["smtp"]["security"], &alice["smtp"]["account_id"]), (&serde_json::json!("jmap"), &serde_json::json!(id)), "{alice}");
+            // An SMTP server asked for in Send through: still the JMAP server for a token.
+            let identity = alice["id"].as_i64().unwrap();
+            let route = format!(r#"{{"mode":"account","account_id":{id},"host":"smtp.example.com","port":465,"security":"tls"}}"#);
+            let (status, saved) = call_json(app.clone(), "PUT", &format!("/api/identities/{identity}/smtp"), a, &route).await;
+            assert_eq!((status, &saved["smtp"]["security"]), (StatusCode::OK, &serde_json::json!("jmap")), "{saved}");
         }
 
         #[tokio::test]

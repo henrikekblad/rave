@@ -157,6 +157,15 @@ pub trait RemoteConnector: Send + Sync {
     async fn discover_jmap(&self, _typed: &str, _login: &RemoteLogin, _bearer: bool) -> Result<String, FetchError> {
         Err(FetchError::new(super::codes::PROTOCOL, "No JMAP here"))
     }
+    /// Whether a JMAP account (`login.jmap`) may send through its server
+    /// (signs in, and the session offers submission).
+    async fn jmap_can_send(&self, _login: &RemoteLogin) -> Result<(), FetchError> {
+        Err(super::jmap_submit::not_offered())
+    }
+    /// Send a message as a JMAP account ([`super::jmap_submit::submit`]).
+    async fn jmap_send(&self, _login: &RemoteLogin, _mail: &super::jmap_submit::Outgoing<'_>) -> Result<super::jmap_submit::Submitted, FetchError> {
+        Err(super::jmap_submit::not_offered())
+    }
 }
 
 /// A logged-in connection to the other account.
@@ -694,9 +703,25 @@ impl RemoteConnector for RealConnector {
     async fn discover_jmap(&self, typed: &str, login: &RemoteLogin, bearer: bool) -> Result<String, FetchError> {
         Ok(super::jmap::discover(&self.policy, typed, login, bearer).await?.0)
     }
+
+    async fn jmap_can_send(&self, login: &RemoteLogin) -> Result<(), FetchError> {
+        let t = self.jmap_transport(login)?;
+        super::jmap_submit::ready(&t).await.map(|_| ())
+    }
+
+    async fn jmap_send(&self, login: &RemoteLogin, mail: &super::jmap_submit::Outgoing<'_>) -> Result<super::jmap_submit::Submitted, FetchError> {
+        let t = self.jmap_transport(login)?;
+        super::jmap_submit::submit(&t, mail).await
+    }
 }
 
 impl RealConnector {
+    /// The JMAP client for a JMAP account's login.
+    fn jmap_transport(&self, login: &RemoteLogin) -> Result<super::jmap::HttpTransport, FetchError> {
+        let jmap = login.jmap.as_ref().ok_or_else(super::jmap_submit::not_offered)?;
+        super::jmap::HttpTransport::new(&self.policy, &jmap.url, &login.username, &login.password, jmap.bearer)
+    }
+
     async fn open(&self, login: &RemoteLogin) -> Result<RealSession, FetchError> {
         self.policy.check(login)?;
         // Resolve once, check the addresses and connect to exactly those (no

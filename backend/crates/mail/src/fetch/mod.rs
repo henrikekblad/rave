@@ -13,6 +13,7 @@ pub mod guard;
 pub mod import_plan;
 pub mod jmap;
 pub mod jmap_session;
+pub mod jmap_submit;
 pub mod lmtp;
 pub mod remote;
 
@@ -80,6 +81,9 @@ pub mod codes {
     /// The other server offers neither MOVE nor UIDPLUS: moving there would
     /// need a plain EXPUNGE, which removes other messages too. Nothing is moved.
     pub const MOVE_UNSUPPORTED: &str = "FETCH_MOVE_UNSUPPORTED";
+    /// A JMAP account's server offers no sending (no
+    /// `urn:ietf:params:jmap:submission` in its session).
+    pub const NO_SUBMISSION: &str = "FETCH_JMAP_NO_SUBMISSION";
 }
 
 /// A failure with a code for the frontend and an English message.

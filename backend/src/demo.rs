@@ -1207,6 +1207,7 @@ mod tests {
             tls_params: None,
             starttls: None,
             xoauth2: false,
+            jmap: None,
         };
         let msg = SendableMessage {
             from: "alex@example.com".into(),

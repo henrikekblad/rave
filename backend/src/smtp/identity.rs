@@ -7,6 +7,12 @@
 //!   the OAuth token (SASL XOAUTH2), which Google, Microsoft, iCloud and Yahoo
 //!   take for SMTP as for IMAP. Host and port are stored on the identity
 //!   (filled in from the autoconfig lookup, editable).
+//! - **A JMAP account's own server** (security `jmap`): the message is
+//!   handed to the account's JMAP server (EmailSubmission, RFC 8621 7, see
+//!   `fetch::jmap_submit`), which files it in the account's Sent. An account
+//!   signed in with an API token always sends this way (a token is no SMTP
+//!   password); one signed in with its password does unless the user gave it
+//!   an SMTP server. The host stored is the account's, for the list only.
 //! - **A custom server** (e.g. a Mailgun relay): host, port, implicit TLS (465)
 //!   or STARTTLS (587), username and password. The password is stored
 //!   AES-256-GCM encrypted with the server key `data_dir/identity_smtp.key`
@@ -64,9 +70,9 @@ pub mod codes {
     pub const HOST_MISMATCH: &str = "IDENTITY_SMTP_HOST_MISMATCH";
     /// The server or login changed: the stored password must be typed again.
     pub const PASSWORD_REQUIRED: &str = "IDENTITY_SMTP_PASSWORD_REQUIRED";
-    /// The account signs in with an API token (a JMAP account), which an
-    /// SMTP server does not take: its address needs another route.
-    pub const TOKEN_CANNOT_SEND: &str = "IDENTITY_SMTP_TOKEN_CANNOT_SEND";
+    /// The JMAP account's server offers no sending (no submission): its
+    /// address needs an SMTP server, its own or another.
+    pub const NO_SUBMISSION: &str = "IDENTITY_SMTP_NO_SUBMISSION";
 }
 
 static SECRETS: OnceLock<SecretBox> = OnceLock::new();
@@ -109,10 +115,18 @@ pub struct Settings {
     pub account_id: Option<i64>,
     pub host: String,
     pub port: u16,
-    /// "tls" or "starttls".
+    /// "tls" or "starttls"; "jmap": a JMAP account's own server sends (mode
+    /// "account" only).
     pub security: String,
     pub username: String,
     pub password_enc: Option<Vec<u8>>,
+}
+
+impl Settings {
+    /// Sent through a JMAP account's own server, not over SMTP.
+    pub fn is_jmap(&self) -> bool {
+        self.mode == "account" && self.security == "jmap"
+    }
 }
 
 /// What the browser sees: no password.
@@ -298,6 +312,7 @@ fn smtp_credentials_with(
         tls_params,
         starttls: Some(security == "starttls"),
         xoauth2,
+        jmap: None,
     }
 }
 
@@ -325,10 +340,10 @@ pub fn account_smtp(
     port: u16,
     security: &str,
 ) -> Result<(String, u16, String), AppError> {
-    if account.auth == "token" {
-        // A JMAP API token (Fastmail's) is no SMTP password: its address
-        // sends through a server of its own ("Send through") instead.
-        return Err(err(codes::TOKEN_CANNOT_SEND, "An account signed in with an API token cannot send through its server"));
+    // A JMAP account's own server: asked for, or the only way for an API
+    // token (Fastmail's), which no SMTP server takes.
+    if account.protocol == "jmap" && (account.auth == "token" || security == "jmap") {
+        return Ok((account.host.clone(), account.port, "jmap".to_string()));
     }
     let fixed = match account.auth.as_str() {
         "google" => Some(("smtp.gmail.com", 465, "tls")),
@@ -364,6 +379,17 @@ pub async fn credentials_from(
             // Stored settings are checked again: the login only goes to the
             // account's own server.
             let (host, port, security) = account_smtp(&account, &s.host, s.port, &s.security)?;
+            if security == "jmap" {
+                // Always the account's server as it is now (`login_for`).
+                let login = fetch.login_for(user_hash, &account).await?;
+                let mut creds = smtp_credentials(&host, port, "tls", &login.username, String::new(), false);
+                creds.jmap = Some(super::types::JmapRoute { connector: std::sync::Arc::clone(&fetch.connector), login });
+                return Ok(creds);
+            }
+            if s.security == "jmap" {
+                // The account is no JMAP account any more.
+                return Err(err(codes::ACCOUNT_MISSING, "The account this identity sends through was removed"));
+            }
             if !host.eq_ignore_ascii_case(&s.host) {
                 return Err(err(codes::HOST_MISMATCH, "This account's login can only be used on its own SMTP server"));
             }
@@ -476,6 +502,10 @@ pub async fn credentials(
     .await
     .map_err(|e| AppError::InternalError(e.to_string()))?;
     let Some(s) = settings else { return Ok(None) };
+    if s.is_jmap() {
+        // The JMAP client checks every URL it is given itself.
+        return credentials_from(&s, user_hash, fetch).await.map(Some);
+    }
     let addrs = check_server(&s.host, s.port, config.fetch_allow_private_hosts).await?;
     let mut creds = credentials_from(&s, user_hash, fetch).await?;
     if s.mode == "custom" {
@@ -536,11 +566,13 @@ pub fn settings_from(
     if !["account", "custom"].contains(&input.mode.as_str()) {
         return Err(invalid("mode"));
     }
-    if !["tls", "starttls"].contains(&input.security.as_str()) {
+    let jmap = input.mode == "account" && input.security == "jmap";
+    if !jmap && !["tls", "starttls"].contains(&input.security.as_str()) {
         return Err(invalid("security"));
     }
+    // A JMAP account's own server: the host is the account's.
     let host = input.host.trim().to_ascii_lowercase();
-    if host.is_empty() {
+    if host.is_empty() && !jmap {
         return Err(invalid("host"));
     }
     let mut s = Settings {
@@ -655,6 +687,90 @@ mod tests {
         assert!(!has_own_transport(&db, "ab12", None, "nobody@example.com", &config).await.unwrap());
         let off: crate::config::AppConfig = figment::Figment::new().merge(("identity_smtp_enabled", false)).extract().unwrap();
         assert!(!has_own_transport(&db, "ab12", Some(1), "x", &off).await.unwrap());
+    }
+
+    /// An identity routed through a JMAP account sends through its server
+    /// (EmailSubmission), whatever client sends; no SMTP server is checked.
+    #[tokio::test]
+    async fn a_jmap_route_sends_through_the_account_server() {
+        use crate::fetch::fake_jmap::{service, FakeJmap, SESSION_URL};
+        use crate::smtp::client::SmtpClient;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_str().unwrap().to_string();
+        crate::auth::user_data::provision_user_data(&dir, "ab12").unwrap();
+        let db = std::sync::Arc::new(crate::db::pool::DbPoolManager::new(dir, 2, std::time::Duration::from_secs(60), 10));
+        let server = FakeJmap::new();
+        server.offer_sending();
+        let svc = service(std::sync::Arc::clone(&db), server.clone(), None);
+        let seal = svc.sealer("ab12");
+        let fields = crate::db::fetch_accounts::AccountFields {
+            name: "Work".into(),
+            host: "jmap.example.com".into(),
+            port: 443,
+            security: "tls".into(),
+            username: "alice@example.com".into(),
+            auth: "password".into(),
+            fetch_spam: false,
+            enabled: true,
+            apply_filters: true,
+            cleanup_days: None,
+            backfill_days: None,
+            local_login: "alice@example.com".into(),
+            deliver_folder: None,
+            mirror_deletes: None,
+            flags_to_source: None,
+            flags_from_source: None,
+        };
+        let account_id = crate::db::pool::with_user_db(&db, "ab12", move |c| {
+            crate::db::fetch_accounts::insert_jmap_account_sealed(c, &fields, SESSION_URL, |id| seal(id, b"secret"), 1)
+        })
+        .await
+        .unwrap();
+        let account = svc.load("ab12", account_id).await.unwrap();
+        let input = Input { mode: "account".into(), account_id: Some(account_id), host: String::new(), port: 0, security: "jmap".into(), username: String::new(), password: None };
+        let mut s = settings_from(&input, None, Some(&account), "ab12", 1).unwrap().unwrap();
+        assert_eq!((s.host.as_str(), s.port, s.security.as_str()), ("jmap.example.com", 443, "jmap"));
+        // A password account with an SMTP server given keeps SMTP.
+        let smtp = Input { host: "smtp.example.com".into(), port: 465, security: "tls".into(), ..input.clone() };
+        assert_eq!(settings_from(&smtp, None, Some(&account), "ab12", 1).unwrap().unwrap().security, "tls");
+
+        let identity_row = s.clone();
+        crate::db::pool::with_user_db(&db, "ab12", move |c| {
+            c.execute("INSERT INTO identities (display_name, email) VALUES ('Alice', 'alice@example.com')", []).unwrap();
+            set(c, 1, Some(&identity_row))
+        })
+        .await
+        .unwrap();
+        // Private hosts refused: no SMTP check stands in the way.
+        let config = crate::config::AppConfig::test_defaults();
+        let creds = credentials(&db, "ab12", Some(1), "alice@example.com", &config, Some(&svc)).await.unwrap().unwrap();
+        assert!(creds.jmap.is_some());
+        let smtp_client = crate::smtp::client::mock::MockSmtpClient::new();
+        smtp_client.test_login(&creds).await.unwrap();
+        let message = crate::smtp::types::SendableMessage {
+            from: "\"Alice\" <alice@example.com>".into(),
+            to: vec!["bob@example.com".into()],
+            cc: vec![],
+            bcc: vec![],
+            subject: "Hello".into(),
+            text_body: "Hi Bob".into(),
+            html_body: None,
+            in_reply_to: None,
+            reply_to: None,
+            references: None,
+            attachments: vec![],
+            auto_submitted: false,
+            filter_forward: false,
+            pgp: None,
+            calendar: None,
+        };
+        smtp_client.send_message(&creds, &message).await.unwrap();
+        assert_eq!(server.state.lock().unwrap().sent.len(), 1);
+        assert_eq!(server.emails_in("mb-sent").len(), 1, "filed in the account's Sent once");
+
+        // The account gone: refused, not sent over SMTP.
+        s.account_id = Some(account_id + 1);
+        assert_eq!(credentials_from(&s, "ab12", Some(&svc)).await.unwrap_err().error_code(), codes::ACCOUNT_MISSING);
     }
 
     #[test]

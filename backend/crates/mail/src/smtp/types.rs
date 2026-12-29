@@ -25,6 +25,16 @@ pub struct SmtpCredentials {
     pub starttls: Option<bool>,
     /// Log in with SASL XOAUTH2 (`password` holds the OAuth access token).
     pub xoauth2: bool,
+    /// Send as a JMAP account through its server's submission instead
+    /// (RFC 8621 7); the fields above then only name it.
+    pub jmap: Option<JmapRoute>,
+}
+
+/// An identity that sends as a JMAP account (`crate::fetch::jmap_submit`).
+#[derive(Clone)]
+pub struct JmapRoute {
+    pub connector: std::sync::Arc<dyn crate::fetch::remote::RemoteConnector>,
+    pub login: crate::fetch::remote::RemoteLogin,
 }
 
 // Manual Debug impl: TlsParameters doesn't implement Debug, and we omit password.
@@ -39,6 +49,7 @@ impl std::fmt::Debug for SmtpCredentials {
             .field("xoauth2", &self.xoauth2)
             .field("email", &self.email)
             .field("tls_params", &self.tls_params.as_ref().map(|_| "TlsParameters(..)"))
+            .field("jmap", &self.jmap.as_ref().map(|j| &j.login))
             .finish()
     }
 }

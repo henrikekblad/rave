@@ -30,6 +30,8 @@ use crate::error::ConnectError;
 
 pub const CORE: &str = "urn:ietf:params:jmap:core";
 pub const MAIL: &str = "urn:ietf:params:jmap:mail";
+/// Sending (RFC 8621 7): Identity and EmailSubmission.
+pub const SUBMISSION: &str = "urn:ietf:params:jmap:submission";
 
 /// Most bytes of a JSON answer (the session resource, a request's answer):
 /// an Email/query page of 10 000 ids or an Email/get of 500 headers is far less.
@@ -162,6 +164,11 @@ pub trait Transport: Send + Sync {
     /// GET a blob; `None` when it is longer than `max` bytes (no more than
     /// `max + 1` are read).
     async fn download(&self, url: &str, max: u64) -> Result<Option<Vec<u8>>, FetchError>;
+    /// POST a blob (a message to send) to the upload URL: the server's
+    /// answer, with its `blobId` (RFC 8620 6.1).
+    async fn upload(&self, _url: &str, _content_type: &str, _bytes: &[u8]) -> Result<Value, FetchError> {
+        Err(FetchError::new(codes::PROTOCOL, "No uploads here"))
+    }
     /// Wait for the server to push an Email state of `account` other than
     /// `known` (EventSource at `url`, a template, RFC 8620 7.3) until `wait`
     /// passes or `wake` rings: the state pushed, or `None`. Without push,
@@ -241,8 +248,13 @@ pub struct Session {
     pub api_url: String,
     pub download_url: String,
     pub event_source_url: Option<String>,
+    /// Where blobs (a message to send) are uploaded, a template.
+    pub upload_url: Option<String>,
     /// The account with the mail (`primaryAccounts`).
     pub account_id: String,
+    /// The account that sends (`primaryAccounts` for submission), when the
+    /// server offers sending.
+    pub submission_account: Option<String>,
     /// Objects one `/get` may ask for (`maxObjectsInGet`, at most 500 here).
     pub max_objects_in_get: usize,
     /// Method calls in one request (`maxCallsInRequest`, at most 16 here).
@@ -260,12 +272,16 @@ pub fn parse_session(base: &str, v: &Value) -> Result<Session, FetchError> {
     if !caps.contains_key(MAIL) {
         return Err(bad("mail"));
     }
-    let account_id = v
-        .pointer(&format!("/primaryAccounts/{}", MAIL.replace('~', "~0").replace('/', "~1")))
-        .and_then(Value::as_str)
-        .filter(|a| !a.is_empty() && a.len() <= 255)
-        .ok_or_else(|| bad("primaryAccounts"))?
-        .to_string();
+    let primary = |cap: &str| {
+        v.pointer(&format!("/primaryAccounts/{}", cap.replace('~', "~0").replace('/', "~1")))
+            .and_then(Value::as_str)
+            .filter(|a| !a.is_empty() && a.len() <= 255)
+            .map(str::to_string)
+    };
+    let account_id = primary(MAIL).ok_or_else(|| bad("primaryAccounts"))?;
+    // A server that offers sending names the account for it; one that names
+    // none sends from the mail account.
+    let submission_account = caps.contains_key(SUBMISSION).then(|| primary(SUBMISSION).unwrap_or_else(|| account_id.clone()));
     let base = reqwest::Url::parse(base).map_err(|_| bad("url"))?;
     let url = |key: &str| -> Option<String> {
         let raw = v.get(key)?.as_str()?;
@@ -278,7 +294,9 @@ pub fn parse_session(base: &str, v: &Value) -> Result<Session, FetchError> {
         api_url: url("apiUrl").ok_or_else(|| bad("apiUrl"))?,
         download_url: url("downloadUrl").ok_or_else(|| bad("downloadUrl"))?,
         event_source_url: url("eventSourceUrl"),
+        upload_url: url("uploadUrl"),
         account_id,
+        submission_account,
         max_objects_in_get: limit("maxObjectsInGet", 500),
         max_calls: limit("maxCallsInRequest", 16),
     })
@@ -309,8 +327,14 @@ impl MethodError {
 /// One request of several method calls; each answer's arguments, or its
 /// error, in the order of the calls.
 pub async fn call_all(t: &dyn Transport, api_url: &str, calls: &[(&str, Value)]) -> Result<Vec<Result<Value, MethodError>>, FetchError> {
+    call_all_using(t, api_url, &[CORE, MAIL], calls).await
+}
+
+/// [`call_all`] with the capabilities named (sending needs [`SUBMISSION`],
+/// which a server without it would refuse in every request).
+pub async fn call_all_using(t: &dyn Transport, api_url: &str, using: &[&str], calls: &[(&str, Value)]) -> Result<Vec<Result<Value, MethodError>>, FetchError> {
     let method_calls: Vec<Value> = calls.iter().enumerate().map(|(i, (name, args))| json!([name, args, format!("c{i}")])).collect();
-    let request = json!({ "using": [CORE, MAIL], "methodCalls": method_calls });
+    let request = json!({ "using": using, "methodCalls": method_calls });
     let answer = t.api(api_url, &request).await?;
     let responses = answer
         .get("methodResponses")
@@ -629,6 +653,21 @@ impl Transport for HttpTransport {
         pushed
     }
 
+    async fn upload(&self, url: &str, content_type: &str, bytes: &[u8]) -> Result<Value, FetchError> {
+        let url = check_url(&self.policy, url)?;
+        let resp = self
+            .client
+            .post(url)
+            .header(reqwest::header::AUTHORIZATION, &self.authorization)
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .body(bytes.to_vec())
+            .send()
+            .await
+            .map_err(|e| http_failed(&e))?;
+        Self::json(resp).await
+    }
+
     async fn download(&self, url: &str, max: u64) -> Result<Option<Vec<u8>>, FetchError> {
         let url = check_url(&self.policy, url)?;
         let resp = self
@@ -708,12 +747,12 @@ mod tests {
         assert_eq!(check_url(&p, "http://mail.example.com/jmap").unwrap_err().code, codes::PLAIN_NOT_ALLOWED);
         assert_eq!(check_url(&p, "https://mail.example.com:8080/").unwrap_err().code, codes::PORT_NOT_ALLOWED);
         assert!(check_url(&p, "https://mail.example.com:993/").is_ok(), "a port the admin allows");
-        assert_eq!(check_url(&p, "https://192.168.1.5/jmap").unwrap_err().code, codes::HOST_NOT_ALLOWED);
+        assert_eq!(check_url(&p, "https://10.0.0.5/jmap").unwrap_err().code, codes::HOST_NOT_ALLOWED);
         assert_eq!(check_url(&p, "https://[::1]/jmap").unwrap_err().code, codes::HOST_NOT_ALLOWED);
         assert_eq!(check_url(&p, "https://alice:pw@mail.example.com/").unwrap_err().code, codes::INVALID);
         assert_eq!(check_url(&p, "ftp://mail.example.com/").unwrap_err().code, codes::INVALID);
         let open = NetPolicy { allow_private: true, allow_plain: true, allowed_ports: vec![8080], ..p };
-        assert!(check_url(&open, "http://192.168.1.5:8080/jmap").is_ok());
+        assert!(check_url(&open, "http://10.0.0.5:8080/jmap").is_ok());
         // Cloud metadata never, private hosts allowed or not.
         assert_eq!(check_url(&open, "http://169.254.169.254:8080/").unwrap_err().code, codes::HOST_NOT_ALLOWED);
     }
@@ -729,6 +768,7 @@ mod tests {
         });
         let s = parse_session("https://mail.example.com/jmap/session", &v).unwrap();
         assert_eq!(s.api_url, "https://mail.example.com/jmap/api");
+        assert_eq!((s.upload_url.as_deref(), s.submission_account.as_deref()), (None, None), "no sending offered");
         assert_eq!(s.account_id, "a1");
         assert_eq!((s.max_objects_in_get, s.max_calls), (500, 8));
         assert_eq!(

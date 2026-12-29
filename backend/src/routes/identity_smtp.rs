@@ -79,9 +79,13 @@ async fn try_settings(
     fetch: Option<&crate::fetch::FetchService>,
     smtp: &Arc<dyn SmtpClient>,
 ) -> Result<(), AppError> {
-    let addrs = identity::check_server(&s.host, s.port, config.fetch_allow_private_hosts).await?;
     let mut creds = identity::credentials_from(s, &session.user_hash, fetch).await?;
-    identity::pin(&mut creds, addrs.as_deref())?;
+    // A JMAP account's server: its client checks the URLs it is given.
+    if !s.is_jmap() {
+        let addrs = identity::check_server(&s.host, s.port, config.fetch_allow_private_hosts).await?;
+        identity::pin(&mut creds, addrs.as_deref())?;
+    }
+    let through = if s.is_jmap() { format!("{} (JMAP)", s.host) } else { format!("{}:{}", s.host, s.port) };
     match send_to {
         None => smtp.test_login(&creds).await.map_err(crate::send::send_error),
         Some(to) => {
@@ -91,7 +95,7 @@ async fn try_settings(
                 cc: vec![],
                 bcc: vec![],
                 subject: "Rave: test message".into(),
-                text_body: format!("This message was sent as {from} through {}:{}.", s.host, s.port),
+                text_body: format!("This message was sent as {from} through {through}."),
                 html_body: None,
                 in_reply_to: None,
                 reply_to: None,

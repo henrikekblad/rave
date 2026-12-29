@@ -59,6 +59,7 @@ fn clone_error(err: &SmtpError) -> SmtpError {
         SmtpError::SendFailed(msg) => SmtpError::SendFailed(msg.clone()),
         SmtpError::Rejected(msg) => SmtpError::Rejected(msg.clone()),
         SmtpError::InvalidAddress(addr) => SmtpError::InvalidAddress(addr.clone()),
+        SmtpError::NotOffered => SmtpError::NotOffered,
     }
 }
 
@@ -66,8 +67,12 @@ fn clone_error(err: &SmtpError) -> SmtpError {
 impl SmtpClient for MockSmtpClient {
     async fn test_login(&self, creds: &SmtpCredentials) -> Result<(), SmtpError> {
         self.used.lock().unwrap().push((creds.host.clone(), creds.port, creds.email.clone(), creds.xoauth2));
-        match *self.should_fail.lock().unwrap() {
-            Some(ref err) => Err(clone_error(err)),
+        if let Some(ref err) = *self.should_fail.lock().unwrap() {
+            return Err(clone_error(err));
+        }
+        // A JMAP account's identity: its (fake) server answers, as it would.
+        match &creds.jmap {
+            Some(jmap) => super::jmap_can_send(jmap).await,
             None => Ok(()),
         }
     }
@@ -80,6 +85,11 @@ impl SmtpClient for MockSmtpClient {
         self.used.lock().unwrap().push((creds.host.clone(), creds.port, creds.email.clone(), creds.xoauth2));
         if let Some(ref err) = *self.should_fail.lock().unwrap() {
             return Err(clone_error(err));
+        }
+        if let Some(jmap) = &creds.jmap {
+            let id = super::send_via_jmap(jmap, creds, message).await?;
+            self.sent_messages.lock().unwrap().push(message.clone());
+            return Ok(id);
         }
         self.sent_messages.lock().unwrap().push(message.clone());
         Ok(format!("<mock-{}>", uuid::Uuid::new_v4()))
@@ -109,6 +119,7 @@ mod tests {
             tls_params: None,
             starttls: None,
             xoauth2: false,
+            jmap: None,
         }
     }
 
@@ -224,6 +235,7 @@ mod tests {
             tls_params: None,
             starttls: None,
             xoauth2: false,
+            jmap: None,
         };
         let msg = test_message();
 
