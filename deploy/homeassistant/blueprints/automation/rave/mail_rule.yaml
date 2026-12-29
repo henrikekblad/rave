@@ -1,0 +1,60 @@
+blueprint:
+  name: Rave – mail a filter rule sends
+  description: >-
+    Runs actions when a Rave filter rule with "Notify a webhook" matches new
+    mail. In Rave: Settings → Webhooks, add one with this automation's webhook
+    URL and tick "Mail a filter rule sends here"; then in a filter rule pick
+    that webhook. Home Assistant gets the rule's name, the sender, the subject
+    and the date — never the mail's text. Narrow it further here by rule name
+    or by words in the sender or subject.
+  domain: automation
+  source_url: https://github.com/henrikekblad/rave/blob/develop/deploy/homeassistant/blueprints/automation/rave/mail_rule.yaml
+  input:
+    webhook_id:
+      name: Webhook ID
+      description: A long random id; the webhook URL to give Rave is http://<home assistant>:8123/api/webhook/<this id>. Rave's signature is not checked by Home Assistant, so keep the id secret.
+      selector:
+        text: {}
+    rule_name:
+      name: Only for this Rave rule (optional)
+      default: ""
+      selector:
+        text: {}
+    contains:
+      name: Sender or subject contains (optional)
+      description: Any of these words, comma-separated, any case.
+      default: ""
+      selector:
+        text: {}
+    actions:
+      name: Then
+      selector:
+        action: {}
+
+mode: queued
+max: 20
+
+triggers:
+  - trigger: webhook
+    webhook_id: !input webhook_id
+    allowed_methods: [POST]
+    local_only: true
+
+variables:
+  rule_name: !input rule_name
+  contains: !input contains
+  mail: "{{ trigger.json }}"
+  sender: "{{ (mail.from_name | default('')) ~ ' ' ~ (mail.from_address | default('')) }}"
+  subject: "{{ mail.subject | default('') }}"
+  haystack: "{{ (sender ~ ' ' ~ subject) | lower }}"
+  words: "{{ contains.split(',') | map('trim') | map('lower') | reject('eq', '') | list }}"
+
+conditions:
+  - condition: template
+    value_template: "{{ mail.event | default('') == 'message.filtered' }}"
+  - condition: template
+    value_template: "{{ rule_name == '' or (mail.rule.name | default('')) == rule_name }}"
+  - condition: template
+    value_template: "{{ words | count == 0 or words | select('in', haystack) | list | count > 0 }}"
+
+actions: !input actions

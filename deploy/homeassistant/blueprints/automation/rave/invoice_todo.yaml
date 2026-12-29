@@ -1,0 +1,69 @@
+blueprint:
+  name: Rave – invoice mail to a to-do
+  description: >-
+    Puts an item on a Home Assistant to-do list when a Rave filter rule sends an
+    invoice mail (for example a rule "subject contains invoice or faktura" with
+    "Notify a webhook"), due the given number of days later, and optionally
+    notifies you. Home Assistant gets the sender, subject and date, never the
+    mail's text.
+  domain: automation
+  source_url: https://github.com/henrikekblad/rave/blob/develop/deploy/homeassistant/blueprints/automation/rave/invoice_todo.yaml
+  input:
+    webhook_id:
+      name: Webhook ID
+      description: The webhook URL to give Rave is http://<home assistant>:8123/api/webhook/<this id>. Keep it secret.
+      selector:
+        text: {}
+    rule_name:
+      name: Only for this Rave rule (optional)
+      default: ""
+      selector:
+        text: {}
+    todo_list:
+      name: To-do list
+      selector:
+        entity:
+          domain: todo
+    due_days:
+      name: Due after (days)
+      default: 14
+      selector:
+        number:
+          min: 0
+          max: 90
+          unit_of_measurement: d
+    notify_actions:
+      name: Also (optional)
+      default: []
+      selector:
+        action: {}
+
+mode: queued
+max: 20
+
+triggers:
+  - trigger: webhook
+    webhook_id: !input webhook_id
+    allowed_methods: [POST]
+    local_only: true
+
+variables:
+  rule_name: !input rule_name
+  due_days: !input due_days
+  mail: "{{ trigger.json }}"
+
+conditions:
+  - condition: template
+    value_template: "{{ mail.event | default('') == 'message.filtered' }}"
+  - condition: template
+    value_template: "{{ rule_name == '' or (mail.rule.name | default('')) == rule_name }}"
+
+actions:
+  - action: todo.add_item
+    target:
+      entity_id: !input todo_list
+    data:
+      item: "{{ mail.subject | default('Invoice') }} — {{ mail.from_name | default(mail.from_address | default('')) }}"
+      due_date: "{{ (now() + timedelta(days=due_days | int)).date() | string }}"
+  - choose: []
+    default: !input notify_actions
