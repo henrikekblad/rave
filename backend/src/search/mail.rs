@@ -443,7 +443,7 @@ pub struct SearchResponse {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct SearchResultItem {
     pub uid: u32,
-    /// Opaque, single-use token - see `MessageSummary::folder_id`.
+    /// Opaque folder token - see `MessageSummary::folder_id`.
     pub folder_id: FolderId,
     /// Plaintext, stable folder name - see `MessageSummary::folder_name`.
     pub folder_name: String,

@@ -8,10 +8,11 @@ import type { MessageTag } from "./MessageTag";
  */
 export type MessageSummary = { uid: number, 
 /**
- * Opaque, single-use token for this exact response. Pass back verbatim
- * in the next request touching this message (flags, delete, tags,
- * attachments). Never compare or cache it - a fresh value is minted on
- * every response, even for two messages in the same folder.
+ * Opaque token of the message's folder. Pass back verbatim in requests
+ * touching this message (flags, delete, tags, attachments); it is good
+ * for the whole session, so a row kept from an earlier response may keep
+ * its older one. Never compare it or use it as a key - a fresh value is
+ * minted on every response, even for two messages in the same folder.
  */
 folder_id: FolderId, 
 /**

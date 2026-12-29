@@ -7,12 +7,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 
-/// Opaque, single-use token identifying a folder for one request. A fresh
-/// value is minted by `FolderCipher::encrypt` on every call - even twice for
-/// the same folder name in the same response - so it must never be compared
-/// for equality, used as a cache/map key, or held past the request it was
-/// issued for. `#[serde(transparent)]` keeps the wire format a plain string,
-/// unchanged from before this type existed.
+/// Opaque token identifying a folder, good for the whole session (the key is
+/// derived from the session; nothing in it expires). A fresh value is minted
+/// by `FolderCipher::encrypt` on every call - even twice for the same folder
+/// name in the same response - so it must never be compared for equality or
+/// used as a cache/map key; a client may keep an older one and send it back.
+/// `#[serde(transparent)]` keeps the wire format a plain string, unchanged
+/// from before this type existed.
 ///
 /// `Default` produces an empty placeholder, not a valid id - only for
 /// building a response struct before its real `encrypt()`-derived value is

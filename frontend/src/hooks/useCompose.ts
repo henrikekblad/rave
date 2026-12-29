@@ -260,7 +260,7 @@ export function useDeleteDraft() {
 export type ReplyDraftRef = {
   uuid: string;
   imap_uid: number | null;
-  /** Opaque, single-use token - see `FolderId`. Use directly, right away. */
+  /** Opaque folder token - see `FolderId`. */
   draft_folder_id: FolderId;
 };
 

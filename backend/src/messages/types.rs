@@ -332,10 +332,11 @@ pub(crate) struct ListMessagesResponse {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct MessageSummary {
     pub uid: u32,
-    /// Opaque, single-use token for this exact response. Pass back verbatim
-    /// in the next request touching this message (flags, delete, tags,
-    /// attachments). Never compare or cache it - a fresh value is minted on
-    /// every response, even for two messages in the same folder.
+    /// Opaque token of the message's folder. Pass back verbatim in requests
+    /// touching this message (flags, delete, tags, attachments); it is good
+    /// for the whole session, so a row kept from an earlier response may keep
+    /// its older one. Never compare it or use it as a key - a fresh value is
+    /// minted on every response, even for two messages in the same folder.
     pub folder_id: FolderId,
     /// Plaintext, stable folder name. Use for display, comparisons, and
     /// cache keys - never send this back to the server as a path/body value.
@@ -405,7 +406,7 @@ pub(crate) fn parse_flags(flags_csv: &str) -> Vec<String> {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub(crate) struct MessageDetailResponse {
     pub(crate) uid: u32,
-    /// Opaque, single-use token - see `MessageSummary::folder_id`.
+    /// Opaque folder token - see `MessageSummary::folder_id`.
     pub(crate) folder_id: FolderId,
     /// Plaintext, stable folder name - see `MessageSummary::folder_name`.
     pub(crate) folder_name: String,
@@ -485,7 +486,7 @@ pub(crate) struct ThreadResponse {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub(crate) struct ThreadMessage {
     pub(crate) uid: u32,
-    /// Opaque, single-use token - see `MessageSummary::folder_id`.
+    /// Opaque folder token - see `MessageSummary::folder_id`.
     pub(crate) folder_id: FolderId,
     /// Plaintext, stable folder name - see `MessageSummary::folder_name`.
     pub(crate) folder_name: String,

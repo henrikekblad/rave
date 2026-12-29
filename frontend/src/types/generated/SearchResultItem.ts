@@ -9,7 +9,7 @@ import type { SearchHighlights } from "./SearchHighlights";
  */
 export type SearchResultItem = { uid: number, 
 /**
- * Opaque, single-use token - see `MessageSummary::folder_id`.
+ * Opaque folder token - see `MessageSummary::folder_id`.
  */
 folder_id: FolderId, 
 /**

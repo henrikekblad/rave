@@ -17,7 +17,7 @@ import type { UnsubscribeInfo } from "./UnsubscribeInfo";
  */
 export type MessageDetailResponse = { uid: number, 
 /**
- * Opaque, single-use token - see `MessageSummary::folder_id`.
+ * Opaque folder token - see `MessageSummary::folder_id`.
  */
 folder_id: FolderId, 
 /**
