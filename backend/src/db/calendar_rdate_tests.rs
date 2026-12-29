@@ -282,6 +282,18 @@ fn a_change_from_one_on_takes_the_later_rdates_along() {
 }
 
 #[test]
+fn does_not_repeat_from_one_on_leaves_one_event_without_the_rdates() {
+    let conn = open_test_db();
+    let id = put(
+        &conn,
+        &object(&vevent("DTSTART:20270301T090000Z\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=3\r\nRDATE:20270310T090000Z\r\n")),
+    );
+    let once = UpdateEvent { recurrence_rule: Some(String::new()), ..Default::default() };
+    update_scoped(&conn, &occurrence_id(&id, "2027-03-02T09:00:00Z"), &once, Scope::Following).unwrap().unwrap();
+    assert_eq!(starts(&conn), ["2027-03-01T09:00:00Z", "2027-03-02T09:00:00Z"], "the 10th went with the series");
+}
+
+#[test]
 fn rdate_occurrences_are_deleted_one_by_one_or_from_one_on() {
     let conn = open_test_db();
     let id = put(

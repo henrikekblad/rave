@@ -516,7 +516,10 @@ fn update_following(
     let new_row = get_row(conn, &new.id)?.ok_or_else(|| DbError::no_row("New series not found"))?;
     // Dates no longer fit a start changed between dates and times (as `ical_map::rdates`).
     let same_shape = new_row.all_day == master.all_day && parse_stored_time(&new_row.start_time).map(|(_, f)| f) == Some(form);
+    // "Does not repeat" from here on: one event, without the series' extra
+    // dates (as `update_all` and a CalDAV account's edit).
     if same_shape
+        && new_row.recurrence_rule.as_deref().is_some_and(|r| !r.is_empty())
         && !later.is_empty()
         && let Some(raw) = crate::ical_map::with_rdates(&new_row, &later)
     {
