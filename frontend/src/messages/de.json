@@ -4642,6 +4642,7 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# Tracker blockiert} other {# Tracker blockiert}}",
+      "description": "Bilder, die dem Absender verraten können, wann du die Nachricht öffnest. Rave hat sie entfernt, ohne sie zu laden.",
       "hint": "Beim Anzeigen kann der Absender sehen, dass du die Nachricht geöffnet hast",
       "kind": {
         "address": "Möglicher Tracker",

@@ -4642,6 +4642,7 @@
     },
     "trackers": {
       "blocked": "{count, plural, one {# rastreador bloqueado} other {# rastreadores bloqueados}}",
+      "description": "Imagens que podem avisar o remetente quando você abre a mensagem. O Rave as removeu sem carregá-las.",
       "hint": "Mostrar uma imagem pode avisar o remetente de que você abriu a mensagem",
       "kind": {
         "address": "Possível rastreador",
