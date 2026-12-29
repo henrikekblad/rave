@@ -1,10 +1,15 @@
 //! QR codes in a picture or a PDF, for the payment details of invoices
 //! (`crate::files::docs::payment`): run only in the OCR worker process
 //! (`ocr-worker --kind qr --input image|pdf`, `super::render::qr_codes_in`)
-//! under its limits. rqrr (pure Rust, a port of quirc) finds and decodes
-//! them in grey pixels: a picture's pages as decoded for the OCR, a PDF's
-//! first [`MAX_PDF_PAGES`] pages rendered at [`PDF_SIDE`] pixels (so codes
-//! drawn as vector paths are found too, not only embedded images).
+//! under its limits. rxing's QR reader (the decoder of the boarding passes
+//! in [`super::barcode`]) finds and decodes them in grey pixels: a
+//! picture's pages as decoded for the OCR, a PDF's first [`MAX_PDF_PAGES`]
+//! pages rendered at [`PDF_SIDE`] pixels (so codes drawn as vector paths
+//! are found too, not only embedded images).
+
+use std::collections::HashSet;
+
+use rxing::{BarcodeFormat, DecodeHints};
 
 use super::decode::{self, DecodeError};
 use super::gray::Gray;
@@ -33,14 +38,21 @@ fn text_of(bytes: &[u8]) -> String {
 /// The texts of the QR codes in a grey image, added to `out` (not twice).
 pub fn decode_gray(g: &Gray, out: &mut Vec<String>) {
     let g = if g.pixels() > MAX_PIXELS { g.clone().limited() } else { g.clone() };
-    let (w, h) = (g.width as usize, g.height as usize);
-    if w < 21 || h < 21 {
+    if g.width < 21 || g.height < 21 {
         return;
     }
-    let mut img = rqrr::PreparedImage::prepare_from_greyscale(w, h, |x, y| g.data[y * w + x]);
-    for grid in img.detect_grids().into_iter().take(MAX_CODES * 2) {
-        let mut bytes = Vec::new();
-        if grid.decode_to(&mut bytes).is_err() || bytes.is_empty() {
+    let mut hints = DecodeHints {
+        PossibleFormats: Some(HashSet::from([BarcodeFormat::QR_CODE])),
+        TryHarder: Some(true),
+        // The code's bytes as ISO 8859-1, which maps back to them one to
+        // one; `text_of` then reads them as UTF-8 where they are.
+        CharacterSet: Some("ISO-8859-1".into()),
+        ..Default::default()
+    };
+    let Ok(found) = rxing::helpers::detect_multiple_in_luma_with_hints(g.data, g.width, g.height, &mut hints) else { return };
+    for r in found.into_iter().take(MAX_CODES * 2) {
+        let mut bytes = super::barcode::bytes_of(r.getText());
+        if bytes.is_empty() {
             continue;
         }
         bytes.truncate(MAX_CODE_BYTES);

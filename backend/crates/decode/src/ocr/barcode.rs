@@ -68,7 +68,7 @@ fn format_name(f: &BarcodeFormat) -> Option<&'static str> {
 
 /// A code's text as bytes: ISO 8859-1 back to bytes when it is that,
 /// else its UTF-8.
-fn bytes_of(text: &str) -> Vec<u8> {
+pub(super) fn bytes_of(text: &str) -> Vec<u8> {
     if text.chars().all(|c| (c as u32) <= 0xFF) { text.chars().map(|c| c as u8).collect() } else { text.as_bytes().to_vec() }
 }
 
