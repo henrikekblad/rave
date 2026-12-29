@@ -258,9 +258,16 @@ export function EmailRenderer({
         // A press in the message closes the popovers and menus around it
         // (sender check, blocked trackers): presses in the frame never reach
         // this window, so their outside-press check only saw the header.
+        // Radix's popovers wait for the click after a left press before they
+        // close, so the click comes along too: on the document, not the
+        // frame, so no click handler around the message (a conversation's
+        // card) takes it for a click of its own.
         doc!.addEventListener("pointerdown", () => {
           const Press = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
           iframe.dispatchEvent(new Press("pointerdown", { bubbles: true }));
+        });
+        doc!.addEventListener("click", () => {
+          iframe.ownerDocument.dispatchEvent(new MouseEvent("click", { bubbles: true }));
         });
 
         // A click on a picture (not a link, not an icon or a tracking pixel)
