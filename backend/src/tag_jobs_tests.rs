@@ -311,6 +311,16 @@ fn a_virtual_all_folder_is_no_archive() {
     assert_eq!(find_archive(&gmail("[Gmail]/All Mail", "[Gmail]/Trash"), false), None);
 }
 
+/// A shared mailbox's `\Archive` is the team's: personal mail never goes there.
+#[test]
+fn a_shared_mailboxs_archive_is_not_the_accounts() {
+    crate::shared_mailbox::names::note_owner("archive-team@example.com", 9502, "Team");
+    let folders = vec![cached("INBOX", ""), cached("shared/archive-team@example.com/Archive", "\\Archive"), cached("Saved", "\\Archive")];
+    assert_eq!(find_archive(&folders, false).as_deref(), Some("Saved"));
+    assert_eq!(find_archive(&folders[..2], false), None);
+    crate::shared_mailbox::names::forget_owner("archive-team@example.com");
+}
+
 #[test]
 fn paths_relative_to_the_archived_folder() {
     assert_eq!(relative_path("Car", "Car", "/"), ["Car"]);

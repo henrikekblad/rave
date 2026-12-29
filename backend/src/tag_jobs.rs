@@ -622,22 +622,25 @@ async fn restore(ctx: &JobCtx, job_id: &str, tag_id: &str, archive: &str, folder
 /// `[Gmail]/All Mail` in any language, where a move only drops the Inbox
 /// label, as Gmail's own Archive does, issue #287). Another server's `\All`
 /// (Dovecot's virtual plugin) is a search over every folder that refuses
-/// mail, so there the account has no archive and muting makes one.
+/// mail, so there the account has no archive and muting makes one. Only
+/// the account's own folders count: a shared mailbox's `\Archive` is the
+/// team's, not where personal mail goes (as `special_folder_in`).
 pub fn find_archive(folders: &[db::folders::CachedFolder], all_mail: bool) -> Option<String> {
     let has = |f: &db::folders::CachedFolder, flag: &str| f.flags.split([',', ' ']).any(|a| a.eq_ignore_ascii_case(flag));
-    if let Some(f) = folders.iter().find(|f| f.name == "Archive") {
+    let own = || folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name));
+    if let Some(f) = own().find(|f| f.name == "Archive") {
         return Some(f.name.clone());
     }
-    if let Some(f) = folders.iter().find(|f| has(f, "\\Archive")) {
+    if let Some(f) = own().find(|f| has(f, "\\Archive")) {
         return Some(f.name.clone());
     }
-    if let Some(f) = folders.iter().find(|f| matches!(f.name.to_lowercase().as_str(), "archive" | "archives")) {
+    if let Some(f) = own().find(|f| matches!(f.name.to_lowercase().as_str(), "archive" | "archives")) {
         return Some(f.name.clone());
     }
     if !all_mail {
         return None;
     }
-    folders.iter().find(|f| has(f, "\\All") && !has(f, "\\Noselect")).map(|f| f.name.clone())
+    own().find(|f| has(f, "\\All") && !has(f, "\\Noselect")).map(|f| f.name.clone())
 }
 
 /// Folder names that are never archived as tags (case-insensitive).
