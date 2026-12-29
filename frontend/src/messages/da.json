@@ -6524,6 +6524,12 @@
       "organizerDefault": "Standardadresse",
       "organizerHint": "Rave mailer gæsterne i kalenderens møder fra denne adresse."
     },
+    "sidePanel": {
+      "label": "Kalenderens sidepanel",
+      "open": "Vis sidepanel",
+      "close": "Skjul sidepanel",
+      "showWeek": "Vis uge {week}"
+    },
     "quickList": {
       "button": "Kalendere",
       "buttonHidden": "Kalendere ({count} skjult)",

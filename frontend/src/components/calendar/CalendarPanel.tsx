@@ -11,6 +11,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { usePageSwipe } from "@/hooks/usePageSwipe";
 import { calendarPeriodKey, shiftCalendarDate, type CalendarView } from "@/lib/calendarSwipe";
 import { CalendarHeader } from "./CalendarHeader";
+import { CalendarSidePanel, useCalendarSidePanel } from "./CalendarSidePanel";
 import { MonthView } from "./MonthView";
 import { WeekView } from "./WeekView";
 import { DayView } from "./DayView";
@@ -63,6 +64,7 @@ export function CalendarPanel() {
   const weekStartsOn = resolveWeekStart(settings?.week_starts_on);
   const showWeekNumbers = settings?.show_week_numbers ?? true;
   const timeFormat = settings?.time_format ?? "auto";
+  const [sidePanel] = useCalendarSidePanel();
 
   // Phones and tablets page like a carousel: the previous and next periods
   // are rendered beside the current one and follow the finger. Desktops keep
@@ -319,50 +321,55 @@ export function CalendarPanel() {
       initial={panelTransition.initial}
       animate={panelTransition.animate}
       exit={panelTransition.exit}
-      className="flex h-full min-w-0 flex-1 flex-col"
-      onTouchStart={carousel ? undefined : handleTouchStart}
-      onTouchEnd={carousel ? undefined : handleTouchEnd}
+      className="flex h-full min-w-0 flex-1"
     >
-      <CalendarHeader onPrev={handlePrev} onNext={handleNext} onToday={handleToday} />
-      <SyncWarnings area="calendar" />
-
-      {/* viewRef: target for the desktop slide, swipe area on phones */}
+      {sidePanel && <CalendarSidePanel weekStartsOn={weekStartsOn} showWeekNumbers={showWeekNumbers} />}
       <div
-        ref={viewRef}
-        data-testid="calendar-swipe-area"
-        className="flex flex-1 overflow-hidden"
-        style={carousel ? { touchAction: "pan-y pinch-zoom" } : undefined}
+        className="flex min-w-0 flex-1 flex-col"
+        onTouchStart={carousel ? undefined : handleTouchStart}
+        onTouchEnd={carousel ? undefined : handleTouchEnd}
       >
-        <AnimatePresence mode="wait" initial={false}>
-          <AnimatedDiv
-            key={`calendar-${viewMode}-view`}
-            data-testid={`calendar-${viewMode}-view-transition`}
-            variants={panelTransition}
-            initial={panelTransition.initial}
-            animate={panelTransition.animate}
-            exit={panelTransition.exit}
-            className="flex min-h-0 min-w-0 flex-1"
-          >
-            {carousel ? (
-              <div ref={trackRef} data-testid="calendar-swipe-track" className="relative min-h-0 min-w-0 flex-1">
-                {([[-1, prevDate], [0, selectedDate], [1, nextDate]] as const).map(([offset, date]) => (
-                  <div
-                    key={pageKey(date)}
-                    data-calendar-pane={offset === 0 ? "current" : offset < 0 ? "prev" : "next"}
-                    inert={offset !== 0}
-                    aria-hidden={offset !== 0 || undefined}
-                    className="absolute inset-0 flex min-w-0"
-                    style={offset ? { transform: `translateX(${offset * 100}%)` } : undefined}
-                  >
-                    {renderView(date, offset !== 0)}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              renderView(selectedDate, false)
-            )}
-          </AnimatedDiv>
-        </AnimatePresence>
+        <CalendarHeader onPrev={handlePrev} onNext={handleNext} onToday={handleToday} />
+        <SyncWarnings area="calendar" />
+
+        {/* viewRef: target for the desktop slide, swipe area on phones */}
+        <div
+          ref={viewRef}
+          data-testid="calendar-swipe-area"
+          className="flex flex-1 overflow-hidden"
+          style={carousel ? { touchAction: "pan-y pinch-zoom" } : undefined}
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            <AnimatedDiv
+              key={`calendar-${viewMode}-view`}
+              data-testid={`calendar-${viewMode}-view-transition`}
+              variants={panelTransition}
+              initial={panelTransition.initial}
+              animate={panelTransition.animate}
+              exit={panelTransition.exit}
+              className="flex min-h-0 min-w-0 flex-1"
+            >
+              {carousel ? (
+                <div ref={trackRef} data-testid="calendar-swipe-track" className="relative min-h-0 min-w-0 flex-1">
+                  {([[-1, prevDate], [0, selectedDate], [1, nextDate]] as const).map(([offset, date]) => (
+                    <div
+                      key={pageKey(date)}
+                      data-calendar-pane={offset === 0 ? "current" : offset < 0 ? "prev" : "next"}
+                      inert={offset !== 0}
+                      aria-hidden={offset !== 0 || undefined}
+                      className="absolute inset-0 flex min-w-0"
+                      style={offset ? { transform: `translateX(${offset * 100}%)` } : undefined}
+                    >
+                      {renderView(date, offset !== 0)}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                renderView(selectedDate, false)
+              )}
+            </AnimatedDiv>
+          </AnimatePresence>
+        </div>
       </div>
 
       <EventForm />

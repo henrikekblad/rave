@@ -6524,6 +6524,12 @@
       "organizerDefault": "Standaardadres",
       "organizerHint": "Rave mailt de gasten van de afspraken in deze agenda vanaf dit adres."
     },
+    "sidePanel": {
+      "label": "Zijpaneel van de agenda",
+      "open": "Zijpaneel tonen",
+      "close": "Zijpaneel verbergen",
+      "showWeek": "Week {week} tonen"
+    },
     "quickList": {
       "button": "Agenda's",
       "buttonHidden": "Agenda's ({count} verborgen)",

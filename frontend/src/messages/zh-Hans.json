@@ -6524,6 +6524,12 @@
       "organizerDefault": "默认地址",
       "organizerHint": "Rave 会用此地址向该日历中会议的参与者发送邮件。"
     },
+    "sidePanel": {
+      "label": "日历侧边栏",
+      "open": "显示侧边栏",
+      "close": "隐藏侧边栏",
+      "showWeek": "显示第 {week} 周"
+    },
     "quickList": {
       "button": "日历",
       "buttonHidden": "日历（已隐藏 {count} 个）",

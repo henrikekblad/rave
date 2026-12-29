@@ -6524,6 +6524,12 @@
       "organizerDefault": "Standardadress",
       "organizerHint": "Rave mejlar gästerna i kalenderns möten från den här adressen."
     },
+    "sidePanel": {
+      "label": "Kalenderns sidopanel",
+      "open": "Visa sidopanelen",
+      "close": "Dölj sidopanelen",
+      "showWeek": "Visa vecka {week}"
+    },
     "quickList": {
       "button": "Kalendrar",
       "buttonHidden": "Kalendrar ({count} dolda)",

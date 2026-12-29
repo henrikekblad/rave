@@ -189,8 +189,8 @@ export function formatDateRange(start: Date, end: Date, style: "dayMonth" | "wee
   return new Intl.DateTimeFormat(appLocale(), CALENDAR_DATE[style]).formatRange(start, end);
 }
 
-/** A weekday by number (0 = Sunday … 6 = Saturday): "Mon" / "mån", "Monday" / "måndag". */
-export function formatWeekday(day: number, width: "short" | "long" = "short"): string {
+/** A weekday by number (0 = Sunday … 6 = Saturday): "M" / "M", "Mon" / "mån", "Monday" / "måndag". */
+export function formatWeekday(day: number, width: "narrow" | "short" | "long" = "short"): string {
   // 2026-01-04 is a Sunday.
   return new Date(2026, 0, 4 + (((day % 7) + 7) % 7)).toLocaleDateString(appLocale(), { weekday: width });
 }

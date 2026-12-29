@@ -6524,6 +6524,12 @@
       "organizerDefault": "Standardadresse",
       "organizerHint": "Rave schreibt den Gästen der Termine dieses Kalenders von dieser Adresse."
     },
+    "sidePanel": {
+      "label": "Kalender-Seitenleiste",
+      "open": "Seitenleiste einblenden",
+      "close": "Seitenleiste ausblenden",
+      "showWeek": "Woche {week} anzeigen"
+    },
     "quickList": {
       "button": "Kalender",
       "buttonHidden": "Kalender ({count} ausgeblendet)",

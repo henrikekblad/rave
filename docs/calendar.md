@@ -15,6 +15,15 @@ holds everything.
 
 - **Month, week and day views**, with week numbers if you want them and stickers on days
   (birthdays, holidays).
+- **Side panel** on wide screens: mini months (as many as fit the height, usually two or three)
+  beside the calendar, with week numbers if you show them, the days the calendar shows marked,
+  today circled and days with events in bold. Click a day to go to it, a week number to see that
+  week; the arrows above the months page them. Below the months are *Calendars* (see
+  [Showing and hiding calendars](#showing-and-hiding-calendars)) and *Happening soon* (see
+  [Bookings found in mail](#bookings-found-in-mail)). The panel button at the left of the toolbar
+  hides and shows it; the choice is saved with your account. While it is hidden, the toolbar's
+  *Calendars* and *Happening soon* buttons have the same lists. Phones and narrow windows don't
+  have the panel; the ☰ drawer has the lists there.
 - **Compact month view**: Settings → Calendars → *Month view* → *Compact* gives the month view
   smaller text (9 px instead of 10), event rows without padding and a smaller time, so a phone
   shows at least three events a day, and more of each title, before *+N more*. How many fit is
@@ -84,8 +93,8 @@ There are two levels:
   Settings → Accounts turns all its calendars off at once without disconnecting the account, with
   the choice to keep their events in a calendar of your own (see
   [Google: tasks, contacts and Drive](other-accounts.md#google-tasks-contacts-and-drive)).
-- **Hidden for now** with **Calendars** in the calendar's toolbar (on phones and narrow windows: in
-  the ☰ drawer). It lists the calendars that are on, grouped as *My calendars* (Rave's own), each
+- **Hidden for now** with **Calendars** in the calendar's side panel or, while it is hidden, its
+  toolbar (on phones and narrow windows: in the ☰ drawer). It lists the calendars that are on, grouped as *My calendars* (Rave's own), each
   Google, CalDAV and Microsoft account, *Subscriptions* and *Tasks* (the task lists shown in the
   calendar), each with its colour and a checkbox; each of your own calendars has a row of its own. A click hides or shows that calendar's events at
   once. ⋯ → *Show only this* hides all the others; *Show all* at the bottom brings them back. The
@@ -359,7 +368,8 @@ your server when the mail is opened or indexed, and shows a card above the messa
   with it, the event stays linked (the same place in the same mail, the same kind and start).
 - **Cancelled bookings** are shown struck through, with *Remove from calendar* when you had added
   them. Rave never adds, moves or removes an event by itself.
-- **Happening soon**: the calendar's toolbar (and the calendar's side drawer on a phone) lists the
+- **Happening soon**: the calendar's side panel (its toolbar while the panel is hidden, the side
+  drawer on a phone) lists the
   bookings of the next 14 days, and those under way, soonest first: click one to open its mail,
   *+* to add it to the calendar, *×* to dismiss it (with *Undo*). When a booking was mailed more
   than once, the newest mail's version is shown.

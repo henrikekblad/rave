@@ -6524,6 +6524,12 @@
       "organizerDefault": "Adresse par défaut",
       "organizerHint": "Rave écrit aux invités des réunions de cet agenda depuis cette adresse."
     },
+    "sidePanel": {
+      "label": "Panneau latéral de l'agenda",
+      "open": "Afficher le panneau latéral",
+      "close": "Masquer le panneau latéral",
+      "showWeek": "Afficher la semaine {week}"
+    },
     "quickList": {
       "button": "Agendas",
       "buttonHidden": "Agendas ({count} masqués)",

@@ -7,6 +7,7 @@ import { useSubscriptionDialog } from "@/hooks/useCalendarSubscriptions";
 import { DrawerItem, TabDrawer } from "@/components/shared/TabDrawer";
 import { CalendarQuickList, CalendarQuickListButton } from "./CalendarQuickList";
 import { HappeningSoon, HappeningSoonButton } from "./HappeningSoon";
+import { CalendarSidePanelButton, useCalendarSidePanel } from "./CalendarSidePanel";
 import {
   formatMonthYear,
   formatDayHeader,
@@ -28,6 +29,7 @@ export function CalendarHeader({ onPrev, onNext, onToday }: CalendarHeaderProps)
   const setViewMode = useCalendarStore((s) => s.setViewMode);
   const openEventForm = useCalendarStore((s) => s.openEventForm);
   const isMobile = useIsMobile();
+  const [sidePanel] = useCalendarSidePanel();
   const t = useTranslations("calendar");
   const tc = useTranslations("common");
   const tt = useTranslations("time");
@@ -65,6 +67,8 @@ export function CalendarHeader({ onPrev, onNext, onToday }: CalendarHeaderProps)
           </>
         )}
       </TabDrawer>
+      {/* Wide screens: the side panel with mini months and the calendars. */}
+      <CalendarSidePanelButton className="-ml-1 hidden lg:inline-flex" />
       {/* Calendar icon - desktop only shows label */}
       <div className="hidden items-center gap-2 md:flex">
         <Calendar className="size-5 text-primary" />
@@ -127,9 +131,10 @@ export function CalendarHeader({ onPrev, onNext, onToday }: CalendarHeaderProps)
 
       {/* The calendars shown (where the drawer is not: it has the same list). */}
       {/* Bookings found in mail for the coming days (in the drawer where it is shown). */}
-      <HappeningSoonButton className="hidden lg:inline-flex" />
+      {/* Both are in the side panel while it is open. */}
+      <HappeningSoonButton className={cn("hidden", !sidePanel && "lg:inline-flex")} />
 
-      <CalendarQuickListButton className="hidden lg:inline-flex" />
+      <CalendarQuickListButton className={cn("hidden", !sidePanel && "lg:inline-flex")} />
 
       {/* Add event */}
       <Button size="sm" onClick={() => openEventForm()} className="hidden gap-1.5 md:inline-flex" aria-label={t("newEvent")}>

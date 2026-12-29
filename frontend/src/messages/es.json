@@ -6524,6 +6524,12 @@
       "organizerDefault": "Dirección predeterminada",
       "organizerHint": "Rave escribe a los invitados de las reuniones de este calendario desde esta dirección."
     },
+    "sidePanel": {
+      "label": "Panel lateral del calendario",
+      "open": "Mostrar panel lateral",
+      "close": "Ocultar panel lateral",
+      "showWeek": "Mostrar semana {week}"
+    },
     "quickList": {
       "button": "Calendarios",
       "buttonHidden": "Calendarios ({count} ocultos)",

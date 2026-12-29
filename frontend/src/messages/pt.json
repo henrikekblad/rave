@@ -6524,6 +6524,12 @@
       "organizerDefault": "Endereço predefinido",
       "organizerHint": "O Rave escreve aos convidados das reuniões deste calendário a partir deste endereço."
     },
+    "sidePanel": {
+      "label": "Painel lateral do calendário",
+      "open": "Mostrar painel lateral",
+      "close": "Ocultar painel lateral",
+      "showWeek": "Mostrar semana {week}"
+    },
     "quickList": {
       "button": "Calendários",
       "buttonHidden": "Calendários ({count} ocultos)",

@@ -6524,6 +6524,12 @@
       "organizerDefault": "Indirizzo predefinito",
       "organizerHint": "Rave scrive agli ospiti delle riunioni di questo calendario da questo indirizzo."
     },
+    "sidePanel": {
+      "label": "Pannello laterale del calendario",
+      "open": "Mostra pannello laterale",
+      "close": "Nascondi pannello laterale",
+      "showWeek": "Mostra settimana {week}"
+    },
     "quickList": {
       "button": "Calendari",
       "buttonHidden": "Calendari ({count} nascosti)",

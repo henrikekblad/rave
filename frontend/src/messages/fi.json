@@ -6524,6 +6524,12 @@
       "organizerDefault": "Oletusosoite",
       "organizerHint": "Rave lähettää tämän kalenterin kokousten vieraille sähköpostia tästä osoitteesta."
     },
+    "sidePanel": {
+      "label": "Kalenterin sivupaneeli",
+      "open": "Näytä sivupaneeli",
+      "close": "Piilota sivupaneeli",
+      "showWeek": "Näytä viikko {week}"
+    },
     "quickList": {
       "button": "Kalenterit",
       "buttonHidden": "Kalenterit ({count} piilotettu)",

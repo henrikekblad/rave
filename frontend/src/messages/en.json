@@ -6524,6 +6524,12 @@
       "organizerDefault": "Default address",
       "organizerHint": "Rave emails the guests of this calendar's meetings from this address."
     },
+    "sidePanel": {
+      "label": "Calendar side panel",
+      "open": "Show side panel",
+      "close": "Hide side panel",
+      "showWeek": "Show week {week}"
+    },
     "quickList": {
       "button": "Calendars",
       "buttonHidden": "Calendars ({count} hidden)",
