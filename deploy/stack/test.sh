@@ -111,6 +111,12 @@ cleanup() {
     echo "Remove with: COMPOSE_ENV_FILES=$ENV_FILE docker compose --project-directory $STACK_DIR down -v"
     exit "$rc"
   fi
+  # A failed check: Rave's log says why (CI keeps nothing of the stack).
+  if ((rc != 0 || FAIL > 0)); then
+    echo "::group::docker compose logs rave"
+    dc logs --no-color --tail 500 rave 2>&1 || true
+    echo "::endgroup::"
+  fi
   echo "--- Tearing down $PROJECT"
   dc down -v --remove-orphans >/dev/null 2>&1 || true
   if [[ -n $BUILT_IMAGE ]]; then docker image rm -f "$BUILT_IMAGE" >/dev/null 2>&1 || true; fi
@@ -612,6 +618,17 @@ web_delete carol@example.test
 dc up -d --wait --wait-timeout 120 rave
 check "scheduled purge: the login goes within two minutes" wait_for 150 refused in_passwd carol@example.test
 check "scheduled purge: no mail left" [ "$(mail_files $CAROL_HOME)" = 0 ]
+# The login goes first; the purge forgets the server database row and logs
+# itself after that. row_gone's own `server-db forget` while it still runs
+# removed the row before the purge did, and the two writes could meet
+# (0.29.0's candidate run): wait for the purge's log entry first.
+scheduled_purge_logged() {
+  admin_call admin GET '/admin/log?limit=30' >/dev/null
+  jq -e '[.entries[] | select(.target == "carol@example.test" and .admin == "(scheduled)" and .action == "purge_user")] | length > 0' "$TMP/admin.json" >/dev/null
+}
+login admin anna@example.test "$PW_ANNA_NOW" >/dev/null
+admin_call admin POST /admin/reauth "{\"password\":\"$PW_ANNA_NOW\"}" >/dev/null
+check "scheduled purge: done, in the administrators' log" wait_for 60 scheduled_purge_logged
 check "scheduled purge: the server database row is gone" row_gone carol@example.test
 sed -i 's/^USER_DELETE_GRACE_DAYS=.*//' "$ENV_FILE"
 dc up -d --wait --wait-timeout 120 rave
