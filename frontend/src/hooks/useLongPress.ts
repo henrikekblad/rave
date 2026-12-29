@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 /** Handlers to spread onto an element for long-press detection. */
 type LongPressHandlers = {
@@ -42,6 +42,10 @@ export function useLongPress(
     startPos.current = null;
     savedEvent.current = null;
   }, []);
+
+  // A press still held when the element goes away (a test ending, the view
+  // changing under a finger) must not fire into whatever replaced it.
+  useEffect(() => cancel, [cancel]);
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     startPos.current = { x: e.clientX, y: e.clientY };

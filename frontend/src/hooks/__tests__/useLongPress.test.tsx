@@ -32,6 +32,16 @@ describe("useLongPress", () => {
     expect(result.current.triggered.current).toBe(true);
   });
 
+  it("does not fire once the element is gone", () => {
+    const cb = vi.fn();
+    const { result, unmount } = renderHook(() => useLongPress(cb, 500));
+
+    act(() => { result.current.handlers.onPointerDown(makePointerEvent("pointerdown")); });
+    unmount();
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
+  });
+
   it("cancels if pointer lifts before delay", () => {
     const cb = vi.fn();
     const { result } = renderHook(() => useLongPress(cb, 500));
