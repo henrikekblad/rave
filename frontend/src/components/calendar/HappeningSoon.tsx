@@ -113,15 +113,18 @@ function SoonRow({ item, onOpen }: { item: UpcomingBooking; onOpen?: () => void 
  * next two weeks (and those under way), soonest first. A row opens its mail;
  * + adds it to the calendar, × dismisses it.
  */
-export function HappeningSoon({ className, onOpen }: { className?: string; onOpen?: () => void }) {
+/** `titled={false}`: without its heading, under one of its own (the calendar's side panel). */
+export function HappeningSoon({ className, onOpen, titled = true }: { className?: string; onOpen?: () => void; titled?: boolean }) {
   const t = useTranslations("bookings");
   const { data, isLoading } = useUpcomingBookings();
   const list = data?.bookings ?? [];
   return (
-    <section aria-labelledby="happening-soon-title" className={cn("flex flex-col", className)} data-testid="happening-soon">
-      <h3 id="happening-soon-title" className="px-2 pb-0.5 text-xs font-medium text-muted-foreground">
-        {t("soon.title")}
-      </h3>
+    <section aria-labelledby={titled ? "happening-soon-title" : undefined} className={cn("flex flex-col", className)} data-testid="happening-soon">
+      {titled && (
+        <h3 id="happening-soon-title" className="px-2 pb-0.5 text-xs font-medium text-muted-foreground">
+          {t("soon.title")}
+        </h3>
+      )}
       {list.length === 0 ? (
         !isLoading && <p className="px-2 py-1.5 text-sm text-muted-foreground">{t("soon.empty", { days: SOON_DAYS })}</p>
       ) : (

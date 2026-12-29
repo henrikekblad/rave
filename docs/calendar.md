@@ -20,7 +20,9 @@ holds everything.
   today circled and days with events in bold. Click a day to go to it, a week number to see that
   week; the arrows above the months page them. Below the months are *Calendars* (see
   [Showing and hiding calendars](#showing-and-hiding-calendars)) and *Happening soon* (see
-  [Bookings found in mail](#bookings-found-in-mail)). The panel button at the left of the toolbar
+  [Bookings found in mail](#bookings-found-in-mail)); *Happening soon* comes first while it
+  has bookings. A click on either heading folds that list (the folded heading says how many
+  calendars are hidden or bookings are coming), kept with your account. The panel button at the left of the toolbar
   hides and shows it; the choice is saved with your account. While it is hidden, the toolbar's
   *Calendars* and *Happening soon* buttons have the same lists. Phones and narrow windows don't
   have the panel; the ☰ drawer has the lists there.

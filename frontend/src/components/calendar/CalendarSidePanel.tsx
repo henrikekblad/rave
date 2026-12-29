@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, PanelLeft } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, PanelLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCalendarStore } from "@/stores/useCalendarStore";
 import { useCalendarEvents } from "@/hooks/useCalendar";
-import { useShownEvents } from "@/hooks/useCalendarQuickList";
+import { useQuickCalendarGroups, useQuickHiddenCalendars, useShownEvents } from "@/hooks/useCalendarQuickList";
 import { useDisplayPreferences, useUpdateDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useTranslations } from "@/lib/i18n";
 import { CalendarQuickList } from "./CalendarQuickList";
-import { HappeningSoon } from "./HappeningSoon";
+import { HappeningSoon, useUpcomingBookings } from "./HappeningSoon";
+import { cn } from "@/lib/utils";
 import { MiniMonth } from "./MiniMonth";
 import { formatDateISO, getMonthGrid, getWeekDays } from "./calendarUtils";
 
@@ -43,6 +44,35 @@ export function CalendarSidePanelButton({ className }: { className?: string }) {
     >
       <PanelLeft className="size-4" />
     </Button>
+  );
+}
+
+/**
+ * A section of the panel under a heading that folds it (kept with the
+ * account); `folded` says what it holds while folded (hidden calendars,
+ * bookings coming).
+ */
+function PanelSection({ title, folded, open, onToggle, children, testId }: {
+  title: string;
+  folded?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  testId: string;
+}) {
+  return (
+    <section className="border-t border-border pt-2" data-testid={testId}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex w-full items-center gap-1 rounded px-2 py-0.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
+      >
+        <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 transition-transform", !open && "-rotate-90")} />
+        <span className="truncate">{!open && folded ? folded : title}</span>
+      </button>
+      {open && <div className="mt-1">{children}</div>}
+    </section>
   );
 }
 
@@ -125,6 +155,42 @@ export function CalendarSidePanel({ weekStartsOn, showWeekNumbers }: { weekStart
 
   const range = shownRange(selectedDate, viewMode, weekStartsOn);
 
+  // The sections below the months, each folded on its own (kept with the account).
+  const tq = useTranslations("calendar.quickList");
+  const tb = useTranslations("bookings");
+  const { data: prefs } = useDisplayPreferences();
+  const update = useUpdateDisplayPreferences();
+  const calendarsOpen = prefs?.calendar_panel_calendars !== false;
+  const soonOpen = prefs?.calendar_panel_soon !== false;
+  const groups = useQuickCalendarGroups();
+  const hidden = useQuickHiddenCalendars();
+  const hiddenCount = groups.reduce((n, g) => n + g.calendars.filter((c) => hidden.has(c.key)).length, 0);
+  const coming = useUpcomingBookings().data?.bookings.length ?? 0;
+  const calendars = (
+    <PanelSection
+      key="calendars"
+      testId="side-panel-calendars"
+      title={tq("button")}
+      folded={hiddenCount > 0 ? tq("buttonHidden", { count: hiddenCount }) : undefined}
+      open={calendarsOpen}
+      onToggle={() => update.mutate({ calendar_panel_calendars: !calendarsOpen })}
+    >
+      <CalendarQuickList />
+    </PanelSection>
+  );
+  const soon = (
+    <PanelSection
+      key="soon"
+      testId="side-panel-soon"
+      title={tb("soon.title")}
+      folded={coming > 0 ? tb("soon.buttonCount", { count: coming }) : undefined}
+      open={soonOpen}
+      onToggle={() => update.mutate({ calendar_panel_soon: !soonOpen })}
+    >
+      <HappeningSoon titled={false} />
+    </PanelSection>
+  );
+
   return (
     <aside
       ref={ref}
@@ -157,8 +223,8 @@ export function CalendarSidePanel({ weekStartsOn, showWeekNumbers }: { weekStart
           />
         ))}
       </div>
-      <CalendarQuickList className="border-t border-border pt-2" />
-      <HappeningSoon className="border-t border-border pt-2" />
+      {/* Bookings coming go above the calendars, where they are seen; none, they wait below. */}
+      {coming > 0 ? [soon, calendars] : [calendars, soon]}
     </aside>
   );
 }
