@@ -21,8 +21,8 @@ const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const MAX_MESSAGES = 40;
 const MAX_MESSAGE_CHARS = 300_000;
 const WRITE_EVERY_MS = 3000;
-/** Bump when the shape of cached data changes. */
-const VERSION = 2;
+/** Bump when the shape of cached data changes (3: folders carry `role`, which Delete and swipes go by). */
+const VERSION = 3;
 
 const KEEP = new Set([
   "folders",
