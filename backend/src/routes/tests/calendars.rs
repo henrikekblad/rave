@@ -227,7 +227,7 @@ async fn ics_import_keeps_extra_and_removed_dates() {
     let res = post().await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     let v: Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(2), Some(1)), "{v}");
+    assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(2), Some(0)), "{v}");
     let (status, v) = e.call("GET", "/api/calendar/events?start=2027-03-01T00:00:00&end=2027-03-31T00:00:00", None).await;
     assert_eq!(status, StatusCode::OK, "{v}");
     let shown: Vec<(String, String)> = v["events"]
@@ -249,7 +249,65 @@ async fn ics_import_keeps_extra_and_removed_dates() {
     // Again: already there.
     let res = post().await.unwrap();
     let v: Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(0), Some(3)), "{v}");
+    assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(0), Some(2)), "{v}");
+}
+
+async fn import(e: &Env, ics: &str) -> Value {
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/calendar/events/import-ics")
+        .header("x-requested-with", "XMLHttpRequest")
+        .header("content-type", "text/calendar");
+    let req = auth_headers(&e.auth.0, &e.auth.1, &e.auth.2).into_iter().fold(req, |r, (n, v)| r.header(n, v));
+    let res = e.app().oneshot(req.body(Body::from(ics.to_string())).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap()
+}
+
+async fn march(e: &Env) -> Vec<(String, String)> {
+    let (status, v) = e.call("GET", "/api/calendar/events?start=2027-03-01T00:00:00&end=2027-03-31T00:00:00", None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    v["events"].as_array().unwrap().iter().map(|e| (e["start_time"].as_str().unwrap().to_string(), e["title"].as_str().unwrap().to_string())).collect()
+}
+
+/// A series whose only exceptions are moved occurrences (as Google exports
+/// them), with the moved one written before the master: the series with it.
+#[tokio::test]
+async fn ics_import_keeps_moved_occurrences_written_before_their_series() {
+    let e = env();
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\nMETHOD:PUBLISH\r\n\
+               BEGIN:VEVENT\r\nUID:standup@example.com\r\nDTSTAMP:20270101T000000Z\r\nSUMMARY:Standup (moved)\r\n\
+               RECURRENCE-ID:20270302T090000Z\r\nDTSTART:20270302T130000Z\r\nDTEND:20270302T133000Z\r\nEND:VEVENT\r\n\
+               BEGIN:VEVENT\r\nUID:standup@example.com\r\nDTSTAMP:20270101T000000Z\r\nSUMMARY:Standup\r\n\
+               DTSTART:20270301T090000Z\r\nDTEND:20270301T093000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\n\
+               END:VCALENDAR\r\n";
+    let v = import(&e, ics).await;
+    assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(1), Some(0)), "{v}");
+    let at = |s: &str, t: &str| (s.to_string(), t.to_string());
+    assert_eq!(
+        march(&e).await,
+        [at("2027-03-01T09:00:00Z", "Standup"), at("2027-03-02T13:00:00Z", "Standup (moved)"), at("2027-03-03T09:00:00Z", "Standup")]
+    );
+}
+
+/// Events a calendar app already put into the calendar (under names of
+/// their own) are not stored a second time under their UIDs.
+#[tokio::test]
+async fn ics_import_skips_events_a_calendar_app_put_there() {
+    let e = env();
+    let series = "BEGIN:VEVENT\r\nUID:standup@example.com\r\nDTSTAMP:20270101T000000Z\r\nSUMMARY:Standup\r\n\
+                  DTSTART:20270301T090000Z\r\nDTEND:20270301T093000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEXDATE:20270302T090000Z\r\nEND:VEVENT\r\n";
+    let lunch = "BEGIN:VEVENT\r\nUID:lunch@example.com\r\nDTSTAMP:20270101T000000Z\r\nSUMMARY:Lunch\r\n\
+                 DTSTART:20270305T120000Z\r\nDTEND:20270305T130000Z\r\nEND:VEVENT\r\n";
+    let wrap = |v: &str| format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\n{v}END:VCALENDAR\r\n");
+    for (name, obj) in [("from-phone.ics", wrap(series)), ("lunch-from-phone.ics", wrap(lunch))] {
+        use crate::caldav_server::{ical_map, store};
+        let (_, p) = ical_map::project(&obj).unwrap();
+        store::put(&e.db(), 1, None, name, &p, &obj, USER).unwrap();
+    }
+    let v = import(&e, &wrap(&format!("{series}{lunch}"))).await;
+    assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(0), Some(2)), "{v}");
+    assert_eq!(march(&e).await.len(), 3, "once each");
 }
 
 /// Every change to Rave's own calendars is told to the user's open Rave

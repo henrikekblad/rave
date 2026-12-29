@@ -54,7 +54,24 @@ pub fn parse_ics(ics_text: &str) -> Result<Vec<CreateEvent>, String> {
             return Err(format!("more than {MAX_ALARMS} alarms"));
         }
 
+        // A changed occurrence (RECURRENCE-ID) beside its series' master is
+        // part of that series, which these rows cannot hold, not an event of
+        // its own: Google's export writes moved occurrences that way. One
+        // alone (an invitation to one occurrence) is the whole event.
+        let prop = |v: &ical::parser::ical::component::IcalEvent, name: &str| {
+            v.properties.iter().find(|p| p.name == name).and_then(|p| p.value.clone())
+        };
+        let masters: std::collections::HashSet<String> = calendar
+            .events
+            .iter()
+            .filter(|v| prop(v, "RECURRENCE-ID").is_none())
+            .filter_map(|v| prop(v, "UID"))
+            .collect();
+
         for vevent in calendar.events {
+            if prop(&vevent, "RECURRENCE-ID").is_some() && prop(&vevent, "UID").is_some_and(|u| masters.contains(&u)) {
+                continue;
+            }
             let mut title = String::new();
             let mut description = String::new();
             let mut location = String::new();
@@ -404,6 +421,20 @@ END:VCALENDAR"#;
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].title, "Event 1");
         assert_eq!(events[1].title, "Event 2");
+    }
+
+    #[test]
+    fn changed_occurrences_go_with_their_series() {
+        let moved = "BEGIN:VEVENT\r\nUID:s@example.com\r\nRECURRENCE-ID:20260310T090000Z\r\nDTSTART:20260310T110000Z\r\nDTEND:20260310T120000Z\r\nSUMMARY:Moved\r\nEND:VEVENT\r\n";
+        let master = "BEGIN:VEVENT\r\nUID:s@example.com\r\nDTSTART:20260303T090000Z\r\nDTEND:20260303T100000Z\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Series\r\nEND:VEVENT\r\n";
+        // Before or after the master: the series alone.
+        for text in [wrap(&format!("{moved}{master}")), wrap(&format!("{master}{moved}"))] {
+            let events = parse_ics(&text).unwrap();
+            assert_eq!(events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Series"]);
+        }
+        // Invited to one occurrence only: that one is the event.
+        let events = parse_ics(&wrap(moved)).unwrap();
+        assert_eq!(events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Moved"]);
     }
 
     fn wrap(events: &str) -> String {

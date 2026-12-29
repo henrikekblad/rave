@@ -366,7 +366,9 @@ fn raw_timing(master: &Component) -> bool {
 }
 
 /// The events of an imported `.ics` file whose repetition has dates of its
-/// own (RDATE, EXDATE), which a plain import's rows cannot hold, each as the
+/// own (RDATE, EXDATE) or occurrences changed on their own (RECURRENCE-ID,
+/// in any order beside the master), which a plain import's rows cannot
+/// hold, each as the
 /// object a CalDAV app would store: its VEVENTs (the master and its changed
 /// occurrences) with the VTIMEZONEs they name, without METHOD (a published
 /// file has one, an object may not), by UID. One [`project`] refuses, or one
@@ -374,9 +376,12 @@ fn raw_timing(master: &Component) -> bool {
 pub fn imported_series(text: &str) -> std::collections::HashMap<String, (String, Projected)> {
     let mut out = std::collections::HashMap::new();
     let Some(cal) = Ical::parse(text) else { return out };
+    let changed: std::collections::HashSet<&str> =
+        cal.components().filter(|c| c.kind() == "VEVENT" && c.get("RECURRENCE-ID").is_some()).filter_map(|c| c.uid()).collect();
     let uids: Vec<String> = cal
         .components()
-        .filter(|c| c.kind() == "VEVENT" && c.get("RECURRENCE-ID").is_none() && (c.get("RDATE").is_some() || c.get("EXDATE").is_some()))
+        .filter(|c| c.kind() == "VEVENT" && c.get("RECURRENCE-ID").is_none())
+        .filter(|c| c.get("RDATE").is_some() || c.get("EXDATE").is_some() || c.uid().is_some_and(|u| changed.contains(u)))
         .filter_map(|c| c.uid().map(str::to_string))
         .collect();
     for uid in uids {
