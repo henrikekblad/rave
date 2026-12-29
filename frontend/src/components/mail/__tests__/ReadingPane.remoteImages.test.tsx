@@ -34,7 +34,14 @@ const { mockUiState, mockUseMessage, allowFrom, settings, proxy } = vi.hoisted((
 }));
 
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn(), getQueryData: () => ({ folders: [{ name: "INBOX" }] }) }),
+  useQueryClient: () => ({
+    invalidateQueries: vi.fn(),
+    getQueryData: () => ({ folders: [{ name: "INBOX" }] }),
+    setQueryData: (key: unknown[], update: (data: unknown) => unknown) => {
+      const shown = mockUseMessage(...key.slice(1));
+      mockUseMessage.mockReturnValue({ ...shown, data: update(shown.data) });
+    },
+  }),
 }));
 vi.mock("@/stores/useUiStore", () => {
   const useUiStore = (selector: (state: typeof mockUiState) => unknown) => selector(mockUiState);
@@ -99,7 +106,7 @@ vi.mock("../ReadingPane/index", () => ({
 import { ReadingPane } from "../ReadingPane";
 import { useRemoteContentStore } from "@/stores/useRemoteContentStore";
 
-function show(uid: number, remoteImages: "load" | "ask" | undefined) {
+function show(uid: number, remoteImages: "load" | "ask" | undefined, shownTrackers: number[] = []) {
   mockUiState.selectedMessageUid = uid;
   mockUseMessage.mockReturnValue({
     data: {
@@ -125,6 +132,7 @@ function show(uid: number, remoteImages: "load" | "ask" | undefined) {
         service: null,
         kind: "pixel",
         image: `/api/img/u/1/s/${n}`,
+        shown: shownTrackers.includes(n),
         width: null,
         height: null,
       })),
@@ -182,20 +190,22 @@ describe("ReadingPane remote images", () => {
     expect(screen.queryByRole("button", { name: "Always show images from this sender" })).toBeNull();
   });
 
-  it("shows one blocked tracker, and none after another message was opened", () => {
+  it("shows a blocked tracker when asked, and again when the message is opened later", () => {
     show(6, "load");
     const { rerender } = render(<ReadingPane />);
     fireEvent.click(screen.getByRole("button", { name: "2 trackers blocked" }));
     fireEvent.click(screen.getByRole("button", { name: /^t\.example\.com/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Show" })[1]);
+    rerender(<ReadingPane />);
     expect(renderer().dataset.shownTrackers).toBe("1");
 
     show(7, "load");
     rerender(<ReadingPane />);
     expect(renderer().dataset.shownTrackers).toBe("");
-    show(6, "load");
+    // The server has it in its image cache.
+    show(6, "load", [1]);
     rerender(<ReadingPane />);
-    expect(renderer().dataset.shownTrackers).toBe("");
+    expect(renderer().dataset.shownTrackers).toBe("1");
   });
 
   it("without the proxy: blocked by default, and Show images loads them", () => {

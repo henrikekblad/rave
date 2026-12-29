@@ -16,6 +16,7 @@ const tracker: BlockedTracker = {
   service: null,
   kind: "address",
   image: "/api/img/u/1/s/logo",
+  shown: false,
   width: 200,
   height: 80,
 };

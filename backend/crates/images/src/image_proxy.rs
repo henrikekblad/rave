@@ -154,20 +154,23 @@ pub struct BlockedTracker {
     pub kind: TrackerKind,
     /// The image through the proxy, for when the reader asks to see it.
     pub image: String,
+    /// The reader asked to see it before, and it is still in the image cache:
+    /// showing it again asks nobody.
+    pub shown: bool,
     /// The size the message gives a [`TrackerKind::Address`] image, in pixels.
     pub width: Option<u32>,
     pub height: Option<u32>,
 }
 
 impl BlockedTracker {
-    fn new(url: String, found: Found, image: String) -> Self {
+    fn new(url: String, found: Found, image: String, shown: bool) -> Self {
         let Found { kind, width, height } = found;
         let Ok(parsed) = url::Url::parse(&url) else {
-            return Self { url, host: String::new(), service: None, kind, image, width, height };
+            return Self { url, host: String::new(), service: None, kind, image, shown, width, height };
         };
         let host = parsed.host_str().unwrap_or_default().to_string();
         let service = tracker_service(&host);
-        Self { url: parsed.into(), host, service, kind, image, width, height }
+        Self { url: parsed.into(), host, service, kind, image, shown, width, height }
     }
 }
 
@@ -218,15 +221,16 @@ impl ImageProxy {
         // Same URL for the whole day (see `proxy_url_expiry`), so the browser's
         // immutable cache of the image is used.
         let exp = proxy_url_expiry();
-        rewrite_html_with(html, |url| {
+        let proxy = |url: &str| {
             let (u, s) = sign_parts(&self.secret, url, user_hash, exp);
             format!("{base}/api/img/{user_hash}/{exp}/{s}/{u}")
-        })
+        };
+        rewrite_html_with(html, proxy, |url| self.is_cached(user_hash, url))
     }
 
     /// Fetch the message's images into the cache in the background (see module docs).
     pub fn prefetch(self: &Arc<Self>, user_hash: &str, html: &str) {
-        let urls = rewrite_html_with(html, |u| u.to_string()).urls;
+        let urls = rewrite_html_with(html, |u| u.to_string(), |_| false).urls;
         if urls.is_empty() {
             return;
         }
@@ -300,6 +304,11 @@ impl ImageProxy {
         std::fs::create_dir_all(data.parent().unwrap()).unwrap();
         std::fs::write(&data, bytes).unwrap();
         std::fs::write(&ct, content_type).unwrap();
+    }
+
+    fn is_cached(&self, user_hash: &str, url: &str) -> bool {
+        let (data, ct, _) = self.cache_paths(user_hash, url);
+        data.exists() && ct.exists()
     }
 
     fn cache_paths(&self, user_hash: &str, url: &str) -> (PathBuf, PathBuf, PathBuf) {
@@ -748,9 +757,18 @@ fn remember(u: &str, urls: &mut Vec<String>) {
     }
 }
 
+/// The address a tracker is fetched and cached by when the reader asks to see
+/// it. Its own, as the plain one may be cached without that: mail that shows a
+/// logo and hides a second copy for phones has the logo prefetched. The fragment
+/// is never sent, so the sender sees the plain address.
+fn shown_address(url: &str) -> String {
+    format!("{url}#shown")
+}
+
 /// Rewrite remote image references with `proxy(url)`; trackers are removed,
-/// an empty marker in their place (see [`Rewritten::html`]).
-fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String) -> Rewritten {
+/// an empty marker in their place (see [`Rewritten::html`]). `cached(url)`:
+/// whether the image cache has the image.
+fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String, cached: impl Fn(&str) -> bool) -> Rewritten {
     let mut urls: Vec<String> = Vec::new();
     let mut trackers: Vec<BlockedTracker> = Vec::new();
     let mut seen_trackers: HashMap<String, usize> = HashMap::new();
@@ -770,7 +788,8 @@ fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String) -> Rewritten {
         let Some(url) = remote_url(raw) else { return tag.to_string() };
         if let Some(found) = find_tracker(tag, &url) {
             let index = *seen_trackers.entry(url).or_insert_with_key(|url| {
-                trackers.push(BlockedTracker::new(url.clone(), found, proxy(url)));
+                let address = shown_address(url);
+                trackers.push(BlockedTracker::new(url.clone(), found, proxy(&address), cached(&address)));
                 trackers.len() - 1
             });
             // Unquoted: an <img> written inside a quoted attribute must not end it.
@@ -833,7 +852,7 @@ mod tests {
     use super::*;
 
     fn rw(html: &str) -> Rewritten {
-        rewrite_html_with(html, |u| format!("/p?{u}"))
+        rewrite_html_with(html, |u| format!("/p?{u}"), |_| false)
     }
 
     #[test]
@@ -926,8 +945,26 @@ mod tests {
                 (TrackerKind::Address, None, None),
             ]
         );
-        assert_eq!(r.trackers[0].image, "/p?https://a.example.com/pixel/logo.png?a=1&b=2");
+        assert_eq!(r.trackers[0].image, "/p?https://a.example.com/pixel/logo.png?a=1&b=2#shown");
         assert!(r.urls.is_empty(), "never prefetched");
+    }
+
+    #[test]
+    fn an_image_shown_before_stays_shown_while_it_is_cached() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let proxy = ImageProxy::new(dir.path().to_str().unwrap(), 0).unwrap();
+        // A logo, and its copy for phones, hidden elsewhere.
+        let logo = "https://cdn.example.com/logo.png";
+        let html = format!(r#"<img src="{logo}" width="200"><img src="{logo}" style="display:none">"#);
+        let shown = |user: &str| proxy.rewrite_html(&html, user, "").trackers[0].shown;
+        assert!(!shown("u1"));
+        proxy.seed_cache("u1", logo, b"x", "image/png");
+        assert!(!shown("u1"), "prefetched for the visible one, not asked for");
+        proxy.seed_cache("u1", &shown_address(logo), b"x", "image/png");
+        assert!(shown("u1"));
+        assert!(!shown("u2"), "another user's choice");
+        prune_dir(dir.path(), Duration::ZERO);
+        assert!(!shown("u1"), "gone from the cache: showing it would ask the sender again");
     }
 
     #[test]

@@ -90,7 +90,7 @@ function HostRow({
  * message: how many (on phones only the icon, which leaves room for the date),
  * and their hosts on click, each opening to its addresses. The addresses are text,
  * never links: opening one would tell the sender what the proxy kept back.
- * `onShow` puts one image back in the message; left out while the message's
+ * `onShow` puts one image back in the message, by its index; left out while the message's
  * HTML is not on screen.
  */
 export function BlockedTrackersMark({

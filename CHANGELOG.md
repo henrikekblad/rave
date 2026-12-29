@@ -9,7 +9,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Added
 
 - **A side panel in the calendar on wide screens**, with two or three mini months, the calendars and *Happening soon*. Click a day or a week number to go there; the panel button in the toolbar hides it. See [Calendar](docs/calendar.md#what-it-does).
-- **Show a blocked tracker.** The list of blocked trackers says what each one is, and *Show* puts an image removed by mistake back in the message, until you open another. See [Privacy and security](docs/privacy-security.md). ([#181](https://github.com/henrikekblad/rave/issues/181))
+- **Show a blocked tracker.** The list of blocked trackers says what each one is, and *Show* puts an image removed by mistake back in the message, also the next time you open it. See [Privacy and security](docs/privacy-security.md). ([#181](https://github.com/henrikekblad/rave/issues/181))
 
 ### Fixed
 

@@ -98,6 +98,7 @@ async fn with_the_proxy_each_mode_decides_and_show_images_still_uses_it() {
             "service": "Mailchimp",
             "kind": "address",
             "image": image,
+            "shown": false,
             "width": null,
             "height": null,
         }])
