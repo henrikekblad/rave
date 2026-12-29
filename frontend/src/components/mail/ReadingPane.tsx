@@ -46,7 +46,6 @@ import { toast } from "sonner";
 import { ThreadView } from "./ThreadView";
 import { Button } from "@/components/ui/button";
 import type { MessageDetail } from "@/types/message";
-import type { BlockedTracker } from "@/types/generated/BlockedTracker";
 import { usePgpKeys, useServerCapability } from "@/hooks/usePgp";
 import { useTranslations } from "@/lib/i18n";
 import { LocalFiles } from "./ReadingPane/LocalFiles";
@@ -78,8 +77,6 @@ import { SmimeEncryptedView } from "./ReadingPane/SmimeDecrypt";
 import { InlinePgpView, encryptedAttachments, inlinePgpSource } from "./ReadingPane/InlinePgp";
 
 type HeaderMode = "summary" | "details";
-
-const NONE_SHOWN: ShownTrackers = new Map();
 
 type PgpBodyViewProps = {
   message: MessageDetail;
@@ -387,11 +384,6 @@ export function ReadingPane() {
     key: null,
     theme: "auto",
   });
-  // Blocked images shown anyway, only while this message is open.
-  const [shownTrackersState, setShownTrackersState] = useState<{ key: string; shown: ShownTrackers }>({
-    key: "",
-    shown: NONE_SHOWN,
-  });
   const allowedRemote = useRemoteContentStore((s) => s.allowed);
   const allowRemote = useRemoteContentStore((s) => s.allow);
   const allowImagesFrom = useAllowImagesFrom();
@@ -439,9 +431,11 @@ export function ReadingPane() {
   const paneVariants = useMemo(() => createFadeSlideVariants(effectiveAnimationMode, "x"), [effectiveAnimationMode]);
   const messageKey = data ? remoteContentKey(data.folder_name, data.uid) : "";
   const emailTheme = emailThemeState.key === messageKey ? emailThemeState.theme : "auto";
-  // Another message opened: forget them, also for coming back to this one.
-  if (shownTrackersState.key !== messageKey) setShownTrackersState({ key: messageKey, shown: NONE_SHOWN });
-  const shownTrackers = shownTrackersState.key === messageKey ? shownTrackersState.shown : NONE_SHOWN;
+  const blockedTrackers = data?.blocked_trackers;
+  const shownTrackers: ShownTrackers = useMemo(
+    () => new Map(blockedTrackers?.flatMap((tracker, index) => (tracker.shown ? [[index, tracker] as const] : []))),
+    [blockedTrackers],
+  );
 
   // When a message is not found on the server (stale cache), deselect it and
   // refresh the message list and search results so the ghost entry disappears.
@@ -565,11 +559,15 @@ export function ReadingPane() {
     });
   };
 
-  const showTracker = (index: number, tracker: BlockedTracker) =>
-    setShownTrackersState((prev) => ({
-      key: messageKey,
-      shown: new Map(prev.key === messageKey ? prev.shown : NONE_SHOWN).set(index, tracker),
-    }));
+  // In the loaded message, which is used again when it is opened again soon;
+  // after that the server knows it from its image cache.
+  const showTracker = (index: number) =>
+    queryClient.setQueryData<MessageDetail>(["message", activeFolder, data.uid], (message) =>
+      message && {
+        ...message,
+        blocked_trackers: message.blocked_trackers?.map((tracker, i) => (i === index ? { ...tracker, shown: true } : tracker)),
+      },
+    );
   const blockedTrackersMark = (
     <BlockedTrackersMark
       trackers={data.blocked_trackers}

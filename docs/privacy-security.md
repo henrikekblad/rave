@@ -17,8 +17,10 @@
   addresses, as text to read or copy, never as links, and what each one is: a possible tracker
   (going by its address), a hidden image or a tiny image. *Show* puts one image back in the
   message, for one removed by mistake; it loads through the proxy, but the sender may then be able
-  to tell that you opened the message. The others stay blocked, and it is blocked again the next
-  time you open the message. Rave works the list out each time the message is opened and does not
+  to tell that you opened the message. The others stay blocked. The image stays in Rave's image
+  cache, so the next time you open the message (or another with the same image) it is shown
+  without asking the sender again. Images not loaded for 60 days are deleted from the cache, and
+  then it is blocked again. Rave works the list out each time the message is opened and does not
   store it. Without the proxy Rave does not look for trackers, so nothing is shown.
 - **Sender check** ([details](#sender-check)): a small shield on the From line shows whether the
   receiving mail server verified the sender (DKIM, SPF, DMARC), with the details on a click, and a

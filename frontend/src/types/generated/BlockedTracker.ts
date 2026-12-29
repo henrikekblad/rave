@@ -22,6 +22,11 @@ service: string | null, kind: TrackerKind,
  */
 image: string, 
 /**
+ * The reader asked to see it before, and it is still in the image cache:
+ * showing it again asks nobody.
+ */
+shown: boolean, 
+/**
  * The size the message gives a [`TrackerKind::Address`] image, in pixels.
  */
 width: number | null, height: number | null, };

@@ -5,7 +5,7 @@ import type { BlockedTracker } from "@/types/generated/BlockedTracker";
 import { BlockedTrackersMark } from "../ReadingPane/BlockedTrackers";
 
 const none = new Map<number, BlockedTracker>();
-const image = { image: "/api/img/u/1/s/x", width: null, height: null };
+const image = { image: "/api/img/u/1/s/x", shown: false, width: null, height: null };
 const trackers: BlockedTracker[] = [
   { url: "https://u1.list-manage.com/track/open.php?u=1", host: "u1.list-manage.com", service: "Mailchimp", kind: "address", ...image },
   { url: "https://t.example.com/a.gif", host: "t.example.com", service: null, kind: "pixel", ...image },

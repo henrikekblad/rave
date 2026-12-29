@@ -283,7 +283,8 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   (`image_proxy::BlockedTracker`: address, host, the service from `TRACKER_SERVICES`, the kind and
   the signed proxy URL), and the message has them as `blocked_trackers` (optional). An empty
   `<span data-blocked-tracker=N>` marks where each one was; *Show* puts the image back there in the
-  reader, until another message is opened. The choice is not stored.
+  reader. The choice is not stored: a shown image is cached under its own address (`#shown` at the
+  end, which is never sent), and is shown again (`shown`) as long as the cache has it.
 - **Android app push** (`NATIVE_PUSH_RELAY`, [android.md](android.md)): devices running the app get
   the Web Push payloads through a push relay and FCM, encrypted for the app's own key and padded to
   one size; OAuth sign-ins started in the app are bounced back to it from the Custom Tab.
