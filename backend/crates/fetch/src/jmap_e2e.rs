@@ -201,4 +201,14 @@ async fn jmap_e2e() {
     assert_eq!(sel2.exists + 1, sel.exists, "the numbering followed the move");
     assert!(!s.uids_after(0).await.unwrap().contains(&mine.uid));
 
+    // Push (EventSource): new mail while waiting ends the wait at once.
+    let wake = tokio::sync::Notify::new();
+    let started = std::time::Instant::now();
+    let (news, _) = tokio::join!(s.idle(Some(Duration::from_secs(60)), &wake), async {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        server.put(&inbox, &format!("<pushed-{run}@example.com>"), "Pushed", &[]).await
+    });
+    println!("push: {news:?} after {:?}", started.elapsed());
+    assert!(news.unwrap(), "pushed");
+    assert!(started.elapsed() < Duration::from_secs(30));
 }

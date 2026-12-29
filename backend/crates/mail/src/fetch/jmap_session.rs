@@ -28,7 +28,7 @@ use serde_json::{json, Value};
 use tokio::sync::Notify;
 
 use super::jmap::{call, call_all, expand, parse_session, MapChange, MailboxMap, Session, Transport, UidStore};
-use super::remote::{RemoteFolder, RemoteMeta, RemoteSession, Selected, DEFAULT_POLL};
+use super::remote::{RemoteFolder, RemoteMeta, RemoteSession, Selected, DEFAULT_POLL, IDLE_RENEW};
 use super::{codes, FetchError};
 
 /// Ids one Email/query page asks for (servers may send fewer).
@@ -600,9 +600,19 @@ impl RemoteSession for JmapSession {
         self.update(patches).await
     }
 
+    /// Waits for a push of the server (EventSource) of an Email state other
+    /// than the one the selected mailbox's numbering is up to date with, as
+    /// IDLE waits for news. A server without push is checked on the timer:
+    /// `check`, or every 5 minutes without one. With push and no `check`,
+    /// the wait is renewed every 25 minutes, as IDLE is.
     async fn idle(&mut self, check: Option<Duration>, wake: &Notify) -> Result<bool, FetchError> {
         let url = self.s.event_source_url.clone();
-        self.t.wait_for_change(url.as_deref(), check.unwrap_or(DEFAULT_POLL), wake).await
+        let wait = check.unwrap_or(if url.is_some() { IDLE_RENEW } else { DEFAULT_POLL });
+        let known = match &self.selected {
+            Some(mb) => self.store.mailbox(mb).await?.map(|m| m.state),
+            None => None,
+        };
+        Ok(self.t.wait_for_change(url.as_deref(), &self.s.account_id, known.as_deref(), wait, wake).await.is_some())
     }
 
     async fn logout(&mut self) {}

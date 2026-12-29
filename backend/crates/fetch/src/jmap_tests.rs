@@ -338,3 +338,24 @@ async fn the_whole_account_is_imported_once_where_it_belongs() {
     assert_eq!(local.appended_dated.lock().unwrap().len(), appended.len());
     assert_eq!(server.state.lock().unwrap().downloads, downloads);
 }
+
+#[tokio::test]
+async fn new_mail_is_pushed_as_idle_reports_it() {
+    let e = env();
+    let server = FakeJmap::new();
+    let (svc, _) = setup(&e, &server);
+    let account = add_account(&svc, fields(false, None)).await;
+    let login = svc.login_for(USER, &account).await.unwrap();
+    let mut s = svc.connector.connect(&login).await.unwrap();
+    s.select("INBOX").await.unwrap();
+    let wake = tokio::sync::Notify::new();
+    let hour = Some(Duration::from_secs(3600));
+    // Nothing new: waits until woken.
+    wake.notify_one();
+    assert!(!s.idle(hour, &wake).await.unwrap());
+    // New mail: reported at once.
+    server.add("mb-inbox", Some("<pushed@example.com>"), "Pushed", 0, &[]);
+    assert!(s.idle(hour, &wake).await.unwrap());
+    let sel = s.select("INBOX").await.unwrap();
+    assert_eq!(s.uids_after(sel.uid_next - 2).await.unwrap(), vec![sel.uid_next - 1]);
+}

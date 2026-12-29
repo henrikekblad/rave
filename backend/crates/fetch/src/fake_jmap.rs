@@ -334,6 +334,20 @@ impl Transport for FakeJmap {
         Ok(json!({ "methodResponses": responses, "sessionState": "s1" }))
     }
 
+    /// Push as a server with EventSource does: the state at once when it
+    /// is not the one known, else nothing until the wait is over.
+    async fn wait_for_change(&self, _url: Option<&str>, _account: &str, known: Option<&str>, wait: std::time::Duration, wake: &tokio::sync::Notify) -> Option<String> {
+        let now = self.state.lock().unwrap().state.to_string();
+        if known != Some(now.as_str()) {
+            return Some(now);
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = wake.notified() => {}
+        }
+        None
+    }
+
     async fn download(&self, url: &str, max: u64) -> Result<Option<Vec<u8>>, FetchError> {
         let mut s = self.state.lock().unwrap();
         s.downloads += 1;

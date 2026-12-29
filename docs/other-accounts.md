@@ -301,7 +301,11 @@ JMAP account never needs MOVE or UIDPLUS; flags are its keywords (`$seen`, `$fla
   no longer say what changed (`cannotCalculateChanges`), Rave lists the mailbox again and compares.
   The numbers are kept per account (`jmap_mailboxes`, `jmap_uids`, V175) and forgotten when the
   account points at another server or username.
-  Checks run every 5 minutes (`FETCH_POLL_MINUTES`), as for an IMAP server without IDLE.
+- **Push instead of IDLE**: while it waits, Rave keeps the server's EventSource open (RFC 8620
+  7.3, with a ping every 30 seconds) and checks as soon as the server pushes a new Email state, as
+  IDLE does for IMAP; it also checks every 5 minutes (`FETCH_POLL_MINUTES`; with `0`, the stream is
+  opened anew every 25 minutes). A server without EventSource, or one whose stream fails, is
+  checked on the timer only.
 - **Bringing flags here** asks only for what changed: every change Rave sees to a mailbox's emails
   raises a number kept with its numbering, which stands in for IMAP's CONDSTORE.
 - **Looking a message up by its Message-ID** (*Delete at the source too*, spam reports, sending

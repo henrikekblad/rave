@@ -162,16 +162,77 @@ pub trait Transport: Send + Sync {
     /// GET a blob; `None` when it is longer than `max` bytes (no more than
     /// `max + 1` are read).
     async fn download(&self, url: &str, max: u64) -> Result<Option<Vec<u8>>, FetchError>;
-    /// Wait for the server to report a change of an Email state (push,
-    /// EventSource) until `wait` passes or `wake` rings: whether it did.
-    /// Without push, just waits.
-    async fn wait_for_change(&self, _url: Option<&str>, wait: Duration, wake: &tokio::sync::Notify) -> Result<bool, FetchError> {
+    /// Wait for the server to push an Email state of `account` other than
+    /// `known` (EventSource at `url`, a template, RFC 8620 7.3) until `wait`
+    /// passes or `wake` rings: the state pushed, or `None`. Without push,
+    /// just waits.
+    async fn wait_for_change(&self, _url: Option<&str>, _account: &str, _known: Option<&str>, wait: Duration, wake: &tokio::sync::Notify) -> Option<String> {
         tokio::select! {
             _ = tokio::time::sleep(wait) => {}
             _ = wake.notified() => {}
         }
-        Ok(false)
+        None
     }
+}
+
+/// Seconds between the pings asked of an EventSource: well inside the
+/// client's read timeout, so a quiet connection is not taken for a dead one.
+const PING_SECS: u64 = 30;
+/// Most bytes one pushed event may have (a state change is a few hundred).
+const MAX_EVENT: usize = 64 << 10;
+
+/// Reads a `text/event-stream` (the EventSource's) into the `data` of its
+/// `state` events.
+#[derive(Default)]
+pub struct EventStream {
+    buf: Vec<u8>,
+    event: String,
+    data: String,
+}
+
+impl EventStream {
+    /// Take in bytes; the `data` of each `state` event they complete. `None`
+    /// when a line runs past [`MAX_EVENT`].
+    pub fn push(&mut self, bytes: &[u8]) -> Option<Vec<String>> {
+        self.buf.extend_from_slice(bytes);
+        let mut out = Vec::new();
+        while let Some(i) = self.buf.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = self.buf.drain(..=i).collect();
+            let line = String::from_utf8_lossy(&line);
+            let line = line.trim_end_matches(['\r', '\n']);
+            if line.is_empty() {
+                // The end of an event (an unnamed event is a "message").
+                if self.event == "state" && !self.data.is_empty() {
+                    out.push(std::mem::take(&mut self.data));
+                }
+                self.event.clear();
+                self.data.clear();
+            } else if let Some(v) = line.strip_prefix("event:") {
+                self.event = v.trim().to_string();
+            } else if let Some(v) = line.strip_prefix("data:") {
+                if !self.data.is_empty() {
+                    self.data.push('\n');
+                }
+                self.data.push_str(v.strip_prefix(' ').unwrap_or(v));
+            }
+            if self.data.len() > MAX_EVENT {
+                return None;
+            }
+        }
+        if self.buf.len() > MAX_EVENT {
+            return None;
+        }
+        Some(out)
+    }
+}
+
+/// The Email state of `account` in a pushed StateChange, if it says one.
+pub fn pushed_email_state(data: &str, account: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(data).ok()?;
+    if v.get("@type").and_then(Value::as_str) != Some("StateChange") {
+        return None;
+    }
+    v.get("changed")?.get(account)?.get("Email")?.as_str().map(str::to_string)
 }
 
 /// What the session resource says that the client needs.
@@ -521,6 +582,53 @@ impl Transport for HttpTransport {
         Self::json(resp).await
     }
 
+    async fn wait_for_change(&self, url: Option<&str>, account: &str, known: Option<&str>, wait: Duration, wake: &tokio::sync::Notify) -> Option<String> {
+        let push = async {
+            let template = url?;
+            let ping = PING_SECS.to_string();
+            let url = check_url(&self.policy, &expand(template, &[("types", "Email"), ("closeafter", "no"), ("ping", &ping)])).ok()?;
+            let mut resp = self
+                .client
+                .get(url)
+                .header(reqwest::header::AUTHORIZATION, &self.authorization)
+                .header(reqwest::header::ACCEPT, "text/event-stream")
+                // Open as long as the wait (the client's own limit is a request's).
+                .timeout(wait + Duration::from_secs(PING_SECS))
+                .send()
+                .await
+                .ok()?;
+            if !resp.status().is_success() {
+                tracing::debug!(status = resp.status().as_u16(), "Other accounts: the JMAP server's EventSource refused; checking on a timer");
+                return None;
+            }
+            let mut events = EventStream::default();
+            loop {
+                let chunk = resp.chunk().await.ok()??;
+                for data in events.push(&chunk)? {
+                    // A server may push the state it has when the stream
+                    // opens: news only when it is not the one looked at.
+                    if let Some(state) = pushed_email_state(&data, account).filter(|s| Some(s.as_str()) != known) {
+                        return Some(state);
+                    }
+                }
+            }
+        };
+        // Push that fails (a server without it, a dropped stream) leaves the
+        // rest of the wait to the timer: the next check still comes.
+        let pushed = tokio::select! {
+            p = push => p,
+            _ = tokio::time::sleep(wait) => return None,
+            _ = wake.notified() => return None,
+        };
+        if pushed.is_none() {
+            tokio::select! {
+                _ = tokio::time::sleep(wait.min(super::remote::DEFAULT_POLL)) => {}
+                _ = wake.notified() => {}
+            }
+        }
+        pushed
+    }
+
     async fn download(&self, url: &str, max: u64) -> Result<Option<Vec<u8>>, FetchError> {
         let url = check_url(&self.policy, url)?;
         let resp = self
@@ -629,6 +737,21 @@ mod tests {
         );
         let no_mail = json!({ "capabilities": { CORE: {} }, "primaryAccounts": {}, "apiUrl": "/a", "downloadUrl": "/d" });
         assert_eq!(parse_session("https://mail.example.com/", &no_mail).unwrap_err().detail.as_deref(), Some("mail"));
+    }
+
+    #[test]
+    fn pushed_state_changes_are_read() {
+        let mut s = EventStream::default();
+        assert_eq!(s.push(b"event: ping\ndata: {\"interval\":30}\n\n").unwrap(), Vec::<String>::new());
+        let change = r#"{"@type":"StateChange","changed":{"a1":{"Email":"s9","Mailbox":"m2"}}}"#;
+        let (first, rest) = change.split_at(20);
+        assert!(s.push(format!("event: state\r\ndata: {first}").as_bytes()).unwrap().is_empty(), "not complete yet");
+        let got = s.push(format!("{rest}\r\n\r\n").as_bytes()).unwrap();
+        assert_eq!(got, vec![change.to_string()]);
+        assert_eq!(pushed_email_state(&got[0], "a1").as_deref(), Some("s9"));
+        assert_eq!(pushed_email_state(&got[0], "other"), None);
+        assert_eq!(pushed_email_state(r#"{"@type":"StateChange","changed":{"a1":{"Mailbox":"m3"}}}"#, "a1"), None);
+        assert!(s.push(&vec![b'x'; MAX_EVENT + 1]).is_none(), "a line without end is refused");
     }
 
     #[test]
