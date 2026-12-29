@@ -65,6 +65,8 @@ mail-parser = { workspace = true }
 tempfile = { workspace = true }
 figment = { workspace = true }
 aes-gcm = "0.10"
+# `AppConfig::test_defaults` (the OAuth tests).
+rave-core = { workspace = true, features = ["test-support"] }
 # The tests copy a database migrated once instead of migrating each one.
 rave-db = { workspace = true, features = ["test-support"] }
 # The mock IMAP client, LMTP's fake server.
