@@ -2,9 +2,9 @@ blueprint:
   name: Rave – mail a filter rule sends
   description: >-
     Runs actions when a Rave filter rule with "Notify a webhook" matches new
-    mail. In Rave: Settings → Webhooks, add one with this automation's webhook
-    URL and tick "Mail a filter rule sends here"; then in a filter rule pick
-    that webhook. Home Assistant gets the rule's name, the sender, the subject
+    mail. In Rave: Settings → Apps & access → Webhooks, add one with this
+    automation's webhook URL and tick "Mail a filter rule sends here"; then in
+    a filter rule pick that webhook. Home Assistant gets the rule's name, the sender, the subject
     and the date — never the mail's text. Narrow it further here by rule name
     or by words in the sender or subject.
   domain: automation

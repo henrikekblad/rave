@@ -19,7 +19,7 @@ here](../../../docs/webhooks.md#mail-a-filter-rule-sends-here)). Home Assistant 
 name, the sender, the subject and the date, never the mail's text or attachments.
 
 1. In Home Assistant, create the automation and give it a long random webhook id.
-2. In Rave, Settings → Webhooks: add a hook with the address
+2. In Rave, Settings → Apps & access → Webhooks: add a hook with the address
    `http://<home assistant>:8123/api/webhook/<webhook id>` and tick **Mail a filter rule sends
    here**.
 3. In Settings → Filters, give a rule (for example *subject contains invoice*) the action **Notify
