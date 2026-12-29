@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "De server voor uitgaande e-mail heeft je wachtwoord niet geaccepteerd",
       "sendRejected": "De mailserver heeft het bericht geweigerd: {detail}",
       "sendFailed": "Het bericht kan niet worden verzonden: {detail}",
+      "sendUnconfirmed": "De server van het account heeft het bericht misschien verzonden, maar het antwoord ging verloren. Kijk in de map Verzonden voordat je het opnieuw verstuurt.",
       "noRecipients": "Voeg minstens één ontvanger toe",
       "invalidRecipient": "\"{detail}\" is geen e-mailadres",
       "emptyMessage": "Voeg een onderwerp of bericht toe",

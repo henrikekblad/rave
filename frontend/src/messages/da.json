@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "Serveren til udgående mail accepterede ikke din adgangskode",
       "sendRejected": "Mailserveren afviste beskeden: {detail}",
       "sendFailed": "Beskeden kunne ikke sendes: {detail}",
+      "sendUnconfirmed": "Kontoens server har måske sendt beskeden, men dens svar gik tabt. Se i dens Sendt-mappe, før du sender den igen.",
       "noRecipients": "Tilføj mindst én modtager",
       "invalidRecipient": "\"{detail}\" er ikke en mailadresse",
       "emptyMessage": "Tilføj et emne eller en besked",

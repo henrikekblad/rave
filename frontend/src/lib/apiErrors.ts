@@ -23,6 +23,7 @@ export const SERVER_ERROR_KEYS = {
   SMTP_AUTH_FAILED: "smtpAuthFailed",
   SEND_REJECTED: "sendRejected",
   SEND_FAILED: "sendFailed",
+  SEND_UNCONFIRMED: "sendUnconfirmed",
   NO_RECIPIENTS: "noRecipients",
   INVALID_RECIPIENT: "invalidRecipient",
   EMPTY_MESSAGE: "emptyMessage",

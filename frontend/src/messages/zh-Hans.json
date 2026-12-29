@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "发件服务器不接受你的密码",
       "sendRejected": "邮件服务器拒绝了这封邮件：{detail}",
       "sendFailed": "邮件发送失败：{detail}",
+      "sendUnconfirmed": "该账户的服务器可能已发送此邮件，但其响应丢失了。再次发送前，请先查看其“已发送”文件夹。",
       "noRecipients": "请至少添加一位收件人",
       "invalidRecipient": "“{detail}”不是邮箱地址",
       "emptyMessage": "请填写主题或正文",

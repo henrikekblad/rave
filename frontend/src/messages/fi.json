@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "Lähtevän postin palvelin ei hyväksynyt salasanaasi",
       "sendRejected": "Postipalvelin hylkäsi viestin: {detail}",
       "sendFailed": "Viestiä ei voitu lähettää: {detail}",
+      "sendUnconfirmed": "Tilin palvelin on ehkä lähettänyt viestin, mutta sen vastaus katosi. Katso sen Lähetetyt-kansio ennen kuin lähetät viestin uudelleen.",
       "noRecipients": "Lisää vähintään yksi vastaanottaja",
       "invalidRecipient": "”{detail}” ei ole sähköpostiosoite",
       "emptyMessage": "Lisää aihe tai viesti",

@@ -534,6 +534,8 @@ fn jmap_error(e: crate::fetch::FetchError) -> SmtpError {
         codes::NO_SUBMISSION => SmtpError::NotOffered,
         // The message or its addresses refused: sending again cannot help.
         codes::REFUSED => SmtpError::Rejected(e.detail.unwrap_or(e.message)),
+        // It may have gone out: never sent again (`jmap_submit::unconfirmed`).
+        codes::SEND_UNCONFIRMED => SmtpError::Unconfirmed(e.detail.unwrap_or(e.message)),
         // Unreachable, busy, an odd answer: worth another try.
         _ => SmtpError::SendFailed(match e.detail {
             Some(d) => format!("{}: {d}", e.message),

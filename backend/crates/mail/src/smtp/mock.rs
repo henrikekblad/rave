@@ -60,6 +60,7 @@ fn clone_error(err: &SmtpError) -> SmtpError {
         SmtpError::Rejected(msg) => SmtpError::Rejected(msg.clone()),
         SmtpError::InvalidAddress(addr) => SmtpError::InvalidAddress(addr.clone()),
         SmtpError::NotOffered => SmtpError::NotOffered,
+        SmtpError::Unconfirmed(msg) => SmtpError::Unconfirmed(msg.clone()),
     }
 }
 

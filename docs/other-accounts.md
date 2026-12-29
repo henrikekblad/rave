@@ -1311,7 +1311,11 @@ A [JMAP account](#jmap-accounts-fastmail-stalwart-cyrus) sends through its own J
 - A server without submission (or a Fastmail token without *Email submission*): *Send* and *Test
   login* say so (`IDENTITY_SMTP_NO_SUBMISSION`), and the address needs an SMTP server.
 - Retries, undo send and *Send later* are the same as over SMTP: a refused message or address is
-  not retried, a server that cannot be reached or is busy is.
+  not retried, a server that cannot be reached or is busy is. One more is not retried: when the
+  request that submits the message got no answer (it timed out, the connection dropped, a proxy
+  answered with an error), the server may have sent it, and a retry would reach the recipients
+  twice. The send fails with *the account's server may have sent the message*
+  (`SEND_UNCONFIRMED`); look in the account's Sent before sending it again.
 
 Every way of sending uses it: send now, undo send, *Send later* (the outbox worker sends with the
 identity's server too), replies and forwards. The From identity decides, and so does the address

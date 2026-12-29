@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "O servidor de saída não aceitou sua senha",
       "sendRejected": "O servidor de e-mail recusou a mensagem: {detail}",
       "sendFailed": "Não foi possível enviar a mensagem: {detail}",
+      "sendUnconfirmed": "O servidor da conta pode ter enviado a mensagem, mas a resposta perdeu-se. Verifique a pasta Enviados antes de a enviar de novo.",
       "noRecipients": "Adicione pelo menos um destinatário",
       "invalidRecipient": "\"{detail}\" não é um endereço de e-mail",
       "emptyMessage": "Adicione um assunto ou uma mensagem",

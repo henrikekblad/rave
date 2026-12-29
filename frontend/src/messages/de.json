@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "Der Postausgangsserver hat dein Passwort nicht akzeptiert",
       "sendRejected": "Der Mailserver hat die Nachricht abgelehnt: {detail}",
       "sendFailed": "Die Nachricht konnte nicht gesendet werden: {detail}",
+      "sendUnconfirmed": "Der Server des Kontos hat die Nachricht vielleicht gesendet, aber seine Antwort ging verloren. Sieh im Ordner „Gesendet“ nach, bevor du sie erneut sendest.",
       "noRecipients": "Füge mindestens einen Empfänger hinzu",
       "invalidRecipient": "„{detail}“ ist keine E-Mail-Adresse",
       "emptyMessage": "Füge einen Betreff oder eine Nachricht hinzu",

@@ -74,6 +74,22 @@ pub fn identity_for<'a>(identities: &'a [Value], from: &str) -> Option<&'a str> 
         .and_then(id)
 }
 
+/// The request that imports and submits the message failed after it was
+/// sent: a read timeout, a dropped connection, a proxy's 5xx, a call left
+/// unanswered. The server may have sent the message all the same, and
+/// sending it again would reach the recipients twice, so this is not
+/// retried: the user is told to look in the account's Sent first. (Looking
+/// for the submission before a retry would not settle it: the server that
+/// just failed to answer may fail that check too, and each attempt builds
+/// the message with a new Message-ID.)
+fn unconfirmed(e: FetchError) -> FetchError {
+    let detail = match e.detail {
+        Some(d) => format!("{}: {d}", e.message),
+        None => e.message,
+    };
+    FetchError::new(codes::SEND_UNCONFIRMED, "The account's server may have sent the message, but its answer did not come back").with_detail(detail)
+}
+
 fn answer(r: Option<Result<Value, MethodError>>) -> Result<Value, FetchError> {
     r.ok_or_else(|| FetchError::new(codes::PROTOCOL, "The other server left a call unanswered"))?.map_err(MethodError::into_fetch)
 }
@@ -166,7 +182,15 @@ pub async fn submit(t: &dyn Transport, mail: &Outgoing<'_>) -> Result<Submitted,
             "keywords": { "$seen": true, "$draft": true },
         } },
     });
-    let mut r = call_all_using(t, &s.api_url, &using, &[("Email/import", import), ("EmailSubmission/set", submission)]).await?.into_iter();
+    // A refused login (401, 403) or an address the policy refuses never
+    // reached the methods: nothing was sent, as before any other failure.
+    let mut r = call_all_using(t, &s.api_url, &using, &[("Email/import", import), ("EmailSubmission/set", submission)])
+        .await
+        .map_err(|e| match e.code {
+            codes::AUTH_FAILED | codes::HOST_NOT_ALLOWED => e,
+            _ => unconfirmed(e),
+        })?
+        .into_iter();
     let imported = answer(r.next())?;
     let email_id = match imported.pointer("/created/m/id").and_then(Value::as_str) {
         Some(id) => id.to_string(),

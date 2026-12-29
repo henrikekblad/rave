@@ -488,7 +488,8 @@ pub(crate) async fn send_and_keep(
 pub(crate) fn send_error(e: crate::smtp::error::SmtpError) -> AppError {
     use crate::error::codes;
     use crate::smtp::error::SmtpError;
-    let err = AppError::ServiceUnavailable(format!("Failed to send email: {e}"));
+    let message = format!("Failed to send email: {e}");
+    let err = AppError::ServiceUnavailable(message.clone());
     match e {
         SmtpError::ConnectionFailed(c) => err.with_code(c.code()),
         SmtpError::AuthenticationFailed => err.with_code(codes::SMTP_AUTH_FAILED),
@@ -499,6 +500,9 @@ pub(crate) fn send_error(e: crate::smtp::error::SmtpError) -> AppError {
         }
         SmtpError::NotOffered => AppError::BadRequest("This account's server does not offer sending over JMAP".into())
             .with_code(crate::smtp::identity::codes::NO_SUBMISSION),
+        // Not `ServiceUnavailable`: `is_retryable` must say no, a retry could
+        // send it twice.
+        SmtpError::Unconfirmed(_) => AppError::Status { status: axum::http::StatusCode::BAD_GATEWAY, code: codes::SEND_UNCONFIRMED, message },
     }
 }
 
@@ -1365,5 +1369,10 @@ mod tests {
         let not_offered = send_error(SmtpError::NotOffered);
         assert_eq!(not_offered.error_code(), "IDENTITY_SMTP_NO_SUBMISSION");
         assert!(!is_retryable(&not_offered));
+        // A JMAP submission whose answer was lost may have gone out: a
+        // retry could send it twice.
+        let unconfirmed = send_error(SmtpError::Unconfirmed("timed out".into()));
+        assert_eq!(unconfirmed.error_code(), "SEND_UNCONFIRMED");
+        assert!(!is_retryable(&unconfirmed));
     }
 }

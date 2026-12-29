@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "Serveren for utgående e-post godtok ikke passordet ditt",
       "sendRejected": "E-postserveren avviste meldingen: {detail}",
       "sendFailed": "Meldingen kunne ikke sendes: {detail}",
+      "sendUnconfirmed": "Kontoens server kan ha sendt meldingen, men svaret gikk tapt. Se i Sendt-mappen før du sender den på nytt.",
       "noRecipients": "Legg til minst én mottaker",
       "invalidRecipient": "«{detail}» er ikke en e-postadresse",
       "emptyMessage": "Legg til et emne eller en melding",

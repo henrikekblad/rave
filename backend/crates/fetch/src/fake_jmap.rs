@@ -66,6 +66,9 @@ pub struct JmapState {
     pub sent: Vec<(String, String, Vec<String>)>,
     /// Refuse every submission with this SetError type.
     pub refuse_submission: Option<String>,
+    /// A request with this method is carried out, but its answer is lost
+    /// (a read timeout): as when a connection drops after the server acted.
+    pub lose_answer_to: Option<String>,
     /// The ids created in the request being answered (`#m` references).
     created: HashMap<String, String>,
 }
@@ -472,6 +475,11 @@ impl Transport for FakeJmap {
             }
             let (name, args) = Self::method(&mut s, c[0].as_str().unwrap_or(""), &c[1]);
             responses.push(json!([name, args, c[2]]));
+        }
+        let lost = s.lose_answer_to.as_deref().is_some_and(|m| request["methodCalls"].as_array().is_some_and(|c| c.iter().any(|c| c[0] == m)));
+        if lost {
+            let c = rave_mail::error::ConnectError::Timeout;
+            return Err(FetchError::new(c.code(), &c.to_string()));
         }
         Ok(json!({ "methodResponses": responses, "sessionState": "s1" }))
     }

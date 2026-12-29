@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "Servern för utgående e-post godkände inte ditt lösenord",
       "sendRejected": "E-postservern avvisade meddelandet: {detail}",
       "sendFailed": "Meddelandet kunde inte skickas: {detail}",
+      "sendUnconfirmed": "Kontots server kan ha skickat meddelandet, men svaret kom bort. Titta i dess Skickat-mapp innan du skickar det igen.",
       "noRecipients": "Lägg till minst en mottagare",
       "invalidRecipient": "\"{detail}\" är ingen e-postadress",
       "emptyMessage": "Skriv ett ämne eller ett meddelande",

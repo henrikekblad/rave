@@ -84,6 +84,9 @@ pub mod codes {
     /// A JMAP account's server offers no sending (no
     /// `urn:ietf:params:jmap:submission` in its session).
     pub const NO_SUBMISSION: &str = "FETCH_JMAP_NO_SUBMISSION";
+    /// A JMAP submission was sent but its answer did not come back: the
+    /// server may have sent the message, so it is not sent again.
+    pub const SEND_UNCONFIRMED: &str = "FETCH_JMAP_SEND_UNCONFIRMED";
 }
 
 /// A failure with a code for the frontend and an English message.

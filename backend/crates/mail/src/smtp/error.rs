@@ -20,6 +20,9 @@ pub enum SmtpError {
     InvalidAddress(String),
     /// The account's JMAP server offers no sending (no submission).
     NotOffered,
+    /// The server may have sent the message but its answer was lost (a JMAP
+    /// submission whose response did not come back); not sent again.
+    Unconfirmed(String),
 }
 
 impl fmt::Display for SmtpError {
@@ -31,6 +34,7 @@ impl fmt::Display for SmtpError {
             SmtpError::Rejected(msg) => write!(f, "Rejected by server: {msg}"),
             SmtpError::InvalidAddress(addr) => write!(f, "Not a valid address: {addr}"),
             SmtpError::NotOffered => write!(f, "Not offered: the account's server does not send over JMAP"),
+            SmtpError::Unconfirmed(msg) => write!(f, "Sent status unknown, check the Sent folder before sending again: {msg}"),
         }
     }
 }

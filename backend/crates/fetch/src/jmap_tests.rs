@@ -461,6 +461,23 @@ mod sending {
         assert_eq!(server.state.lock().unwrap().blobs.len(), uploaded);
     }
 
+    /// The server sent the message but its answer was lost: not sent again
+    /// (the outbox does not retry it), and the user is told to check Sent.
+    #[tokio::test]
+    async fn a_submission_whose_answer_is_lost_is_not_sent_again() {
+        let e = env();
+        let server = FakeJmap::new();
+        server.offer_sending();
+        server.state.lock().unwrap().lose_answer_to = Some("EmailSubmission/set".into());
+        let (svc, _) = setup(&e, &server);
+        let account = add_account(&svc, fields(false, None)).await;
+        let (jmap, creds) = route(&svc, &account).await;
+        let err = send_via_jmap(&jmap, &creds, &message("alice@example.com")).await.unwrap_err();
+        assert!(matches!(&err, SmtpError::Unconfirmed(_)), "{err}");
+        assert_eq!(server.state.lock().unwrap().sent.len(), 1, "sent once");
+        assert_eq!(server.emails_in("mb-sent").len(), 1, "its copy in Sent is kept");
+    }
+
     /// A server without the submission capability: a clear refusal, and
     /// none of sending's methods are called.
     #[tokio::test]

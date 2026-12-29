@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "Le serveur d’envoi n’a pas accepté votre mot de passe",
       "sendRejected": "Le serveur de messagerie a refusé le message : {detail}",
       "sendFailed": "Le message n’a pas pu être envoyé : {detail}",
+      "sendUnconfirmed": "Le serveur du compte a peut-être envoyé le message, mais sa réponse s’est perdue. Vérifiez son dossier Envoyés avant de le renvoyer.",
       "noRecipients": "Ajoutez au moins un destinataire",
       "invalidRecipient": "« {detail} » n’est pas une adresse e-mail",
       "emptyMessage": "Ajoutez un objet ou un message",

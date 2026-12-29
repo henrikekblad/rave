@@ -188,6 +188,9 @@ pub mod codes {
     pub const SEND_REJECTED: &str = "SEND_REJECTED";
     /// Sending failed otherwise; `detail` has the reason.
     pub const SEND_FAILED: &str = "SEND_FAILED";
+    /// The server may have sent the message but its answer was lost: not
+    /// retried, the user checks the Sent folder.
+    pub const SEND_UNCONFIRMED: &str = "SEND_UNCONFIRMED";
     pub const NO_RECIPIENTS: &str = "NO_RECIPIENTS";
     /// A recipient is not an email address; `detail` has it.
     pub const INVALID_RECIPIENT: &str = "INVALID_RECIPIENT";

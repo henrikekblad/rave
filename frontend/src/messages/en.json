@@ -5325,6 +5325,7 @@
       "smtpAuthFailed": "The outgoing mail server did not accept your password",
       "sendRejected": "The mail server refused the message: {detail}",
       "sendFailed": "The message could not be sent: {detail}",
+      "sendUnconfirmed": "The account's server may have sent the message, but its answer was lost. Check its Sent folder before you send it again.",
       "noRecipients": "Add at least one recipient",
       "invalidRecipient": "\"{detail}\" is not an email address",
       "emptyMessage": "Add a subject or a message",
