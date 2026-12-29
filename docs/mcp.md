@@ -64,6 +64,8 @@ off by default while it is new (beta): the server's administrator turns it on wi
 `MCP_OAUTH_ENABLED=true`. It also needs Rave's public address in `WEBAUTHN_RP_ORIGIN` (`https://mail.example.com`; plain `http`
 only to `localhost` or `127.0.0.1`, for trying it): without one the OAuth endpoints answer 404,
 Settings shows no OAuth, and Rave logs a warning at start. Agent tokens work either way.
+Home Assistant's MCP client asks for a client ID and secret instead of registering itself:
+[Home Assistant](homeassistant.md#raves-mcp-server-and-home-assistants-mcp-client) shows how to get them.
 
 1. In claude.ai: **Settings → Connectors → Add custom connector**. Give it a name and paste the
    MCP endpoint, `https://<your Rave>/api/mcp` (Settings → Apps & access shows it under

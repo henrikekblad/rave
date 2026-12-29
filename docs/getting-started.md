@@ -41,6 +41,9 @@ shell: [CasaOS and ZimaOS](casaos.md).
 **On umbrelOS:** the same again, from a community app store, behind the Umbrel login:
 [umbrelOS](umbrel.md).
 
+**On Home Assistant:** the all-in-one image as a Home Assistant app, with a sidebar entry and its
+data in Home Assistant's backups: [Home Assistant](homeassistant.md).
+
 **On Unraid, TrueNAS SCALE or Synology DSM:** Rave, Dovecot and the chat in one container with
 one data folder, every setting in the platform's form or an env file
 ([.env.example](../deploy/aio/.env.example)), with Office previews built in; the `full` image adds every chat bridge: [Unraid](unraid.md), [TrueNAS SCALE](truenas.md) (in the apps catalog),

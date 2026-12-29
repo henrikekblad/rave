@@ -239,7 +239,7 @@ usual rules (`PASSWORD_MIN_LENGTH`), twice. The user is added through
 is Dovecot's passwd file, as `rave-stack adduser` writes it), signs in
 next, and is an administrator. This is for installs without a shell, such
 as [CasaOS and ZimaOS](casaos.md), [umbrelOS](umbrel.md), [Unraid](unraid.md),
-[TrueNAS](truenas.md) and [Synology](synology.md); `rave-stack adduser`, `rave-aio adduser` and
+[TrueNAS](truenas.md), [Synology](synology.md) and [Home Assistant](homeassistant.md); `rave-stack adduser`, `rave-aio adduser` and
 `rave-admin adduser` work as before.
 
 - **The setup code** is printed in Rave's log when it starts (and again the

@@ -1,7 +1,7 @@
 # Reaching Rave from outside your home
 
 The home-server apps ([CasaOS and ZimaOS](casaos.md), [umbrelOS](umbrel.md), [Unraid](unraid.md),
-[TrueNAS SCALE](truenas.md), [Synology DSM](synology.md)) answer over plain http on your LAN, for example
+[TrueNAS SCALE](truenas.md), [Synology DSM](synology.md), [Home Assistant](homeassistant.md)) answer over plain http on your LAN, for example
 `http://192.168.1.10:3011`. That is enough at home in a browser. To read mail on your phone away
 from home, and to get everything Rave offers, Rave needs an https address you can reach from
 anywhere. This page compares the ways to get one.
