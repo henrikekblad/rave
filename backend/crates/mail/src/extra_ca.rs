@@ -93,6 +93,12 @@ impl ExtraCa {
             .collect()
     }
 
+    /// The certificates for a reqwest client (JMAP accounts, `fetch::jmap`).
+    pub fn reqwest_certs(&self) -> Vec<reqwest::Certificate> {
+        // Each block parsed in from_pem already; one reqwest cannot read is left out.
+        self.pems.iter().filter_map(|pem| reqwest::Certificate::from_pem(pem).ok()).collect()
+    }
+
     /// Trust these certificates in a native-tls connector.
     pub fn add_to(&self, builder: &mut native_tls::TlsConnectorBuilder) {
         for cert in &self.certs {

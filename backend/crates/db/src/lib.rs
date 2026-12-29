@@ -64,6 +64,7 @@ pub mod signature;
 pub mod smime;
 pub mod shared_mailbox_names;
 pub mod internal_stats;
+pub mod jmap_uids;
 pub mod folder_kind;
 pub mod user_data;
 pub mod user_flags;

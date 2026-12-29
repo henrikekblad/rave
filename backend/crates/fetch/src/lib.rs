@@ -151,6 +151,10 @@ pub mod deliver;
 mod flags_tests;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
+#[cfg(any(test, feature = "test-support"))]
+pub mod fake_jmap;
+#[cfg(test)]
+mod jmap_tests;
 pub use rave_mail::fetch::gmail;
 pub mod import;
 pub mod import_imap;
@@ -173,6 +177,8 @@ mod flags_in_tests;
 pub mod host;
 pub mod oauth;
 pub use rave_mail::fetch::remote;
+/// JMAP servers as other accounts (rave-mail).
+pub use rave_mail::fetch::jmap as remote_jmap;
 pub mod source;
 pub mod source_cleanup;
 #[cfg(test)]
@@ -455,12 +461,25 @@ impl FetchService {
             username: account.username.clone(),
             password,
             xoauth2: false,
+            jmap: self.jmap_login(user_hash, account),
+        })
+    }
+
+    /// How a JMAP account (`protocol` "jmap") reaches its server; `None` for IMAP.
+    pub fn jmap_login(&self, user_hash: &str, account: &FetchAccount) -> Option<remote_jmap::JmapLogin> {
+        if account.protocol != "jmap" {
+            return None;
+        }
+        Some(remote_jmap::JmapLogin {
+            url: account.jmap_url.clone().unwrap_or_default(),
+            bearer: account.auth == "token",
+            store: remote_jmap::UidStore { db: Arc::clone(&self.db), user_hash: user_hash.to_string(), account_id: account.id },
         })
     }
 
     /// The login to use now (OAuth accounts get a fresh access token).
     pub async fn login_for(&self, user_hash: &str, account: &FetchAccount) -> Result<RemoteLogin, FetchError> {
-        if account.auth == "password" {
+        if !account.is_oauth() {
             return self.password_login(user_hash, account).await;
         }
         let token = self.access_token(user_hash, account).await?;
@@ -471,6 +490,7 @@ impl FetchService {
             username: account.username.clone(),
             password: token,
             xoauth2: true,
+            jmap: None,
         })
     }
 

@@ -11,6 +11,8 @@ pub mod autoconfig;
 pub mod gmail;
 pub mod guard;
 pub mod import_plan;
+pub mod jmap;
+pub mod jmap_session;
 pub mod lmtp;
 pub mod remote;
 

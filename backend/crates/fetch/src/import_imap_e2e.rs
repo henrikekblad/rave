@@ -325,7 +325,7 @@ async fn import_imap_e2e_lists_special_use() {
         policy: NetPolicy { allowed_ports: vec![port], allow_private: true, allow_plain: true, extra_ca: None },
         max_literal: 1 << 20,
     };
-    let login = RemoteLogin { host, port, security: Security::Plain, username: "lister@example.com".into(), password: PASSWORD.into(), xoauth2: false };
+    let login = RemoteLogin { host, port, security: Security::Plain, username: "lister@example.com".into(), password: PASSWORD.into(), xoauth2: false, jmap: None };
     let mut s = connector.connect(&login).await.unwrap();
     let folders = s.list_folders().await.unwrap();
     s.logout().await;

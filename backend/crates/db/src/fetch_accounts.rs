@@ -65,6 +65,10 @@ pub struct FetchAccount {
     /// Scan its fetched inbox mail for spam when the server scans (kept in
     /// user_meta, see `spam_scan`); on unless the user turned it off.
     pub spam_scan: bool,
+    /// "imap", or "jmap" for an account on a JMAP server (V175).
+    pub protocol: String,
+    /// A JMAP account's session resource URL (V175).
+    pub jmap_url: Option<String>,
 }
 
 /// Which accounts' fetched mail is left unscanned when the server scans for
@@ -217,6 +221,12 @@ pub mod settled {
 }
 
 impl FetchAccount {
+    /// Signed in with a provider's OAuth (Google, Microsoft), not a password
+    /// or an API token: its access token is fetched before each connection.
+    pub fn is_oauth(&self) -> bool {
+        !matches!(self.auth.as_str(), "password" | "token")
+    }
+
     /// Whether its mail is delivered into `folder`: the per-account entries
     /// of a folder. That is its "deliver to folder", else the inbox. With
     /// filters on (LMTP), the Sieve script decides where fetched mail goes
@@ -260,7 +270,7 @@ pub struct AccountFields {
 const COLUMNS: &str = "id, name, host, port, security, username, auth, password_enc, fetch_spam, enabled, apply_filters,
      cleanup_days, backfill_days, local_login, created_at, updated_at, last_ok_at, last_error, last_error_code,
      last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked, trash_folder,
-     flags_to_source, flags_since, flags_refused, flags_from_source";
+     flags_to_source, flags_since, flags_refused, flags_from_source, protocol, jmap_url";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     Ok(FetchAccount {
@@ -295,6 +305,8 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         flags_since: row.get(28)?,
         flags_refused: row.get::<_, Option<String>>(29)?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
         flags_from_source: row.get::<_, i64>(30)? != 0,
+        protocol: row.get(31)?,
+        jmap_url: row.get(32)?,
         // Filled in from user_meta by the callers (`with_colours`).
         colour: None,
         spam_scan: true,
@@ -418,6 +430,8 @@ fn update_account_in(
     if repointed || old.port != f.port {
         conn.execute("DELETE FROM fetch_folders WHERE account_id = ?1", [id])
             .context("reset fetch folders")?;
+        // A JMAP account's numbering belongs to the mailboxes of the old one.
+        crate::jmap_uids::forget(conn, id)?;
     }
     if repointed {
         settle_stale(conn, id, now)?;
@@ -578,12 +592,41 @@ pub fn insert_account_sealed(
     seal: impl Fn(i64) -> Vec<u8>,
     now: i64,
 ) -> Result<i64, DbError> {
+    insert_sealed(conn, f, None, seal, now)
+}
+
+/// [`insert_account_sealed`] for an account on a JMAP server, whose session
+/// resource is at `jmap_url` (`f.auth`: "password" or "token").
+pub fn insert_jmap_account_sealed(
+    conn: &Connection,
+    f: &AccountFields,
+    jmap_url: &str,
+    seal: impl Fn(i64) -> Vec<u8>,
+    now: i64,
+) -> Result<i64, DbError> {
+    insert_sealed(conn, f, Some(jmap_url), seal, now)
+}
+
+fn insert_sealed(conn: &Connection, f: &AccountFields, jmap_url: Option<&str>, seal: impl Fn(i64) -> Vec<u8>, now: i64) -> Result<i64, DbError> {
     let tx = crate::write_tx(conn).context("insert fetch account")?;
     let id = insert_account(&tx, f, &[], now)?;
     tx.execute("UPDATE fetch_accounts SET password_enc = ?2 WHERE id = ?1", params![id, seal(id)])
         .context("insert fetch account")?;
+    if let Some(url) = jmap_url {
+        tx.execute("UPDATE fetch_accounts SET protocol = 'jmap', jmap_url = ?2 WHERE id = ?1", params![id, url])
+            .context("insert fetch account")?;
+    }
     tx.commit().context("insert fetch account")?;
     Ok(id)
+}
+
+/// Point a JMAP account at another session resource (its sign-in settings
+/// changed); the caller saved the host it is on with [`update_account`],
+/// which starts the account over when that changed.
+pub fn set_jmap_url(conn: &Connection, id: i64, url: &str) -> Result<(), DbError> {
+    conn.execute("UPDATE fetch_accounts SET jmap_url = ?2 WHERE id = ?1 AND protocol = 'jmap'", params![id, url])
+        .map(|_| ())
+        .context("jmap url")
 }
 
 /// Replace an account's stored secret, only if it is still `old`

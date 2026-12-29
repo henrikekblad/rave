@@ -600,7 +600,7 @@ impl<'a> Ctx<'a> {
             return Ok(Some(Outcome::Wait { until: now + INDEX_WAIT, reason: "indexing" }));
         }
         rs.index_waits = 0;
-        if self.account.auth != "password" && now - self.connected_at >= OAUTH_RECONNECT {
+        if self.account.is_oauth() && now - self.connected_at >= OAUTH_RECONNECT {
             self.reconnect().await?;
         }
         Ok(None)

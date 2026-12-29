@@ -67,6 +67,9 @@ pub struct RemoteLogin {
     pub password: String,
     /// Log in with SASL XOAUTH2 (Google, Microsoft) instead of LOGIN.
     pub xoauth2: bool,
+    /// An account on a JMAP server instead (`super::jmap`): its session
+    /// resource; host, port and security are then that URL's.
+    pub jmap: Option<super::jmap::JmapLogin>,
 }
 
 /// SASL XOAUTH2: `user=<user>^Aauth=Bearer <token>^A^A`.
@@ -89,6 +92,7 @@ impl std::fmt::Debug for RemoteLogin {
             .field("port", &self.port)
             .field("security", &self.security)
             .field("username", &self.username)
+            .field("jmap", &self.jmap)
             .finish_non_exhaustive()
     }
 }
@@ -148,6 +152,11 @@ pub struct GmailMeta {
 #[async_trait]
 pub trait RemoteConnector: Send + Sync {
     async fn connect(&self, login: &RemoteLogin) -> Result<Box<dyn RemoteSession>, FetchError>;
+    /// Where a JMAP account's session resource is, from the URL `typed`
+    /// (see [`super::jmap::discover`]), signing in as `login` says.
+    async fn discover_jmap(&self, _typed: &str, _login: &RemoteLogin, _bearer: bool) -> Result<String, FetchError> {
+        Err(FetchError::new(super::codes::PROTOCOL, "No JMAP here"))
+    }
 }
 
 /// A logged-in connection to the other account.
@@ -675,7 +684,15 @@ fn too_many() -> FetchError {
 #[async_trait]
 impl RemoteConnector for RealConnector {
     async fn connect(&self, login: &RemoteLogin) -> Result<Box<dyn RemoteSession>, FetchError> {
+        if let Some(jmap) = &login.jmap {
+            let t = super::jmap::HttpTransport::new(&self.policy, &jmap.url, &login.username, &login.password, jmap.bearer)?;
+            return Ok(Box::new(super::jmap_session::JmapSession::open(Arc::new(t), jmap.store.clone()).await?));
+        }
         Ok(Box::new(self.open(login).await?))
+    }
+
+    async fn discover_jmap(&self, typed: &str, login: &RemoteLogin, bearer: bool) -> Result<String, FetchError> {
+        Ok(super::jmap::discover(&self.policy, typed, login, bearer).await?.0)
     }
 }
 
@@ -1476,7 +1493,7 @@ mod tests {
     #[test]
     fn policy_refuses_ports_and_plain() {
         let p = NetPolicy { allowed_ports: vec![993, 143], allow_private: false, allow_plain: false, extra_ca: None };
-        let mut l = RemoteLogin { host: "h".into(), port: 993, security: Security::Tls, username: "u".into(), password: "p".into(), xoauth2: false };
+        let mut l = RemoteLogin { host: "h".into(), port: 993, security: Security::Tls, username: "u".into(), password: "p".into(), xoauth2: false, jmap: None };
         assert!(p.check(&l).is_ok());
         l.port = 22;
         assert_eq!(p.check(&l).unwrap_err().code, super::super::codes::PORT_NOT_ALLOWED);
@@ -1489,7 +1506,7 @@ mod tests {
     #[tokio::test]
     async fn private_hosts_are_refused() {
         let c = RealConnector { policy: NetPolicy { allowed_ports: vec![993], allow_private: false, allow_plain: false, extra_ca: None }, max_literal: 1 << 20 };
-        let l = RemoteLogin { host: "127.0.0.1".into(), port: 993, security: Security::Tls, username: "u".into(), password: "p".into(), xoauth2: false };
+        let l = RemoteLogin { host: "127.0.0.1".into(), port: 993, security: Security::Tls, username: "u".into(), password: "p".into(), xoauth2: false, jmap: None };
         let e = c.connect(&l).await.err().unwrap();
         assert_eq!(e.code, super::super::codes::HOST_NOT_ALLOWED);
     }
@@ -1544,7 +1561,7 @@ mod tests {
                 policy: NetPolicy { allowed_ports: vec![port], allow_private: true, allow_plain: false, extra_ca },
                 max_literal: 1 << 20,
             };
-            let login = |host: &str| RemoteLogin { host: host.into(), port, security, username: "u".into(), password: "p".into(), xoauth2: false };
+            let login = |host: &str| RemoteLogin { host: host.into(), port, security, username: "u".into(), password: "p".into(), xoauth2: false, jmap: None };
             let tls_failed = connect_failed(ConnectError::TlsHandshake).code;
 
             let e = connector(None).connect(&login("127.0.0.1")).await.err().expect("system roots only");
@@ -1563,7 +1580,7 @@ mod tests {
             policy: NetPolicy { allowed_ports: vec![port], allow_private: true, allow_plain: false, extra_ca: Some(ca) },
             max_literal: 1 << 20,
         };
-        let login = RemoteLogin { host: "localhost".into(), port, security: Security::StartTls, username: "u".into(), password: "p".into(), xoauth2: false };
+        let login = RemoteLogin { host: "localhost".into(), port, security: Security::StartTls, username: "u".into(), password: "p".into(), xoauth2: false, jmap: None };
         let e = c.connect(&login).await.err().expect("wrong host name");
         assert_eq!(e.code, connect_failed(ConnectError::TlsHandshake).code);
     }
@@ -1609,7 +1626,7 @@ mod tests {
             policy: NetPolicy { allowed_ports: vec![port], allow_private: true, allow_plain: true, extra_ca: None },
             max_literal,
         };
-        let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false };
+        let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false, jmap: None };
         c.connect(&login).await.unwrap()
     }
 
@@ -2003,7 +2020,7 @@ mod tests {
             }
         });
         let c = RealConnector { policy: NetPolicy { allowed_ports: vec![port], allow_private: true, allow_plain: true, extra_ca: None }, max_literal: 1 << 20 };
-        let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false };
+        let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false, jmap: None };
         let e = c.connect(&login).await.err().unwrap();
         assert_eq!(e.code, super::super::codes::PROTOCOL);
         assert!(super::super::is_lockout(&e));
@@ -2138,7 +2155,7 @@ mod tests {
             policy: NetPolicy { allowed_ports: vec![port], allow_private: true, allow_plain: true, extra_ca: None },
             max_literal: 1 << 20,
         };
-        let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false };
+        let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false, jmap: None };
         let mut s = c.open(&login).await.unwrap();
         assert_eq!(s.idle_renew, IDLE_RENEW);
         s.idle_renew = Duration::from_millis(100);
@@ -2188,7 +2205,7 @@ mod tests {
             policy: NetPolicy { allowed_ports: vec![port], allow_private: true, allow_plain: true, extra_ca: None },
             max_literal: 1 << 20,
         };
-        let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false };
+        let login = RemoteLogin { host: "127.0.0.1".into(), port, security: Security::Plain, username: "u".into(), password: "p".into(), xoauth2: false, jmap: None };
         let mut s = c.open(&login).await.unwrap();
         s.idle_renew = Duration::from_millis(150);
         s.select("INBOX").await.unwrap();
