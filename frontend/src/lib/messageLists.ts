@@ -9,7 +9,7 @@
  * the year counts follow mail moved into or out of the archive.
  */
 
-import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
+import { replaceEqualDeep, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
 import { listTab, type InboxTab } from "@/lib/inboxTabs";
@@ -169,4 +169,49 @@ export function cachedSenders(queryClient: QueryClient, refs: readonly { folder:
     }
   }
   return Array.from(senders);
+}
+
+/**
+ * A fresh list with the cached rows kept where nothing about them changed
+ * (the lists' `structuralSharing`). Every response mints a new folder token
+ * for each row (`folder_id`: the folder encrypted with a fresh nonce), so no
+ * row was ever equal to its cached one and each refresh (new mail, the reload
+ * after the folder preview) re-rendered every visible row. A token is good
+ * for the whole session (the key is the session's, nothing expires), so a
+ * kept row's older one still works for every request that sends it back; a
+ * row is matched by folder and UID, never by its token.
+ */
+export function shareListRows(old: unknown, next: unknown): unknown {
+  const prev = old as MessageListData | undefined;
+  const fresh = next as MessageListData | undefined;
+  if (!prev?.pages || !fresh?.pages) return replaceEqualDeep(old, next);
+  const key = (m: MessagesResponse["messages"][number]) => `${m.folder_name}\u0000${m.uid}`;
+  const cached = new Map<string, MessagesResponse["messages"][number]>();
+  for (const page of prev.pages) for (const m of page.messages) cached.set(key(m), m);
+  // Row by row, not by position: new mail on top moves every row down one.
+  const pages = fresh.pages.map((page, i) => {
+    const messages = page.messages.map((m) => {
+      const was = cached.get(key(m));
+      return was ? replaceEqualDeep(was, { ...m, folder_id: was.folder_id }) : m;
+    });
+    const before = prev.pages[i];
+    const same =
+      !!before &&
+      before.messages.length === messages.length &&
+      before.messages.every((m, k) => m === messages[k]) &&
+      sameFields(before, page);
+    return same ? before : { ...page, messages };
+  });
+  const unchanged =
+    pages.length === prev.pages.length &&
+    pages.every((p, i) => p === prev.pages[i]) &&
+    replaceEqualDeep(prev.pageParams, fresh.pageParams) === prev.pageParams;
+  return unchanged ? prev : { ...fresh, pages };
+}
+
+/** Whether two pages of a list agree on everything but their rows (counts, page, syncing). */
+function sameFields(a: MessagesResponse, b: MessagesResponse): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  keys.delete("messages");
+  return [...keys].every((k) => Object.is(a[k as keyof MessagesResponse], b[k as keyof MessagesResponse]));
 }

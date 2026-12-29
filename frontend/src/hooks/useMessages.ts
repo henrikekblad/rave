@@ -30,6 +30,7 @@ import {
   type ListScope,
   patchMessageLists,
   restoreMessageLists,
+  shareListRows,
   shownListKey,
   snapshotMessageLists,
 } from "@/lib/messageLists";
@@ -89,6 +90,8 @@ export function useMessages(folder: string, scope: ListScope | number | null = n
     enabled: !!folder && foldersLoaded,
     refetchInterval: fallbackPoll(status),
     placeholderData: keepPreviousData,
+    // Rows that did not change stay the same objects, so their memoized rows do not render again.
+    structuralSharing: shareListRows,
   });
 }
 

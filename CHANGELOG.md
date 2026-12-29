@@ -13,6 +13,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **A list that refreshes no longer redraws every row.** New mail or the reload after a folder opens redrew all visible rows, which on a slow computer delayed the message opening beside them; only rows that changed are drawn again now.
 - **The sender check and blocked trackers popups close when you click in the message**, not only when you click the header. Menus open beside the message do too.
 - **Turning off a Google calendar with *Keep the events* a second time** updates the calendar kept the first time instead of making a second copy. Events you added to it stay. See [Other accounts](docs/other-accounts.md#google-tasks-contacts-and-drive). ([#189](https://github.com/henrikekblad/rave/issues/189))
 - **Read in Gmail's app right after it arrived now shows as read in Rave.** If Rave hadn't cached the new message yet, the change was skipped and never asked for again.
