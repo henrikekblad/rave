@@ -244,6 +244,9 @@ pub async fn import_ics(
 
     let parsed = ics::parse_ics(&body)
         .map_err(|e| AppError::BadRequest(format!("Failed to parse ICS: {e}")))?;
+    // Series with extra or removed dates go in as a CalDAV app's object.
+    let series = crate::caldav_server::ical_map::imported_series(&body);
+    let login = session.email.clone();
 
     let found = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         let calendar = match db::calendars::resolve(conn, calendar) {
@@ -262,6 +265,23 @@ pub async fn import_ics(
                 continue;
             }
 
+            if let Some(uid) = event_data.source_uid.as_deref()
+                && let Some((raw, projected)) = series.get(uid)
+            {
+                match import_series(conn, calendar, uid, raw, projected, &login) {
+                    Ok(Some(event)) => {
+                        created_events.push(event);
+                        continue;
+                    }
+                    // Over the calendar's budget for such objects: imported as before.
+                    Ok(None) => {}
+                    Err(e) => {
+                        tracing::warn!("Failed to import a repeating event: {e}");
+                        skipped += 1;
+                        continue;
+                    }
+                }
+            }
             match db::calendar::create_event_in(conn, &event_data, Some(calendar)) {
                 Ok(event) => created_events.push(event),
                 Err(e) => {
@@ -288,6 +308,30 @@ pub async fn import_ics(
         events: created_events,
     })
     .into_response())
+}
+
+/// One series of an imported file stored as a CalDAV app's object would be
+/// (`caldav_server::store::put`), so its RDATEs, EXDATEs and changed
+/// occurrences are kept, marked as imported (`source_uid`, so importing the
+/// file again skips it). `None` when the calendar's objects would go over
+/// their budget ([`crate::caldav_server::store::MAX_CALENDAR_BYTES`]).
+fn import_series(
+    conn: &rusqlite::Connection,
+    calendar: i64,
+    uid: &str,
+    raw: &str,
+    projected: &crate::caldav_server::ical_map::Projected,
+    login: &str,
+) -> Result<Option<db::calendar::CalendarEvent>, crate::db::DbError> {
+    use crate::caldav_server::store;
+    if store::stored_bytes(conn, calendar)? + raw.len() as i64 > store::MAX_CALENDAR_BYTES {
+        return Ok(None);
+    }
+    crate::db::write_atomic(conn, |tx| {
+        let id = store::put(tx, calendar, None, &format!("{uid}.ics"), projected, raw, login)?;
+        tx.execute("UPDATE calendar_events SET source = 'ics', source_uid = ?2 WHERE id = ?1", rusqlite::params![id, uid])?;
+        db::calendar::get_row(tx, &id)
+    })
 }
 
 // ---------------------------------------------------------------------------

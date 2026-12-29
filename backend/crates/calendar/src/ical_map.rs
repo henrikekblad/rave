@@ -352,6 +352,47 @@ fn raw_timing(master: &Component) -> bool {
         || master.value("RRULE").is_some_and(|r| crate::db::calendar_series::validate_rule(r).is_err())
 }
 
+/// The events of an imported `.ics` file whose repetition has dates of its
+/// own (RDATE, EXDATE), which a plain import's rows cannot hold, each as the
+/// object a CalDAV app would store: its VEVENTs (the master and its changed
+/// occurrences) with the VTIMEZONEs they name, without METHOD (a published
+/// file has one, an object may not), by UID. One [`project`] refuses, or one
+/// over [`MAX_OBJECT_BYTES`], is left out and imported as before.
+pub fn imported_series(text: &str) -> std::collections::HashMap<String, (String, Projected)> {
+    let mut out = std::collections::HashMap::new();
+    let Some(cal) = Ical::parse(text) else { return out };
+    let uids: Vec<String> = cal
+        .components()
+        .filter(|c| c.kind() == "VEVENT" && c.get("RECURRENCE-ID").is_none() && (c.get("RDATE").is_some() || c.get("EXDATE").is_some()))
+        .filter_map(|c| c.uid().map(str::to_string))
+        .collect();
+    for uid in uids {
+        if out.contains_key(&uid) {
+            continue;
+        }
+        let events: Vec<&Component> = cal.events_of(&uid).collect();
+        let lines: Vec<String> = events.iter().flat_map(|c| c.texts()).filter(|l| l.to_ascii_uppercase().contains("TZID=")).collect();
+        let mut obj = cal.shell();
+        for z in cal.components().filter(|c| c.kind() == "VTIMEZONE") {
+            let id = z.value("TZID").map(str::trim).unwrap_or_default();
+            if !id.is_empty() && lines.iter().any(|l| l.contains(id)) {
+                obj.add_component(z.clone());
+            }
+        }
+        for c in events {
+            obj.add_component(c.clone());
+        }
+        let raw = obj.text();
+        if raw.len() > MAX_OBJECT_BYTES {
+            continue;
+        }
+        if let Ok((_, p)) = project(&raw) {
+            out.insert(uid, (raw, p));
+        }
+    }
+    out
+}
+
 /// A client's object, checked: one UID, VEVENTs (and VTIMEZONEs) only, one
 /// master, at most [`MAX_OVERRIDES`] changed occurrences.
 pub fn project(text: &str) -> Result<(Ical, Projected), Refusal> {

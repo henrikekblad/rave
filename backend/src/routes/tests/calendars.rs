@@ -201,6 +201,57 @@ async fn ics_is_imported_into_the_chosen_calendar() {
     assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(0), Some(1)));
 }
 
+/// A repeating event's extra and removed dates (RDATE, EXDATE) and changed
+/// occurrences come along in an import, as a published file (METHOD) has them.
+#[tokio::test]
+async fn ics_import_keeps_extra_and_removed_dates() {
+    let e = env();
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\nMETHOD:PUBLISH\r\n\
+               BEGIN:VEVENT\r\nUID:clinic@example.com\r\nDTSTAMP:20270101T000000Z\r\nSUMMARY:Clinic\r\n\
+               DTSTART;TZID=Europe/Stockholm:20270301T090000\r\nDTEND;TZID=Europe/Stockholm:20270301T100000\r\n\
+               RRULE:FREQ=DAILY;COUNT=3\r\nEXDATE;TZID=Europe/Stockholm:20270302T090000\r\nRDATE;TZID=Europe/Stockholm:20270310T140000\r\nEND:VEVENT\r\n\
+               BEGIN:VEVENT\r\nUID:clinic@example.com\r\nDTSTAMP:20270101T000000Z\r\nSUMMARY:Clinic (late)\r\n\
+               RECURRENCE-ID;TZID=Europe/Stockholm:20270303T090000\r\n\
+               DTSTART;TZID=Europe/Stockholm:20270303T110000\r\nDTEND;TZID=Europe/Stockholm:20270303T120000\r\nEND:VEVENT\r\n\
+               BEGIN:VEVENT\r\nUID:cup-1@example.com\r\nDTSTART:20270305T120000Z\r\nDTEND:20270305T130000Z\r\nSUMMARY:Cup\r\nEND:VEVENT\r\n\
+               END:VCALENDAR\r\n";
+    let post = || {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/calendar/events/import-ics")
+            .header("x-requested-with", "XMLHttpRequest")
+            .header("content-type", "text/calendar");
+        let req = auth_headers(&e.auth.0, &e.auth.1, &e.auth.2).into_iter().fold(req, |r, (n, v)| r.header(n, v));
+        e.app().oneshot(req.body(Body::from(ics)).unwrap())
+    };
+    let res = post().await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let v: Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(2), Some(1)), "{v}");
+    let (status, v) = e.call("GET", "/api/calendar/events?start=2027-03-01T00:00:00&end=2027-03-31T00:00:00", None).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let shown: Vec<(String, String)> = v["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["start_time"].as_str().unwrap().to_string(), e["title"].as_str().unwrap().to_string()))
+        .collect();
+    let at = |s: &str, t: &str| (s.to_string(), t.to_string());
+    assert_eq!(
+        shown,
+        [
+            at("2027-03-01T09:00:00", "Clinic"),
+            at("2027-03-03T11:00:00", "Clinic (late)"),
+            at("2027-03-05T12:00:00Z", "Cup"),
+            at("2027-03-10T14:00:00", "Clinic"),
+        ]
+    );
+    // Again: already there.
+    let res = post().await.unwrap();
+    let v: Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!((v["created"].as_i64(), v["skipped"].as_i64()), (Some(0), Some(3)), "{v}");
+}
+
 /// Every change to Rave's own calendars is told to the user's open Rave
 /// (`CalendarChanged`), so the calendar shows it at once.
 #[tokio::test]

@@ -66,7 +66,8 @@ holds everything.
   unless you choose otherwise, from hourly to weekly) and asks the server only for what changed.
   See [Subscribing to a calendar](#subscribing-to-a-calendar).
 - **Import** an `.ics` file (an export from another calendar, a booking confirmation) into one of
-  Rave's own calendars: Settings → Import & export → *Calendar file (.ics)*. Very large or hostile files are capped (2 MB, 5,000 events) so an import cannot
+  Rave's own calendars: Settings → Import & export → *Calendar file (.ics)*. A repeating event
+  keeps its extra and removed dates and the occurrences changed on their own. Very large or hostile files are capped (2 MB, 5,000 events) so an import cannot
   overload the server.
 - **Meeting templates** for events you create often.
 - **Drag events to move them**, and their top or bottom edge to change when they start or end.
