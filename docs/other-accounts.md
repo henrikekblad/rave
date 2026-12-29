@@ -275,9 +275,16 @@ Some providers and servers speak JMAP (RFC 8620 and 8621) besides or instead of 
   with) or its JMAP session URL. A name alone is asked at `https://<name>/.well-known/jmap`, which
   leads to the session resource (RFC 8620 2.2); a URL with a path is taken as the session
   resource itself. Fastmail: `api.fastmail.com`.
-- **Sign in with**: an **API token** (at Fastmail, a new API token with access to mail, made under
-  Settings → Privacy & Security), sent as `Authorization: Bearer`; or the **password**, sent with
-  the username (HTTP Basic). The sign-in is tried before the account is saved.
+- **Sign in with**: an **API token** (at Fastmail, a new API token made under Settings → Privacy &
+  Security → Manage API tokens, with access to *Email*, and to *Email submission* to send through
+  it), sent as `Authorization: Bearer`; or the **password**, sent with the username (HTTP Basic).
+  The sign-in is tried before the account is saved.
+- **Why no "Sign in with Fastmail"**: Fastmail lets an app with a public https redirect address
+  (as every Rave install has) use OAuth only after it registers with Fastmail by email, which
+  gives one client id to one app; there is no way for an administrator to register a client of
+  their own for their install, as with Google and Microsoft. Fastmail's own advice for an app
+  just for yourself is an API token ([Fastmail for developers](https://www.fastmail.com/dev/),
+  [API tokens](https://www.fastmail.com/help/articles/5254602856719)).
 
 The session URL found is saved with the account; its server's name is the account's host. Like a
 saved password, the token is only sent to that server, the way it was entered: pointing the account
@@ -313,10 +320,9 @@ JMAP account never needs MOVE or UIDPLUS; flags are its keywords (`$seen`, `$fla
   Message-IDs Rave noted when it read the messages; the latter also finds them on a server that
   searches no headers (Stalwart's default search index has none) and after a move at the source,
   as JMAP keeps an email's id in every mailbox.
-- **Sending**: not through the JMAP server yet. An account signed in with a password can still
-  send through its provider's SMTP server like an IMAP account (*Send* on its card); one signed in
-  with an API token cannot (a token is no SMTP password), so its address needs an outgoing server
-  of its own (*Send through* in the address table).
+- **Sending**: through the JMAP server itself when it offers sending (`urn:ietf:params:jmap:submission`
+  in its session), with *Send* on the card or *Send through* → *A connected account* → *The
+  account's own server (JMAP)*. See [Sending through a JMAP account](#sending-through-a-jmap-account).
 - **Limits**: as for IMAP, messages over `FETCH_MAX_MESSAGE_MB` are not downloaded, and a JSON
   answer of the server may be at most 16 MiB. Every URL the server names (its API, downloads) is
   checked like the one typed: https only (plain http only with `FETCH_ALLOW_PLAIN_IMAP`, for test
@@ -1284,6 +1290,28 @@ which picks how mail goes out:
 
 *Test login* does an SMTP AUTH; *Send test message* also sends one to your own address. Saving a
 changed login tries it first.
+
+### Sending through a JMAP account
+
+A [JMAP account](#jmap-accounts-fastmail-stalwart-cyrus) sends through its own JMAP server
+(EmailSubmission, RFC 8621 section 7) instead of an SMTP server, when the server offers it:
+
+- The message is built as for SMTP, uploaded, imported into the account's Drafts (marked `$draft`
+  and `$seen`) and handed to `EmailSubmission/set` with the envelope (the From address, and every
+  recipient, Bcc included, which is not in the message's headers). The server's identity for the
+  From address (Identity/get: that address, or one for its whole domain such as
+  `*@example.com`) sends it; with none, the send is refused.
+- Once sent, the server moves it from Drafts to the account's Sent and drops `$draft`
+  (`onSuccessUpdateEmail`), so the account's Sent has it once; Rave adds no copy there, and keeps
+  its own in Sent here as for any send. A refused message is removed from Drafts again.
+- *Send* on the card prefers this. An account signed in with an API token always sends this way
+  (no SMTP server takes the token); one signed in with its password sends through its SMTP server
+  instead when you give one in *Send through* (*How it sends* → *An SMTP server*), or when its
+  server offers no sending.
+- A server without submission (or a Fastmail token without *Email submission*): *Send* and *Test
+  login* say so (`IDENTITY_SMTP_NO_SUBMISSION`), and the address needs an SMTP server.
+- Retries, undo send and *Send later* are the same as over SMTP: a refused message or address is
+  not retried, a server that cannot be reached or is busy is.
 
 Every way of sending uses it: send now, undo send, *Send later* (the outbox worker sends with the
 identity's server too), replies and forwards. The From identity decides, and so does the address
