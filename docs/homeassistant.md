@@ -161,7 +161,8 @@ Behind it, the app makes an agent token for that user with the scopes under *Wha
 Assistant may do* (reading mail, the calendar, tasks and contacts to start with) and hands it to
 Home Assistant through the Supervisor's discovery, with the address Home Assistant reaches the
 app at on the Supervisor's own network (`http://<the app's host name>:3006/api/mcp`, port 3006
-answering only Home Assistant, and only for `/api/mcp`). No OAuth, public address or https is
+answering only Home Assistant, and only for `/api/mcp` and the chat messages of
+[automations](#automations-webhooks-and-chat-messages)). No OAuth, public address or https is
 needed for it. The token is kept in the app's folder (`/data/home-assistant/`), so a restart
 sends the same one again; if it expires after 90 days unused, the next start makes a new one
 and Home Assistant gets it by itself.
@@ -203,6 +204,44 @@ sign-in. For Rave outside Home Assistant, or to approve each permission in Rave'
 Treat it like any agent with access to your mail: the agent reads what it is allowed to, and
 mail can contain instructions meant for agents. The connection shows up in Rave under Settings →
 Apps & access, where it can be changed or revoked.
+
+## Automations: webhooks and chat messages
+
+Rave and Home Assistant's automations work together in both directions; the
+[blueprints](../deploy/homeassistant/blueprints/README.md) are ready-made automations for both.
+
+**Rave → Home Assistant (webhooks).** A Rave [webhook](webhooks.md) can call an automation's
+webhook trigger, for example from a filter rule with *Notify a webhook*. The app lets Rave's
+webhooks reach Home Assistant itself at `http://homeassistant:8123` (the name the Supervisor gives
+Home Assistant on the apps' network, and its port, which the app asks the Supervisor for at each
+start in case you changed it): it adds `homeassistant:8123` to `WEBHOOK_ALLOWED_PRIVATE_HOSTS`,
+after any hosts you list there under *Other settings*. In Rave, give the hook the address
+`http://homeassistant:8123/api/webhook/<webhook id>`. A Home Assistant that answers only https
+(a certificate in its `http:` settings) is not reachable by that name, as its certificate is for
+another one: give the hook the address the certificate is for, and list that host under *Other
+settings*.
+
+**Home Assistant → Rave (chat messages).** An automation can post a message as you in a chat in
+Rave, so a WhatsApp, Signal or Telegram group bridged into Rave gets it from your account, with a
+REST command ([Post to a chat room from an automation](mcp.md#post-to-a-chat-room-from-an-automation)).
+From Home Assistant, the app answers at `http://<the app's host name>:3006/api/mcp/chat/send`,
+the same port as the MCP server above, plain http on the Supervisor's network and only for Home
+Assistant; it is there while *Home Assistant's MCP integration* is on (the default). With the
+chat on, the app's log names the exact address (`chat: ...`). The token is not the one the app
+makes for the MCP integration, which cannot send: in Rave, make an agent token with only *Send
+chat messages* (Settings → Apps & access; Rave asks for your password again), and use it in the
+REST command:
+
+```yaml
+rest_command:
+  rave_chat_send:
+    url: "http://<the app's host name>:3006/api/mcp/chat/send"
+    method: post
+    headers:
+      authorization: !secret rave_chat_token   # "Bearer rave_…" in secrets.yaml
+    content_type: "application/json"
+    payload: '{"room": {{ room | to_json }}, "text": {{ text | to_json }}}'
+```
 
 ## Updating
 

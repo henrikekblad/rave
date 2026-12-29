@@ -34,6 +34,9 @@ Rave's sign-in is its own, separate from Home Assistant's.
   in to Rave. Revoke it in Rave under Settings → Apps & access.
 - **Other settings**: any of Rave's settings by name, such as `SMTP_HOST` or `RAVE_ADMINS`.
 
+Rave's webhooks may call Home Assistant's automations at `http://homeassistant:8123`, and
+automations can post to your chats in Rave with a REST command; see the guide's *Automations*.
+
 ## Network
 
 - **3001/tcp** (host port 3011): Rave for browsers, the Android app and other devices.

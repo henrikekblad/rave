@@ -20,8 +20,9 @@
 #   3001   Rave: plain http, or https from nginx with the ssl option (Rave
 #          then listens on 127.0.0.1:3005 behind it)
 #   8099   the ingress page, for the Supervisor's proxy (172.30.32.2) only
-#   3006   Rave's MCP server (/api/mcp only) for Home Assistant, plain http on
-#          the Supervisor's network, with the mcp_discovery option
+#   3006   Rave's MCP server (/api/mcp) and its chat sends (/api/mcp/chat/send)
+#          for Home Assistant, plain http on the Supervisor's network, with
+#          the mcp_discovery option
 #   993    IMAPS, 3104 the document editors: rave-aio's
 set -euo pipefail
 
@@ -43,6 +44,9 @@ MCP_PORT=3006
 # network's gateway (172.30.32.1, and fd0c:ac1e:2100::1 where the network
 # has IPv6, as on HA OS 18 with Supervisor 2026.12).
 HA_PEERS=(172.30.32.1 fd0c:ac1e:2100::1)
+# Home Assistant itself as Rave's webhooks reach it (WEBHOOK_ALLOWED_PRIVATE_HOSTS):
+# the Supervisor's DNS gives Home Assistant this name on the app's network.
+HA_NAME=homeassistant
 # The agent token for Home Assistant and the discovery sent with it: root's.
 MCP_STATE=/data/home-assistant/mcp.json
 # The Supervisor's token, kept by start() for mcp_discovery only (never
@@ -121,6 +125,26 @@ apply_options() {
     fi
     export "$name=$value"
   done
+  # Webhooks to Home Assistant's automations (a filter rule's Notify a
+  # webhook, the blueprints): its address is on the Supervisor's private
+  # network, which Rave refuses unless listed. Added to a value of the
+  # user's, which may name more hosts.
+  local ha="$HA_NAME:$(ha_port)"
+  case ",${WEBHOOK_ALLOWED_PRIVATE_HOSTS:-}," in
+    *",$ha,"*) ;;
+    *) export WEBHOOK_ALLOWED_PRIVATE_HOSTS=${WEBHOOK_ALLOWED_PRIVATE_HOSTS:+$WEBHOOK_ALLOWED_PRIVATE_HOSTS,}$ha ;;
+  esac
+}
+
+# Home Assistant's port (its http settings' server_port), from the
+# Supervisor; 8123, its default, when the Supervisor does not say.
+ha_port() {
+  local port=''
+  [[ -z ${SUPERVISOR_TOKEN:-} ]] ||
+    port=$(curl -fsS -m 5 -H "Authorization: Bearer $SUPERVISOR_TOKEN" http://supervisor/core/info 2>/dev/null |
+      yq -p json -o yaml '.data.port | select(. != null)' 2>/dev/null || true)
+  [[ $port =~ ^[0-9]+$ ]] || port=8123
+  echo "$port"
 }
 
 # The host port the Supervisor maps 3001/tcp to (empty: none, the port is off
@@ -202,8 +226,9 @@ EOF
 
   # Rave's MCP server for Home Assistant, which reaches the app by its name
   # on the Supervisor's network: plain http to Rave also with the ssl option
-  # (Home Assistant's certificate is not for that name), only /api/mcp, only
-  # for Home Assistant. Each request still needs the agent token.
+  # (Home Assistant's certificate is not for that name), only /api/mcp and
+  # the chat sends of automations (rest_command), only for Home Assistant.
+  # Each request still needs an agent token.
   server {
     listen $MCP_PORT;
 $( ((v6)) && echo "    listen [::]:$MCP_PORT;")
@@ -217,6 +242,13 @@ $(for peer in "${HA_PEERS[@]}"; do echo "    allow $peer;"; done)
       proxy_set_header X-Real-IP \$remote_addr;
       proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
       proxy_read_timeout 5m;
+    }
+    location = /api/mcp/chat/send {
+      proxy_pass http://127.0.0.1:$PORT;
+      proxy_http_version 1.1;
+      proxy_set_header Host \$http_host;
+      proxy_set_header X-Real-IP \$remote_addr;
+      proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
     }
     location / { return 404; }
   }
@@ -411,6 +443,7 @@ mcp_discovery() {
   uuid=$(yq -p json -o yaml '.data.uuid | select(. != null)' <<<"$out" 2>/dev/null || true)
   save_state "$id" "$token" "$wanted" "$uuid" false
   say "mcp: Home Assistant is told about Rave's MCP server at $url (Settings → Devices & services)"
+  [[ ${RAVE_CHAT:-} != on ]] || say "chat: Home Assistant's automations post to chats at http://$host:$MCP_PORT/api/mcp/chat/send (rest_command, with an agent token that may send chat messages)"
 }
 
 # Home Assistant's backups leave the mail search index out (config.yaml,
