@@ -104,17 +104,30 @@ fn known_names(role: Role) -> &'static [&'static str] {
         Role::Drafts => &["drafts", "draft", "utkast", "entwürfe", "brouillons", "borradores", "bozze", "concepten", "luonnokset", "kladder", "черновики"],
         Role::Junk => &[
             "junk", "spam", "junk e-mail", "junk email", "junk mail", "bulk mail", "skräppost", "skräp", "courrier indésirable",
-            "correo no deseado", "posta indesiderata", "ongewenste e-mail", "roskaposti", "uønsket e-post", "спам",
+            "correo no deseado", "posta indesiderata", "ongewenste e-mail", "roskaposti", "uønsket e-post", "søppelpost",
+            "pourriel", "indésirables", "спам",
         ],
         Role::Trash => &[
-            "trash", "deleted items", "deleted messages", "bin", "papperskorg", "papperskorgen", "borttaget", "borttagna objekt",
-            "papierkorb", "gelöschte elemente", "gelöschte objekte", "corbeille", "éléments supprimés", "papelera",
-            "elementos eliminados", "cestino", "posta eliminata", "prullenbak", "verwijderde items", "roskakori", "papirkurv",
-            "slettede elementer", "корзина", "удаленные",
+            "trash", "deleted", "deleted items", "deleted messages", "bin", "trash can", "recycle bin", "papperskorg",
+            "papperskorgen", "borttaget", "borttagna objekt", "papierkorb", "gelöscht", "gelöschte elemente",
+            "gelöschte objekte", "corbeille", "éléments supprimés", "papelera", "elementos eliminados", "cestino",
+            "posta eliminata", "elementi eliminati", "prullenbak", "verwijderde items", "roskakori", "poistetut",
+            "poistetut kohteet", "papirkurv", "slettet", "slettede elementer", "lixeira", "lixo", "itens excluídos",
+            "itens eliminados", "корзина", "удаленные",
         ],
         Role::Archive => &["archive", "archives", "arkiv", "archiv", "archivio", "archivo", "archief", "arkisto", "архив"],
         Role::Inbox | Role::Other => &[],
     }
+}
+
+/// Whether a source folder's leaf name (after `/` or `.`, decoded from the
+/// modified UTF-7 the server lists it in) is a well-known name of `role`'s
+/// folder. For servers without SPECIAL-USE: the fetch's spam folder and the
+/// trash folders offered for cleanup go by the same names as the import.
+pub fn known_leaf(name: &str, role: Role) -> bool {
+    let decoded = imap_utf7::decode(name);
+    let leaf = decoded.rsplit(['/', '.']).next().unwrap_or(&decoded).trim().to_lowercase();
+    known_names(role).contains(&leaf.as_str())
 }
 
 /// A folder's path: its name decoded and split at the delimiter.

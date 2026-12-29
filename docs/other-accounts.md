@@ -242,8 +242,8 @@ does the same for a new password.
 
 Options:
 
-- **Also fetch its spam folder**: the source's spam folder (`\Junk`, or one named Spam, Junk,
-  "Junk Email", ...) is fetched into Junk here.
+- **Also fetch its spam folder**: the source's spam folder (`\Junk`, or one with a common spam
+  name: Spam, Junk, "Junk Email", Skräppost, Спам, ...) is fetched into Junk here.
 - **Apply my filters**: with LMTP set up (below), fetched mail runs through your Sieve script like
   any incoming mail. Without LMTP, mail goes straight into Inbox (spam into Junk), and server-side
   filters do not run on it.

@@ -146,18 +146,6 @@ pub fn cleanup_folders(folders: &[RemoteFolder]) -> (Vec<String>, Option<String>
 /// Special uses a folder picked as the trash must not have: mail lives there.
 const NOT_TRASH: &[&str] = &["\\Noselect", "\\NonExistent", "\\All", "\\Archive", "\\Drafts", "\\Flagged", "\\Junk", "\\Sent", "\\Important"];
 
-/// Leaf names (lower case) trash folders go by on servers without
-/// special-use, offered first when the user picks one.
-const LIKELY_TRASH: &[&str] = &[
-    "trash", "deleted", "deleted items", "deleted messages", "bin", "trash can", "recycle bin",
-    // de, fr, es, it, nl, sv, fi, da/nb, pt
-    "papierkorb", "gelöscht", "gelöschte elemente", "gelöschte objekte", "corbeille", "éléments supprimés",
-    "papelera", "elementos eliminados", "cestino", "posta eliminata", "elementi eliminati", "prullenbak",
-    "verwijderde items", "papperskorgen", "papperskorg", "borttaget", "borttagna objekt", "roskakori",
-    "poistetut", "poistetut kohteet", "papirkurv", "slettet", "slettede elementer", "lixeira", "lixo",
-    "itens excluídos", "itens eliminados",
-];
-
 /// The trash at the source: the folder it marks `\Trash`, else the one the
 /// user picked (`picked`), when it is still listed and may be one. `Err`
 /// says why there is none (`mirror::blocked`): "no_trash" (none marked,
@@ -181,12 +169,11 @@ fn may_be_trash(f: &RemoteFolder) -> bool {
     !f.name.eq_ignore_ascii_case("INBOX") && !NOT_TRASH.iter().any(|a| f.has(a))
 }
 
-/// Whether a folder's name says it holds deleted mail (`LIKELY_TRASH`; the
-/// leaf after `/` or `.`, in modified UTF-7 as listed, so decoded first).
+/// Whether a folder's name says it holds deleted mail: one of the import's
+/// well-known trash names (`import_plan::known_leaf`), offered first when
+/// the user picks one on a server without special-use.
 fn likely_trash(name: &str) -> bool {
-    let decoded = crate::imap_utf7::decode(name);
-    let leaf = decoded.rsplit(['/', '.']).next().unwrap_or(&decoded).trim().to_lowercase();
-    LIKELY_TRASH.contains(&leaf.as_str())
+    super::import_plan::known_leaf(name, super::import_plan::Role::Trash)
 }
 
 /// What Settings offers when the user picks the trash folder.
@@ -612,5 +599,26 @@ impl FetchService {
         .map_err(db_err)?;
         tracing::info!(account = id, "Other accounts: trash folder at the source picked");
         Ok(Some(folder))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rf(name: &str, attrs: &[&str]) -> RemoteFolder {
+        RemoteFolder { name: name.into(), attributes: attrs.iter().map(|a| a.to_string()).collect(), delimiter: Some("/".into()) }
+    }
+
+    /// Trash folders with non-English names (modified UTF-7 as listed) are
+    /// offered first, by the same names the import knows.
+    #[test]
+    fn non_ascii_trash_names_are_likely() {
+        let trash_ru = crate::imap_utf7::encode("Корзина");
+        let folders = [rf("INBOX", &[]), rf("Arbeit", &[]), rf("Gel&APY-scht", &[]), rf(&trash_ru, &[]), rf("Sent", &["\\Sent"])];
+        let c = trash_choices(&folders, None);
+        assert_eq!(c.marked, None);
+        let got: Vec<(&str, bool)> = c.folders.iter().map(|f| (f.name.as_str(), f.likely)).collect();
+        assert_eq!(got, vec![(trash_ru.as_str(), true), ("Gel&APY-scht", true), ("Arbeit", false)], "by IMAP name: `&` sorts first");
     }
 }

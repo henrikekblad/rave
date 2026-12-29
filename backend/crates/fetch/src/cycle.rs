@@ -32,6 +32,7 @@ use std::collections::{HashMap, HashSet};
 use chrono::{Duration as ChronoDuration, NaiveDate, TimeZone, Utc};
 
 use super::deliver::{Delivered, Role, Target};
+use super::import_plan::{known_leaf, Role as ImportRole};
 use super::matching::{local_copies, own_addresses, same_message};
 use super::remote::{message_key, RemoteFolder, RemoteMeta, RemoteSession};
 use super::{codes, now, FetchError, FetchService};
@@ -73,7 +74,8 @@ impl Report {
 }
 
 /// The remote folder to fetch for a role: INBOX, or the spam folder
-/// (`\Junk`, else one named Spam / Junk / Junk E-mail / Bulk Mail).
+/// (`\Junk`, else one with a well-known junk name, `import_plan::known_leaf`:
+/// Spam, Junk E-mail, Skräppost).
 pub fn folder_for(folders: &[RemoteFolder], role: Role) -> Option<String> {
     match role {
         Role::Inbox => Some(
@@ -88,11 +90,7 @@ pub fn folder_for(folders: &[RemoteFolder], role: Role) -> Option<String> {
             .filter(|f| !f.has("\\Noselect"))
             .find(|f| f.has("\\Junk"))
             .or_else(|| {
-                folders.iter().filter(|f| !f.has("\\Noselect")).find(|f| {
-                    let leaf = f.name.rsplit(['/', '.']).next().unwrap_or(&f.name);
-                    ["spam", "junk", "junk e-mail", "junk email", "bulk mail", "skräppost"]
-                        .contains(&leaf.to_lowercase().as_str())
-                })
+                folders.iter().filter(|f| !f.has("\\Noselect")).find(|f| known_leaf(&f.name, ImportRole::Junk))
             })
             .map(|f| f.name.clone()),
     }
@@ -456,4 +454,32 @@ async fn record(svc: &FetchService, user_hash: &str, entry: LedgerEntry) -> Resu
 /// The ledger result of a message over the size limit.
 fn too_large(size: u32) -> String {
     format!("skipped: too large ({:.1} MB)", size as f64 / (1024.0 * 1024.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rf(name: &str, attrs: &[&str]) -> RemoteFolder {
+        RemoteFolder { name: name.into(), attributes: attrs.iter().map(|a| a.to_string()).collect(), delimiter: Some("/".into()) }
+    }
+
+    /// A spam folder the server does not mark is found by its name, also a
+    /// non-English one, which the server lists in modified UTF-7.
+    #[test]
+    fn spam_folder_by_non_ascii_name() {
+        let swedish = [rf("INBOX", &[]), rf("Skr&AOQ-ppost", &[]), rf("Skickat", &[])];
+        assert_eq!(folder_for(&swedish, Role::Spam).as_deref(), Some("Skr&AOQ-ppost"));
+        let spam_ru = crate::imap_utf7::encode("Спам");
+        let russian = [rf("INBOX", &[]), rf(&format!("INBOX.{spam_ru}"), &[])];
+        assert_eq!(folder_for(&russian, Role::Spam), Some(format!("INBOX.{spam_ru}")));
+        assert_eq!(folder_for(&[rf("INBOX", &[]), rf("Work", &[])], Role::Spam), None);
+    }
+
+    /// The special-use flag wins over a name.
+    #[test]
+    fn spam_folder_flag_wins_over_name() {
+        let folders = [rf("Junk", &[]), rf("Skr&AOQ-p", &["\\Junk"])];
+        assert_eq!(folder_for(&folders, Role::Spam).as_deref(), Some("Skr&AOQ-p"));
+    }
 }
