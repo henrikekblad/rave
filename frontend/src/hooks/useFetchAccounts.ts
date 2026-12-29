@@ -16,8 +16,12 @@ export interface FetchAccount {
   port: number;
   security: FetchSecurity;
   username: string;
-  /** "password", or "google" / "microsoft" for accounts signed in with OAuth. */
+  /** "password", "token" (a JMAP account's API token), or "google" / "microsoft" for accounts signed in with OAuth. */
   auth: string;
+  /** "jmap" for an account on a JMAP server (Fastmail, Stalwart); "imap" otherwise. */
+  protocol?: "imap" | "jmap";
+  /** A JMAP account's session URL. */
+  jmap_url?: string | null;
   fetch_spam: boolean;
   enabled: boolean;
   apply_filters: boolean;
@@ -195,7 +199,14 @@ export interface FetchAccountInput {
   port: number;
   security: FetchSecurity;
   username: string;
+  /** The password, or a JMAP account's API token. */
   password?: string;
+  /** "jmap": an account on a JMAP server, at `jmap_url` (its host, port and security are the URL's). */
+  protocol?: "jmap";
+  /** A JMAP account's server (mail.example.com) or session URL. */
+  jmap_url?: string;
+  /** A JMAP account's sign-in: its password, or an API token. */
+  auth?: "password" | "token";
   fetch_spam: boolean;
   enabled: boolean;
   apply_filters: boolean;

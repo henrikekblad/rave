@@ -2133,6 +2133,11 @@
         "description": "Fetch mail from any other mail server and send through it",
         "keywords": "imap, pop, pop3, smtp, other mail, work account, own domain, yahoo, icloud mail, gmx, proton, add account"
       },
+      "addJmap": {
+        "label": "Add a JMAP mail account",
+        "description": "Fetch mail from a JMAP server such as Fastmail or Stalwart",
+        "keywords": "jmap, fastmail, stalwart, cyrus, api token, add account"
+      },
       "addGoogle": {
         "label": "Add Google calendars and contacts",
         "description": "A Google account's calendars, contacts, tasks or Drive, without its mail",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "Mail and calendar",
         "imap": "Other mail account (IMAP)",
         "imapHint": "Any provider, with the address and its password",
+        "jmap": "Other mail account (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: with an API token or the password",
         "google": "Google, without mail",
         "googleHint": "Calendars, contacts and tasks",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "An alias, or another address you send as through this mailbox",
         "smtp": "Send through another server (SMTP)",
         "smtpHint": "An address that sends through Mailgun, your provider or another SMTP server"
+      },
+      "jmap": {
+        "protocol": "Mail from a JMAP server",
+        "server": "Server",
+        "serverHint": "The server's name (mail.example.com) or its JMAP session URL. Fastmail: api.fastmail.com.",
+        "signIn": "Sign in with",
+        "token": "API token",
+        "tokenHint": "A token made in the provider's settings with access to mail. Rave keeps it encrypted and sends it to this server only.",
+        "sendLater": "Not through a JMAP server yet: give the address an outgoing server (SMTP) under Addresses",
+        "sendToken": "An API token cannot send mail: give the address an outgoing server (SMTP) under Addresses."
       },
       "smtpWhich": "Which address sends through it?",
       "smtpNewAddress": "A new address",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Enter the password again: the server or username changed, and the saved password is only used for the server it was given for",
       "identitySmtpHostMismatch": "This account's login can only be used on its own SMTP server (in {detail})",
       "identitySmtpPasswordRequired": "Enter the password again: the server or username changed, and the saved password is only used for the server it was given for",
+      "identitySmtpTokenCannotSend": "An account signed in with an API token cannot send through its server: give the address another outgoing server",
       "accountDisabled": "This account is disabled. Contact your administrator.",
       "passwordChangeRequired": "Choose a new password first",
       "notAdmin": "Only administrators can do this",

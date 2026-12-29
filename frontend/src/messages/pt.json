@@ -2133,6 +2133,11 @@
         "description": "Buscar e-mail de qualquer outro servidor e enviar por ele",
         "keywords": "outro e-mail, conta de trabalho, domínio próprio, adicionar conta"
       },
+      "addJmap": {
+        "label": "Adicionar uma conta de e-mail JMAP",
+        "description": "Receber e-mail de um servidor JMAP como o Fastmail ou o Stalwart",
+        "keywords": "jmap, fastmail, stalwart, cyrus, token de api, adicionar conta"
+      },
       "addGoogle": {
         "label": "Adicionar agendas e contatos do Google",
         "description": "Agendas, contatos, tarefas ou Drive de uma conta Google, sem o e-mail",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "E-mail e agenda",
         "imap": "Outra conta de e-mail (IMAP)",
         "imapHint": "Qualquer provedor, com o endereço e a senha dele",
+        "jmap": "Outra conta de e-mail (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: com um token de API ou a senha",
         "google": "Google, sem e-mail",
         "googleHint": "Agendas, contatos e tarefas",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Um alias ou outro endereço com o qual você envia por esta caixa de correio",
         "smtp": "Enviar por outro servidor (SMTP)",
         "smtpHint": "Um endereço que envia pelo Mailgun, pelo seu provedor ou por outro servidor SMTP"
+      },
+      "jmap": {
+        "protocol": "E-mail de um servidor JMAP",
+        "server": "Servidor",
+        "serverHint": "O nome do servidor (mail.example.com) ou o seu URL de sessão JMAP. Fastmail: api.fastmail.com.",
+        "signIn": "Entrar com",
+        "token": "Token de API",
+        "tokenHint": "Um token criado nas definições do fornecedor com acesso ao e-mail. O Rave guarda-o cifrado e só o envia para este servidor.",
+        "sendLater": "Ainda não através de um servidor JMAP: dê ao endereço um servidor de saída (SMTP) em Endereços",
+        "sendToken": "Um token de API não pode enviar e-mail: dê ao endereço um servidor de saída (SMTP) em Endereços."
       },
       "smtpWhich": "Qual endereço envia por ele?",
       "smtpNewAddress": "Um endereço novo",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Digite a senha novamente: o servidor ou o nome de usuário mudou, e a senha salva só é usada para o servidor ao qual foi informada",
       "identitySmtpHostMismatch": "O login desta conta só pode ser usado no próprio servidor SMTP dela (em {detail})",
       "identitySmtpPasswordRequired": "Digite a senha novamente: o servidor ou o nome de usuário mudou, e a senha salva só é usada para o servidor ao qual foi informada",
+      "identitySmtpTokenCannotSend": "Uma conta que entra com um token de API não pode enviar pelo seu servidor: dê ao endereço outro servidor de saída",
       "accountDisabled": "Esta conta está desativada. Fale com seu administrador.",
       "passwordChangeRequired": "Escolha uma nova senha primeiro",
       "notAdmin": "Somente administradores podem fazer isso",

@@ -159,8 +159,8 @@ export function AccountsSettings() {
   const [choosing, setChoosing] = useState(false);
   // The choice a settings search pointed at ("gmail", "chat-whatsapp").
   const [pickAt, setPickAt] = useState<string | null>(null);
-  // Adding a mail or Google account (the form under the heading); `mail`: ticked to start.
-  const [adding, setAdding] = useState<{ mail: boolean } | null>(null);
+  // Adding a mail or Google account (the form under the heading); `mail`: ticked to start; `jmap`: on a JMAP server.
+  const [adding, setAdding] = useState<{ mail: boolean; jmap?: boolean } | null>(null);
   const [addingMailbox, setAddingMailbox] = useState(false);
   // + Add → Address to send from, or Send through another server: the address form (below the overview's heading).
   const [addingAddress, setAddingAddress] = useState<AddressAdding | null>(null);
@@ -306,7 +306,7 @@ export function AccountsSettings() {
 
   // The chooser: every kind of account, grouped by what it brings; what this
   // server cannot add is shown greyed with why (all of it in the demo).
-  const addMail = (mail: boolean) => () => setAdding({ mail });
+  const addMail = (mail: boolean, jmap = false) => () => setAdding({ mail, jmap });
   const addAddress = (kind: AddressAdding) => () => {
     setAddingAddress(kind);
     focusSettingsTarget(OVERVIEW_ID);
@@ -338,6 +338,7 @@ export function AccountsSettings() {
       ...(!ctx.fetchEnabled ? off(notHere) : {}),
     },
     { id: "imap", group: "mail", icon: CHOICE_ICONS.imap, label: tch("imap"), hint: tch("imapHint"), onPick: addMail(true), ...(!ctx.fetchEnabled ? off(notHere) : {}) },
+    { id: "jmap", group: "mail", icon: CHOICE_ICONS.jmap, label: tch("jmap"), hint: tch("jmapHint"), onPick: addMail(true, true), ...(!ctx.fetchEnabled ? off(notHere) : {}) },
     // Not an account: an address sent from through this mailbox, or through another server (which always belongs to an address).
     { id: "address", group: "mail", icon: CHOICE_ICONS.address, label: tch("address"), hint: tch("addressHint"), onPick: addAddress("address") },
     {
@@ -515,7 +516,7 @@ export function AccountsSettings() {
         </div>
       )}
       {fetch.isError && fetchEnabled && <p className="text-sm text-destructive">{t("loadFailed")}</p>}
-      {adding && <AddAccountForm ctx={ctx} mail={adding.mail} onDone={() => setAdding(null)} />}
+      {adding && <AddAccountForm ctx={ctx} mail={adding.mail} jmap={adding.jmap} onDone={() => setAdding(null)} />}
 
       <SettingsSection
         id="setting-connected-accounts"

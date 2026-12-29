@@ -11,6 +11,8 @@ Thunderbird do: one account, several services.
 ## What it does
 
 - Fetch from any IMAP account: *Sign in with Google* or *Microsoft* (your own OAuth app), or a password.
+- Fetch from a JMAP server (Fastmail, Stalwart, Cyrus) with an API token or a password: see
+  [JMAP accounts](#jmap-accounts-fastmail-stalwart-cyrus).
 - Spam both ways: the source's spam folder is fetched into Junk, and marking junk (or not junk)
   is reported back to the account the message came from.
 - Fetched mail goes through your Sieve filters (in the stack, or with `LMTP_HOST`), or into a
@@ -55,7 +57,8 @@ Thunderbird do: one account, several services.
 Settings → My account → **Accounts** is one page, with one **+ Add** button on top for every kind
 of account. It opens a chooser grouped by what an account brings:
 
-- **Mail**: Gmail, Microsoft (Outlook.com, Hotmail, Microsoft 365) and other mail (IMAP); and,
+- **Mail**: Gmail, Microsoft (Outlook.com, Hotmail, Microsoft 365), other mail (IMAP) and other
+  mail on a JMAP server (Fastmail, Stalwart, Cyrus); and,
   not accounts but sent from here too, an **Address to send from** (an alias, or another address
   you send as through this mailbox: the address form below) and **Send through another server
   (SMTP)** (an address that goes out through Mailgun, your provider or another SMTP server: first
@@ -262,6 +265,48 @@ Options:
 
 These can be changed later on the account's row; *Sign-in settings* in its ⋯ menu changes the name, server
 and password (or signs in to Google / Microsoft again).
+
+### JMAP accounts (Fastmail, Stalwart, Cyrus)
+
+Some providers and servers speak JMAP (RFC 8620 and 8621) besides or instead of IMAP. **+ Add** →
+*Other mail account (JMAP)*, type the address and press *Continue*; there is no lookup. Then:
+
+- **Server**: the server's name (`mail.example.com`, filled in with the address's domain to start
+  with) or its JMAP session URL. A name alone is asked at `https://<name>/.well-known/jmap`, which
+  leads to the session resource (RFC 8620 2.2); a URL with a path is taken as the session
+  resource itself. Fastmail: `api.fastmail.com`.
+- **Sign in with**: an **API token** (at Fastmail, a new API token with access to mail, made under
+  Settings → Privacy & Security), sent as `Authorization: Bearer`; or the **password**, sent with
+  the username (HTTP Basic). The sign-in is tried before the account is saved.
+
+The session URL found is saved with the account; its server's name is the account's host. Like a
+saved password, the token is only sent to that server, the way it was entered: pointing the account
+at another server, or switching between token and password, asks for it again.
+
+Everything else is as for an IMAP account: the ongoing fetch with its ledger, *Also fetch its spam
+folder* (the mailbox with the role `junk`), *Existing mail*, *Deliver to folder*, filters, the
+[Activity log](#activity-log), the per-account inbox and the dot colours.
+
+- **Folders**: each mailbox is a folder named by its path (`Work/Projects`); the mailbox with the
+  role `inbox` is the INBOX, and the roles `trash`, `junk`, `sent`, `archive`, `drafts` and `all`
+  mark the folders as IMAP's special-use flags do.
+- **How new mail is found**: the fetch code numbers messages as IMAP does, per folder. The first
+  time Rave opens a mailbox it numbers every email there by arrival (Email/query, in pages); after
+  that it asks only what changed since (Email/changes) and numbers new mail on. When the server can
+  no longer say what changed (`cannotCalculateChanges`), Rave lists the mailbox again and compares.
+  The numbers are kept per account (`jmap_mailboxes`, `jmap_uids`, V175) and forgotten when the
+  account points at another server or username. Checks run every 5 minutes (`FETCH_POLL_MINUTES`),
+  as for an IMAP server without IDLE.
+- **Sending**: not through the JMAP server yet. An account signed in with a password can still
+  send through its provider's SMTP server like an IMAP account (*Send* on its card); one signed in
+  with an API token cannot (a token is no SMTP password), so its address needs an outgoing server
+  of its own (*Send through* in the address table).
+- **Limits**: as for IMAP, messages over `FETCH_MAX_MESSAGE_MB` are not downloaded, and a JSON
+  answer of the server may be at most 16 MiB. Every URL the server names (its API, downloads) is
+  checked like the one typed: https only (plain http only with `FETCH_ALLOW_PLAIN_IMAP`, for test
+  servers), port 443 or one in `FETCH_ALLOWED_PORTS`, no address on a private network unless
+  `FETCH_ALLOW_PRIVATE_HOSTS=true` (names are checked as they resolve), never a cloud metadata
+  address, at most 5 redirects. `TLS_CA_CERT_PATH` is trusted as for IMAP.
 
 ### Removing an account
 
@@ -1250,11 +1295,11 @@ GreenMail test account fails; real servers (Gmail, Outlook, Dovecot, ...) send t
 | Variable | Default | |
 |---|---|---|
 | `FETCH_ACCOUNTS_ENABLED` | `true` | Offer fetching from connected accounts. `false` turns the Mail service off on the cards and stops all fetching (Google calendars still work). |
-| `FETCH_ALLOWED_PORTS` | `993,143` | IMAP ports other accounts may use. |
+| `FETCH_ALLOWED_PORTS` | `993,143` | IMAP ports other accounts may use. JMAP accounts may use 443 and these. |
 | `FETCH_SMTP_ALLOWED_PORTS` | `465,587,2525` | SMTP ports identities may send through (a connected account's or a custom server). |
 | `TLS_CA_CERT_PATH` | none | A PEM certificate trusted in addition to the system roots, also for other accounts and their SMTP servers (host names are still checked). For a self-signed server such as Proton Mail Bridge. |
 | `FETCH_ALLOW_PRIVATE_HOSTS` | `false` | Allow other accounts and SMTP servers on private / loopback addresses (a server on the LAN). Off, so the feature cannot be used to probe the server's network. |
-| `FETCH_ALLOW_PLAIN_IMAP` | `false` | **Testing only**: allow unencrypted IMAP (e.g. a GreenMail test server). Never in production. |
+| `FETCH_ALLOW_PLAIN_IMAP` | `false` | **Testing only**: allow unencrypted IMAP (e.g. a GreenMail test server), and plain http to a JMAP server. Never in production. |
 | `FETCH_MAX_MESSAGE_MB` | `50` | Larger messages are not fetched (they stay at the source). |
 | `FETCH_MAX_ACCOUNTS` | `10` | Most other accounts per user. |
 | `FETCH_MAX_PARALLEL_DOWNLOADS` | `4` | Message bodies fetched at once, server-wide. |

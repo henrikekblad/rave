@@ -2133,6 +2133,11 @@
         "description": "Mail ophalen van elke andere mailserver en erdoor versturen",
         "keywords": "andere mail, werkaccount, eigen domein, account toevoegen"
       },
+      "addJmap": {
+        "label": "Een JMAP-e-mailaccount toevoegen",
+        "description": "E-mail ophalen van een JMAP-server zoals Fastmail of Stalwart",
+        "keywords": "jmap, fastmail, stalwart, cyrus, api-token, account toevoegen"
+      },
       "addGoogle": {
         "label": "Google-agenda's en -contacten toevoegen",
         "description": "De agenda's, contacten, taken of Drive van een Google-account, zonder de mail",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "E-mail en agenda",
         "imap": "Ander e-mailaccount (IMAP)",
         "imapHint": "Elke provider, met het adres en het wachtwoord",
+        "jmap": "Ander e-mailaccount (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: met een API-token of het wachtwoord",
         "google": "Google, zonder e-mail",
         "googleHint": "Agenda's, contacten en taken",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Een alias, of een ander adres waarmee je via deze mailbox verstuurt",
         "smtp": "Via een andere server verzenden (SMTP)",
         "smtpHint": "Een adres dat verstuurt via Mailgun, je provider of een andere SMTP-server"
+      },
+      "jmap": {
+        "protocol": "E-mail van een JMAP-server",
+        "server": "Server",
+        "serverHint": "De naam van de server (mail.example.com) of zijn JMAP-sessie-URL. Fastmail: api.fastmail.com.",
+        "signIn": "Aanmelden met",
+        "token": "API-token",
+        "tokenHint": "Een token dat je in de instellingen van de provider maakt, met toegang tot e-mail. Rave bewaart het versleuteld en stuurt het alleen naar deze server.",
+        "sendLater": "Nog niet via een JMAP-server: geef het adres een uitgaande server (SMTP) onder Adressen",
+        "sendToken": "Met een API-token kun je geen e-mail versturen: geef het adres een uitgaande server (SMTP) onder Adressen."
       },
       "smtpWhich": "Welk adres verstuurt via deze server?",
       "smtpNewAddress": "Een nieuw adres",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Voer het wachtwoord opnieuw in: de server of gebruikersnaam is gewijzigd, en het opgeslagen wachtwoord wordt alleen gebruikt voor de server waarvoor het is opgegeven",
       "identitySmtpHostMismatch": "De login van dit account kan alleen worden gebruikt op de eigen SMTP-server (in {detail})",
       "identitySmtpPasswordRequired": "Voer het wachtwoord opnieuw in: de server of gebruikersnaam is gewijzigd, en het opgeslagen wachtwoord wordt alleen gebruikt voor de server waarvoor het is opgegeven",
+      "identitySmtpTokenCannotSend": "Een account dat zich met een API-token aanmeldt, kan niet via zijn server versturen: geef het adres een andere uitgaande server",
       "accountDisabled": "Dit account is uitgeschakeld. Neem contact op met je beheerder.",
       "passwordChangeRequired": "Kies eerst een nieuw wachtwoord",
       "notAdmin": "Alleen beheerders kunnen dit doen",

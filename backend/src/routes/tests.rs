@@ -6666,6 +6666,69 @@
 
         const NEW: &str = r#"{"name":"Gmail","host":"imap.gmail.com","port":993,"security":"tls","username":"anna@gmail.com","password":"secret","fetch_spam":true,"cleanup_days":7}"#;
 
+        /// An account on a JMAP server (#259): found through the URL typed,
+        /// saved with its session URL, its token kept to that server.
+        #[tokio::test]
+        async fn a_jmap_account_is_added_with_its_session_url() {
+            use crate::fetch::fake_jmap::{FakeJmap, SESSION_URL};
+            let data = TempDir::new().unwrap();
+            let dir = data.path().to_str().unwrap().to_string();
+            let store = test_store();
+            let auth = setup_test_account(&store, "anna@example.com");
+            provision_user_db(&dir, &crate::auth::user_data::hash_email("anna@example.com"));
+            let pool = test_db_pool_manager(&dir);
+            let server = FakeJmap::new();
+            let fetch = Some(Arc::new(crate::fetch::fake_jmap::service(Arc::clone(&pool), server.clone(), None)));
+            let app = create_router(AppServices {
+                config: test_config_with_imap("/tmp", &dir),
+                store,
+                db_pool_manager: pool,
+                search_engine: test_search_engine(&dir),
+                fetch,
+                ..test_services("/tmp")
+            });
+            let a = (auth.0.as_str(), auth.1.as_str(), auth.2.as_str());
+            let new = r#"{"name":"Work","protocol":"jmap","jmap_url":"jmap.example.com","auth":"token","username":"alice@example.com","password":"secret"}"#;
+
+            let (_, refused) = call_json(app.clone(), "POST", "/api/fetch-accounts", a, &new.replace("\"secret\"", "\"wrong\"")).await;
+            assert_eq!(refused["error"]["code"], "FETCH_AUTH_FAILED", "{refused}");
+            let (_, nothing) = call_json(app.clone(), "POST", "/api/fetch-accounts", a, &new.replace("jmap.example.com", "mail.example.com")).await;
+            assert_eq!(nothing["error"]["code"], "FETCH_PROTOCOL", "{nothing}");
+            let (_, bad) = call_json(app.clone(), "POST", "/api/fetch-accounts", a, &new.replace("\"token\"", "\"oauth\"")).await;
+            assert_eq!(bad["error"]["code"], "FETCH_INVALID");
+
+            let (status, test) = call_json(app.clone(), "POST", "/api/fetch-accounts/test", a, new).await;
+            assert_eq!(status, StatusCode::OK, "{test}");
+            assert_eq!(test["spam_folder"], "Junk Mail");
+            assert_eq!(test["trash_folder"], "Trash");
+
+            let (status, created) = call_json(app.clone(), "POST", "/api/fetch-accounts", a, new).await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            assert_eq!((&created["protocol"], &created["jmap_url"], &created["auth"]), (&serde_json::json!("jmap"), &serde_json::json!(SESSION_URL), &serde_json::json!("token")));
+            assert_eq!((&created["host"], &created["port"], &created["security"]), (&serde_json::json!("jmap.example.com"), &serde_json::json!(443), &serde_json::json!("tls")));
+            let id = created["id"].as_i64().unwrap();
+
+            // Saved without the token, at the server it was entered for: kept.
+            let edit = r#"{"name":"Office","protocol":"jmap","jmap_url":"https://jmap.example.com/","auth":"token","username":"alice@example.com"}"#;
+            let (status, updated) = call_json(app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), a, edit).await;
+            assert_eq!(status, StatusCode::OK, "{updated}");
+            assert_eq!((&updated["name"], &updated["jmap_url"]), (&serde_json::json!("Office"), &serde_json::json!(SESSION_URL)));
+            // Another server, or a password instead of the token: typed again.
+            let (_, again) = call_json(app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), a, &edit.replace("https://jmap.example.com/", "https://other.example.com/")).await;
+            assert_eq!(again["error"]["code"], "FETCH_PASSWORD_REQUIRED", "{again}");
+            let (_, again) = call_json(app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), a, &edit.replace("\"token\"", "\"password\"")).await;
+            assert_eq!(again["error"]["code"], "FETCH_PASSWORD_REQUIRED", "{again}");
+            // The card's switches send the server fields as the list shows
+            // them, without the protocol: it stays a JMAP account, signed in as before.
+            let switch = r#"{"name":"Office","host":"jmap.example.com","port":443,"security":"tls","username":"alice@example.com","fetch_spam":true}"#;
+            let (status, updated) = call_json(app.clone(), "PUT", &format!("/api/fetch-accounts/{id}"), a, switch).await;
+            assert_eq!(status, StatusCode::OK, "{updated}");
+            assert_eq!((&updated["protocol"], &updated["fetch_spam"], &updated["auth"]), (&serde_json::json!("jmap"), &serde_json::json!(true), &serde_json::json!("token")));
+            // A token is no SMTP password: sending through the account is refused.
+            let (_, send) = call_json(app.clone(), "PUT", &format!("/api/fetch-accounts/{id}/send"), a, r#"{"enabled":true}"#).await;
+            assert_eq!(send["error"]["code"], "IDENTITY_SMTP_TOKEN_CANNOT_SEND", "{send}");
+        }
+
         #[tokio::test]
         async fn crud_never_returns_the_password() {
             let s = setup(true);

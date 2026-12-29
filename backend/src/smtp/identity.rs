@@ -64,6 +64,9 @@ pub mod codes {
     pub const HOST_MISMATCH: &str = "IDENTITY_SMTP_HOST_MISMATCH";
     /// The server or login changed: the stored password must be typed again.
     pub const PASSWORD_REQUIRED: &str = "IDENTITY_SMTP_PASSWORD_REQUIRED";
+    /// The account signs in with an API token (a JMAP account), which an
+    /// SMTP server does not take: its address needs another route.
+    pub const TOKEN_CANNOT_SEND: &str = "IDENTITY_SMTP_TOKEN_CANNOT_SEND";
 }
 
 static SECRETS: OnceLock<SecretBox> = OnceLock::new();
@@ -322,6 +325,11 @@ pub fn account_smtp(
     port: u16,
     security: &str,
 ) -> Result<(String, u16, String), AppError> {
+    if account.auth == "token" {
+        // A JMAP API token (Fastmail's) is no SMTP password: its address
+        // sends through a server of its own ("Send through") instead.
+        return Err(err(codes::TOKEN_CANNOT_SEND, "An account signed in with an API token cannot send through its server"));
+    }
     let fixed = match account.auth.as_str() {
         "google" => Some(("smtp.gmail.com", 465, "tls")),
         "microsoft" => Some(("smtp.office365.com", 587, "starttls")),

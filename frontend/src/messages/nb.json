@@ -2133,6 +2133,11 @@
         "description": "Hent e-post fra hvilken som helst e-postserver og send gjennom den",
         "keywords": "annen e-post, jobbkonto, eget domene, legg til konto"
       },
+      "addJmap": {
+        "label": "Legg til en JMAP-e-postkonto",
+        "description": "Hent e-post fra en JMAP-server som Fastmail eller Stalwart",
+        "keywords": "jmap, fastmail, stalwart, cyrus, api-token, legg til konto"
+      },
       "addGoogle": {
         "label": "Legg til Google-kalendere og kontakter",
         "description": "En Google-kontos kalendere, kontakter, oppgaver eller Disk, uten e-posten",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "E-post og kalender",
         "imap": "Annen e-postkonto (IMAP)",
         "imapHint": "Hvilken som helst leverandør, med adressen og passordet",
+        "jmap": "Annen e-postkonto (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: med et API-token eller passordet",
         "google": "Google, uten e-post",
         "googleHint": "Kalendere, kontakter og oppgaver",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Et alias, eller en annen adresse du sender som gjennom denne postkassen",
         "smtp": "Send via en annen server (SMTP)",
         "smtpHint": "En adresse som sender via Mailgun, leverandøren din eller en annen SMTP-server"
+      },
+      "jmap": {
+        "protocol": "E-post fra en JMAP-server",
+        "server": "Server",
+        "serverHint": "Serverens navn (mail.example.com) eller dens JMAP-økt-URL. Fastmail: api.fastmail.com.",
+        "signIn": "Logg inn med",
+        "token": "API-token",
+        "tokenHint": "Et token laget i leverandørens innstillinger med tilgang til e-post. Rave lagrer det kryptert og sender det bare til denne serveren.",
+        "sendLater": "Ikke via en JMAP-server ennå: gi adressen en utgående server (SMTP) under Adresser",
+        "sendToken": "Et API-token kan ikke sende e-post: gi adressen en utgående server (SMTP) under Adresser."
       },
       "smtpWhich": "Hvilken adresse skal sende via den?",
       "smtpNewAddress": "En ny adresse",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Skriv inn passordet på nytt: serveren eller brukernavnet er endret, og det lagrede passordet brukes bare for serveren det ble oppgitt for",
       "identitySmtpHostMismatch": "Påloggingen for denne kontoen kan bare brukes på dens egen SMTP-server (i {detail})",
       "identitySmtpPasswordRequired": "Skriv inn passordet på nytt: serveren eller brukernavnet er endret, og det lagrede passordet brukes bare for serveren det ble oppgitt for",
+      "identitySmtpTokenCannotSend": "En konto som logger inn med et API-token, kan ikke sende via serveren sin: gi adressen en annen utgående server",
       "accountDisabled": "Denne kontoen er deaktivert. Kontakt administratoren.",
       "passwordChangeRequired": "Velg et nytt passord først",
       "notAdmin": "Bare administratorer kan gjøre dette",

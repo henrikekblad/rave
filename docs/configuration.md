@@ -100,7 +100,7 @@ The essentials:
 | `GOOGLE_CLIENT_SECRET` | none | Its secret. |
 | `GOOGLE_REDIRECT_URI` | none | `https://<your host>/api/calendar/google/callback` (see [docs/google-calendar.md](google-calendar.md)). Also used for *Sign in with Google* on connected accounts (one sign-in for mail and calendar). |
 | `FETCH_ACCOUNTS_ENABLED` | `true` | Settings → My account → Accounts: fetch mail from other IMAP accounts (see [docs/other-accounts.md](other-accounts.md)). `false` turns it off. |
-| `FETCH_ALLOWED_PORTS` | `993,143` | IMAP ports other accounts may use. |
+| `FETCH_ALLOWED_PORTS` | `993,143` | IMAP ports other accounts may use. JMAP accounts may use 443 and these. |
 | `FETCH_SMTP_ALLOWED_PORTS` | `465,587,2525` | SMTP ports identities may send through (a connected account's or a custom server), e.g. add `1025` for Proton Mail Bridge. |
 | `FETCH_ALLOW_PRIVATE_HOSTS` | `false` | Allow other accounts and identity SMTP servers on private/loopback addresses. |
 | `CALENDAR_ALLOWED_PRIVATE_HOSTS` | empty | Private hosts that calendar subscriptions and calendar & contacts accounts (CalDAV and CardDAV) may reach (Radicale, Baïkal or Nextcloud on your network), e.g. `radicale.internal:5232, 192.168.1.0/24`: host names (optionally with a port) and address ranges, separated by commas or spaces. Empty: only public hosts, over https. Listed hosts may also use plain http (by name, or an address in a listed range). Link-local and cloud metadata addresses (169.254.0.0/16, fe80::/10, 168.63.129.16, ...) stay refused even when listed; loopback only through a loopback range such as `127.0.0.1/32` or a listed name. Separate from `FETCH_ALLOW_PRIVATE_HOSTS`; list as little as you can, since every user can then make the server fetch from those hosts. |
@@ -122,7 +122,7 @@ The essentials:
 | `MATRIX_MEDIA_CACHE_MB` | `512` | Per-user cache of opened chat pictures and files on the server. |
 | `MATRIX_PUBLIC_URL` | empty | The https address users open Rave at (with the base path), used as the redirect address when a Matrix server's own sign-in page sends the browser back (`<url>/api/chat/connect/oauth/callback`). Empty: `WEBAUTHN_RP_ORIGIN` with the base path, else the browser's own address. Over plain http (other than localhost) that sign-in is not offered; signing in with a code or a password still is. |
 | `MATRIX_ALLOWED_PRIVATE_HOSTS` | empty | Private Matrix servers that users may connect their own account to (a homeserver on your network), same format as `CALENDAR_ALLOWED_PRIVATE_HOSTS`. Empty: only public homeservers, over https. Listed hosts may also use plain http. Does not apply to the internal homeserver of `MATRIX_MODE=internal`. |
-| `FETCH_ALLOW_PLAIN_IMAP` | `false` | Testing only: allow unencrypted IMAP for other accounts. |
+| `FETCH_ALLOW_PLAIN_IMAP` | `false` | Testing only: allow unencrypted IMAP (and plain http to JMAP servers) for other accounts. |
 | `FETCH_MAX_MESSAGE_MB` | `50` | Larger messages are not fetched; they stay at the source and are listed as not delivered. |
 | `FETCH_MAX_ACCOUNTS` | `10` | Most other accounts per user. |
 | `FETCH_MAX_PARALLEL_DOWNLOADS` | `4` | Message bodies fetched at once, server-wide (each may take up to `FETCH_MAX_MESSAGE_MB` of memory). |

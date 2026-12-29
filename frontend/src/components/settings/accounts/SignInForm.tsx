@@ -17,6 +17,7 @@ import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { fieldLabelClass, inputClass, selectClass } from "../SettingsUi";
 import { accountInput, googlePasswordRefused, nameTaken, type AccountsContext } from "./model";
+import { JmapFields, type JmapState } from "./JmapFields";
 import { SignInError } from "./SignInError";
 
 export const PROVIDER_NAME: Record<string, string> = { google: "Google", microsoft: "Microsoft" };
@@ -99,12 +100,19 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
   const t = useTranslations("settings.otherAccounts");
   const ta = useTranslations("settings.accounts");
   const tc = useTranslations("common");
-  const viaOauth = account.auth !== "password";
+  const viaOauth = account.auth !== "password" && account.auth !== "token";
+  const jmap = account.protocol === "jmap";
   const [name, setName] = useState(account.name);
   const [server, setServer] = useState<ServerState>({
     host: account.host,
     port: String(account.port),
     security: account.security,
+    username: account.username,
+    password: "",
+  });
+  const [jmapLogin, setJmapLogin] = useState<JmapState>({
+    url: account.jmap_url ?? "",
+    auth: account.auth === "token" ? "token" : "password",
     username: account.username,
     password: "",
   });
@@ -120,7 +128,15 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
       name: name.trim(),
       ...(viaOauth
         ? {}
-        : {
+        : jmap
+          ? {
+              protocol: "jmap" as const,
+              jmap_url: jmapLogin.url.trim(),
+              auth: jmapLogin.auth,
+              username: jmapLogin.username.trim(),
+              password: jmapLogin.password || undefined,
+            }
+          : {
             host: server.host.trim(),
             port: parseInt(server.port, 10) || DEFAULT_PORT[server.security],
             security: server.security,
@@ -186,6 +202,17 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
             </Button>
           )}
         </div>
+      ) : jmap ? (
+        <JmapFields
+          idPrefix={`account-${account.id}`}
+          value={jmapLogin}
+          onChange={(p) => {
+            setJmapLogin((s) => ({ ...s, ...p }));
+            setTested(null);
+            setError(null);
+          }}
+          passwordPlaceholder={t("passwordKeep")}
+        />
       ) : (
         <ServerFields
           idPrefix={`account-${account.id}`}

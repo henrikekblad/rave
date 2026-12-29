@@ -5,7 +5,9 @@
 //! - `GET /api/fetch-accounts/autoconfig?email=`: find the IMAP server of an address
 //! - `POST /api/fetch-accounts/test`: log in and list folders, without saving
 //! - `POST /api/fetch-accounts`, `PUT /api/fetch-accounts/{id}`: a new account
-//!   also gets its sender identity (and, with `send`, sends through itself)
+//!   also gets its sender identity (and, with `send`, sends through itself);
+//!   `protocol: "jmap"` with `jmap_url` (the server, or its session URL) and
+//!   `auth` ("password" or "token") for an account on a JMAP server
 //! - `DELETE /api/fetch-accounts/{id}?identity=keep|delete&calendar=keep|disconnect`:
 //!   never touches local mail
 //! - `PUT /api/fetch-accounts/{id}/send`: send as the account's address through
@@ -72,6 +74,10 @@ fn note(svc: &FetchService, session: &SessionState) {
 pub struct AccountView {
     pub id: i64,
     pub name: String,
+    /// "imap", or "jmap" for an account on a JMAP server.
+    pub protocol: String,
+    /// A JMAP account's session resource.
+    pub jmap_url: Option<String>,
     pub host: String,
     pub port: u16,
     pub security: String,
@@ -182,6 +188,8 @@ pub fn view(a: FetchAccount, fetched_today: u32, not_delivered: (u32, Option<Str
         own_mailbox,
         id: a.id,
         name: a.name,
+        protocol: a.protocol,
+        jmap_url: a.jmap_url,
         host: a.host,
         port: a.port,
         security: a.security,
@@ -280,8 +288,20 @@ pub async fn list(
 pub struct AccountInput {
     #[serde(default)]
     pub name: String,
+    /// The IMAP server (not for a JMAP account: its `jmap_url`'s).
+    #[serde(default)]
     pub host: String,
+    #[serde(default)]
     pub port: u16,
+    /// "jmap" for an account on a JMAP server; IMAP otherwise.
+    #[serde(default)]
+    pub protocol: Option<String>,
+    /// A JMAP account's server (`mail.example.com`) or session URL.
+    #[serde(default)]
+    pub jmap_url: Option<String>,
+    /// A JMAP account's sign-in: "password" (the default) or "token" (an API token, in `password`).
+    #[serde(default)]
+    pub auth: Option<String>,
     #[serde(default = "default_security")]
     pub security: String,
     pub username: String,
@@ -341,16 +361,46 @@ fn invalid(field: &str) -> AppError {
     FetchError::new(codes::INVALID, "Check this field").with_detail(field).into()
 }
 
-/// Check and tidy the form; the security mode must be allowed here.
+impl AccountInput {
+    /// A saved JMAP account's settings saved without saying so (the card's
+    /// switches send the server fields as they are): it stays a JMAP account
+    /// at its session URL, signed in as before.
+    fn inherit_jmap(&mut self, old: &FetchAccount) {
+        if self.protocol.is_none() && old.protocol == "jmap" {
+            self.protocol = Some("jmap".into());
+            self.jmap_url = old.jmap_url.clone();
+            self.auth = Some(old.auth.clone());
+        }
+    }
+
+    fn is_jmap(&self) -> bool {
+        self.protocol.as_deref() == Some("jmap")
+    }
+
+    /// A JMAP account's session URL to ask first: the URL typed when it has
+    /// a path, else `/.well-known/jmap` on the server typed.
+    fn jmap_session_url(&self) -> Result<String, AppError> {
+        crate::fetch::remote_jmap::session_url_for(self.jmap_url.as_deref().unwrap_or("")).ok_or_else(|| invalid("jmap_url"))
+    }
+}
+
+/// Check and tidy the form; the security mode must be allowed here. A JMAP
+/// account's host, port and security are its URL's.
 fn fields(svc: &FetchService, input: &AccountInput, local_login: &str) -> Result<AccountFields, AppError> {
-    let host = input.host.trim().to_ascii_lowercase();
+    let (host, port, security) = if input.is_jmap() {
+        let url = input.jmap_session_url()?;
+        let (host, port) = crate::fetch::remote_jmap::host_port(&url).ok_or_else(|| invalid("jmap_url"))?;
+        (host, port, if url.starts_with("http://") { "plain".to_string() } else { "tls".to_string() })
+    } else {
+        (input.host.trim().to_ascii_lowercase(), input.port, input.security.clone())
+    };
     if host.is_empty() || host.len() > 253 || host.chars().any(|c| c.is_whitespace() || c == '/' || c == '@') {
         return Err(invalid("host"));
     }
-    if input.port == 0 {
+    if port == 0 {
         return Err(invalid("port"));
     }
-    let security = Security::parse(&input.security).ok_or_else(|| invalid("security"))?;
+    let security = Security::parse(&security).ok_or_else(|| invalid("security"))?;
     if security == Security::Plain && !svc.allow_plain {
         return Err(FetchError::new(codes::PLAIN_NOT_ALLOWED, "Unencrypted IMAP is not allowed").into());
     }
@@ -373,14 +423,19 @@ fn fields(svc: &FetchService, input: &AccountInput, local_login: &str) -> Result
     if input.mirror_deletes.as_deref().is_some_and(|l| !db::fetch_accounts::mirror::valid(l)) {
         return Err(invalid("mirror_deletes"));
     }
+    let auth = match (input.is_jmap(), input.auth.as_deref()) {
+        (true, Some("token")) => "token",
+        (true, None | Some("password")) | (false, _) => "password",
+        (true, Some(_)) => return Err(invalid("auth")),
+    };
     let own_mailbox = svc.is_own_mailbox(local_login, &username);
     Ok(AccountFields {
         name,
         host,
-        port: input.port,
+        port,
         security: security.as_str().into(),
         username,
-        auth: "password".into(),
+        auth: auth.into(),
         fetch_spam: input.fetch_spam,
         // Never for the login's own mailbox (it would fetch into itself).
         enabled: input.enabled && !own_mailbox,
@@ -514,6 +569,8 @@ impl std::fmt::Debug for AccountInput {
             .field("port", &self.port)
             .field("security", &self.security)
             .field("username", &self.username)
+            .field("protocol", &self.protocol)
+            .field("jmap_url", &self.jmap_url)
             .field("password", &self.password.as_ref().map(|_| "<redacted>"))
             .finish()
     }
@@ -538,11 +595,18 @@ async fn login_from(svc: &FetchService, user_hash: &str, input: &AccountInput, i
         (Some(p), _) => p.to_string(),
         (None, Some(id)) => {
             let account = svc.load(user_hash, id).await?;
-            if account.auth != "password" {
+            if account.is_oauth() {
                 // OAuth: always the provider's own server.
                 return Ok(svc.login_for(user_hash, &account).await?);
             }
-            let same = f.host.eq_ignore_ascii_case(&account.host)
+            // A JMAP account's stored secret only goes to the session URL it
+            // was entered for, as the way it was entered (token or password).
+            let same_jmap = !input.is_jmap()
+                || (account.protocol == "jmap"
+                    && f.auth == account.auth
+                    && input.jmap_session_url().ok().as_deref().is_some_and(|u| Some(u) == account.jmap_url.as_deref() || same_server(u, account.jmap_url.as_deref())));
+            let same = same_jmap
+                && f.host.eq_ignore_ascii_case(&account.host)
                 && f.port == account.port
                 && f.security == account.security
                 && f.username == account.username;
@@ -553,6 +617,20 @@ async fn login_from(svc: &FetchService, user_hash: &str, input: &AccountInput, i
         }
         (None, None) => return Err(invalid("password")),
     };
+    let jmap = if input.is_jmap() {
+        // Found again (it may have moved); the store is the saved account's,
+        // none yet for a new one (a sign-in test lists folders only).
+        let typed = input.jmap_session_url()?;
+        let probe = RemoteLogin { host: f.host.clone(), port: f.port, security: Security::Tls, username: f.username.clone(), password: password.clone(), xoauth2: false, jmap: None };
+        let url = svc.connector.discover_jmap(&typed, &probe, f.auth == "token").await?;
+        Some(crate::fetch::remote_jmap::JmapLogin {
+            url,
+            bearer: f.auth == "token",
+            store: crate::fetch::remote_jmap::UidStore { db: Arc::clone(&svc.db), user_hash: user_hash.to_string(), account_id: id.unwrap_or(0) },
+        })
+    } else {
+        None
+    };
     Ok(RemoteLogin {
         host: f.host,
         port: f.port,
@@ -560,16 +638,30 @@ async fn login_from(svc: &FetchService, user_hash: &str, input: &AccountInput, i
         username: f.username,
         password,
         xoauth2: false,
+        jmap,
     })
+}
+
+/// Whether a session URL typed is on the server of the one saved (the
+/// well-known URL typed again for an account whose session URL it led to).
+fn same_server(typed: &str, saved: Option<&str>) -> bool {
+    let (Some(a), Some(b)) = (crate::fetch::remote_jmap::host_port(typed), saved.and_then(crate::fetch::remote_jmap::host_port)) else {
+        return false;
+    };
+    a == b && typed.ends_with("/.well-known/jmap")
 }
 
 /// `POST /api/fetch-accounts/test`
 pub async fn test_connection(
     Extension(session): Extension<SessionState>,
     Extension(fetch): Fetch,
-    Json(input): Json<TestInput>,
+    Json(mut input): Json<TestInput>,
 ) -> Result<Response, AppError> {
     let svc = service(fetch)?;
+    if let Some(id) = input.id {
+        let old = svc.load(&session.user_hash, id).await?;
+        input.account.inherit_jmap(&old);
+    }
     let login = login_from(&svc, &session.user_hash, &input.account, input.id, &session.email).await?;
     // A saved account's stored password is tried as it is: no other username.
     let r = if input.id.is_some() && input.account.password.as_deref().is_none_or(str::is_empty) {
@@ -596,7 +688,11 @@ pub async fn create(
     // The address typed stays the account's sender identity when the server
     // only took the part before @ as its username.
     let address = f.username.clone();
-    if let Some(variant) = try_login_forms(&svc, &login).await?.signed_in_as {
+    let jmap_url = login.jmap.as_ref().map(|j| j.url.clone());
+    if jmap_url.is_some() {
+        // A JMAP server is signed in to over HTTP with the username given.
+        try_login(&svc, &login).await.map_err(|e| if e.is_auth() { refused_as(&[&login.username]) } else { e })?;
+    } else if let Some(variant) = try_login_forms(&svc, &login).await?.signed_in_as {
         f.username = variant;
     }
     let seal = svc.sealer(&session.user_hash);
@@ -604,7 +700,10 @@ pub async fn create(
     let now = crate::fetch::now();
     let scan = input.spam_scan.unwrap_or(true);
     let id = db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
-        let id = db::fetch_accounts::insert_account_sealed(c, &f, |id| seal(id, password.as_bytes()), now)?;
+        let id = match &jmap_url {
+            Some(url) => db::fetch_accounts::insert_jmap_account_sealed(c, &f, url, |id| seal(id, password.as_bytes()), now)?,
+            None => db::fetch_accounts::insert_account_sealed(c, &f, |id| seal(id, password.as_bytes()), now)?,
+        };
         if !scan {
             db::fetch_accounts::spam_scan::set(c, id, false).map_err(|e| format!("spam scanning: {e}"))?;
         }
@@ -865,26 +964,36 @@ pub async fn update(
     Extension(fetch): Fetch,
     Path(id): Path<i64>,
     axum::extract::Query(zone): axum::extract::Query<ZoneQuery>,
-    Json(input): Json<AccountInput>,
+    Json(mut input): Json<AccountInput>,
 ) -> Result<Response, AppError> {
     let svc = service(fetch)?;
     note(&svc, &session);
     let old = svc.load(&session.user_hash, id).await?;
+    input.inherit_jmap(&old);
     let mut f = fields(&svc, &input, &session.email)?;
     let mut new_password = input.password.as_deref().filter(|p| !p.is_empty()).map(str::to_string);
-    if old.auth != "password" {
+    if old.is_oauth() {
         // Signed in with OAuth: the server and login come from the provider.
         (f.host, f.port, f.security, f.username, f.auth) = (old.host.clone(), old.port, old.security.clone(), old.username.clone(), old.auth.clone());
         new_password = None;
     }
+    if input.is_jmap() != (old.protocol == "jmap") {
+        // An IMAP account does not become a JMAP one, nor back: add it anew.
+        return Err(invalid("protocol"));
+    }
+    let typed_jmap = if input.is_jmap() { Some(input.jmap_session_url()?) } else { None };
     let login_changed = new_password.is_some()
         || f.host != old.host
         || f.port != old.port
         || f.security != old.security
-        || f.username != old.username;
+        || f.username != old.username
+        || f.auth != old.auth
+        || typed_jmap.as_deref().is_some_and(|u| Some(u) != old.jmap_url.as_deref() && !same_server(u, old.jmap_url.as_deref()));
+    let mut jmap_url = None;
     if login_changed {
         let login = login_from(&svc, &session.user_hash, &input, Some(id), &session.email).await?;
         try_login(&svc, &login).await.map_err(|e| if e.is_auth() && !login.xoauth2 { refused_as(&[&login.username]) } else { e })?;
+        jmap_url = login.jmap.map(|j| j.url);
     }
     let sealed = new_password.map(|p| svc.seal_secret(&session.user_hash, id, p.as_bytes()));
     let now = crate::fetch::now();
@@ -899,6 +1008,9 @@ pub async fn update(
     db::pool::with_user_db(&svc.db, &session.user_hash, move |c| {
         db::write_atomic(c, |c| {
             db::fetch_accounts::update_account(c, id, &f, sealed.as_deref(), now)?;
+            if let Some(url) = &jmap_url {
+                db::fetch_accounts::set_jmap_url(c, id, url)?;
+            }
             if let Some(scan) = scan {
                 db::fetch_accounts::spam_scan::set(c, id, scan).map_err(|e| format!("spam scanning: {e}"))?;
             }
@@ -1440,6 +1552,7 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
         username: email.clone(),
         password: access.clone(),
         xoauth2: true,
+        jmap: None,
     };
     try_login(svc, &login).await?;
     let o = st.options.clone();

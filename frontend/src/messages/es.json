@@ -2133,6 +2133,11 @@
         "description": "Recoger el correo de cualquier otro servidor y enviar a través de él",
         "keywords": "otro correo, cuenta de trabajo, dominio propio, añadir cuenta"
       },
+      "addJmap": {
+        "label": "Añadir una cuenta de correo JMAP",
+        "description": "Recibir correo de un servidor JMAP como Fastmail o Stalwart",
+        "keywords": "jmap, fastmail, stalwart, cyrus, token de api, añadir cuenta"
+      },
       "addGoogle": {
         "label": "Añadir calendarios y contactos de Google",
         "description": "Los calendarios, contactos, tareas o Drive de una cuenta de Google, sin su correo",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "Correo y calendario",
         "imap": "Otra cuenta de correo (IMAP)",
         "imapHint": "Cualquier proveedor, con la dirección y su contraseña",
+        "jmap": "Otra cuenta de correo (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: con un token de API o la contraseña",
         "google": "Google, sin correo",
         "googleHint": "Calendarios, contactos y tareas",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Un alias u otra dirección con la que envías a través de este buzón",
         "smtp": "Enviar a través de otro servidor (SMTP)",
         "smtpHint": "Una dirección que envía a través de Mailgun, tu proveedor u otro servidor SMTP"
+      },
+      "jmap": {
+        "protocol": "Correo de un servidor JMAP",
+        "server": "Servidor",
+        "serverHint": "El nombre del servidor (mail.example.com) o su URL de sesión JMAP. Fastmail: api.fastmail.com.",
+        "signIn": "Iniciar sesión con",
+        "token": "Token de API",
+        "tokenHint": "Un token creado en los ajustes del proveedor con acceso al correo. Rave lo guarda cifrado y solo lo envía a este servidor.",
+        "sendLater": "Todavía no a través de un servidor JMAP: asigna a la dirección un servidor saliente (SMTP) en Direcciones",
+        "sendToken": "Un token de API no puede enviar correo: asigna a la dirección un servidor saliente (SMTP) en Direcciones."
       },
       "smtpWhich": "¿Qué dirección envía a través de él?",
       "smtpNewAddress": "Una dirección nueva",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Vuelve a introducir la contraseña: el servidor o el nombre de usuario cambiaron, y la contraseña guardada solo se usa para el servidor para el que se dio",
       "identitySmtpHostMismatch": "El inicio de sesión de esta cuenta solo se puede usar en su propio servidor SMTP (en {detail})",
       "identitySmtpPasswordRequired": "Vuelve a introducir la contraseña: el servidor o el nombre de usuario cambiaron, y la contraseña guardada solo se usa para el servidor para el que se dio",
+      "identitySmtpTokenCannotSend": "Una cuenta que inicia sesión con un token de API no puede enviar a través de su servidor: asigna a la dirección otro servidor saliente",
       "accountDisabled": "Esta cuenta está desactivada. Contacta con tu administrador.",
       "passwordChangeRequired": "Primero elige una contraseña nueva",
       "notAdmin": "Solo los administradores pueden hacer esto",

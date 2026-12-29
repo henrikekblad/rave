@@ -642,6 +642,36 @@ describe("Accounts", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
   });
 
+  it("adds a JMAP account: its server and an API token, no lookup, no sending through it", async () => {
+    api.post.mockImplementation(async (path: string) => {
+      if (path === "/fetch-accounts") return { ...work, id: 3, protocol: "jmap", auth: "token", send_error: null };
+      throw new Error(`unexpected POST ${path}`);
+    });
+    accounts = [];
+    calendars = [];
+    renderIt();
+    await addVia("jmap");
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "alice@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    await screen.findByTestId("jmap-fields");
+    expect(api.get.mock.calls.some((c) => String(c[0]).includes("autoconfig"))).toBe(false);
+    expect((screen.getByLabelText("Server") as HTMLInputElement).value).toBe("example.com");
+    expect(screen.getByRole("checkbox", { name: /Send mail as/ }).hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Server"), { target: { value: "mail.example.com" } });
+    fireEvent.change(screen.getAllByLabelText("API token")[1], { target: { value: "tok-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Add account$/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/fetch-accounts", expect.anything()));
+    expect(api.post.mock.calls[0][1]).toMatchObject({
+      protocol: "jmap",
+      jmap_url: "mail.example.com",
+      auth: "token",
+      username: "alice@example.com",
+      password: "tok-1",
+      enabled: true,
+      send: false,
+    });
+  });
+
   it("signs in with Google once for mail and calendar", async () => {
     oauth = ["google"];
     accounts = [];
@@ -1289,7 +1319,7 @@ describe("Accounts", () => {
       fireEvent.click(screen.getByTestId("accounts-add"));
       const chooser = await screen.findByTestId("add-chooser");
       expect(within(chooser).getAllByTestId("add-group").map((g) => g.getAttribute("data-group"))).toEqual(["mail", "calendar", "photos", "rave"]);
-      expect(within(chooser).getAllByTestId("add-choice").map((b) => b.getAttribute("data-choice"))).toEqual(["gmail", "microsoft", "imap", "address", "smtp", "google", "caldav", "subscription", "immich", "rave"]);
+      expect(within(chooser).getAllByTestId("add-choice").map((b) => b.getAttribute("data-choice"))).toEqual(["gmail", "microsoft", "imap", "jmap", "address", "smtp", "google", "caldav", "subscription", "immich", "rave"]);
       // Calendar & contacts accounts are not set up here: shown, not offered.
       expect(within(chooser).getAllByTestId("add-choice").find((b) => b.getAttribute("data-choice") === "caldav")!.getAttribute("aria-disabled")).toBe("true");
     });

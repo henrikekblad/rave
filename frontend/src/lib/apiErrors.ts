@@ -105,6 +105,7 @@ export const SERVER_ERROR_KEYS = {
   IDENTITY_SMTP_HOST_NOT_ALLOWED: "identitySmtpHostNotAllowed",
   IDENTITY_SMTP_HOST_MISMATCH: "identitySmtpHostMismatch",
   IDENTITY_SMTP_PASSWORD_REQUIRED: "identitySmtpPasswordRequired",
+  IDENTITY_SMTP_TOKEN_CANNOT_SEND: "identitySmtpTokenCannotSend",
   ACCOUNT_DISABLED: "accountDisabled",
   PASSWORD_CHANGE_REQUIRED: "passwordChangeRequired",
   SSO_SESSION: "ssoSession",

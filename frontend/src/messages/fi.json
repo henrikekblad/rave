@@ -2133,6 +2133,11 @@
         "description": "Hae sähköpostit mistä tahansa postipalvelimesta ja lähetä sen kautta",
         "keywords": "muu sähköposti, työtili, oma verkkotunnus, lisää tili"
       },
+      "addJmap": {
+        "label": "Lisää JMAP-sähköpostitili",
+        "description": "Nouda sähköpostia JMAP-palvelimelta, kuten Fastmailista tai Stalwartista",
+        "keywords": "jmap, fastmail, stalwart, cyrus, api-tunnus, lisää tili"
+      },
       "addGoogle": {
         "label": "Lisää Google-kalenterit ja -yhteystiedot",
         "description": "Google-tilin kalenterit, yhteystiedot, tehtävät tai Drive ilman sähköpostia",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "Sähköposti ja kalenteri",
         "imap": "Muu sähköpostitili (IMAP)",
         "imapHint": "Mikä tahansa palveluntarjoaja, osoitteella ja sen salasanalla",
+        "jmap": "Muu sähköpostitili (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: API-tunnuksella tai salasanalla",
         "google": "Google ilman sähköpostia",
         "googleHint": "Kalenterit, yhteystiedot ja tehtävät",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Alias tai muu osoite, jona lähetät tämän postilaatikon kautta",
         "smtp": "Lähetä toisen palvelimen kautta (SMTP)",
         "smtpHint": "Osoite, joka lähettää Mailgunin, palveluntarjoajasi tai muun SMTP-palvelimen kautta"
+      },
+      "jmap": {
+        "protocol": "Sähköpostia JMAP-palvelimelta",
+        "server": "Palvelin",
+        "serverHint": "Palvelimen nimi (mail.example.com) tai sen JMAP-istunnon URL. Fastmail: api.fastmail.com.",
+        "signIn": "Kirjaudu käyttäen",
+        "token": "API-tunnus",
+        "tokenHint": "Palveluntarjoajan asetuksissa luotu tunnus, jolla on pääsy sähköpostiin. Rave tallentaa sen salattuna ja lähettää sen vain tälle palvelimelle.",
+        "sendLater": "Ei vielä JMAP-palvelimen kautta: anna osoitteelle lähtevän postin palvelin (SMTP) kohdassa Osoitteet",
+        "sendToken": "API-tunnuksella ei voi lähettää sähköpostia: anna osoitteelle lähtevän postin palvelin (SMTP) kohdassa Osoitteet."
       },
       "smtpWhich": "Mikä osoite lähettää sen kautta?",
       "smtpNewAddress": "Uusi osoite",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Anna salasana uudelleen: palvelin tai käyttäjänimi muuttui, ja tallennettua salasanaa käytetään vain sillä palvelimella, jolle se annettiin",
       "identitySmtpHostMismatch": "Tämän tilin kirjautumistietoja voi käyttää vain sen omalla SMTP-palvelimella ({detail})",
       "identitySmtpPasswordRequired": "Anna salasana uudelleen: palvelin tai käyttäjänimi muuttui, ja tallennettua salasanaa käytetään vain sillä palvelimella, jolle se annettiin",
+      "identitySmtpTokenCannotSend": "API-tunnuksella kirjautuva tili ei voi lähettää palvelimensa kautta: anna osoitteelle toinen lähtevän postin palvelin",
       "accountDisabled": "Tämä tili on poistettu käytöstä. Ota yhteyttä ylläpitäjään.",
       "passwordChangeRequired": "Valitse ensin uusi salasana",
       "notAdmin": "Vain ylläpitäjät voivat tehdä tämän",

@@ -129,6 +129,9 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
     }
   };
 
+  // A JMAP account signed in with an API token: no SMTP server takes that.
+  const tokenOnly = mail.auth === "token";
+
   const toggleSend = (on: boolean) => {
     if (!on) {
       // Turning off removes every route through the account: say which first.
@@ -176,13 +179,15 @@ function MailService({ account, ctx }: { account: ConnectedAccount; ctx: Account
       <ServiceRow
         icon={Send}
         title={t("send")}
-        description={ctx.identitySmtp ? t("sendDescription", { email: account.email }) : t("sendUnavailable")}
+        description={
+          !ctx.identitySmtp ? t("sendUnavailable") : tokenOnly && !sending ? t("jmap.sendToken") : t("sendDescription", { email: account.email })
+        }
         testId="service-send"
         control={
           <Switch
             aria-label={t("send")}
             checked={sending}
-            disabled={!ctx.identitySmtp || setSend.isPending || autoconfig.isPending || confirmOff}
+            disabled={!ctx.identitySmtp || setSend.isPending || autoconfig.isPending || confirmOff || (tokenOnly && !sending)}
             onChange={toggleSend}
           />
         }

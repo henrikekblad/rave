@@ -13,6 +13,7 @@ import { CheckRow, fieldLabelClass, inputClass } from "../SettingsUi";
 import { DeliverFolderPicker } from "./DeliverFolder";
 import { ExistingMailChoice, type ExistingMail } from "./ExistingMailChoice";
 import { ProviderIcon } from "./ProviderIcon";
+import { JmapFields, type JmapState } from "./JmapFields";
 import { SignInError } from "./SignInError";
 import { DEFAULT_PORT, PROVIDER_NAME, ServerFields, type ServerState } from "./SignInForm";
 import { googlePasswordRefused, nameTaken, type AccountsContext, type Provider } from "./model";
@@ -49,7 +50,19 @@ export function suggestedName(email: string, provider: string | null, others: re
  * services and one sign-in (a password, or Sign in with Google / Microsoft).
  * The account's sender identity is made from the address.
  */
-export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsContext; onDone: () => void; /** False: added for its calendar & contacts, mail unticked to start. */ mail?: boolean }) {
+export function AddAccountForm({
+  ctx,
+  onDone,
+  mail = true,
+  jmap = false,
+}: {
+  ctx: AccountsContext;
+  onDone: () => void;
+  /** False: added for its calendar & contacts, mail unticked to start. */
+  mail?: boolean;
+  /** An account on a JMAP server (Fastmail, Stalwart): its server and an API token or password, no lookup. */
+  jmap?: boolean;
+}) {
   const t = useTranslations("settings.accounts");
   const to = useTranslations("settings.otherAccounts");
   const tc = useTranslations("common");
@@ -60,7 +73,8 @@ export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsCont
   const [name, setName] = useState("");
   const [senderName, setSenderName] = useState("");
   const [receive, setReceive] = useState(ctx.fetchEnabled && mail);
-  const [send, setSend] = useState(ctx.identitySmtp && ctx.fetchEnabled && mail);
+  // Not for a JMAP account: its token is no SMTP password, and its address gets an outgoing server of its own.
+  const [send, setSend] = useState(ctx.identitySmtp && ctx.fetchEnabled && mail && !jmap);
   // Google: what else the account is used for, asked of Google with the one sign-in.
   const [calendar, setCalendar] = useState(true);
   const [contacts, setContacts] = useState(false);
@@ -74,6 +88,7 @@ export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsCont
   const [backfillDays, setBackfillDays] = useState("7");
   const [usePassword, setUsePassword] = useState(false);
   const [server, setServer] = useState<ServerState>({ host: "", port: "993", security: "tls", username: "", password: "" });
+  const [jmapLogin, setJmapLogin] = useState<JmapState>({ url: "", auth: "token", username: "", password: "" });
   const [error, setError] = useState<unknown>(null);
   const [googleRefused, setGoogleRefused] = useState(false);
   const autoconfig = useAutoconfig();
@@ -115,6 +130,14 @@ export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsCont
     const address = email.trim();
     if (!address.includes("@")) return;
     setError(null);
+    if (jmap) {
+      // No lookup: the server is typed (its domain to start with), found through /.well-known/jmap when added.
+      setFound({ server: null, provider: null, hint: null });
+      setName(suggestedName(address, null, others));
+      setJmapLogin((old) => ({ ...old, username: address, url: old.url || (address.split("@")[1] ?? "") }));
+      setStep("details");
+      return;
+    }
     autoconfig.mutate(address, {
       onSuccess: (r) => {
         setFound(r);
@@ -161,17 +184,27 @@ export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsCont
     setError(null);
     setGoogleRefused(false);
     if (!nameFree()) return;
-    save.mutate(
-      {
-        input: {
-          ...options(),
-          enabled: receive,
+    const login = jmap
+      ? {
+          protocol: "jmap" as const,
+          jmap_url: jmapLogin.url.trim(),
+          auth: jmapLogin.auth,
+          host: "",
+          port: 0,
+          security: "tls" as const,
+          username: jmapLogin.username.trim(),
+          password: jmapLogin.password,
+        }
+      : {
           host: server.host.trim(),
           port: parseInt(server.port, 10) || DEFAULT_PORT[server.security],
           security: server.security,
           username: server.username.trim(),
           password: server.password,
-        },
+        };
+    save.mutate(
+      {
+        input: { ...options(), enabled: receive, ...login },
       },
       {
         onSuccess: (created) => {
@@ -209,7 +242,9 @@ export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsCont
 
   const busy = save.isPending || oauthStart.isPending || connectGoogle.isPending;
   const nothing = !mailWanted && !googleWanted;
-  const passwordReady = server.host.trim() && server.username.trim() && server.password;
+  const passwordReady = jmap
+    ? jmapLogin.url.trim() && jmapLogin.username.trim() && jmapLogin.password
+    : server.host.trim() && server.username.trim() && server.password;
 
   if (step === "email") {
     return (
@@ -248,7 +283,7 @@ export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsCont
         <ProviderIcon provider={iconProvider} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold">{email.trim()}</div>
-          <p className="text-xs text-muted-foreground">{found?.server ? to(FOUND_VIA[found.server.source]) : to("notFound")}</p>
+          <p className="text-xs text-muted-foreground">{jmap ? t("jmap.protocol") : found?.server ? to(FOUND_VIA[found.server.source]) : to("notFound")}</p>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={() => setStep("email")}>
           {t("change")}
@@ -290,7 +325,12 @@ export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsCont
               />
             </div>
           )}
-          <CheckRow checked={send} disabled={!ctx.identitySmtp || !ctx.fetchEnabled} onChange={() => setSend(!send)} hint={!ctx.identitySmtp ? t("notOffered") : undefined}>
+          <CheckRow
+            checked={send}
+            disabled={!ctx.identitySmtp || !ctx.fetchEnabled || jmap}
+            onChange={() => setSend(!send)}
+            hint={!ctx.identitySmtp ? t("notOffered") : jmap ? t("jmap.sendLater") : undefined}
+          >
             {t("serviceSend", { email: email.trim() })}
           </CheckRow>
           {calendarOffered ? (
@@ -341,6 +381,8 @@ export function AddAccountForm({ ctx, onDone, mail = true }: { ctx: AccountsCont
             )}
             <p className="w-full text-xs text-muted-foreground">{googleWanted && mailWanted ? t("oneSignIn") : to("signInHint")}</p>
           </div>
+        ) : jmap ? (
+          <JmapFields idPrefix="add-account" value={jmapLogin} onChange={(p) => setJmapLogin((s) => ({ ...s, ...p }))} />
         ) : (
           <>
             <ServerFields idPrefix="add-account" value={server} onChange={(p) => setServer((s) => ({ ...s, ...p }))} allowPlain={ctx.allowPlain} />

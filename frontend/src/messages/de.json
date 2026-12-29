@@ -2133,6 +2133,11 @@
         "description": "E-Mail von jedem anderen Mailserver abrufen und darüber senden",
         "keywords": "andere e-mail, arbeitskonto, eigene domain, web.de, konto hinzufügen"
       },
+      "addJmap": {
+        "label": "JMAP-E-Mail-Konto hinzufügen",
+        "description": "E-Mail von einem JMAP-Server wie Fastmail oder Stalwart abrufen",
+        "keywords": "jmap, fastmail, stalwart, cyrus, api-token, konto hinzufügen"
+      },
       "addGoogle": {
         "label": "Google-Kalender und -Kontakte hinzufügen",
         "description": "Kalender, Kontakte, Aufgaben oder Drive eines Google-Kontos, ohne seine E-Mail",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "E-Mail und Kalender",
         "imap": "Anderes E-Mail-Konto (IMAP)",
         "imapHint": "Jeder Anbieter, mit Adresse und Passwort",
+        "jmap": "Anderes E-Mail-Konto (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: mit einem API-Token oder dem Passwort",
         "google": "Google, ohne E-Mail",
         "googleHint": "Kalender, Kontakte und Aufgaben",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Ein Alias oder eine andere Adresse, als die du über dieses Postfach sendest",
         "smtp": "Über einen anderen Server senden (SMTP)",
         "smtpHint": "Eine Adresse, die über Mailgun, deinen Anbieter oder einen anderen SMTP-Server sendet"
+      },
+      "jmap": {
+        "protocol": "E-Mail von einem JMAP-Server",
+        "server": "Server",
+        "serverHint": "Der Name des Servers (mail.example.com) oder seine JMAP-Session-URL. Fastmail: api.fastmail.com.",
+        "signIn": "Anmelden mit",
+        "token": "API-Token",
+        "tokenHint": "Ein in den Einstellungen des Anbieters erstelltes Token mit Zugriff auf E-Mail. Rave speichert es verschlüsselt und sendet es nur an diesen Server.",
+        "sendLater": "Noch nicht über einen JMAP-Server: Gib der Adresse unter Adressen einen Postausgangsserver (SMTP)",
+        "sendToken": "Mit einem API-Token kann keine E-Mail gesendet werden: Gib der Adresse unter Adressen einen Postausgangsserver (SMTP)."
       },
       "smtpWhich": "Welche Adresse sendet darüber?",
       "smtpNewAddress": "Eine neue Adresse",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Gib das Passwort erneut ein: Server oder Benutzername haben sich geändert, und das gespeicherte Passwort wird nur für den Server verwendet, für den es angegeben wurde",
       "identitySmtpHostMismatch": "Die Anmeldung dieses Kontos kann nur auf seinem eigenen SMTP-Server verwendet werden (in {detail})",
       "identitySmtpPasswordRequired": "Gib das Passwort erneut ein: Server oder Benutzername haben sich geändert, und das gespeicherte Passwort wird nur für den Server verwendet, für den es angegeben wurde",
+      "identitySmtpTokenCannotSend": "Ein Konto, das sich mit einem API-Token anmeldet, kann nicht über seinen Server senden: Gib der Adresse einen anderen Postausgangsserver",
       "accountDisabled": "Dieses Konto ist deaktiviert. Wende dich an deinen Administrator.",
       "passwordChangeRequired": "Wähle zuerst ein neues Passwort",
       "notAdmin": "Nur Administratoren können das tun",

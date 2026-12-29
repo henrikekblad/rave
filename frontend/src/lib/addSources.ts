@@ -7,7 +7,7 @@ import { STACK_NETWORKS } from "@/components/settings/bridgeNetworks";
  * in the settings search (settingsRegistry) whose id is `addTargetId(source)`,
  * so a search for "gmail" or "whatsapp" opens the chooser at that choice.
  */
-export const ADD_SOURCES = ["gmail", "microsoft", "imap", "address", "smtp", "google", "caldav", "subscription", "immich", "rave"] as const;
+export const ADD_SOURCES = ["gmail", "microsoft", "imap", "jmap", "address", "smtp", "google", "caldav", "subscription", "immich", "rave"] as const;
 
 /** The chat sources: every network the stack can bridge. */
 export const CHAT_ADD_SOURCES = STACK_NETWORKS.map((n) => `chat-${n}`);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { AtSign, CalendarPlus, CalendarSync, Images, Inbox, Mail, Send } from "lucide-react";
+import { AtSign, CalendarPlus, CalendarSync, Images, Inbox, Mail, MailPlus, Send } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { addTargetId } from "@/lib/addSources";
 import { cn } from "@/lib/utils";
@@ -33,6 +33,7 @@ export interface AddChoice<G extends string = ChoiceGroup> {
 /** Icons for the choices that have no logo of their own. */
 export const CHOICE_ICONS = {
   imap: <Mail className="size-5" />,
+  jmap: <MailPlus className="size-5" />,
   address: <AtSign className="size-5" />,
   smtp: <Send className="size-5" />,
   caldav: <CalendarPlus className="size-5" />,

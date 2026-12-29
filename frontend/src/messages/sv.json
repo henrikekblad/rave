@@ -2133,6 +2133,11 @@
         "description": "Hämta e-post från vilken e-postserver som helst och skicka genom den",
         "keywords": "annan e-post, jobbkonto, egen domän, lägg till konto"
       },
+      "addJmap": {
+        "label": "Lägg till ett JMAP-e-postkonto",
+        "description": "Hämta e-post från en JMAP-server som Fastmail eller Stalwart",
+        "keywords": "jmap, fastmail, stalwart, cyrus, api-token, lägg till konto"
+      },
       "addGoogle": {
         "label": "Lägg till Google-kalendrar och kontakter",
         "description": "Ett Google-kontos kalendrar, kontakter, uppgifter eller Drive, utan dess e-post",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "E-post och kalender",
         "imap": "Annat e-postkonto (IMAP)",
         "imapHint": "Vilken leverantör som helst, med adressen och dess lösenord",
+        "jmap": "Annat e-postkonto (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: med en API-token eller lösenordet",
         "google": "Google, utan e-post",
         "googleHint": "Kalendrar, kontakter och uppgifter",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Ett alias, eller en annan adress du skickar som via den här brevlådan",
         "smtp": "Skicka via en annan server (SMTP)",
         "smtpHint": "En adress som skickar via Mailgun, din leverantör eller en annan SMTP-server"
+      },
+      "jmap": {
+        "protocol": "E-post från en JMAP-server",
+        "server": "Server",
+        "serverHint": "Serverns namn (mail.example.com) eller dess JMAP-sessions-URL. Fastmail: api.fastmail.com.",
+        "signIn": "Logga in med",
+        "token": "API-token",
+        "tokenHint": "En token som skapats i leverantörens inställningar med åtkomst till e-post. Rave sparar den krypterad och skickar den bara till den här servern.",
+        "sendLater": "Inte via en JMAP-server än: ge adressen en utgående server (SMTP) under Adresser",
+        "sendToken": "En API-token kan inte skicka e-post: ge adressen en utgående server (SMTP) under Adresser."
       },
       "smtpWhich": "Vilken adress ska skicka via den?",
       "smtpNewAddress": "En ny adress",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Skriv lösenordet igen: servern eller användarnamnet har ändrats, och det sparade lösenordet används bara för den server det angavs för",
       "identitySmtpHostMismatch": "Kontots inloggning kan bara användas på kontots egen SMTP-server (i {detail})",
       "identitySmtpPasswordRequired": "Skriv lösenordet igen: servern eller användarnamnet har ändrats, och det sparade lösenordet används bara för den server det angavs för",
+      "identitySmtpTokenCannotSend": "Ett konto som loggar in med en API-token kan inte skicka via sin server: ge adressen en annan utgående server",
       "accountDisabled": "Kontot är inaktiverat. Kontakta din administratör.",
       "passwordChangeRequired": "Välj ett nytt lösenord först",
       "notAdmin": "Bara administratörer kan göra det här",

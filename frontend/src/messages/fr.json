@@ -2133,6 +2133,11 @@
         "description": "Relever les e-mails de n'importe quel serveur et envoyer par lui",
         "keywords": "autre messagerie, compte pro, propre domaine, orange, free, ajouter un compte"
       },
+      "addJmap": {
+        "label": "Ajouter un compte de messagerie JMAP",
+        "description": "Relever le courrier d'un serveur JMAP comme Fastmail ou Stalwart",
+        "keywords": "jmap, fastmail, stalwart, cyrus, jeton d'api, ajouter un compte"
+      },
       "addGoogle": {
         "label": "Ajouter les agendas et contacts Google",
         "description": "Les agendas, contacts, tâches ou le Drive d'un compte Google, sans ses e-mails",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "E-mails et agenda",
         "imap": "Autre compte e-mail (IMAP)",
         "imapHint": "N’importe quel fournisseur, avec l’adresse et son mot de passe",
+        "jmap": "Autre compte de messagerie (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus : avec un jeton d'API ou le mot de passe",
         "google": "Google, sans les e-mails",
         "googleHint": "Agendas, contacts et tâches",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Un alias, ou une autre adresse au nom de laquelle vous envoyez via cette boîte",
         "smtp": "Envoyer via un autre serveur (SMTP)",
         "smtpHint": "Une adresse qui envoie via Mailgun, votre fournisseur ou un autre serveur SMTP"
+      },
+      "jmap": {
+        "protocol": "Courrier d'un serveur JMAP",
+        "server": "Serveur",
+        "serverHint": "Le nom du serveur (mail.example.com) ou son URL de session JMAP. Fastmail : api.fastmail.com.",
+        "signIn": "Se connecter avec",
+        "token": "Jeton d'API",
+        "tokenHint": "Un jeton créé dans les réglages du fournisseur avec accès au courrier. Rave le garde chiffré et ne l'envoie qu'à ce serveur.",
+        "sendLater": "Pas encore par un serveur JMAP : donnez à l'adresse un serveur sortant (SMTP) sous Adresses",
+        "sendToken": "Un jeton d'API ne peut pas envoyer de courrier : donnez à l'adresse un serveur sortant (SMTP) sous Adresses."
       },
       "smtpWhich": "Quelle adresse envoie par ce serveur ?",
       "smtpNewAddress": "Une nouvelle adresse",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Saisissez de nouveau le mot de passe : le serveur ou le nom d’utilisateur a changé, et le mot de passe enregistré n’est utilisé que pour le serveur auquel il était destiné",
       "identitySmtpHostMismatch": "Les identifiants de ce compte ne peuvent être utilisés que sur son propre serveur SMTP (dans {detail})",
       "identitySmtpPasswordRequired": "Saisissez de nouveau le mot de passe : le serveur ou le nom d’utilisateur a changé, et le mot de passe enregistré n’est utilisé que pour le serveur auquel il était destiné",
+      "identitySmtpTokenCannotSend": "Un compte connecté avec un jeton d'API ne peut pas envoyer par son serveur : donnez à l'adresse un autre serveur sortant",
       "accountDisabled": "Ce compte est désactivé. Contactez votre administrateur.",
       "passwordChangeRequired": "Choisissez d’abord un nouveau mot de passe",
       "notAdmin": "Seuls les administrateurs peuvent faire cela",

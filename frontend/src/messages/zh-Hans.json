@@ -2133,6 +2133,11 @@
         "description": "从其他邮件服务器收取邮件，并通过它发信",
         "keywords": "imap, pop, pop3, smtp, 其他邮箱, 工作账户, 自有域名, yahoo, icloud mail, gmx, proton, 添加账户"
       },
+      "addJmap": {
+        "label": "添加 JMAP 邮件账户",
+        "description": "从 Fastmail 或 Stalwart 等 JMAP 服务器收取邮件",
+        "keywords": "jmap, fastmail, stalwart, cyrus, api 令牌, 添加账户"
+      },
       "addGoogle": {
         "label": "添加 Google 日历和联系人",
         "description": "Google 账户的日历、联系人、任务或 Drive，不含邮件",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "邮件和日历",
         "imap": "其他邮件账户（IMAP）",
         "imapHint": "任何服务商，只需地址和密码",
+        "jmap": "其他邮件账户（JMAP）",
+        "jmapHint": "Fastmail、Stalwart、Cyrus：使用 API 令牌或密码",
         "google": "Google（不含邮件）",
         "googleHint": "日历、联系人和任务",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "别名，或你通过本邮箱发信时使用的另一个地址",
         "smtp": "通过其他服务器发信（SMTP）",
         "smtpHint": "通过 Mailgun、你的服务商或其他 SMTP 服务器发信的地址"
+      },
+      "jmap": {
+        "protocol": "来自 JMAP 服务器的邮件",
+        "server": "服务器",
+        "serverHint": "服务器名称（mail.example.com）或其 JMAP 会话 URL。Fastmail：api.fastmail.com。",
+        "signIn": "登录方式",
+        "token": "API 令牌",
+        "tokenHint": "在服务商设置中创建、可访问邮件的令牌。Rave 会加密保存，且只发送到此服务器。",
+        "sendLater": "暂不支持通过 JMAP 服务器发送：请在“地址”中为该地址设置发件服务器（SMTP）",
+        "sendToken": "API 令牌无法发送邮件：请在“地址”中为该地址设置发件服务器（SMTP）。"
       },
       "smtpWhich": "哪个地址通过它发信？",
       "smtpNewAddress": "新地址",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "请重新输入密码：服务器或用户名已更改，已保存的密码只能用于当初填写的那台服务器",
       "identitySmtpHostMismatch": "此账户的登录信息只能用于它自己的 SMTP 服务器（在 {detail} 中）",
       "identitySmtpPasswordRequired": "请重新输入密码：服务器或用户名已更改，已保存的密码只能用于当初填写的那台服务器",
+      "identitySmtpTokenCannotSend": "使用 API 令牌登录的账户无法通过其服务器发送：请为该地址设置其他发件服务器",
       "accountDisabled": "该账户已被停用。请联系管理员。",
       "passwordChangeRequired": "请先设置新密码",
       "notAdmin": "只有管理员可以执行此操作",

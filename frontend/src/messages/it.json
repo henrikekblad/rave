@@ -2133,6 +2133,11 @@
         "description": "Scarica la posta da qualsiasi altro server e invia tramite esso",
         "keywords": "altra posta, account di lavoro, dominio proprio, libero, aggiungi account"
       },
+      "addJmap": {
+        "label": "Aggiungi un account di posta JMAP",
+        "description": "Ricevi la posta da un server JMAP come Fastmail o Stalwart",
+        "keywords": "jmap, fastmail, stalwart, cyrus, token api, aggiungi account"
+      },
       "addGoogle": {
         "label": "Aggiungi calendari e contatti Google",
         "description": "Calendari, contatti, attività o Drive di un account Google, senza la posta",
@@ -2789,6 +2794,8 @@
         "microsoftHint": "Posta e calendario",
         "imap": "Altro account di posta (IMAP)",
         "imapHint": "Qualsiasi provider, con l’indirizzo e la sua password",
+        "jmap": "Altro account di posta (JMAP)",
+        "jmapHint": "Fastmail, Stalwart, Cyrus: con un token API o la password",
         "google": "Google, senza posta",
         "googleHint": "Calendari, contatti e attività",
         "caldav": "CalDAV / CardDAV",
@@ -2808,6 +2815,16 @@
         "addressHint": "Un alias o un altro indirizzo con cui invii tramite questa casella",
         "smtp": "Invia tramite un altro server (SMTP)",
         "smtpHint": "Un indirizzo che invia tramite Mailgun, il tuo provider o un altro server SMTP"
+      },
+      "jmap": {
+        "protocol": "Posta da un server JMAP",
+        "server": "Server",
+        "serverHint": "Il nome del server (mail.example.com) o il suo URL di sessione JMAP. Fastmail: api.fastmail.com.",
+        "signIn": "Accedi con",
+        "token": "Token API",
+        "tokenHint": "Un token creato nelle impostazioni del provider con accesso alla posta. Rave lo conserva cifrato e lo invia solo a questo server.",
+        "sendLater": "Non ancora tramite un server JMAP: assegna all'indirizzo un server in uscita (SMTP) in Indirizzi",
+        "sendToken": "Un token API non può inviare posta: assegna all'indirizzo un server in uscita (SMTP) in Indirizzi."
       },
       "smtpWhich": "Quale indirizzo invia tramite questo server?",
       "smtpNewAddress": "Un nuovo indirizzo",
@@ -5363,6 +5380,7 @@
       "fetchPasswordRequired": "Inserisci di nuovo la password: il server o il nome utente sono cambiati e la password salvata viene usata solo per il server per cui è stata fornita",
       "identitySmtpHostMismatch": "Le credenziali di questo account possono essere usate solo sul suo server SMTP (in {detail})",
       "identitySmtpPasswordRequired": "Inserisci di nuovo la password: il server o il nome utente sono cambiati e la password salvata viene usata solo per il server per cui è stata fornita",
+      "identitySmtpTokenCannotSend": "Un account che accede con un token API non può inviare tramite il suo server: assegna all'indirizzo un altro server in uscita",
       "accountDisabled": "Questo account è disattivato. Contatta il tuo amministratore.",
       "passwordChangeRequired": "Prima scegli una nuova password",
       "notAdmin": "Solo gli amministratori possono farlo",
