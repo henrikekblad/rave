@@ -18,6 +18,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **The all-in-one image's chat starts after a restore that lost the files' owners.** A backup put back as root (Home Assistant's restore does this) left the chat server and the bridges unable to open their databases; they now get their files back at the next start, as Rave's own data already did. See [the all-in-one image](deploy/aio/README.md#the-data-folder).
 - **A list that refreshes no longer redraws every row.** New mail or the reload after a folder opens redrew all visible rows, which on a slow computer delayed the message opening beside them; only rows that changed are drawn again now.
 - **Payment QR codes on blurred or scanned invoices are read.** Files now reads an invoice's payment QR code (EPC/GiroCode, the Swedish invoice QR) with the same decoder as boarding passes, which also finds codes on soft, noisy or heavily compressed scans that were missed before. See [Files](docs/files.md#document-fields).
 - **Delete moves to INBOX.Trash on servers that keep every folder under the inbox.** On a mail server without special-use flags, Delete in the reading pane asked and then deleted for good, while the rest of Rave moved the mail to *INBOX.Trash*. The server now tells the web app which folders are the archive, trash and spam, so both always agree, and such a trash can be emptied too. See [Mail server](docs/mail-server.md#other-servers).

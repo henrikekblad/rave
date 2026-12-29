@@ -215,7 +215,8 @@ Rave runs as the user `rave` (61000) without capabilities, not as root; only the
 supervisor and Dovecot's master process are root. Older images ran Rave as root:
 on the first start of a newer one, what in `/data/rave` and `/data/auth` is still root's is handed
 to `rave`, and the existing mail homes become group-readable. A restore from a backup gets the
-same treatment at the next start.
+same treatment at the next start, and the chat's databases (`matrix/`, `bridges/<bridge>/`) go back
+to their users when anything in them is not theirs (a restore that kept no owners).
 
 ## Settings
 

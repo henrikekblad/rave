@@ -558,8 +558,10 @@ chat_prepare() {
   chown -R "root:$RAVE_USER" "$CHAT_SECRETS"
   chmod 0750 "$CHAT_SECRETS"
   find "$CHAT_SECRETS" -type f -exec chmod 0640 {} +
-  # A database copied in from elsewhere (a restore) gets its owner back.
-  [[ $(stat -c %u "$CHAT_HS_DIR") == $(id -u continuwuity) ]] || chown -R continuwuity:continuwuity "$CHAT_HS_DIR"
+  # A database copied in from elsewhere (a restore) gets its owner back. Not
+  # by the folder's owner alone: install -d above gives the folder itself to
+  # continuwuity, and Home Assistant's restore brings the files back as root.
+  [[ -z $(find "$CHAT_HS_DIR" \! -user continuwuity -print -quit) ]] || chown -R continuwuity:continuwuity "$CHAT_HS_DIR"
   chat_admin_account
   for d in "$CHAT_CONFIG"/*/; do
     id=$(basename "$d")
@@ -571,7 +573,7 @@ chat_prepare() {
   done
   for id in ${bridges//,/ }; do
     install -d -m 0700 -o "mautrix-$id" -g "mautrix-$id" "$CHAT_BRIDGE_DIR/$id"
-    [[ $(stat -c %u "$CHAT_BRIDGE_DIR/$id") == $(id -u "mautrix-$id") ]] ||
+    [[ -z $(find "$CHAT_BRIDGE_DIR/$id" \! -user "mautrix-$id" -print -quit) ]] ||
       chown -R "mautrix-$id:mautrix-$id" "$CHAT_BRIDGE_DIR/$id"
   done
 }
