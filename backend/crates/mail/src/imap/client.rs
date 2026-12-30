@@ -1079,13 +1079,12 @@ impl ImapClient for RealImapClient {
         folder: &str,
         message_id: &str,
     ) -> Result<Option<u32>, ImapError> {
-        let Some(quoted) = super::parse::quoted_message_id(message_id) else { return Ok(None) };
+        if super::parse::quoted_message_id(message_id).is_none() {
+            return Ok(None);
+        }
         let mut session = self.session(creds).await?;
-        session.examine(folder).await.map_err(map_imap_error)?;
-        let uids = session
-            .uid_search(format!("HEADER Message-ID {quoted}"))
-            .await
-            .map_err(map_imap_error)?;
+        let exists = session.examine(folder).await.map_err(map_imap_error)?.exists;
+        let uids = uids_with_message_id(&mut *session, message_id, exists).await.map_err(map_imap_error)?;
         self.cache.release(creds, session);
         Ok(uids.into_iter().max())
     }
@@ -1159,16 +1158,13 @@ impl ImapClient for RealImapClient {
         folder: &str,
         message_id: &str,
     ) -> Result<Vec<u32>, ImapError> {
-        let Some(quoted) = super::parse::quoted_message_id(message_id) else { return Ok(Vec::new()) };
+        if super::parse::quoted_message_id(message_id).is_none() {
+            return Ok(Vec::new());
+        }
         let mut session = self.session(creds).await?;
-        session.examine(folder).await.map_err(map_imap_error)?;
-        let uids = session
-            .uid_search(format!("HEADER Message-ID {quoted}"))
-            .await
-            .map_err(map_imap_error)?;
+        let exists = session.examine(folder).await.map_err(map_imap_error)?.exists;
+        let uids = uids_with_message_id(&mut *session, message_id, exists).await.map_err(map_imap_error)?;
         self.cache.release(creds, session);
-        let mut uids: Vec<u32> = uids.into_iter().collect();
-        uids.sort_unstable();
         Ok(uids)
     }
 
@@ -2385,6 +2381,50 @@ where
     Ok(pairs)
 }
 
+/// The UIDs (ascending) of the messages in the selected folder, of `exists`
+/// messages, whose Message-ID is `message_id` (a safe one, see
+/// [`quoted_message_id`](super::parse::quoted_message_id)).
+///
+/// `SEARCH HEADER Message-ID` first. Stalwart answers it from its search
+/// index, which by default holds no headers: the search then finds nothing,
+/// not even the message that is there (and snoozed mail never came back). So
+/// when it finds nothing, the newest message is asked whether it has a
+/// Message-ID header at all (`HEADER Message-ID ""`, true of nearly all
+/// mail); a server that says no to that cannot search headers, and the
+/// folder's Message-IDs are fetched and compared here instead.
+async fn uids_with_message_id<T>(
+    session: &mut async_imap::Session<T>,
+    message_id: &str,
+    exists: u32,
+) -> Result<Vec<u32>, async_imap::error::Error>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    let Some(quoted) = super::parse::quoted_message_id(message_id) else { return Ok(Vec::new()) };
+    let mut uids: Vec<u32> = session.uid_search(format!("HEADER Message-ID {quoted}")).await?.into_iter().collect();
+    if uids.is_empty() && exists > 0 && session.uid_search("UID * HEADER Message-ID \"\"").await?.is_empty() {
+        let wanted = bare_message_id(message_id);
+        let mut stream = session.uid_fetch("1:*", "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])").await?;
+        while let Some(fetch) = stream.next().await {
+            let fetch = fetch?;
+            let id = fetch.header().and_then(|raw| mail_parser::MessageParser::default().parse_headers(raw)).and_then(|m| m.message_id().map(str::to_string));
+            if let (Some(uid), Some(id)) = (fetch.uid, id)
+                && bare_message_id(&id) == wanted
+            {
+                uids.push(uid);
+            }
+        }
+    }
+    uids.sort_unstable();
+    uids.dedup();
+    Ok(uids)
+}
+
+/// A Message-ID without surrounding space and angle brackets.
+fn bare_message_id(id: &str) -> &str {
+    id.trim().trim_start_matches('<').trim_end_matches('>')
+}
+
 /// Run `UID MOVE` or `UID COPY` and collect the UIDs the messages got in the
 /// destination from the server's `COPYUID` response codes (UIDPLUS). async-imap's
 /// `uid_mv`/`uid_copy` read the responses but drop the codes. A server without
@@ -3230,5 +3270,69 @@ mod signed_body_tests {
         );
         let raw = signed_with(&mixed, &[]);
         assert_eq!(names(&raw), ["invoice.pdf", "smime.p7s"]);
+    }
+}
+
+#[cfg(test)]
+mod message_id_lookup_tests {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    /// The UIDs `uids_with_message_id` finds against a scripted server that
+    /// answers each command with the first reply whose key the command
+    /// contains (`{tag}` replaced), and the commands it got.
+    async fn lookup(replies: &'static [(&'static str, &'static str)], exists: u32) -> (Vec<u32>, Vec<String>) {
+        let (client_end, server_end) = tokio::io::duplex(8192);
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen2 = seen.clone();
+        tokio::spawn(async move {
+            let (read, mut write) = tokio::io::split(server_end);
+            write.write_all(b"* OK ready\r\n").await.unwrap();
+            let mut lines = BufReader::new(read).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let tag = line.split(' ').next().unwrap_or("").to_string();
+                if line.contains(" LOGIN ") {
+                    write.write_all(format!("{tag} OK logged in\r\n").as_bytes()).await.unwrap();
+                    continue;
+                }
+                seen2.lock().unwrap().push(line.clone());
+                let reply = replies.iter().find(|(key, _)| line.contains(key)).map(|(_, r)| *r).unwrap_or("{tag} OK done\r\n");
+                write.write_all(reply.replace("{tag}", &tag).as_bytes()).await.unwrap();
+            }
+        });
+        let mut client = async_imap::Client::new(client_end);
+        client.read_response().await.unwrap();
+        let mut session = client.login("u", "p").await.map_err(|(e, _)| e).unwrap();
+        let uids = super::uids_with_message_id(&mut session, "<b@example.com>", exists).await.unwrap();
+        let lines = seen.lock().unwrap().clone();
+        (uids, lines)
+    }
+
+    const FETCH: &str = "* 1 FETCH (UID 4 BODY[HEADER.FIELDS (MESSAGE-ID)] {31}\r\nMessage-ID: <a@example.com>\r\n\r\n)\r\n\
+                         * 2 FETCH (UID 9 BODY[HEADER.FIELDS (MESSAGE-ID)] {31}\r\nMessage-ID: <b@example.com>\r\n\r\n)\r\n\
+                         {tag} OK done\r\n";
+
+    #[tokio::test]
+    async fn a_server_that_searches_headers_is_only_searched() {
+        let (uids, lines) = lookup(&[("HEADER Message-ID \"<b", "* SEARCH 9\r\n{tag} OK done\r\n")], 2).await;
+        assert_eq!(uids, vec![9]);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        // Not there: the newest message has a Message-ID the server finds, so
+        // the answer stands and nothing is fetched.
+        let (uids, lines) = lookup(&[("HEADER Message-ID \"<b", "* SEARCH\r\n{tag} OK done\r\n"), ("UID * HEADER", "* SEARCH 9\r\n{tag} OK done\r\n")], 2).await;
+        assert!(uids.is_empty());
+        assert!(!lines.iter().any(|l| l.contains("FETCH")), "{lines:?}");
+    }
+
+    /// Stalwart's default search index has no headers: it finds no message
+    /// by Message-ID, so the Message-IDs are fetched and compared.
+    #[tokio::test]
+    async fn a_server_that_cannot_search_headers_has_them_compared() {
+        let (uids, lines) = lookup(&[("HEADER Message-ID", "* SEARCH\r\n{tag} OK done\r\n"), ("FETCH", FETCH)], 2).await;
+        assert_eq!(uids, vec![9]);
+        assert!(lines.iter().any(|l| l.ends_with("UID FETCH 1:* (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")), "{lines:?}");
+        // An empty folder is not asked.
+        let (uids, lines) = lookup(&[("HEADER Message-ID", "* SEARCH\r\n{tag} OK done\r\n")], 0).await;
+        assert!(uids.is_empty());
+        assert_eq!(lines.len(), 1, "{lines:?}");
     }
 }
