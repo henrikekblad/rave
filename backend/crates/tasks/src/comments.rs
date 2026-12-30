@@ -104,6 +104,9 @@ pub fn add_local(conn: &Connection, task_id: &str, body: &str, via: Option<&str>
     }
     let c = LocalComment { id: uuid::Uuid::new_v4().to_string(), body, via: via.map(str::to_string), ts: now_ms() };
     tx.execute("INSERT INTO task_comments (id, task_id, body, via, created_at) VALUES (?1, ?2, ?3, ?4, ?5)", params![c.id, task_id, c.body, c.via, c.ts])?;
+    if c.via.as_deref() == Some("agent") {
+        super::seen::note_local_comment(&tx, task_id, &c.id, c.ts)?;
+    }
     tx.commit()?;
     Ok(Ok(c))
 }
@@ -117,6 +120,7 @@ pub fn move_local(conn: &Connection, from: &str, to: &str) -> Result<usize, DbEr
 
 /// Delete one of a task's comments; `false`: there was none.
 pub fn delete_local(conn: &Connection, task_id: &str, id: &str) -> Result<bool, DbError> {
+    super::seen::forget_local_comment(conn, task_id, id)?;
     Ok(conn.execute("DELETE FROM task_comments WHERE task_id = ?1 AND id = ?2", params![task_id, id])? > 0)
 }
 

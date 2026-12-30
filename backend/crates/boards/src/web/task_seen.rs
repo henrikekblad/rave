@@ -1,18 +1,18 @@
-//! What others changed on shared boards since the user last looked
-//! (`crate::tasks::seen`, docs/tasks.md "Changes since you last looked").
-//! Below `/api/tasks`:
+//! What others changed on shared boards, and MCP agents on the user's other
+//! lists, since the user last looked (`crate::tasks::seen`, docs/tasks.md
+//! "Changes since you last looked"). Below `/api/tasks`:
 //!
 //! - `POST /{id}/seen` → `{seen}`: the user opened the card; its changes are
 //!   seen (`seen`: it had some).
-//! - `POST /lists/{id}/seen` → `{seen: true}`: *Mark all as seen* on a shared
-//!   board.
+//! - `POST /lists/{id}/seen` → `{seen: true}`: *Mark all as seen* on a list
+//!   or shared board.
 //! - `POST /lists/{id}/visit` → `{previous}`: the user has the shared board
 //!   open; `previous` is the last visit before (ms, from any device; null:
 //!   the first), where the activity log's "since your last visit" divider
 //!   goes.
 //!
 //! The changes themselves come with the tasks (`change`) and the lists
-//! (`shared.changed`). Both tell the user's other windows and devices
+//! (`changed`, and `shared.changed` on a shared board). Both tell the user's other windows and devices
 //! (`BoardUpdate` `seen`).
 
 use std::sync::Arc;
@@ -57,7 +57,7 @@ pub async fn board_seen(
 ) -> Result<Response, AppError> {
     let found = db::pool::with_user_db(&pool, &session.user_hash, move |c| seen::board_seen(c, list)).await.map_err(db_err)?;
     if !found {
-        return Err(AppError::NotFound("No such shared board".to_string()));
+        return Err(AppError::NotFound("No such list".to_string()));
     }
     tell(&extensions, &session.user_hash, list).await;
     Ok(Json(json!({ "seen": true })).into_response())

@@ -80,6 +80,10 @@ pub struct ListView {
     /// A shared board (kind `matrix`): the room and the user's role.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared: Option<super::shared::SharedView>,
+    /// Tasks (not archived) someone else changed since the user last looked:
+    /// on a shared board other members or an MCP agent, elsewhere an agent
+    /// (`super::seen`).
+    pub changed: i64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -157,6 +161,7 @@ fn row_to_list(r: &rusqlite::Row<'_>) -> rusqlite::Result<ListView> {
         features: Features { priority: !google, due_time: !google, reminders: !google },
         view: r.get(9)?,
         shared: None,
+        changed: 0,
         kind,
     })
 }
@@ -174,18 +179,30 @@ pub fn lists(conn: &Connection) -> Result<Vec<ListView>, DbError> {
              ORDER BY l.kind = 'local' DESC, l.kind, l.source_id, l.position, l.name COLLATE NOCASE, l.id"
         ))?;
     let mut lists: Vec<ListView> = st.query_map([], row_to_list)?.collect::<Result<_, _>>()?;
-    for l in lists.iter_mut().filter(|l| l.kind == "matrix") {
-        l.shared = super::shared::shared_view(conn, l.id)?;
+    for l in lists.iter_mut() {
+        fill_in(conn, l)?;
     }
     Ok(lists)
 }
 
 pub fn list(conn: &Connection, id: i64) -> Result<Option<ListView>, DbError> {
     let mut l = conn.query_row(&format!("{LIST_SQL} WHERE l.id = ?1"), [id], row_to_list).optional()?;
-    if let Some(l) = l.as_mut().filter(|l| l.kind == "matrix") {
-        l.shared = super::shared::shared_view(conn, l.id)?;
+    if let Some(l) = l.as_mut() {
+        fill_in(conn, l)?;
     }
     Ok(l)
+}
+
+/// A list's shared board and changed tasks.
+fn fill_in(conn: &Connection, l: &mut ListView) -> Result<(), DbError> {
+    if l.kind == "matrix" {
+        l.shared = super::shared::shared_view(conn, l.id)?;
+    }
+    l.changed = match &l.shared {
+        Some(s) => s.changed,
+        None => super::seen::changed_count(conn, l.id)?,
+    };
+    Ok(())
 }
 
 /// The default list of Rave's own, made when the user has none.

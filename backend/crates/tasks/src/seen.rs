@@ -21,6 +21,14 @@
 //! - **Shown:** each card's [`CardChange`] on its task ([`attach`]), and per
 //!   board the number of changed cards on it ([`changed_count`]; the Tasks
 //!   icon adds them up).
+//! - **Lists that are not shared** (#313): only an MCP agent working with the
+//!   user's account changes them besides the user, so only its changes are
+//!   noted (`task_changes`, V179), per task. The store tells [`touch`] before
+//!   it writes or removes a task: the agent's first change keeps how the task
+//!   was (`task_change_before`), and anyone else's change first compares that
+//!   with how the task is now and notes the difference, so the user's own
+//!   change is never the agent's. What is not compared yet is compared when
+//!   it is shown. Kinds, seeing and the counts are as on a shared board.
 
 // Comments are noted by rave-boards' `worker` (feature `matrix`).
 
@@ -204,15 +212,15 @@ pub fn forget_event(conn: &Connection, list_id: i64, event_id: &str) -> Result<b
 pub fn card_seen(conn: &Connection, task_id: &str) -> Result<Option<i64>, DbError> {
     let at: Option<(i64, String)> =
         conn.query_row("SELECT list_id, card_id FROM board_cards WHERE task_id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
-    let Some((list, card)) = at else { return Ok(None) };
+    let Some((list, card)) = at else { return task_seen(conn, task_id) };
     Ok((forget_card(conn, list, &card)? > 0).then_some(list))
 }
 
-/// *Mark all as seen*: every change on the board is seen, from now on.
-/// `false`: not a shared board.
+/// *Mark all as seen*: every change on the board (or list) is seen, from
+/// now on. `false`: no such board or list.
 pub fn board_seen(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
     if me(conn, list_id)?.is_none() {
-        return Ok(false);
+        return list_seen(conn, list_id);
     }
     conn.execute("DELETE FROM board_changes WHERE list_id = ?1", [list_id])?;
     conn.execute(
@@ -245,8 +253,11 @@ pub fn visit_now(conn: &Connection, list_id: i64) -> Result<Option<Option<i64>>,
 }
 
 /// Cards on the board (not archived) someone else changed since the user
-/// last looked.
+/// last looked; on a list that is not shared, an MCP agent.
 pub fn changed_count(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
+    if me(conn, list_id)?.is_none() {
+        return local_count(conn, list_id);
+    }
     conn.query_row(
         "SELECT COUNT(DISTINCT c.card_id) FROM board_changes c
          JOIN board_cards b ON b.list_id = c.list_id AND b.card_id = c.card_id
@@ -258,7 +269,7 @@ pub fn changed_count(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
     .map_err(DbError::from)
 }
 
-/// Fill in the tasks' `change` (cards of shared boards; one query per list).
+/// Fill in the tasks' `change` (one query per shared board, a few per other list).
 pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result<(), DbError> {
     let lists: HashSet<i64> = tasks.iter().map(|t| t.list_id).collect();
     let mut st = conn
@@ -269,22 +280,16 @@ pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result
         )?;
     let mut found: HashMap<String, CardChange> = HashMap::new();
     for list in lists {
+        if me(conn, list)?.is_none() {
+            found.extend(local_changes(conn, list)?);
+            continue;
+        }
         let rows = st.query_map([list], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)? != 0, r.get::<_, i64>(5)?))
         });
         for row in rows? {
             let (task, kind, from, by, agent, ts) = row?;
-            let c = found.entry(task).or_default();
-            match kind.as_str() {
-                "created" => c.new = true,
-                "assigned" => c.assigned = true,
-                "moved" => c.moved_from = from,
-                "comment" => c.comments += 1,
-                _ => c.edited = true,
-            }
-            if ts >= c.at {
-                (c.by, c.agent, c.at) = (by, agent, ts);
-            }
+            add(found.entry(task).or_default(), &kind, from, by, agent, ts);
         }
     }
     for t in tasks.iter_mut() {
@@ -293,6 +298,249 @@ pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result
     Ok(())
 }
 
+/// A noted row (`kind`) added to what a card shows.
+fn add(c: &mut CardChange, kind: &str, from: Option<String>, by: String, agent: bool, ts: i64) {
+    match kind {
+        "created" => c.new = true,
+        "assigned" => c.assigned = true,
+        "moved" => c.moved_from = from,
+        "comment" => c.comments += 1,
+        _ => c.edited = true,
+    }
+    if ts >= c.at {
+        (c.by, c.agent, c.at) = (by, agent, ts);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lists that are not shared
+// ---------------------------------------------------------------------------
+
+/// A change the agent made to a task, found by comparing.
+#[derive(Debug, Clone, PartialEq)]
+enum Noted {
+    Created,
+    Assigned,
+    Edited,
+    /// From one column to another (ids).
+    Moved(String, String),
+}
+
+/// Whether changes are noted per task in list `list_id`: a list that is
+/// there and not a shared board (those note theirs from the room).
+fn noted_here(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
+    Ok(super::store::list_kind(conn, list_id)?.is_some_and(|k| k != "matrix"))
+}
+
+/// The task `task_id` (of list `list_id` when it is new) is about to be
+/// written or removed (`super::hooks::touch`, in the write's transaction):
+/// an MCP agent's change keeps how it was, unless that is kept already;
+/// anyone else's first notes what the agent changed until now.
+pub fn touch(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), DbError> {
+    if !crate::db::pool::by_agent() {
+        return settle(conn, task_id);
+    }
+    let before = super::hooks::snap(conn, task_id)?;
+    let Some(list) = before.as_ref().map(|s| s.list_id).or(list_id) else { return Ok(()) };
+    if !noted_here(conn, list)? {
+        return Ok(());
+    }
+    let before = before.map(|s| serde_json::to_string(&s).unwrap_or_default());
+    conn.execute(
+        "INSERT INTO task_change_before (task_id, list_id, before, ts) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (task_id) DO UPDATE SET ts = excluded.ts",
+        params![task_id, list, before, now_ms()],
+    )?;
+    Ok(())
+}
+
+/// How the task was before the agent's changes not compared yet (`None`
+/// inside: the agent made it), and when it last changed it.
+fn kept_before(conn: &Connection, task_id: &str) -> Result<Option<(Option<super::hooks::Snap>, i64)>, DbError> {
+    let row: Option<(Option<String>, i64)> =
+        conn.query_row("SELECT before, ts FROM task_change_before WHERE task_id = ?1", [task_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    Ok(row.map(|(before, ts)| (before.and_then(|b| serde_json::from_str(&b).ok()), ts)))
+}
+
+/// The agent's changes to the task until now, noted.
+fn settle(conn: &Connection, task_id: &str) -> Result<(), DbError> {
+    let Some((before, ts)) = kept_before(conn, task_id)? else { return Ok(()) };
+    conn.execute("DELETE FROM task_change_before WHERE task_id = ?1", [task_id])?;
+    let Some(now) = super::hooks::snap(conn, task_id)? else { return Ok(()) };
+    for n in compare(conn, before.as_ref(), &now)? {
+        let kind = match &n {
+            Noted::Created => "created",
+            Noted::Assigned => "assigned",
+            Noted::Edited => "edited",
+            Noted::Moved(from, to) => {
+                let first: Option<Option<String>> = conn
+                    .query_row("SELECT from_column FROM task_changes WHERE task_id = ?1 AND kind = 'moved'", [task_id], |r| r.get(0))
+                    .optional()?;
+                match first {
+                    // Back where the user last saw it: no move.
+                    Some(Some(f)) if f == *to => {
+                        conn.execute("DELETE FROM task_changes WHERE task_id = ?1 AND kind = 'moved'", [task_id])?;
+                    }
+                    Some(_) => {
+                        conn.execute("UPDATE task_changes SET ts = MAX(ts, ?2) WHERE task_id = ?1 AND kind = 'moved'", params![task_id, ts])?;
+                    }
+                    None => {
+                        conn.execute("INSERT INTO task_changes (task_id, kind, from_column, ts) VALUES (?1, 'moved', ?2, ?3)", params![task_id, from, ts])?;
+                    }
+                }
+                continue;
+            }
+        };
+        conn.execute(
+            "INSERT INTO task_changes (task_id, kind, ts) VALUES (?1, ?2, ?3)
+             ON CONFLICT (task_id, kind, ref) DO UPDATE SET ts = MAX(task_changes.ts, excluded.ts)",
+            params![task_id, kind, ts],
+        )?;
+    }
+    Ok(())
+}
+
+/// What changed between `before` (`None`: nothing, it is new) and `now`,
+/// as on a shared board: assigned to the user, moved to another column,
+/// other fields (title, notes, due date, priority, labels, milestone,
+/// links, unassigned). Status alone shows as the move it makes on the board.
+fn compare(conn: &Connection, before: Option<&super::hooks::Snap>, now: &super::hooks::Snap) -> Result<Vec<Noted>, DbError> {
+    let Some(b) = before else { return Ok(vec![Noted::Created]) };
+    let mut out = Vec::new();
+    let mine = |v: &[String]| v.iter().any(|a| a == super::store::ME);
+    if mine(&now.assignees) && !mine(&b.assignees) {
+        out.push(Noted::Assigned);
+    }
+    if b.title != now.title
+        || b.notes != now.notes
+        || b.due != now.due
+        || b.due_all_day != now.due_all_day
+        || b.priority != now.priority
+        || b.labels != now.labels
+        || b.milestone != now.milestone
+        || b.links != now.links
+        || (mine(&b.assignees) && !mine(&now.assignees))
+    {
+        out.push(Noted::Edited);
+    }
+    if let (Some(from), Some(to)) = (column_of(conn, b)?, column_of(conn, now)?)
+        && from != to
+    {
+        out.push(Noted::Moved(from, to));
+    }
+    Ok(out)
+}
+
+/// The board column (id) a task is in, as its list's board shows it.
+fn column_of(conn: &Connection, s: &super::hooks::Snap) -> Result<Option<String>, DbError> {
+    let Some((kind, layout)): Option<(String, Option<String>)> =
+        conn.query_row("SELECT kind, board FROM task_lists WHERE id = ?1", [s.list_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?
+    else {
+        return Ok(None);
+    };
+    let google = kind == "google";
+    let board = super::board::Board::read(layout.as_deref());
+    let held = super::board::Held::of(s.status.as_deref(), s.completed, google);
+    Ok(board.column_for(held, s.column_id.as_deref(), google).map(|i| board.columns[i].id.clone()))
+}
+
+/// What the agent changed on each task of a list that is not shared since
+/// the user last looked (by task id; archived tasks included).
+fn local_changes(conn: &Connection, list_id: i64) -> Result<HashMap<String, CardChange>, DbError> {
+    let mut found: HashMap<String, CardChange> = HashMap::new();
+    let mut st = conn.prepare_cached(
+        "SELECT c.task_id, c.kind, c.from_column, c.ts FROM task_changes c JOIN tasks t ON t.id = c.task_id WHERE t.list_id = ?1",
+    )?;
+    let rows = st.query_map([list_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, i64>(3)?)))?;
+    for row in rows {
+        let (task, kind, from, ts) = row?;
+        add(found.entry(task).or_default(), &kind, from, String::new(), true, ts);
+    }
+    // Not compared yet: compared now, as they would be noted.
+    let pending: Vec<String> = conn
+        .prepare_cached("SELECT b.task_id FROM task_change_before b JOIN tasks t ON t.id = b.task_id WHERE t.list_id = ?1")?
+        .query_map([list_id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for task in pending {
+        let (Some((before, ts)), Some(now)) = (kept_before(conn, &task)?, super::hooks::snap(conn, &task)?) else { continue };
+        let noted = compare(conn, before.as_ref(), &now)?;
+        if noted.is_empty() {
+            continue;
+        }
+        let c = found.entry(task).or_default();
+        for n in noted {
+            match n {
+                Noted::Created => add(c, "created", None, String::new(), true, ts),
+                Noted::Assigned => add(c, "assigned", None, String::new(), true, ts),
+                Noted::Edited => add(c, "edited", None, String::new(), true, ts),
+                Noted::Moved(from, to) => {
+                    let first = match c.moved_from.take() {
+                        Some(f) if f == to => None,
+                        Some(f) => Some(f),
+                        None => Some(from),
+                    };
+                    add(c, "moved", first, String::new(), true, ts);
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// [`changed_count`] of a list that is not shared.
+fn local_count(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
+    let changes = local_changes(conn, list_id)?;
+    if changes.is_empty() {
+        return Ok(0);
+    }
+    let mut st = conn.prepare_cached("SELECT archived FROM tasks WHERE id = ?1")?;
+    let mut n = 0;
+    for task in changes.keys() {
+        if st.query_row([task], |r| r.get::<_, i64>(0)).optional()? == Some(0) {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+/// [`card_seen`] of a task in a list that is not shared.
+fn task_seen(conn: &Connection, task_id: &str) -> Result<Option<i64>, DbError> {
+    let Some(list) = conn.query_row("SELECT list_id FROM tasks WHERE id = ?1", [task_id], |r| r.get::<_, i64>(0)).optional()? else { return Ok(None) };
+    let gone = conn.execute("DELETE FROM task_changes WHERE task_id = ?1", [task_id])? + conn.execute("DELETE FROM task_change_before WHERE task_id = ?1", [task_id])?;
+    Ok((gone > 0).then_some(list))
+}
+
+/// [`board_seen`] of a list that is not shared; `false`: no such list.
+fn list_seen(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
+    if !noted_here(conn, list_id)? {
+        return Ok(false);
+    }
+    conn.execute("DELETE FROM task_changes WHERE task_id IN (SELECT id FROM tasks WHERE list_id = ?1)", [list_id])?;
+    conn.execute("DELETE FROM task_change_before WHERE list_id = ?1", [list_id])?;
+    Ok(true)
+}
+
+/// A comment an MCP agent added to a task of a list that is not shared
+/// (`super::comments::add_local`).
+pub fn note_local_comment(conn: &Connection, task_id: &str, comment_id: &str, ts: i64) -> Result<(), DbError> {
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM task_changes WHERE task_id = ?1 AND kind = 'comment'", [task_id], |r| r.get(0))?;
+    if n >= MAX_COMMENTS {
+        return Ok(());
+    }
+    conn.execute("INSERT OR IGNORE INTO task_changes (task_id, kind, ref, ts) VALUES (?1, 'comment', ?2, ?3)", params![task_id, comment_id, ts])?;
+    Ok(())
+}
+
+/// A comment of a list that is not shared was deleted: no news any more.
+pub fn forget_local_comment(conn: &Connection, task_id: &str, comment_id: &str) -> Result<(), DbError> {
+    conn.execute("DELETE FROM task_changes WHERE task_id = ?1 AND kind = 'comment' AND ref = ?2", params![task_id, comment_id])?;
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "seen_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "seen_local_tests.rs"]
+mod local_tests;

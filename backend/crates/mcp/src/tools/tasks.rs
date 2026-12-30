@@ -29,8 +29,9 @@ for any open milestone) or number, e.g. the cards of a release with milestone an
 links: the task's links to other cards of its list (type blocks, blocked_by or related; card: the other card's number; \
 done: whether that card is done), and blocked: blocked by a card that is not done. comment_count: the task's comments \
 (read them with list_task_comments) and last_comment_at: when the newest was written (UTC; null: none). \
-change (shared boards; null: none): what someone else changed on the card since the user last looked (new, assigned to \
-the user, moved_from: the column id it left, comments: new ones, edited; by: who, agent: an agent with the user's account). \
+change (null: none): what someone else changed on the card since the user last looked (new, assigned to \
+the user, moved_from: the column id it left, comments: new ones, edited; by: who, agent: an agent with the user's account; \
+on a list that is not shared only agents' changes are noted, by empty). \
 At most 200 tasks a call, ordered by list, card number and id; total counts all matches, and next_cursor (null on the \
 last page) is the cursor for the next page. archived: include (default), exclude or only cards taken off the board. \
 Notes are cut to their first 1000 characters here: a cut one has notes_truncated true and notes_chars, its full length; \
@@ -269,7 +270,7 @@ fn task_row_with(ctx: &ToolCtx, t: &Value, max: Option<usize>) -> Value {
         "blocked": t["blocked"],
         "comment_count": t["comment_count"],
         "last_comment_at": t["last_comment_at"],
-        // A shared card someone else changed since the user last looked.
+        // What someone else (or an agent) changed on the card since the user last looked.
         "change": t["change"],
     });
     if notes_cut {

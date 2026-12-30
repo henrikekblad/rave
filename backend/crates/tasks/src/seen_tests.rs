@@ -137,9 +137,10 @@ fn mark_all_as_seen_clears_the_board_and_sets_seen_at() {
     assert!(board_seen(&a.conn, a.list).unwrap());
     assert_eq!(a.count(), 0);
     assert!(seen_at(&a.conn, a.list).unwrap() > 1_000);
-    // Not a shared board.
+    // A list that is not shared has its own (`seen_local_tests`); no list, none.
     let local = crate::store::ensure_default_list(&a.conn).unwrap();
-    assert!(!board_seen(&a.conn, local).unwrap());
+    assert!(board_seen(&a.conn, local).unwrap());
+    assert!(!board_seen(&a.conn, 999_999).unwrap());
 }
 
 #[test]
@@ -161,6 +162,9 @@ fn an_agents_changes_with_the_users_account_count_as_someone_elses() {
     assert!(sent.iter().all(|c| c[VIA_KEY] == "agent"), "{sent:?}");
     let c = a.change().unwrap();
     assert!(c.edited && c.agent && c.by == ANNA && c.moved_from.as_deref() == Some("todo"), "{c:?}");
+    // Noted from the room, not as on a list of the user's own.
+    let local: i64 = a.conn.query_row("SELECT (SELECT COUNT(*) FROM task_changes) + (SELECT COUNT(*) FROM task_change_before)", [], |r| r.get(0)).unwrap();
+    assert_eq!(local, 0);
 
     // Anna herself: her change drops the mark and is not news.
     card_seen(&a.conn, &task).unwrap();
