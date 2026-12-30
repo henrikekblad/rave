@@ -47,10 +47,10 @@ use super::oauth::{id_token_email, url_encode, Provider, TokenResponse, MICROSOF
 use super::{codes, now, FetchError, FetchService};
 use crate::config::AppConfig;
 
-/// The client id of Rave's own public client at Microsoft. Empty: not
-/// registered yet, so Rave offers no device sign-in of its own (an admin can
-/// still set `MICROSOFT_PUBLIC_CLIENT_ID`).
-pub const RAVE_CLIENT_ID: &str = "";
+/// The client id of Rave's own public client at Microsoft (the "Rave" app
+/// registration, multitenant and personal accounts, public client flows on,
+/// no secret). An admin can use another with `MICROSOFT_PUBLIC_CLIENT_ID`.
+pub const RAVE_CLIENT_ID: &str = "ebc8ffe5-7ef2-4615-855b-52c7be684aff";
 
 /// Microsoft's sign-in service (tests point it elsewhere through
 /// `FetchService::ms_login_base`).
@@ -614,6 +614,9 @@ mod tests {
         if RAVE_CLIENT_ID.is_empty() {
             assert_eq!(microsoft_offer(&config(&[])), MicrosoftOffer::Off);
             assert!(device_client(&config(&[])).is_none());
+        } else {
+            assert_eq!(microsoft_offer(&config(&[])), MicrosoftOffer::PublicClient);
+            assert_eq!(device_client(&config(&[])).unwrap().provider.client_id, RAVE_CLIENT_ID);
         }
         let c = config(&[("pub", "public-id")]);
         assert_eq!(microsoft_offer(&c), MicrosoftOffer::PublicClient);
