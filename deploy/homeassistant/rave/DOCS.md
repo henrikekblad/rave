@@ -45,4 +45,5 @@ automations can post to your chats in Rave with a REST command; see the guide's 
 
 ## Support
 
-Questions and problems: [GitHub](https://github.com/henrikekblad/rave/issues).
+Questions and ideas: the [thread on the Home Assistant forum](https://community.home-assistant.io/t/rave-self-hosted-mail-calendar-and-chat-as-a-home-assistant-app-assist-via-mcp-mail-rules-to-automations-chat-from-automations-caldav-to-dos/1041644).
+Problems: [GitHub](https://github.com/henrikekblad/rave/issues).

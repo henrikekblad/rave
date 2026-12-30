@@ -255,6 +255,11 @@ With `docker exec` on the host (a Supervised install, or Home Assistant OS's own
 name, which ends in `_rave`), and `rave-aio passwd you@example.com` sets a new
 password when no administrator can sign in ([users without a shell](../deploy/aio/README.md#users-without-a-shell)).
 
+## Support
+
+Questions and ideas go to the [thread on the Home Assistant forum](https://community.home-assistant.io/t/rave-self-hosted-mail-calendar-and-chat-as-a-home-assistant-app-assist-via-mcp-mail-rules-to-automations-chat-from-automations-caldav-to-dos/1041644), problems to
+[GitHub](https://github.com/henrikekblad/rave/issues).
+
 ## Making the app repository
 
 For maintainers. `deploy/homeassistant/` is an app repository as Home Assistant reads one:
