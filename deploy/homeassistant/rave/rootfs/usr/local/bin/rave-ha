@@ -129,7 +129,8 @@ apply_options() {
   # webhook, the blueprints): its address is on the Supervisor's private
   # network, which Rave refuses unless listed. Added to a value of the
   # user's, which may name more hosts.
-  local ha="$HA_NAME:$(ha_port)"
+  local ha
+  ha="$HA_NAME:$(ha_port)"
   case ",${WEBHOOK_ALLOWED_PRIVATE_HOSTS:-}," in
     *",$ha,"*) ;;
     *) export WEBHOOK_ALLOWED_PRIVATE_HOSTS=${WEBHOOK_ALLOWED_PRIVATE_HOSTS:+$WEBHOOK_ALLOWED_PRIVATE_HOSTS,}$ha ;;
