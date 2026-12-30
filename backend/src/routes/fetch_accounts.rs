@@ -1561,35 +1561,70 @@ pub async fn device_start(
     type Saving = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), FetchError>> + Send>>;
     let finish: crate::fetch::oauth_device::Finish = Box::new(move |t: crate::fetch::oauth_device::DeviceTokens| -> Saving {
         Box::pin(async move {
-            let crate::fetch::oauth_device::DeviceTokens { email, refresh, access, expires_in, scope, client_id, provider } = t;
-            let signed_in = SignedIn { email, refresh, access, expires_in, granted_scope: scope, client_id: Some(client_id) };
+            let crate::fetch::oauth_device::DeviceTokens { email, refresh, access, expires_in, scope, client_id, tenant, provider } = t;
+            let signed_in = SignedIn { email, refresh, access, expires_in, granted_scope: scope, client: Some((client_id, tenant)) };
             save_signed_in(&saver, &st, &provider, signed_in).await?;
             // A shared mailbox's account (an administrator acting as it).
             crate::shared_mailbox::account_connected(&st.login).await;
             Ok(())
         })
     });
-    let status = svc.device_start(&session.user_hash, &session.account_id, calendar, finish).await?;
-    Ok(Json(status).into_response())
+    let (id, status) = svc.device_start(&session.user_hash, &session.account_id, calendar, finish).await?;
+    Ok(Json(device_answer(id, &status)).into_response())
 }
 
-/// `GET /api/fetch-accounts/oauth/microsoft/device`: how this session's
-/// device sign-in stands (`state`: `pending`, `connected`, `declined`,
-/// `expired`, `failed`, or `none`).
-pub async fn device_status(Extension(session): Extension<SessionState>, Extension(fetch): Fetch) -> Result<Response, AppError> {
+/// A status with the start's id, which the browser names when it asks or
+/// cancels (another tab's start, or a late cancel, is then never mixed up).
+fn device_answer(id: u64, status: &crate::fetch::oauth_device::DeviceStatus) -> serde_json::Value {
+    let mut v = serde_json::to_value(status).unwrap_or_default();
+    if let Some(o) = v.as_object_mut() {
+        o.insert("id".into(), id.into());
+    }
+    v
+}
+
+#[derive(Deserialize)]
+pub struct DeviceQuery {
+    /// The start's id, from `POST`.
+    #[serde(default)]
+    id: Option<u64>,
+}
+
+/// `GET /api/fetch-accounts/oauth/microsoft/device?id=`: how this session's
+/// device sign-in `id` stands (`state`: `pending`, `finishing`, `connected`,
+/// `declined`, `expired`, `failed`, or `none`: no such start, e.g. replaced
+/// by a newer one or forgotten in a restart).
+pub async fn device_status(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    axum::extract::Query(q): axum::extract::Query<DeviceQuery>,
+) -> Result<Response, AppError> {
     let svc = service(fetch)?;
-    Ok(match svc.device_status(&session.user_hash, &session.account_id) {
-        Some(status) => Json(status).into_response(),
+    let status = q.id.and_then(|id| svc.device_status(&session.user_hash, &session.account_id, id).map(|s| (id, s)));
+    Ok(match status {
+        Some((id, status)) => Json(device_answer(id, &status)).into_response(),
         None => Json(serde_json::json!({ "state": "none" })).into_response(),
     })
 }
 
-/// `DELETE /api/fetch-accounts/oauth/microsoft/device`: stop waiting for this
-/// session's device sign-in (Cancel, Start over).
-pub async fn device_cancel(Extension(session): Extension<SessionState>, Extension(fetch): Fetch) -> Result<Response, AppError> {
+/// `DELETE /api/fetch-accounts/oauth/microsoft/device?id=`: stop waiting for
+/// this session's device sign-in `id` (Cancel, the form closed). One whose
+/// account is already being saved goes on (`state: finishing`); an old id
+/// changes nothing.
+pub async fn device_cancel(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    axum::extract::Query(q): axum::extract::Query<DeviceQuery>,
+) -> Result<Response, AppError> {
+    use crate::fetch::oauth_device::CancelOutcome;
     let svc = service(fetch)?;
-    let cancelled = svc.device_cancel(&session.user_hash, &session.account_id);
-    Ok(Json(serde_json::json!({ "cancelled": cancelled })).into_response())
+    let outcome = q.id.map_or(CancelOutcome::NotFound, |id| svc.device_cancel(&session.user_hash, &session.account_id, id));
+    Ok(Json(match outcome {
+        CancelOutcome::Cancelled => serde_json::json!({ "cancelled": true }),
+        CancelOutcome::Finishing => serde_json::json!({ "cancelled": false, "state": "finishing" }),
+        CancelOutcome::NotFound => serde_json::json!({ "cancelled": false }),
+    })
+    .into_response())
 }
 
 #[derive(Deserialize)]
@@ -1675,7 +1710,7 @@ pub async fn oauth_finish(
 async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State, code: &str, verifier: &str) -> Result<(), FetchError> {
     let p = svc.provider(&st.provider).ok_or_else(|| FetchError::new(codes::INVALID, "not set up"))?.clone();
     let (email, refresh, access, expires_in, granted_scope) = svc.oauth_exchange(&st.provider, code, verifier, st.options.calendar).await?;
-    let tokens = SignedIn { email, refresh, access, expires_in, granted_scope, client_id: None };
+    let tokens = SignedIn { email, refresh, access, expires_in, granted_scope, client: None };
     save_signed_in(svc, st, &p, tokens).await
 }
 
@@ -1686,22 +1721,23 @@ struct SignedIn {
     access: String,
     expires_in: i64,
     granted_scope: Option<String>,
-    /// The public client of a device sign-in (kept with the account, see
-    /// `fetch::oauth_device`); `None`: the admin's app.
-    client_id: Option<String>,
+    /// The public client of a device sign-in and its tenant (kept with the
+    /// account, see `fetch::oauth_device`); `None`: the admin's app.
+    client: Option<(String, String)>,
 }
 
 /// Check that IMAP accepts the token and save the account for the user in
 /// `st` (or the new sign-in of one already there), with the services chosen.
 async fn save_signed_in(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State, p: &crate::fetch::oauth::Provider, signed_in: SignedIn) -> Result<(), FetchError> {
-    let SignedIn { email, refresh, access, expires_in, granted_scope, client_id } = signed_in;
-    // Calendar turned on for an account: the sign-in must be that account.
-    if st.options.calendar
+    let SignedIn { email, refresh, access, expires_in, granted_scope, client } = signed_in;
+    // Calendar turned on for an account, or "Sign in again" on its card: the
+    // sign-in must be that account.
+    if (st.options.calendar || st.options.sign_in_again)
         && p.id == "microsoft"
         && let Some(hint) = st.options.login_hint.as_deref().filter(|h| h.contains('@'))
         && !hint.trim().eq_ignore_ascii_case(&email)
     {
-        return Err(FetchError::new(codes::OAUTH_OTHER_ACCOUNT, "Signed in as another account than the one Calendar was turned on for"));
+        return Err(FetchError::new(codes::OAUTH_OTHER_ACCOUNT, "Signed in as another account than the one this sign-in was for"));
     }
     let login = RemoteLogin {
         host: p.imap_host.to_string(),
@@ -1750,13 +1786,13 @@ async fn save_signed_in(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State
                     rusqlite::params![a.id, seal(a.id, refresh.as_bytes()), now],
                 )?;
                 // Signed in the other way than before: renewed with this client from now on.
-                db::fetch_accounts::set_oauth_client(c, a.id, client_id.as_deref())?;
+                db::fetch_accounts::set_oauth_client(c, a.id, client.as_ref().map(|(cid, t)| (cid.as_str(), t.as_str())))?;
                 Ok(Ok(a.id))
             }
             None if db::fetch_accounts::list_accounts(c)?.len() as u32 >= max_accounts => Ok(Err(())),
             None => {
                 let id = db::fetch_accounts::insert_account_sealed(c, &f, |id| seal(id, refresh.as_bytes()), now)?;
-                db::fetch_accounts::set_oauth_client(c, id, client_id.as_deref())?;
+                db::fetch_accounts::set_oauth_client(c, id, client.as_ref().map(|(cid, t)| (cid.as_str(), t.as_str())))?;
                 Ok(Ok(id))
             }
         }

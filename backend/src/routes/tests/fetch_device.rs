@@ -1,35 +1,57 @@
-//! Sign in with Microsoft with a code (`fetch::oauth_device`) through
-//! the router, against a fake Microsoft: the code is shown, Rave polls the
-//! token endpoint itself (pending, slow_down, declined, expired), saves the
-//! account for the user and session that started, and renews it with the
-//! public client and no secret.
+//! Sign in with Microsoft with a code (`fetch::oauth_device`) through the
+//! router, against a fake Microsoft: the code is shown, Rave polls the token
+//! endpoint itself (pending, slow_down, declined, expired, Microsoft not
+//! answering), saves the account for the user, session and start that began
+//! it, and renews it with the public client, its tenant and no secret.
 
 use super::*;
 use crate::fetch::fake::{service, FakeRemote};
 use std::collections::VecDeque;
 use std::sync::Mutex;
+use std::time::Instant;
 
-/// A fake login.microsoftonline.com: `/devicecode` answers `device`,
-/// `/token` the answers in `token` one after another (the last one again
-/// and again). Every request is noted.
+/// One answer of the fake: HTTP status (0: the connection is closed without
+/// an answer), JSON body, and how long it takes (`Duration::MAX`: until the
+/// test opens the fake's gate).
+#[derive(Clone)]
+struct Answer(u16, String, Duration);
+
+/// A fake login.microsoftonline.com: `…/devicecode` answers `device`,
+/// `…/token` the answers in `token` one after another (the last one again
+/// and again). Every request is noted, with when it came.
 struct FakeMicrosoft {
     url: String,
-    seen: Arc<Mutex<Vec<String>>>,
+    seen: Arc<Mutex<Vec<(Instant, String)>>>,
+    gate: Arc<tokio::sync::Semaphore>,
+}
+
+fn is_token(request: &str) -> bool {
+    request.lines().next().is_some_and(|l| l.contains("/token "))
 }
 
 impl FakeMicrosoft {
+    fn requests(&self) -> Vec<String> {
+        self.seen.lock().unwrap().iter().map(|(_, r)| r.clone()).collect()
+    }
+
     fn token_requests(&self) -> Vec<String> {
-        self.seen.lock().unwrap().iter().filter(|r| r.starts_with("POST /token")).cloned().collect()
+        self.requests().into_iter().filter(|r| is_token(r)).collect()
+    }
+
+    fn token_times(&self) -> Vec<Instant> {
+        self.seen.lock().unwrap().iter().filter(|(_, r)| is_token(r)).map(|(t, _)| *t).collect()
     }
 }
 
-async fn fake_microsoft(device: (u16, String), token: Vec<(u16, String)>) -> FakeMicrosoft {
+async fn fake_microsoft(device: Answer, token: Vec<Answer>) -> FakeMicrosoft {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let log = Arc::clone(&seen);
     let token = Arc::new(Mutex::new(VecDeque::from(token)));
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let held = Arc::clone(&gate);
     tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
             // The whole request: the headers, then Content-Length bytes of body.
@@ -53,40 +75,61 @@ async fn fake_microsoft(device: (u16, String), token: Vec<(u16, String)>) -> Fak
                 }
             }
             let request = String::from_utf8_lossy(&buf).to_string();
-            log.lock().unwrap().push(request.clone());
-            let (status, body) = if request.starts_with("POST /devicecode") {
+            log.lock().unwrap().push((Instant::now(), request.clone()));
+            let path = request.split_whitespace().nth(1).unwrap_or("").to_string();
+            let Answer(status, body, delay) = if path.ends_with("/devicecode") {
                 device.clone()
             } else {
                 let mut answers = token.lock().unwrap();
                 if answers.len() > 1 { answers.pop_front().unwrap() } else { answers.front().cloned().unwrap() }
             };
-            let resp = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-            let _ = sock.write_all(resp.as_bytes()).await;
+            let held = Arc::clone(&held);
+            tokio::spawn(async move {
+                if delay == Duration::MAX {
+                    let _ = held.acquire().await.map(|p| p.forget());
+                } else {
+                    tokio::time::sleep(delay).await;
+                }
+                if status == 0 {
+                    return; // dropped: no answer at all
+                }
+                let resp = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = sock.write_all(resp.as_bytes()).await;
+            });
         }
     });
-    FakeMicrosoft { url, seen }
+    FakeMicrosoft { url, seen, gate }
 }
 
-fn device_code() -> (u16, String) {
-    (200, r#"{"device_code":"the-device-code","user_code":"ABCD-EFGH","verification_uri":"https://microsoft.com/devicelogin","expires_in":900,"interval":1,"message":"..."}"#.into())
+fn device_code() -> Answer {
+    Answer(
+        200,
+        r#"{"device_code":"the-device-code","user_code":"ABCD-EFGH","verification_uri":"https://microsoft.com/devicelogin","expires_in":900,"interval":1,"message":"..."}"#.into(),
+        Duration::ZERO,
+    )
 }
 
-fn pending() -> (u16, String) {
-    (400, r#"{"error":"authorization_pending","error_description":"AADSTS70016: OAuth 2.0 device flow error. Authorization is pending."}"#.into())
+fn pending() -> Answer {
+    Answer(400, r#"{"error":"authorization_pending","error_description":"AADSTS70016: OAuth 2.0 device flow error. Authorization is pending."}"#.into(), Duration::ZERO)
 }
 
-fn error(code: &str) -> (u16, String) {
-    (400, format!(r#"{{"error":"{code}","error_description":"..."}}"#))
+fn error(code: &str) -> Answer {
+    Answer(400, format!(r#"{{"error":"{code}","error_description":"..."}}"#), Duration::ZERO)
 }
 
-fn tokens(email: &str) -> (u16, String) {
+fn tokens(email: &str) -> Answer {
     use base64::Engine;
     let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!(r#"{{"preferred_username":"{email}"}}"#));
-    (200, format!(r#"{{"token_type":"Bearer","access_token":"access-1","expires_in":3600,"refresh_token":"refresh-1","id_token":"h.{claims}.s"}}"#))
+    Answer(200, format!(r#"{{"token_type":"Bearer","access_token":"access-1","expires_in":3600,"refresh_token":"refresh-1","id_token":"h.{claims}.s"}}"#), Duration::ZERO)
+}
+
+/// Held until the test opens the fake's gate.
+fn held(a: Answer) -> Answer {
+    Answer(a.0, a.1, Duration::MAX)
 }
 
 struct Setup {
-    _data: TempDir,
+    data: TempDir,
     app: axum::Router,
     store: Arc<SessionStore>,
     svc: Arc<crate::fetch::FetchService>,
@@ -101,10 +144,45 @@ impl Setup {
     }
 }
 
+/// The public client at the fake Microsoft (tenant `common`).
+fn device_client(ms: &FakeMicrosoft) -> crate::fetch::oauth_device::DeviceClient {
+    crate::fetch::oauth_device::DeviceClient {
+        provider: crate::fetch::oauth::Provider {
+            id: "microsoft",
+            client_id: "public-id".into(),
+            client_secret: String::new(),
+            redirect_uri: String::new(),
+            auth_url: String::new(),
+            token_url: format!("{}/common/oauth2/v2.0/token", ms.url),
+            scope: crate::fetch::oauth::MICROSOFT_SCOPE,
+            imap_host: "outlook.office365.com",
+            imap_port: 993,
+        },
+        devicecode_url: format!("{}/common/oauth2/v2.0/devicecode", ms.url),
+        tenant: "common".into(),
+    }
+}
+
+/// The admin's own app at the fake Microsoft (redirect flow).
+fn admin_app(ms: &FakeMicrosoft) -> crate::fetch::oauth::Provider {
+    crate::fetch::oauth::Provider {
+        id: "microsoft",
+        client_id: "admin-id".into(),
+        client_secret: "admin-secret".into(),
+        redirect_uri: "https://rave.example/api/fetch-accounts/oauth/microsoft/callback".into(),
+        auth_url: format!("{}/organizations/oauth2/v2.0/authorize", ms.url),
+        token_url: format!("{}/organizations/oauth2/v2.0/token", ms.url),
+        scope: crate::fetch::oauth::MICROSOFT_SCOPE,
+        imap_host: "outlook.office365.com",
+        imap_port: 993,
+    }
+}
+
 /// A server offering the device sign-in with the fake Microsoft (`ms`;
-/// none: not offered), and `email` signed in. Each test has its own user:
-/// starting is limited per user.
-fn setup(email: &str, ms: Option<&FakeMicrosoft>) -> Setup {
+/// none: not offered), and `email` signed in; `admin`: the admin's own app
+/// too (redirect flow, for accounts moving between the two). Each test has
+/// its own user: starting is limited per user.
+fn setup_with(email: &str, ms: Option<&FakeMicrosoft>, admin: bool) -> Setup {
     let data = TempDir::new().unwrap();
     let dir = data.path().to_str().unwrap().to_string();
     let store = test_store();
@@ -116,21 +194,11 @@ fn setup(email: &str, ms: Option<&FakeMicrosoft>) -> Setup {
     remote.state.lock().unwrap().password = "access-1".into();
     let mut svc = service(Arc::clone(&pool), remote, None);
     if let Some(ms) = ms {
-        svc.ms_device = Some(crate::fetch::oauth_device::DeviceClient {
-            provider: crate::fetch::oauth::Provider {
-                id: "microsoft",
-                client_id: "public-id".into(),
-                client_secret: String::new(),
-                redirect_uri: String::new(),
-                auth_url: String::new(),
-                token_url: format!("{}/token", ms.url),
-                scope: crate::fetch::oauth::MICROSOFT_SCOPE,
-                imap_host: "outlook.office365.com",
-                imap_port: 993,
-            },
-            devicecode_url: format!("{}/devicecode", ms.url),
-        });
-        svc.ms_token_url = format!("{}/token", ms.url);
+        svc.ms_device = Some(device_client(ms));
+        svc.ms_login_base = ms.url.clone();
+        if admin {
+            svc.oauth = vec![admin_app(ms)];
+        }
     }
     svc.device_poll_unit = Duration::from_millis(5);
     let svc = Arc::new(svc);
@@ -142,7 +210,11 @@ fn setup(email: &str, ms: Option<&FakeMicrosoft>) -> Setup {
         fetch: Some(Arc::clone(&svc)),
         ..test_services("/tmp")
     });
-    Setup { _data: data, app, store, svc, pool, user, auth }
+    Setup { data, app, store, svc, pool, user, auth }
+}
+
+fn setup(email: &str, ms: Option<&FakeMicrosoft>) -> Setup {
+    setup_with(email, ms, false)
 }
 
 async fn call(app: &axum::Router, method: &str, uri: &str, auth: (&str, &str, &str), body: &str) -> (StatusCode, serde_json::Value) {
@@ -162,17 +234,37 @@ async fn call(app: &axum::Router, method: &str, uri: &str, auth: (&str, &str, &s
 
 const DEVICE: &str = "/api/fetch-accounts/oauth/microsoft/device";
 
-/// Ask how the sign-in stands until it is no longer pending.
-async fn outcome(s: &Setup, auth: (&str, &str, &str)) -> serde_json::Value {
+/// Start a device sign-in: its id and the answer.
+async fn start(s: &Setup, auth: (&str, &str, &str), options: &str) -> (u64, serde_json::Value) {
+    let (status, body) = call(&s.app, "POST", DEVICE, auth, options).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    (body["id"].as_u64().expect("a start id"), body)
+}
+
+async fn state_of(s: &Setup, auth: (&str, &str, &str), id: u64) -> serde_json::Value {
+    let (status, body) = call(&s.app, "GET", &format!("{DEVICE}?id={id}"), auth, "").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body
+}
+
+async fn cancel(s: &Setup, auth: (&str, &str, &str), id: u64) -> serde_json::Value {
+    call(&s.app, "DELETE", &format!("{DEVICE}?id={id}"), auth, "").await.1
+}
+
+/// Ask how the sign-in stands until it is neither pending nor finishing.
+async fn outcome(s: &Setup, auth: (&str, &str, &str), id: u64) -> serde_json::Value {
     for _ in 0..500 {
-        let (status, body) = call(&s.app, "GET", DEVICE, auth, "").await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        if body["state"] != "pending" {
+        let body = state_of(s, auth, id).await;
+        if body["state"] != "pending" && body["state"] != "finishing" {
             return body;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("still pending");
+    panic!("still waiting");
+}
+
+async fn accounts(s: &Setup) -> serde_json::Value {
+    call(&s.app, "GET", "/api/fetch-accounts", s.auth(), "").await.1["accounts"].clone()
 }
 
 #[tokio::test]
@@ -182,85 +274,171 @@ async fn a_device_sign_in_adds_the_account_and_renews_without_a_secret() {
 
     let (_, list) = call(&s.app, "GET", "/api/fetch-accounts", s.auth(), "").await;
     assert_eq!((&list["oauth"], &list["oauth_device"]), (&serde_json::json!(["microsoft"]), &serde_json::json!(["microsoft"])));
-    // Nothing started yet.
+    // Nothing started yet, and no id: none.
     assert_eq!(call(&s.app, "GET", DEVICE, s.auth(), "").await.1["state"], "none");
 
-    let (status, started) = call(&s.app, "POST", DEVICE, s.auth(), r#"{"fetch_spam":true,"send":false}"#).await;
-    assert_eq!(status, StatusCode::OK, "{started}");
+    let (id, started) = start(&s, s.auth(), r#"{"fetch_spam":true,"send":false}"#).await;
     assert_eq!(started["state"], "pending");
     assert_eq!((&started["user_code"], &started["verification_uri"]), (&serde_json::json!("ABCD-EFGH"), &serde_json::json!("https://microsoft.com/devicelogin")));
     assert!(!started.to_string().contains("the-device-code"), "the device code stays on the server: {started}");
 
-    let done = outcome(&s, s.auth()).await;
-    assert_eq!(done, serde_json::json!({ "state": "connected", "email": "anna@outlook.example" }));
-    // The outcome stays readable for a while.
-    assert_eq!(call(&s.app, "GET", DEVICE, s.auth(), "").await.1["state"], "connected");
+    let done = outcome(&s, s.auth(), id).await;
+    assert_eq!(done, serde_json::json!({ "id": id, "state": "connected", "email": "anna@outlook.example" }));
+    // The outcome stays readable for a while; another id is not this start.
+    assert_eq!(state_of(&s, s.auth(), id).await["state"], "connected");
+    assert_eq!(state_of(&s, s.auth(), id + 1000).await["state"], "none");
 
     // Asked once for a code with the public client and the mail scopes; polled until signed in.
-    let seen = ms.seen.lock().unwrap().clone();
-    let asked = seen.iter().find(|r| r.starts_with("POST /devicecode")).unwrap();
+    let seen = ms.requests();
+    let asked = seen.iter().find(|r| r.contains("/devicecode ")).unwrap();
+    assert!(asked.starts_with("POST /common/oauth2/v2.0/devicecode "), "{asked}");
     assert!(asked.contains("client_id=public-id") && asked.contains("IMAP.AccessAsUser.All") && asked.contains("offline_access"), "{asked}");
     assert!(!asked.contains("graph.microsoft.com"), "mail only: no calendar consent asked");
     let polls = ms.token_requests();
     assert_eq!(polls.len(), 4, "pending, slow_down, pending, signed in");
     assert!(polls.iter().all(|r| r.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code") && r.contains("device_code=the-device-code")));
     assert!(seen.iter().all(|r| !r.contains("client_secret")), "a public client sends no secret");
+    // slow_down: five seconds (here 5 × 5 ms) more between polls from then on.
+    let t = ms.token_times();
+    assert!(t[2] - t[1] >= Duration::from_millis(30), "after slow_down: {:?}", t[2] - t[1]);
 
-    let (_, list) = call(&s.app, "GET", "/api/fetch-accounts", s.auth(), "").await;
-    let acct = &list["accounts"][0];
+    let list = accounts(&s).await;
+    let acct = &list[0];
     assert_eq!((acct["auth"].as_str(), acct["username"].as_str(), acct["host"].as_str()), (Some("microsoft"), Some("anna@outlook.example"), Some("outlook.office365.com")));
     assert_eq!(acct["fetch_spam"], true);
     assert!(!list.to_string().contains("refresh-1"));
-    let id = acct["id"].as_i64().unwrap();
-    let stored = s.svc.load(&s.user, id).await.unwrap();
-    assert_eq!(stored.oauth_client_id.as_deref(), Some("public-id"), "the client it signed in with is kept");
+    let account = acct["id"].as_i64().unwrap();
+    let stored = s.svc.load(&s.user, account).await.unwrap();
+    assert_eq!((stored.oauth_client_id.as_deref(), stored.oauth_tenant.as_deref()), (Some("public-id"), Some("common")), "the client and tenant are kept");
 
-    // Renewed with the refresh token and the public client's id, no secret.
-    s.svc.cache_token(&s.user, id, "stale", -1000);
+    // Renewed with the refresh token and the public client's id, at its tenant, no secret.
+    s.svc.cache_token(&s.user, account, "stale", -1000);
     let before = ms.token_requests().len();
-    let (status, _) = call(&s.app, "POST", &format!("/api/fetch-accounts/{id}/fetch"), s.auth(), "").await;
+    let (status, _) = call(&s.app, "POST", &format!("/api/fetch-accounts/{account}/fetch"), s.auth(), "").await;
     assert_eq!(status, StatusCode::OK);
     let renewals: Vec<String> = ms.token_requests().into_iter().skip(before).collect();
     assert_eq!(renewals.len(), 1);
-    assert!(renewals[0].contains("grant_type=refresh_token") && renewals[0].contains("refresh_token=refresh-1") && renewals[0].contains("client_id=public-id"), "{}", renewals[0]);
-    assert!(!renewals[0].contains("client_secret"));
+    let r = &renewals[0];
+    assert!(r.starts_with("POST /common/oauth2/v2.0/token "), "{r}");
+    assert!(r.contains("grant_type=refresh_token") && r.contains("refresh_token=refresh-1") && r.contains("client_id=public-id"), "{r}");
+    assert!(!r.contains("client_secret"));
 
-    // Still renewed with the public client once the device sign-in is no longer offered.
+    // The calendar's Graph token too: the public client, the Graph scope, no secret.
+    let before = ms.token_requests().len();
+    assert_eq!(s.svc.graph_access_token(&s.user, account).await, Ok("access-1".to_string()));
+    let graph: Vec<String> = ms.token_requests().into_iter().skip(before).collect();
+    assert_eq!(graph.len(), 1);
+    assert!(graph[0].starts_with("POST /common/oauth2/v2.0/token ") && graph[0].contains("client_id=public-id"), "{}", graph[0]);
+    assert!(graph[0].contains("scope=https%3A%2F%2Fgraph.microsoft.com%2FCalendars.ReadWrite") && !graph[0].contains("client_secret"), "{}", graph[0]);
+
+    // Still renewed with the public client, at the tenant it signed in at,
+    // once the device sign-in is no longer offered.
     let mut bare = service(Arc::clone(&s.pool), FakeRemote::new(), None);
-    bare.ms_token_url = format!("{}/token", ms.url);
+    bare.ms_login_base = ms.url.clone();
     let p = bare.renewal_client(&stored).expect("renewed with the client kept");
     assert_eq!((p.client_id.as_str(), p.client_secret.as_str()), ("public-id", ""));
+    assert_eq!(p.token_url, format!("{}/common/oauth2/v2.0/token", ms.url));
 }
 
 #[tokio::test]
 async fn declined_and_expired_codes_end_the_sign_in() {
-    for (answer, state) in [("authorization_declined", "declined"), ("access_denied", "declined"), ("expired_token", "expired"), ("unauthorized_client", "failed:refused"), ("server_error", "failed:failed")] {
+    for (answer, state) in [
+        ("authorization_declined", "declined"),
+        ("access_denied", "declined"),
+        ("expired_token", "expired"),
+        ("unauthorized_client", "failed:refused"),
+        ("invalid_grant", "failed:failed"),
+    ] {
         let ms = fake_microsoft(device_code(), vec![pending(), error(answer)]).await;
         let s = setup(&format!("device-{answer}@example.com"), Some(&ms));
-        let (status, _) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
-        assert_eq!(status, StatusCode::OK);
-        let done = outcome(&s, s.auth()).await;
+        let (id, _) = start(&s, s.auth(), "{}").await;
+        let done = outcome(&s, s.auth(), id).await;
         let got = match done["reason"].as_str() {
             Some(reason) => format!("{}:{reason}", done["state"].as_str().unwrap_or_default()),
             None => done["state"].as_str().unwrap_or_default().to_string(),
         };
         assert_eq!(got, state, "{answer}: {done}");
         assert_eq!(ms.token_requests().len(), 2, "{answer}: no more polls after it ended");
-        let (_, list) = call(&s.app, "GET", "/api/fetch-accounts", s.auth(), "").await;
-        assert_eq!(list["accounts"], serde_json::json!([]), "{answer}: nothing saved");
-        // Start over: the old outcome goes, a new code comes.
-        let (status, again) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
-        assert_eq!((status, again["state"].as_str()), (StatusCode::OK, Some("pending")));
-        let (_, cancelled) = call(&s.app, "DELETE", DEVICE, s.auth(), "").await;
-        assert_eq!(cancelled["cancelled"], true);
+        assert_eq!(accounts(&s).await, serde_json::json!([]), "{answer}: nothing saved");
+        // Start over: a new start with its own id.
+        let (again, body) = start(&s, s.auth(), "{}").await;
+        assert!(again > id && body["state"] == "pending");
+        assert_eq!(cancel(&s, s.auth(), again).await["cancelled"], true);
     }
 }
 
-/// Another user, or the same user in another session, neither sees a
-/// pending sign-in nor ends it, and what it signs in goes to the user who
-/// started it.
+/// Microsoft not answering, or answering with a server error, does not end
+/// the sign-in: Rave asks again (backing off) until the user signs in.
 #[tokio::test]
-async fn a_pending_sign_in_belongs_to_the_session_that_started_it() {
+async fn transient_errors_while_polling_are_retried() {
+    let unavailable = Answer(503, "<html>Service Unavailable</html>".into(), Duration::ZERO);
+    let dropped = Answer(0, String::new(), Duration::ZERO);
+    let ms = fake_microsoft(device_code(), vec![pending(), unavailable, dropped, error("temporarily_unavailable"), error("server_error"), tokens("anna@outlook.example")]).await;
+    let s = setup("device-transient@example.com", Some(&ms));
+    let (id, _) = start(&s, s.auth(), "{}").await;
+    assert_eq!(outcome(&s, s.auth(), id).await["state"], "connected");
+    assert_eq!(ms.token_requests().len(), 6, "every failure asked again");
+    // Backing off: each failure in a row waits twice as long as the one before.
+    let t = ms.token_times();
+    assert!(t[3] - t[2] >= Duration::from_millis(20) && t[4] - t[3] >= Duration::from_millis(40), "{:?} {:?}", t[3] - t[2], t[4] - t[3]);
+    assert_eq!(accounts(&s).await[0]["username"], "anna@outlook.example");
+}
+
+/// Cancelled or replaced once Microsoft has signed the user in: the account
+/// is saved whole (its identity too) and the browser is told so; cancelled
+/// before, nothing is added.
+#[tokio::test]
+async fn cancel_or_replace_while_saving_never_leaves_half_an_account() {
+    // Calendar on (for this very account): the mail token is asked for after
+    // the sign-in, held until the test lets it go, while the sign-in is finishing.
+    let ms = fake_microsoft(device_code(), vec![tokens("anna@outlook.example"), held(tokens("anna@outlook.example"))]).await;
+    let s = setup("device-finishing@example.com", Some(&ms));
+    let options = r#"{"calendar":true,"login_hint":"anna@outlook.example"}"#;
+    let (id, _) = start(&s, s.auth(), options).await;
+    for _ in 0..200 {
+        if state_of(&s, s.auth(), id).await["state"] == "finishing" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(state_of(&s, s.auth(), id).await["state"], "finishing");
+    assert_eq!(cancel(&s, s.auth(), id).await, serde_json::json!({ "cancelled": false, "state": "finishing" }));
+    // A new start replaces it for the browser, but does not stop the save.
+    let (newer, _) = start(&s, s.auth(), "{}").await;
+    assert_eq!(state_of(&s, s.auth(), id).await["state"], "none");
+    assert_eq!(cancel(&s, s.auth(), newer).await["cancelled"], true);
+    assert_eq!(accounts(&s).await, serde_json::json!([]), "not yet: Microsoft has not answered");
+    // Let every held answer go (the newer start's poll may be waiting too).
+    ms.gate.add_permits(16);
+    let mut list = serde_json::json!([]);
+    for _ in 0..500 {
+        list = accounts(&s).await;
+        if list.as_array().is_some_and(|l| !l.is_empty()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(list[0]["username"], "anna@outlook.example", "saved whole");
+    let identities = test_open_db(s.data.path().to_str().unwrap(), &s.user)
+        .query_row("SELECT COUNT(*) FROM identities WHERE lower(email) = 'anna@outlook.example'", [], |r| r.get::<_, i64>(0))
+        .unwrap();
+    assert_eq!(identities, 1, "its identity was made too");
+
+    // Cancelled while waiting: nothing is added, even if the user signs in afterwards.
+    let ms = fake_microsoft(device_code(), vec![pending(), pending(), pending(), pending(), tokens("bo@outlook.example")]).await;
+    let s = setup("device-cancelled@example.com", Some(&ms));
+    let (id, _) = start(&s, s.auth(), "{}").await;
+    assert_eq!(cancel(&s, s.auth(), id).await["cancelled"], true);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(accounts(&s).await, serde_json::json!([]));
+    assert!(ms.token_requests().len() <= 1, "polling stopped");
+}
+
+/// Another user, the same user in another session, or another start (a
+/// second tab, a late cancel) neither sees a pending sign-in nor ends it, and
+/// what it signs in goes to the user who started it.
+#[tokio::test]
+async fn a_pending_sign_in_belongs_to_the_session_and_start() {
     let ms = fake_microsoft(device_code(), vec![pending(), pending(), pending(), tokens("anna@outlook.example")]).await;
     let s = setup("device-owner@example.com", Some(&ms));
     let bob = setup_test_account(&s.store, "device-other@example.com");
@@ -268,43 +446,105 @@ async fn a_pending_sign_in_belongs_to_the_session_that_started_it() {
     let other_browser = setup_test_account(&s.store, "device-owner@example.com");
     let other_browser = (other_browser.0.as_str(), other_browser.1.as_str(), other_browser.2.as_str());
 
-    let (status, _) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
-    assert_eq!(status, StatusCode::OK);
+    let (id, _) = start(&s, s.auth(), "{}").await;
     for who in [bob, other_browser] {
-        assert_eq!(call(&s.app, "GET", DEVICE, who, "").await.1["state"], "none");
-        assert_eq!(call(&s.app, "DELETE", DEVICE, who, "").await.1["cancelled"], false);
+        assert_eq!(state_of(&s, who, id).await["state"], "none");
+        assert_eq!(cancel(&s, who, id).await["cancelled"], false);
     }
-    assert_eq!(outcome(&s, s.auth()).await["state"], "connected");
+    assert_eq!(cancel(&s, s.auth(), id + 1).await["cancelled"], false, "another start's id");
+    assert_eq!(outcome(&s, s.auth(), id).await["state"], "connected");
     for who in [bob, other_browser] {
-        assert_eq!(call(&s.app, "GET", DEVICE, who, "").await.1["state"], "none", "nor the outcome");
+        assert_eq!(state_of(&s, who, id).await["state"], "none", "nor the outcome");
     }
-    // Saved for the user who started it, not for the other user.
-    let (_, list) = call(&s.app, "GET", "/api/fetch-accounts", s.auth(), "").await;
-    assert_eq!(list["accounts"][0]["username"], "anna@outlook.example");
+    // Saved for the user who started it.
+    assert_eq!(accounts(&s).await[0]["username"], "anna@outlook.example");
 
-    // Cancelled by its own session: polling stops.
-    let (_, _) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
-    assert_eq!(call(&s.app, "DELETE", DEVICE, s.auth(), "").await.1["cancelled"], true);
-    assert_eq!(call(&s.app, "GET", DEVICE, s.auth(), "").await.1["state"], "none");
+    // A second tab starts again: the first tab's start is gone for it, and its late cancel changes nothing.
+    let (first, _) = start(&s, s.auth(), "{}").await;
+    let (second, _) = start(&s, s.auth(), "{}").await;
+    assert_eq!(state_of(&s, s.auth(), first).await["state"], "none");
+    assert_eq!(cancel(&s, s.auth(), first).await["cancelled"], false);
+    assert_eq!(state_of(&s, s.auth(), second).await["state"], "pending");
+    assert_eq!(cancel(&s, s.auth(), second).await["cancelled"], true);
+    assert_eq!(state_of(&s, s.auth(), second).await["state"], "none");
 }
 
-/// Calendar turned on for a Microsoft account signed in with a code: the
-/// Graph scope is asked for too, the mail token is asked for by name, and a
-/// sign-in as another account is refused.
+/// Calendar turned on, or "Sign in again" on a card, for one Microsoft
+/// account: a sign-in as another account is refused (nothing added or
+/// changed); calendar asks for Graph too and names the mail token's scope.
 #[tokio::test]
-async fn calendar_asks_for_graph_and_must_be_the_same_account() {
+async fn calendar_and_sign_in_again_must_be_the_same_account() {
     let ms = fake_microsoft(device_code(), vec![tokens("bo@outlook.example")]).await;
     let s = setup("device-calendar@example.com", Some(&ms));
-    let (status, _) = call(&s.app, "POST", DEVICE, s.auth(), r#"{"calendar":true,"login_hint":"anna@outlook.example"}"#).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(outcome(&s, s.auth()).await, serde_json::json!({ "state": "failed", "reason": "other_account" }));
-    let seen = ms.seen.lock().unwrap().clone();
-    let asked = seen.iter().find(|r| r.starts_with("POST /devicecode")).unwrap();
+    let (id, _) = start(&s, s.auth(), r#"{"calendar":true,"login_hint":"anna@outlook.example"}"#).await;
+    assert_eq!(outcome(&s, s.auth(), id).await, serde_json::json!({ "id": id, "state": "failed", "reason": "other_account" }));
+    let seen = ms.requests();
+    let asked = seen.iter().find(|r| r.contains("/devicecode ")).unwrap();
     assert!(asked.contains("SMTP.Send%20https%3A%2F%2Fgraph.microsoft.com%2FCalendars.ReadWrite"), "{asked}");
     let polls = ms.token_requests();
     assert!(polls[1].contains("grant_type=refresh_token") && polls[1].contains("scope=offline_access%20openid%20email%20https%3A%2F%2Foutlook.office.com"), "{}", polls[1]);
-    let (_, list) = call(&s.app, "GET", "/api/fetch-accounts", s.auth(), "").await;
-    assert_eq!(list["accounts"], serde_json::json!([]));
+    assert_eq!(accounts(&s).await, serde_json::json!([]));
+
+    // Sign in again from anna's card, signed in at Microsoft as bo: refused.
+    let (id, _) = start(&s, s.auth(), r#"{"sign_in_again":true,"login_hint":"anna@outlook.example"}"#).await;
+    assert_eq!(outcome(&s, s.auth(), id).await["reason"], "other_account");
+    assert_eq!(accounts(&s).await, serde_json::json!([]));
+    // Adding an account (no sign_in_again): the address typed is a hint only (an alias may sign in).
+    let (id, _) = start(&s, s.auth(), r#"{"login_hint":"anna@outlook.example"}"#).await;
+    assert_eq!(outcome(&s, s.auth(), id).await["state"], "connected");
+    assert_eq!(accounts(&s).await[0]["username"], "bo@outlook.example");
+}
+
+/// The admin's app's redirect sign-in, through the router.
+async fn redirect_sign_in(s: &Setup) {
+    let mut req = Request::builder()
+        .method("POST")
+        .uri("/api/fetch-accounts/oauth/microsoft/start")
+        .header("x-requested-with", "XMLHttpRequest")
+        .header("content-type", "application/json");
+    for (name, value) in auth_headers(s.auth.0.as_str(), s.auth.1.as_str(), s.auth.2.as_str()) {
+        req = req.header(name, value);
+    }
+    let res = s.app.clone().oneshot(req.body(Body::from("{}")).unwrap()).await.unwrap();
+    let cookie = res.headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    let body: serde_json::Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let state = body["url"].as_str().unwrap().split("state=").nth(1).unwrap().split('&').next().unwrap().to_string();
+    let callback = Request::builder()
+        .uri(format!("/api/fetch-accounts/oauth/microsoft/callback?code=c&state={state}"))
+        .header("cookie", cookie)
+        .body(Body::empty())
+        .unwrap();
+    let res = s.app.clone().oneshot(callback).await.unwrap();
+    assert!(res.headers()["location"].to_str().unwrap().contains("fetch_oauth=connected"), "{:?}", res.headers());
+}
+
+async fn kept_client(s: &Setup, id: i64) -> (Option<String>, Option<String>) {
+    let a = s.svc.load(&s.user, id).await.unwrap();
+    (a.oauth_client_id, a.oauth_tenant)
+}
+
+/// An account of the admin's app signs in again with a code (it then renews
+/// with the public client at its tenant), and back with the admin's app.
+#[tokio::test]
+async fn an_account_moves_between_the_admins_app_and_the_public_client() {
+    let ms = fake_microsoft(device_code(), vec![tokens("anna@outlook.example")]).await;
+    let s = setup_with("device-flip@example.com", Some(&ms), true);
+
+    redirect_sign_in(&s).await;
+    let id = accounts(&s).await[0]["id"].as_i64().unwrap();
+    assert_eq!(kept_client(&s, id).await, (None, None), "the admin's app");
+
+    let (start_id, _) = start(&s, s.auth(), r#"{"sign_in_again":true,"login_hint":"anna@outlook.example"}"#).await;
+    assert_eq!(outcome(&s, s.auth(), start_id).await["state"], "connected");
+    assert_eq!(accounts(&s).await.as_array().unwrap().len(), 1, "the same account, signed in again");
+    assert_eq!(kept_client(&s, id).await, (Some("public-id".into()), Some("common".into())));
+    let p = s.svc.renewal_client(&s.svc.load(&s.user, id).await.unwrap()).unwrap();
+    assert_eq!((p.client_id.as_str(), p.client_secret.as_str()), ("public-id", ""));
+
+    redirect_sign_in(&s).await;
+    assert_eq!(kept_client(&s, id).await, (None, None), "back to the admin's app");
+    let p = s.svc.renewal_client(&s.svc.load(&s.user, id).await.unwrap()).unwrap();
+    assert_eq!((p.client_id.as_str(), p.client_secret.as_str()), ("admin-id", "admin-secret"));
 }
 
 /// Microsoft refusing the app at the start (the client id disabled, a
@@ -316,7 +556,6 @@ async fn a_refusal_at_the_start_says_so() {
     let (status, body) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!((&body["error"]["code"], &body["error"]["detail"]), (&serde_json::json!("FETCH_OAUTH_REFUSED"), &serde_json::json!("unauthorized_client")));
-    assert_eq!(call(&s.app, "GET", DEVICE, s.auth(), "").await.1["state"], "none");
 }
 
 #[tokio::test]
@@ -332,11 +571,12 @@ async fn without_the_public_client_nothing_changes() {
 async fn starting_is_limited_per_user() {
     let ms = fake_microsoft(device_code(), vec![pending()]).await;
     let s = setup("device-limit@example.com", Some(&ms));
+    let mut last = 0;
     for _ in 0..5 {
-        assert_eq!(call(&s.app, "POST", DEVICE, s.auth(), "{}").await.0, StatusCode::OK);
+        last = start(&s, s.auth(), "{}").await.0;
     }
     let (status, body) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
     assert_eq!((status, &body["error"]["code"]), (StatusCode::TOO_MANY_REQUESTS, &serde_json::json!("RATE_LIMITED")));
-    assert_eq!(ms.seen.lock().unwrap().iter().filter(|r| r.starts_with("POST /devicecode")).count(), 5);
-    call(&s.app, "DELETE", DEVICE, s.auth(), "").await;
+    assert_eq!(ms.requests().iter().filter(|r| r.contains("/devicecode ")).count(), 5);
+    cancel(&s, s.auth(), last).await;
 }

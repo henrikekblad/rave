@@ -282,9 +282,10 @@ pub struct FetchService {
     /// Sign in with Microsoft with a code (Rave's public client), offered
     /// when the admin set up no app of their own.
     pub ms_device: Option<oauth_device::DeviceClient>,
-    /// Microsoft's token endpoint for MICROSOFT_TENANT: accounts signed in
-    /// with a public client are renewed there with the client id they keep.
-    pub ms_token_url: String,
+    /// Microsoft's sign-in service: accounts signed in with a public client
+    /// are renewed there, at the tenant and with the client id they keep
+    /// (tests point it at a fake).
+    pub ms_login_base: String,
     /// Device sign-ins pending or just finished.
     pub device: oauth_device::DeviceSignIns,
     /// One second of a device sign-in's poll interval (shorter in tests).
@@ -332,7 +333,9 @@ pub async fn init(
     let mut svc = FetchService::new(&key, db, connector, local_imap, LmtpTarget::from_config(config), config.fetch_allow_plain_imap);
     svc.oauth = oauth::providers(config);
     svc.ms_device = oauth_device::device_client(config);
-    svc.ms_token_url = oauth_device::token_url(&oauth_device::tenant(config));
+    if oauth_device::tenant(config).is_none() {
+        tracing::warn!("MICROSOFT_TENANT is not a tenant (common, organizations, consumers, a tenant id or domain): Sign in with Microsoft is not offered");
+    }
     svc.lmtp_skip = Some(config.mail_proxy_login.trim().to_lowercase()).filter(|l| !l.is_empty());
     svc.proxy_user = Some(config.mail_proxy_user.trim().to_lowercase()).filter(|u| !u.is_empty());
     svc.max_message_bytes = max_message_bytes;
@@ -417,7 +420,7 @@ impl FetchService {
             session_logins: Mutex::new(HashMap::new()),
             oauth: Vec::new(),
             ms_device: None,
-            ms_token_url: oauth_device::token_url("common"),
+            ms_login_base: oauth_device::LOGIN_BASE.to_string(),
             device: oauth_device::DeviceSignIns::default(),
             device_poll_unit: std::time::Duration::from_secs(1),
             tokens: oauth::TokenCache::default(),

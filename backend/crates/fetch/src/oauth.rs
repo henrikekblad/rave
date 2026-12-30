@@ -98,8 +98,9 @@ pub fn providers(config: &AppConfig) -> Vec<Provider> {
     if offered("microsoft")
         && let (Some(id), Some(secret), Some(redirect)) =
             (set(&config.microsoft_client_id), set(&config.microsoft_client_secret), set(&config.microsoft_redirect_uri))
+        // Not with a MICROSOFT_TENANT that is no tenant (it goes into the URL's path).
+        && let Some(tenant) = super::oauth_device::tenant(config)
     {
-        let tenant = set(&config.microsoft_tenant).unwrap_or_else(|| "common".into());
         out.push(Provider {
             id: "microsoft",
             client_id: id,
@@ -243,7 +244,9 @@ pub fn sign_in_setup(config: &AppConfig) -> Vec<SignInSetup> {
         ),
     ];
     let microsoft = &mut setup[1];
-    microsoft.public_client = microsoft.state != SignInState::Offered && super::oauth_device::public_client_id(config).is_some();
+    microsoft.public_client = microsoft.state != SignInState::Offered
+        && super::oauth_device::public_client_id(config).is_some()
+        && super::oauth_device::tenant(config).is_some();
     setup
 }
 
@@ -311,6 +314,11 @@ pub struct Options {
     /// estimate) once the account is added.
     #[serde(default)]
     pub import_whole: bool,
+    /// "Sign in again" on an account's card: the sign-in must be that
+    /// account (`login_hint`), so it never adds or changes another one
+    /// (Microsoft; a code cannot carry the hint to Microsoft's page).
+    #[serde(default)]
+    pub sign_in_again: bool,
 }
 
 fn yes() -> bool {
@@ -439,8 +447,9 @@ impl FetchService {
     }
 
     /// The client an OAuth account's refresh token is renewed with: the
-    /// public client it signed in with (its id kept with the account, no
-    /// secret), whichever way sign-in is offered now; else the admin's app.
+    /// public client it signed in with (its id and tenant kept with the
+    /// account, no secret), whichever way sign-in is offered now; else the
+    /// admin's app.
     pub fn renewal_client(&self, account: &crate::db::fetch_accounts::FetchAccount) -> Option<Provider> {
         match account.oauth_client_id.as_deref().filter(|id| !id.is_empty()) {
             Some(client_id) if account.auth == "microsoft" => Some(Provider {
@@ -449,7 +458,11 @@ impl FetchService {
                 client_secret: String::new(),
                 redirect_uri: String::new(),
                 auth_url: String::new(),
-                token_url: self.ms_token_url.clone(),
+                // The tenant it signed in at (accounts from before tenants were kept: common).
+                token_url: super::oauth_device::token_url(
+                    &self.ms_login_base,
+                    account.oauth_tenant.as_deref().filter(|t| super::oauth_device::valid_tenant(t)).unwrap_or("common"),
+                ),
                 scope: MICROSOFT_SCOPE,
                 imap_host: "outlook.office365.com",
                 imap_port: 993,

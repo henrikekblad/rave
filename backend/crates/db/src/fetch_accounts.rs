@@ -72,6 +72,8 @@ pub struct FetchAccount {
     /// The public client a Microsoft account signed in with (the device code
     /// flow, V180), renewed with it and no secret; `None`: the admin's app.
     pub oauth_client_id: Option<String>,
+    /// The tenant that public client signed in at (renewals go there), V180.
+    pub oauth_tenant: Option<String>,
 }
 
 /// Which accounts' fetched mail is left unscanned when the server scans for
@@ -273,7 +275,7 @@ pub struct AccountFields {
 const COLUMNS: &str = "id, name, host, port, security, username, auth, password_enc, fetch_spam, enabled, apply_filters,
      cleanup_days, backfill_days, local_login, created_at, updated_at, last_ok_at, last_error, last_error_code,
      last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked, trash_folder,
-     flags_to_source, flags_since, flags_refused, flags_from_source, protocol, jmap_url, oauth_client_id";
+     flags_to_source, flags_since, flags_refused, flags_from_source, protocol, jmap_url, oauth_client_id, oauth_tenant";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     Ok(FetchAccount {
@@ -311,6 +313,7 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         protocol: row.get(31)?,
         jmap_url: row.get(32)?,
         oauth_client_id: row.get(33)?,
+        oauth_tenant: row.get(34)?,
         // Filled in from user_meta by the callers (`with_colours`).
         colour: None,
         spam_scan: true,
@@ -633,11 +636,13 @@ pub fn set_jmap_url(conn: &Connection, id: i64, url: &str) -> Result<(), DbError
         .context("jmap url")
 }
 
-/// Which client an OAuth account signed in with: a public client's id (the
-/// device code flow), or `None` for the admin's app. Set with each sign-in,
-/// so signing in again the other way renews with the right client.
-pub fn set_oauth_client(conn: &Connection, id: i64, client_id: Option<&str>) -> Result<(), DbError> {
-    conn.execute("UPDATE fetch_accounts SET oauth_client_id = ?2 WHERE id = ?1", params![id, client_id])
+/// Which client an OAuth account signed in with: a public client's id and
+/// its tenant (the device code flow), or `None` for the admin's app. Set
+/// with each sign-in, so signing in again the other way renews with the
+/// right client.
+pub fn set_oauth_client(conn: &Connection, id: i64, client: Option<(&str, &str)>) -> Result<(), DbError> {
+    let (client_id, tenant) = client.map_or((None, None), |(c, t)| (Some(c), Some(t)));
+    conn.execute("UPDATE fetch_accounts SET oauth_client_id = ?2, oauth_tenant = ?3 WHERE id = ?1", params![id, client_id, tenant])
         .map(|_| ())
         .context("oauth client")
 }
