@@ -176,7 +176,7 @@ export function useLeaveBoard(listId: number) {
   });
 }
 
-/** A shared board changed (backend MailEvent::BoardUpdate). */
+/** A shared board changed, or an agent changed a list that is not shared (backend MailEvent::BoardUpdate). */
 export interface BoardUpdateEvent {
   type: "BoardUpdate";
   data: {

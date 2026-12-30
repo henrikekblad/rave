@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/intl";
 import { useUiStore } from "@/stores/useUiStore";
 import type { Task, TaskChange, TaskList } from "@/types/task";
+import { applyBoardUpdate } from "@/hooks/useBoards";
 import { TasksPanel } from "../TasksPanel";
 
 /**
@@ -68,6 +69,7 @@ function setup() {
       <TasksPanel />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe("an agent's changes on a list of one's own", () => {
@@ -97,5 +99,17 @@ describe("an agent's changes on a list of one's own", () => {
     act(() => useUiStore.setState({ taskId: "a" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/tasks/a/seen", {}));
     await waitFor(() => expect(screen.queryByTestId("list-changed")).toBeNull());
+  });
+
+  it("show as the agent makes them, told by the server's BoardUpdate", async () => {
+    unseen = false;
+    const client = setup();
+    await screen.findAllByTestId("task-row");
+    expect(screen.queryByTestId("list-changed")).toBeNull();
+    // The agent makes a task: the server tells the open Rave.
+    unseen = true;
+    act(() => applyBoardUpdate(client, { type: "BoardUpdate", data: { list_id: 1, kind: "changed", cards: [] } }));
+    expect((await screen.findByTestId("list-changed")).textContent).toBe("1");
+    expect((await screen.findByTestId("card-change")).getAttribute("title")).toBe("New, by an agent");
   });
 });

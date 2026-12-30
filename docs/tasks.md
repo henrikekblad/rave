@@ -455,8 +455,9 @@ your account changed (see the last points):
   status is the move it makes on the board), edited as above, and its comments. The list's count
   shows beside it in the list of lists, and shown as a list its changed tasks carry the mark under
   their title, with **Mark all as seen** above them. The Tasks icon opens such a list as you left
-  it (a board with **Changed** on, a list as a list). A change you make yourself to a task the
-  agent changed is not counted as the agent's.
+  it (a board with **Changed** on, a list as a list). The counts and marks show at once in Rave
+  windows that are open, on all your devices. A change you make yourself to a task the agent
+  changed is not counted as the agent's.
 - Agents see the same in `list_tasks` (`change`; see [For agents](#for-agents-mcp)); reading it
   marks nothing as seen.
 
