@@ -1368,9 +1368,19 @@ mod send_retry_tests {
 
     #[tokio::test]
     async fn an_address_that_refuses_the_connection_moves_on_to_the_next() {
-        let second = tokio::net::TcpListener::bind("127.0.0.2:0").await.unwrap();
-        let port = second.local_addr().unwrap().port();
-        assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err(), "port {port} is taken on 127.0.0.1");
+        // A port free on 127.0.0.2 can be in use on 127.0.0.1 by another test
+        // running at the same time (seen once under a loaded full run): pick
+        // again until 127.0.0.1 refuses it.
+        let mut picked = None;
+        for _ in 0..20 {
+            let listener = tokio::net::TcpListener::bind("127.0.0.2:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err() {
+                picked = Some((listener, port));
+                break;
+            }
+        }
+        let (second, port) = picked.expect("no port free on both 127.0.0.1 and 127.0.0.2");
         let accepted = serve(second, false);
         RealSmtpClient.send_message(&creds(port, &["127.0.0.1", "127.0.0.2"]), &message()).await.unwrap();
         assert_eq!(accepted.load(Ordering::SeqCst), 1);
