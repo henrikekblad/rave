@@ -419,7 +419,9 @@ columns and order.
 
 ### Changes since you last looked
 
-On a shared board, cards someone else changed since you last looked are marked:
+On a shared board, cards someone else changed since you last looked are marked. On your other
+lists (Rave's own, and CalDAV and Google lists) the same goes for what an AI agent working with
+your account changed (see the last points):
 
 - A dot and a short reason under the card's title: *New*, *Assigned to you*, *Moved from Next*,
   *2 new comments* or *Edited* (several when several happened); who did it shows when you point
@@ -431,7 +433,7 @@ On a shared board, cards someone else changed since you last looked are marked:
 - **Opening the card** takes its mark away. **Mark all as seen** above the board takes them all
   (on a phone, *N changed · Mark all read* above the cards: the count shows only the changed
   cards, *Mark all read* takes all the marks).
-- The **Tasks icon** counts the changed cards on all your shared boards, like the unread count on
+- The **Tasks icon** counts the changed cards on all your boards and lists, like the unread count on
   Mail. It updates as changes come in; nothing is pushed to your devices for it. From mail or
   another view, clicking it (or tapping the Tasks tab on a phone) shows Tasks as you left it; a
   click in Tasks goes back to mail (on a phone the tab stays on Tasks). With Settings → Reading →
@@ -439,7 +441,7 @@ On a shared board, cards someone else changed since you last looked are marked:
   next board with changes instead, as a board with **Changed** on; click again for the board
   after it. A double-click counts as one click.
 - **Right-click** the Tasks icon (long press on a phone) for **Mark all as seen**, which asks first
-  and then marks every shared board as seen, and for each board with changes (*Open Garden (3)*).
+  and then marks every board and list as seen, and for each one with changes (*Open Garden (3)*).
 - Rave keeps what you have seen on the server, so your phone and your computer agree.
 - **Someone else** is another member, or an AI agent or script working with your own account
   (MCP): an agent's card changes carry `"via": "agent"` in the card's events and its comments
@@ -448,6 +450,13 @@ On a shared board, cards someone else changed since you last looked are marked:
 - *Edited* is a change of the title, notes, due date, priority, labels, milestone, links or other
   people's assignments; a card renumbered or getting its comment thread is not. A card moved back
   to the column you last saw it in is not marked as moved. Archived cards are not counted.
+- **On a list that is not shared** only an AI agent (MCP) changes cards besides you, so only its
+  changes are marked: a new task, one assigned to you, moved to another column (a change of
+  status is the move it makes on the board), edited as above, and its comments. The list's count
+  shows beside it in the list of lists, and shown as a list its changed tasks carry the mark under
+  their title, with **Mark all as seen** above them. The Tasks icon opens such a list as you left
+  it (a board with **Changed** on, a list as a list). A change you make yourself to a task the
+  agent changed is not counted as the agent's.
 - Agents see the same in `list_tasks` (`change`; see [For agents](#for-agents-mcp)); reading it
   marks nothing as seen.
 
@@ -651,7 +660,7 @@ board. See [webhooks](webhooks.md#task-events).
 | `GET /api/tasks/lists/{id}/activity` | a shared board's activity log, newest first: `?from=` (the `next` of the page before), `limit` (default 50, at most 100), `kinds` (comma-separated: `created, moved, comment, assigned, deleted, edited, archived`), `sender` (a Matrix ID) → `{entries: [{event_id, sender, sender_name, own, ts, action, kind, card, task_id, title, via, …}], next}`; `task_id` null for a card no longer on the board, `next` null at the board's start |
 | `GET /api/tasks/boards/notify` | `{boards: [{list_id, name, level}]}`: every shared board's level, by name |
 | `GET`/`PUT /api/tasks/lists/{id}/notify` | `{level}`: a shared board's notifications for you, `off`, `me` (the default) or `all` (`GET` also gives `enabled`; `PUT {enabled}` still works, on is `me`) |
-| `POST /api/tasks/{id}/seen`, `POST /api/tasks/lists/{id}/seen` | a card's changes by others seen (`{seen}`: it had some), or the whole board's (*Mark all as seen*); tasks have `change` (`{new, assigned, moved_from, comments, edited, by, agent, at}`, or none) and shared lists `shared.changed` (cards changed by others since you last looked) |
+| `POST /api/tasks/{id}/seen`, `POST /api/tasks/lists/{id}/seen` | a card's changes by others seen (`{seen}`: it had some), or the whole board's or list's (*Mark all as seen*); tasks have `change` (`{new, assigned, moved_from, comments, edited, by, agent, at}`, or none; on a list that is not shared an agent's, `by` empty) and lists `changed` (cards changed by others, or on a list that is not shared by an agent, since you last looked; on a shared board also `shared.changed`) |
 | `POST /api/tasks/lists/{id}/visit` | you have the shared board open: the visit is noted → `{previous}`, the visit before (ms, from any of your devices; null: the first), where the activity log's *since your last visit* line goes |
 | `POST /api/tasks/lists/{id}/leave` | `{mode?: leave\|close}` (the last owner: 409 `BOARD_LAST_OWNER` without it) → `{kept}` |
 | `PUT /api/calendar/caldav/{id}/tasks`, `PUT /api/calendar/caldav/{id}/task-lists/{list}` | `{enabled, keep}` |

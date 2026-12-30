@@ -657,10 +657,11 @@ telling the guests are yours to tell them about.
   with `list_task_comments`) and `last_comment_at` when the newest was written (RFC 3339, UTC;
   `null` without comments). On a shared board both come from the comments Rave has seen in the
   board's room, not from a request to the chat server.
-  On a shared board `change` says what someone else changed on the card since the user last
+  `change` says what someone else changed on the card since the user last
   looked ([Changes since you last looked](tasks.md#changes-since-you-last-looked); `null`:
   nothing): `new`, `assigned` (to the user), `moved_from` (the column id it left), `comments`
-  (new ones), `edited`, `by` (Matrix ID) and `agent`. Reading it does not mark anything as seen.
+  (new ones), `edited`, `by` (Matrix ID) and `agent`. On a list that is not shared only an
+  agent's changes (yours too) are noted, with `by` empty. Reading it does not mark anything as seen.
   A task's `notes` are cut to their first 1,000 characters here: a cut one has
   `notes_truncated: true` and `notes_chars`, the full length. `get_task` gives them whole.
 - **`get_task`**: one task by `task_id`, with the same fields as `list_tasks` (board place,

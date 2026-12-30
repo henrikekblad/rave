@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **See what an AI agent changed on your own lists.** When an agent working with your account adds, edits, moves or comments on tasks in a list that is not shared, the list now counts them in the sidebar, the tasks are marked, and the Tasks icon counts them, as on shared boards. Opening a task or *Mark all as seen* clears them on all your devices; your own changes are never marked. See [Tasks](docs/tasks.md#changes-since-you-last-looked).
+
 ### Changed
 
 - **Shorter texts in Simplified Chinese.** Buttons, hints, settings and error messages are now short phrases instead of full sentences, so they are quicker to read. ([#197](https://github.com/henrikekblad/rave/pull/197))
