@@ -51,6 +51,10 @@ the words inside attachments, scans and photos.
   `is:unread`, `is:read`, `after:`/`before:`, `-word` to exclude, `"a phrase"`, `word*`,
   `tag:` (or Gmail's `label:`), `in:Folder`, and `in:all` for every folder but the trash and spam
   (Gmail's All Mail; a folder named All is `folder:All`). Saved searches sit in the folder list.
+- `from:` takes the sender's name, the whole address, or the start of a part of the address, as
+  in Gmail: `from:bob`, `from:example` and `from:example.com` all find bob@example.com (a part
+  starts the address or follows `@`, `.`, `-`, `_` or `+`, so `from:ob` does not find it by its
+  address). `to:` and `cc:` find the recipients' addresses, whole or in part.
 - `in:inbox`, `in:sent`, `in:drafts`, `in:spam` (or `in:junk`) and `in:trash` find that folder
   whatever your mail server calls it (`[Gmail]/Sent Mail`, *Skickat*, *Junk E-mail*), by its
   special-use flag or a common name; a folder called exactly what you typed is that folder.

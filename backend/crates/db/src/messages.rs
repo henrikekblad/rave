@@ -1685,10 +1685,29 @@ pub struct PostFilters {
     pub in_folders: Option<Vec<String>>,
 }
 
+/// SQL: `column` (an address) has a part that starts with parameter `i`
+/// (escaped for LIKE ... ESCAPE '\\'), in any ASCII case. A part starts the
+/// address or follows one of `@ . - _ +`, so `bob` finds bob@example.com and
+/// bob.smith@example.com, `example.com` finds @mail.example.com, and `ob`
+/// finds neither: a short value doesn't match every address that merely
+/// contains it. The search index matches `from:` the same way
+/// (`rave_search::engine::address_part_regex`).
+fn address_part_like(column: &str, i: u32) -> String {
+    let starts = ["", "%@", "%.", "%-", "%\\_", "%+"]
+        .iter()
+        .map(|before| format!("{column} LIKE '{before}' || ?{i} || '%' ESCAPE '\\'"))
+        .collect::<Vec<_>>();
+    format!("({})", starts.join(" OR "))
+}
+
 /// `%text%` for LIKE ... ESCAPE '\', with the user's `%`, `_` and `\` literal.
 fn like_contains(text: &str) -> String {
-    let escaped = text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-    format!("%{escaped}%")
+    format!("%{}%", like_escape(text))
+}
+
+/// `text` for LIKE ... ESCAPE '\', with the user's `%`, `_` and `\` literal.
+fn like_escape(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
 }
 
 impl PostFilters {
@@ -1832,12 +1851,16 @@ fn search_where(conn: &Connection, text: &str, filters: SearchFilters) -> (Strin
     if let Some(f) = from {
         if f.contains('@') {
             conditions.push(format!("from_address = ?{idx}"));
+            param_values.push(Box::new(f.to_string()));
+            idx += 1;
         } else {
-            conditions.push(format!("from_name LIKE ?{idx}"));
+            // The name contains it, or a part of the address starts with it
+            // (`from:bob`, `from:example.com`): see `address_part_like`.
+            conditions.push(format!("(from_name LIKE ?{idx} OR {})", address_part_like("from_address", idx + 1)));
+            param_values.push(Box::new(format!("%{f}%")));
+            param_values.push(Box::new(like_escape(f)));
+            idx += 2;
         }
-        let val = if f.contains('@') { f.to_string() } else { format!("%{f}%") };
-        param_values.push(Box::new(val));
-        idx += 1;
     }
 
     if let Some(t) = to {
@@ -2442,6 +2465,48 @@ mod tests {
             .collect();
         assert!(plan.iter().any(|p| p.contains("idx_messages_unindexed")), "{plan:?}");
         assert!(!plan.iter().any(|p| p.contains("TEMP B-TREE")), "{plan:?}");
+    }
+
+    #[test]
+    fn search_from_matches_name_or_address_part() {
+        let conn = open_test_db();
+        insert_search_sample(&conn, "INBOX", 1, "bob@example.com", "S", "");
+        insert_search_sample(&conn, "INBOX", 2, "x9@mail.example.org", "S", "");
+        insert_search_sample(&conn, "INBOX", 3, "Jimbob.Smith@my-company.com", "S", "");
+        insert_search_sample(&conn, "INBOX", 4, "news_bob@example.net", "S", "");
+        conn.execute("UPDATE messages SET from_name = 'Bob Jones' WHERE uid = 2", []).unwrap();
+        conn.execute("UPDATE messages SET from_name = 'Bob' WHERE uid = 1", []).unwrap();
+        let from = |f: &str| {
+            let mut uids: Vec<u32> = search_messages_sqlite(&conn, "", SearchFilters { from: Some(f), ..Default::default() }, 100)
+                .unwrap()
+                .into_iter()
+                .map(|m| m.uid)
+                .collect();
+            uids.sort_unstable();
+            uids
+        };
+        // Name only (2), address only (4, after `_`), both (1); `jimbob`
+        // has no part starting with bob.
+        assert_eq!(from("bob"), [1, 2, 4]);
+        assert_eq!(from("BOB"), [1, 2, 4]);
+        // A part after `.` or `-`, in any case; the domain whole or in part.
+        assert_eq!(from("smith"), [3]);
+        assert_eq!(from("company"), [3]);
+        assert_eq!(from("my-company.com"), [3]);
+        assert_eq!(from("example"), [1, 2, 4]);
+        assert_eq!(from("example.com"), [1]);
+        assert_eq!(from("mail.example"), [2]);
+        // Inside a part is not the start of one (the name still matches
+        // anywhere, as before).
+        assert_eq!(from("ith"), Vec::<u32>::new());
+        assert_eq!(from("xample"), Vec::<u32>::new());
+        assert_eq!(from("ob"), [1, 2]);
+        // LIKE wildcards in the address part are literal.
+        assert_eq!(from("news_bob"), [4]);
+        assert_eq!(from("news%"), Vec::<u32>::new());
+        // A whole address is that address only.
+        assert_eq!(from("bob@example.com"), [1]);
+        assert_eq!(from("Bob Jones"), [2]);
     }
 
     #[test]

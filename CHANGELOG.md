@@ -22,6 +22,7 @@ version may change configuration or behaviour. Details of each change are in
 - **A recipient chip can be fixed.** Clicking a chip in To, Cc or Bcc, or pressing Backspace or Left in the empty field, takes the address back as text to correct it, instead of having to remove and retype it. A half-typed address left as a chip is shown in red.
 - **Snoozed mail comes back on Stalwart.** Stalwart's search finds no message by its Message-ID unless headers are in its search index, so snoozed mail stayed in the Snoozed folder for good; Rave now finds it itself. See [Stalwart](docs/mail-server.md#stalwart).
 - **Folders below a folder that holds no mail show in their place.** Stalwart lists a group's folders under *Shared Folders* and the group's address, which hold no mail; their *INBOX*, *Drafts* and *Sent Items* showed among your own folders, as if inside yours. They now show under *Shared Folders* → the group. See [Stalwart](docs/mail-server.md#stalwart).
+- **`from:bob` finds bob@example.com.** `from:` matched only the sender's name or the whole address, so a sender without a name was found only by the full address. It now also matches the start of a part of the address, as Gmail does: `from:bob`, `from:example` or `from:example.com`. See [Search](docs/search.md).
 - **Animations set to Off now turns them all off.** Dialogs, menus, popovers and other effects still moved before; now only loading spinners keep turning (Settings → Appearance).
 
 ## [0.30.0] – 2026-12-30

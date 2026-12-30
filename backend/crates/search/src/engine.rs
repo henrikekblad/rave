@@ -127,6 +127,32 @@ pub struct SearchEngine {
 /// Most user indexes kept open; beyond that the cache starts over.
 const MAX_OPEN_INDEXES: usize = 64;
 
+/// A regex for the raw `from_address` term: the address has a part that
+/// starts with `value`, in any case. A part starts the address or follows one
+/// of `@ . - _ +`, so `bob` finds bob@example.com and bob.smith@example.com,
+/// `example` and `example.com` find @example.com and @mail.example.com, and
+/// `ob` finds none of them (as Gmail; the cache's `from:` matches the same
+/// way, `rave_db::messages::search_where`). The field is stored as sent,
+/// not lowercased, hence the classes per letter.
+fn address_part_regex(value: &str) -> String {
+    let mut out = String::from("(.*[@._+\\-])?");
+    for c in value.chars() {
+        if c.is_ascii_alphabetic() {
+            out.push('[');
+            out.push(c.to_ascii_lowercase());
+            out.push(c.to_ascii_uppercase());
+            out.push(']');
+        } else {
+            if "\\.+*?()|[]{}^$#&-~".contains(c) {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+    }
+    out.push_str(".*");
+    out
+}
+
 /// Named field handles for convenient access within the schema.
 #[derive(Clone)]
 struct SchemaFields {
@@ -685,7 +711,9 @@ impl UserIndex {
         }
 
         // Optional from filter: if value contains '@', exact match on from_address;
-        // otherwise, text search on from_name.
+        // otherwise, text search on from_name, or a part of the address
+        // starting with it (`from:bob`, `from:example.com`; see
+        // `address_part_regex`).
         if let Some(ref from) = query.from {
             if from.contains('@') {
                 let term = Term::from_field_text(self.fields.from_address, from);
@@ -696,10 +724,16 @@ impl UserIndex {
                     &self.index,
                     vec![self.fields.from_name],
                 );
-                let from_query = from_parser
+                let name_query = from_parser
                     .parse_query(from)
                     .map_err(|e| format!("Failed to parse from query: {e}"))?;
-                clauses.push((Occur::Must, from_query));
+                let mut either: Vec<(Occur, Box<dyn tantivy::query::Query>)> = vec![(Occur::Should, name_query)];
+                // The index's regex works on bytes (no Unicode classes), so a
+                // value with characters it refuses is searched in the name alone.
+                if let Ok(address_query) = tantivy::query::RegexQuery::from_pattern(&address_part_regex(from), self.fields.from_address) {
+                    either.push((Occur::Should, Box::new(address_query)));
+                }
+                clauses.push((Occur::Must, Box::new(BooleanQuery::new(either))));
             }
         }
 
@@ -992,6 +1026,48 @@ mod tests {
             has_attachments: false,
             attachments: None,
         }
+    }
+
+    #[test]
+    fn from_matches_name_or_address_part() {
+        let (_tmp, idx) = setup();
+        for (uid, address, name) in [
+            (1, "bob@example.com", "Bob"),
+            (2, "x9@mail.example.org", "Bob Jones"),
+            (3, "Jimbob.Smith@My-Company.com", ""),
+            (4, "news_bob@example.net", ""),
+        ] {
+            let mut msg = make_message(uid, "INBOX", "Quarterly report", "The numbers.");
+            msg.from_address = address.to_string();
+            msg.from_name = name.to_string();
+            idx.index_message(&msg).unwrap();
+        }
+        let from = |f: &str| {
+            let query = SearchQuery { text: "report".to_string(), from: Some(f.to_string()), limit: 10, ..Default::default() };
+            let mut uids: Vec<u32> = idx.search(&query).unwrap().0.into_iter().map(|r| r.uid).collect();
+            uids.sort_unstable();
+            uids
+        };
+        // Name only (2), address only (4, after `_`), both (1); `jimbob`
+        // has no part starting with bob.
+        assert_eq!(from("bob"), [1, 2, 4]);
+        assert_eq!(from("BOB"), [1, 2, 4]);
+        // A part after `.` or `-`, in any case; the domain whole or in part.
+        assert_eq!(from("smith"), [3]);
+        assert_eq!(from("company"), [3]);
+        assert_eq!(from("my-company.com"), [3]);
+        assert_eq!(from("example"), [1, 2, 4]);
+        assert_eq!(from("example.com"), [1]);
+        assert_eq!(from("mail.example"), [2]);
+        // Inside a part is not the start of one.
+        assert_eq!(from("ob"), Vec::<u32>::new());
+        assert_eq!(from("xample"), Vec::<u32>::new());
+        // Regex characters in the value are literal.
+        assert_eq!(from("news.bob"), Vec::<u32>::new());
+        assert_eq!(from("news_bob"), [4]);
+        // A whole address is that address only; a name as before.
+        assert_eq!(from("bob@example.com"), [1]);
+        assert_eq!(from("jones"), [2]);
     }
 
     #[test]
