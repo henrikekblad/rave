@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.30.0] – 2026-12-30
+
+Rave now runs as a Home Assistant app and works with Home Assistant: a filter rule can send mail to an automation, automations can post to a chat as you (also to WhatsApp, Signal or Telegram groups bridged into Rave), and task lists sync over CalDAV with Home Assistant and phones. Mail from JMAP servers such as Fastmail and Stalwart can be fetched and sent, and the calendar has a side panel with mini months.
+
 ### Added
 
 - **Connect Home Assistant.** Settings → Apps & access has a Home Assistant section that makes the client ID and secret its Model Context Protocol integration asks for, with the server URL to paste, so Home Assistant's voice assistant can use your mail, calendar and tasks with the permissions you pick. It also shows the CalDAV address for Home Assistant's calendars. Needs OAuth for AI agents turned on. See [AI agents](docs/mcp.md#home-assistant).
@@ -36,6 +40,15 @@ version may change configuration or behaviour. Details of each change are in
 - **Connected accounts' big folders with widely spaced message numbers are checked and imported with a few searches.** On a server that numbers messages far apart, a folder with more than 50,000 messages took thousands of searches that found nothing; Rave now asks where every 50,000th message is and searches between those. See [Other accounts](docs/other-accounts.md). ([#187](https://github.com/henrikekblad/rave/issues/187))
 - **Reading a mail in Gmail no longer marks a team mailbox's copy read.** Rave leaves shared mailboxes alone. A folder that refuses the change is skipped, and the others are still updated instead of all waiting up to six hours.
 - **The native build for CentOS Stream 10 works again.** `deploy/build-native.sh` stopped because the patched IMAP crates were not copied into the build; it also builds from the lockfiles as they are now.
+
+### Known issues
+
+- **A missed WhatsApp call gives no notification in Rave.** The bridge can't tell a missed call from an answered one; WhatsApp on the phone still shows it. ([#186](https://github.com/henrikekblad/rave/issues/186))
+- **The umbrelOS app has no document editors yet.** ([#188](https://github.com/henrikekblad/rave/issues/188))
+
+What Rave does not do on purpose is listed in [Limitations](docs/limitations.md), not here.
+
+Thanks to @wanzhao-ysy for the blocked trackers list and for showing an image again (#192, #193, #194), @heraldb for the CentOS 10 build and the fail2ban filter (#195, #196), and everyone else who opened issues.
 
 ## [0.29.0] – 2026-12-28
 
