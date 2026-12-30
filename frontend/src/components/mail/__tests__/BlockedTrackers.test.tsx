@@ -39,7 +39,7 @@ describe("BlockedTrackersMark", () => {
     expect(popover.querySelector("a, img")).toBeNull();
     // Nowhere to show one while the plain text is on screen: what they are instead.
     expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
-    expect(screen.queryByText(/^If shown/)).toBeNull();
+    expect(screen.queryByText(/^Showing an image can tell/)).toBeNull();
     expect(screen.getByText(/^Images that can tell the sender/)).toBeTruthy();
 
     fireEvent.click(mailchimp);
@@ -52,7 +52,7 @@ describe("BlockedTrackersMark", () => {
     fireEvent.click(screen.getByRole("button", { name: "3 trackers blocked" }));
     fireEvent.click(screen.getByRole("button", { name: /^u1\.list-manage\.com/ }));
     // As text, not a tooltip: phones have no hover.
-    expect(screen.getByText(/^If shown, may tell the sender/)).toBeTruthy();
+    expect(screen.getByText(/^Showing an image can tell the sender/)).toBeTruthy();
     expect(screen.queryByText(/^Images that can tell/)).toBeNull();
     // Grouped by host: the second row is the third tracker.
     fireEvent.click(screen.getAllByRole("button", { name: "Show" })[1]);
