@@ -6,7 +6,7 @@
 export type FilterAction = { 
 /**
  * "move" | "tag" | "mark_read" | "mark_starred" | "delete" | "forward"
- * | "save_files"
+ * | "save_files" | "notify_webhook"
  */
 action_type: string, 
 /**
@@ -14,6 +14,7 @@ action_type: string,
  * - tag: tag id
  * - forward: destination email address
  * - save_files: its options as JSON (`crate::files::filter_save::SaveFilesOptions`)
+ * - notify_webhook: the id of one of the user's webhooks (`wh_…`)
  * - mark_read / mark_starred / delete: null
  */
 action_value: string | null, };
