@@ -5677,7 +5677,9 @@
       "recent": "Recent",
       "az": "A–Z",
       "inContacts": "In je contacten",
-      "remove": "{recipient} verwijderen"
+      "remove": "{recipient} verwijderen",
+      "edit": "{recipient} bewerken",
+      "invalid": "{recipient} is geen geldig adres; klik om het te verbeteren"
     },
     "editor": {
       "bold": "Vet (Ctrl+B)",

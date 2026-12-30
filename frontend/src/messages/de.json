@@ -5677,7 +5677,9 @@
       "recent": "Zuletzt",
       "az": "A–Z",
       "inContacts": "In deinen Kontakten",
-      "remove": "{recipient} entfernen"
+      "remove": "{recipient} entfernen",
+      "edit": "{recipient} bearbeiten",
+      "invalid": "{recipient} ist keine gültige Adresse; zum Korrigieren klicken"
     },
     "editor": {
       "bold": "Fett (Ctrl+B)",

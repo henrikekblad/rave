@@ -5677,7 +5677,9 @@
       "recent": "Recenti",
       "az": "A–Z",
       "inContacts": "Nei tuoi contatti",
-      "remove": "Rimuovi {recipient}"
+      "remove": "Rimuovi {recipient}",
+      "edit": "Modifica {recipient}",
+      "invalid": "{recipient} non è un indirizzo valido; fai clic per correggerlo"
     },
     "editor": {
       "bold": "Grassetto (Ctrl+B)",

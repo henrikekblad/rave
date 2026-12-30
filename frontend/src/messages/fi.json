@@ -5677,7 +5677,9 @@
       "recent": "Viimeisimmät",
       "az": "A–Ö",
       "inContacts": "Yhteystiedoissasi",
-      "remove": "Poista {recipient}"
+      "remove": "Poista {recipient}",
+      "edit": "Muokkaa: {recipient}",
+      "invalid": "{recipient} ei ole kelvollinen osoite; korjaa se napsauttamalla"
     },
     "editor": {
       "bold": "Lihavointi (Ctrl+B)",

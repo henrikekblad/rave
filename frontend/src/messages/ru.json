@@ -5677,7 +5677,9 @@
       "recent": "Недавние",
       "az": "А–Я",
       "inContacts": "В ваших контактах",
-      "remove": "Удалить {recipient}"
+      "remove": "Удалить {recipient}",
+      "edit": "Изменить {recipient}",
+      "invalid": "{recipient} — недопустимый адрес; нажмите, чтобы исправить"
     },
     "editor": {
       "bold": "Полужирный (Ctrl+B)",

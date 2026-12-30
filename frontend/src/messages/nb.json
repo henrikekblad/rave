@@ -5677,7 +5677,9 @@
       "recent": "Nylige",
       "az": "A–Å",
       "inContacts": "I kontaktene dine",
-      "remove": "Fjern {recipient}"
+      "remove": "Fjern {recipient}",
+      "edit": "Rediger {recipient}",
+      "invalid": "{recipient} er ikke en gyldig adresse; klikk for å rette den"
     },
     "editor": {
       "bold": "Fet (Ctrl+B)",

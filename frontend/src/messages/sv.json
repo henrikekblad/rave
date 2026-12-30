@@ -5677,7 +5677,9 @@
       "recent": "Senaste",
       "az": "A–Ö",
       "inContacts": "Finns i dina kontakter",
-      "remove": "Ta bort {recipient}"
+      "remove": "Ta bort {recipient}",
+      "edit": "Redigera {recipient}",
+      "invalid": "{recipient} är ingen giltig adress; klicka för att rätta den"
     },
     "editor": {
       "bold": "Fetstil (Ctrl+B)",

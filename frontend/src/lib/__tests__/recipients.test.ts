@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRecipient } from "../recipients";
+import { cleanRecipient, recipientAddressValid } from "../recipients";
 
 describe("cleanRecipient", () => {
   it("turns a mailto link into the address", () => {
@@ -12,5 +12,19 @@ describe("cleanRecipient", () => {
   it("leaves ordinary recipients alone", () => {
     expect(cleanRecipient("Anna <anna@example.com>")).toBe("Anna <anna@example.com>");
     expect(cleanRecipient("  anna@example.com ")).toBe("anna@example.com");
+  });
+});
+
+describe("recipientAddressValid", () => {
+  it("accepts an address, alone or with a name", () => {
+    expect(recipientAddressValid("bob@example.com")).toBe(true);
+    expect(recipientAddressValid("Bob <bob@mail.example.com>")).toBe(true);
+  });
+
+  it("refuses half-typed text", () => {
+    expect(recipientAddressValid("bob@")).toBe(false);
+    expect(recipientAddressValid("bob@example")).toBe(false);
+    expect(recipientAddressValid("bob example.com")).toBe(false);
+    expect(recipientAddressValid("Bob <bob@>")).toBe(false);
   });
 });

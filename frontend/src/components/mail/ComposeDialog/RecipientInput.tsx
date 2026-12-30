@@ -13,7 +13,7 @@ import { createFadeSlideVariants } from "@/lib/motion/variants";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { BookUser } from "lucide-react";
 import { useTranslations } from "@/lib/i18n";
-import { cleanRecipient } from "@/lib/recipients";
+import { cleanRecipient, recipientAddressValid } from "@/lib/recipients";
 
 type RecipientInputProps = {
   value: string;
@@ -106,6 +106,21 @@ export function RecipientInput({ value, onChange, placeholder, inputRef }: Recip
     [tokens, onChange],
   );
 
+  /** A chip back to text in the field, to fix a typo; text already typed is committed first. */
+  const editToken = useCallback(
+    (index: number) => {
+      const rest = tokens.filter((_, i) => i !== index);
+      const pending = cleanRecipient(inputValue);
+      if (pending && !rest.includes(pending)) rest.push(pending);
+      onChange(serializeRecipients(rest));
+      setInputValue(tokens[index]);
+      setDropdownOpen(true);
+      setSelectedIndex(0);
+      containerRef.current?.querySelector("input")?.focus();
+    },
+    [tokens, inputValue, onChange],
+  );
+
   const selectSuggestion = useCallback(
     (item: { email: string; name?: string }) => {
       const formatted =
@@ -139,15 +154,18 @@ export function RecipientInput({ value, onChange, placeholder, inputRef }: Recip
         }
         return;
       }
-      if (e.key === "Backspace" && inputValue === "" && tokens.length > 0) {
-        removeToken(tokens.length - 1);
+      // Backspace or Left in the empty field takes the last chip back as text,
+      // as a typo in it is the usual reason (another Backspace then deletes).
+      if ((e.key === "Backspace" || e.key === "ArrowLeft") && inputValue === "" && tokens.length > 0) {
+        e.preventDefault();
+        editToken(tokens.length - 1);
         return;
       }
       if (e.key === "Escape") {
         setDropdownOpen(false);
       }
     },
-    [inputValue, tokens, showDropdown, results, selectedIndex, commitToken, removeToken, selectSuggestion],
+    [inputValue, tokens, showDropdown, results, selectedIndex, commitToken, editToken, selectSuggestion],
   );
 
   // Commit pending input and close dropdown on outside click
@@ -257,8 +275,21 @@ export function RecipientInput({ value, onChange, placeholder, inputRef }: Recip
     <div ref={containerRef} className="relative flex min-w-0 flex-1">
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 overflow-y-auto py-1.5 max-h-20">
       {tokens.map((token, i) => (
-        <Chip key={`${i}-${token}`} onRemove={() => removeToken(i)} removeLabel={t("remove", { recipient: token })}>
-          {token}
+        <Chip
+          key={`${i}-${token}`}
+          variant={recipientAddressValid(token) ? "default" : "destructive"}
+          onRemove={() => removeToken(i)}
+          removeLabel={t("remove", { recipient: token })}
+        >
+          <button
+            type="button"
+            className="cursor-text rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+            title={recipientAddressValid(token) ? t("edit", { recipient: token }) : t("invalid", { recipient: token })}
+            aria-label={recipientAddressValid(token) ? t("edit", { recipient: token }) : t("invalid", { recipient: token })}
+            onClick={() => editToken(i)}
+          >
+            {token}
+          </button>
         </Chip>
       ))}
       <input

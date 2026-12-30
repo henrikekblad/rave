@@ -5677,7 +5677,9 @@
       "recent": "最近",
       "az": "A–Z",
       "inContacts": "在联系人中",
-      "remove": "移除 {recipient}"
+      "remove": "移除 {recipient}",
+      "edit": "编辑 {recipient}",
+      "invalid": "{recipient} 不是有效地址，点击修改"
     },
     "editor": {
       "bold": "加粗（Ctrl+B）",

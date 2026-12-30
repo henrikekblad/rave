@@ -5677,7 +5677,9 @@
       "recent": "Recent",
       "az": "A–Z",
       "inContacts": "In your contacts",
-      "remove": "Remove {recipient}"
+      "remove": "Remove {recipient}",
+      "edit": "Edit {recipient}",
+      "invalid": "{recipient} is not a valid address; click to fix it"
     },
     "editor": {
       "bold": "Bold (Ctrl+B)",

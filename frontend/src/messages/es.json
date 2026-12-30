@@ -5677,7 +5677,9 @@
       "recent": "Recientes",
       "az": "A–Z",
       "inContacts": "En tus contactos",
-      "remove": "Quitar {recipient}"
+      "remove": "Quitar {recipient}",
+      "edit": "Editar {recipient}",
+      "invalid": "{recipient} no es una dirección válida; haz clic para corregirla"
     },
     "editor": {
       "bold": "Negrita (Ctrl+B)",

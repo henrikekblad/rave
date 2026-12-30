@@ -19,3 +19,16 @@ export function cleanRecipient(raw: string): string {
   if (open >= 0 && t.endsWith(">")) return `${t.slice(0, open)}<${strip(t.slice(open + 1, -1))}>`;
   return strip(t);
 }
+
+/**
+ * Whether a recipient ("anna@example.com" or "Anna <anna@example.com>") has an
+ * address that can be sent to: something@domain.tld, no spaces. A chip made
+ * from half-typed text ("anna@", committed when the field lost focus) is shown
+ * as wrong so it is fixed before sending.
+ */
+export function recipientAddressValid(recipient: string): boolean {
+  const t = recipient.trim();
+  const open = t.lastIndexOf("<");
+  const address = open >= 0 && t.endsWith(">") ? t.slice(open + 1, -1).trim() : t;
+  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>.]+$/.test(address);
+}
