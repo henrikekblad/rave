@@ -560,8 +560,9 @@ round at the phone's next sync.
 - **Task lists**: your [task lists](tasks.md#task-lists-on-your-phone-caldav) of Rave's own and
   your shared boards are offered next to the calendars as to-do lists (VTODO), for apps with
   to-dos: Thunderbird, Apple Reminders, DAVx⁵ with Tasks.org or jtx Board, and Home Assistant's
-  CalDAV integration (a to-do list there, so its *add milk to the shopping list* works with a Rave
-  list). Tasks added, changed, completed or deleted there are in Rave at once.
+  CalDAV integration (a to-do list there, so its *add milk to Shopping* works with a Rave list
+  named Shopping; see [Tasks](tasks.md#task-lists-on-your-phone-caldav) for Home Assistant's own
+  Shopping list). Tasks added, changed, completed or deleted there are in Rave at once.
 - Contacts sync with the same kind of app password
   (switch on *Contacts* too): see [Contacts on your phone](contacts.md#contacts-on-your-phone-carddav).
 - **Free/busy**: apps can ask when one of your calendars, or one shared with you, is busy (the

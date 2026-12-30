@@ -135,7 +135,9 @@ Rave's [CalDAV server](calendar.md#calendars-on-your-phone-caldav) offers your t
 the same app password as your calendars: each list of Rave's own and each shared board is a to-do
 list (a VTODO collection) next to the calendars, in Thunderbird, Apple Reminders, DAVx⁵ with
 Tasks.org or jtx Board, and Home Assistant's CalDAV integration (a to-do entity there, so Home
-Assistant's *add milk to the shopping list* puts it in your Rave list without an AI). Changes go
+Assistant's voice command *add milk to Shopping*, the list's name, puts it in your Rave list
+without an AI; *the shopping list* means Home Assistant's own Shopping list, which every Home
+Assistant has from the start: remove that integration to have it mean yours). Changes go
 both ways: what you add, change, complete or delete in the app is in Rave at once, as if you had
 done it in Rave (webhooks, labels, a shared board's room), and Rave's changes reach the app at its
 next sync.
