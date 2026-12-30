@@ -137,7 +137,7 @@ The essentials:
 | `MICROSOFT_CLIENT_ID` | none | Azure app for *Sign in with Microsoft* (Outlook.com/Hotmail need it) and Outlook calendars (with the delegated Graph permission `Calendars.ReadWrite`, see [Other accounts](other-accounts.md#sign-in-with-google--microsoft-oauth-20)); all three must be set. |
 | `MICROSOFT_CLIENT_SECRET` | none | Its secret. |
 | `MICROSOFT_REDIRECT_URI` | none | `https://<your host>/api/fetch-accounts/oauth/microsoft/callback`. |
-| `MICROSOFT_TENANT` | `common` | `common`, `consumers`, `organizations` or a tenant id. |
+| `MICROSOFT_TENANT` | `common` | `common`, `consumers`, `organizations` or a tenant id (or domain). Anything else turns *Sign in with Microsoft* off, with a warning in the log. |
 | `MICROSOFT_PUBLIC_CLIENT_ID` | Rave's own | A public client (no secret, *Allow public client flows* on) for *Sign in with Microsoft* with a code, offered only while the three variables above are not all set; empty or unset: the client that ships with Rave (none yet: not offered), `off`: not offered. See [Other accounts](other-accounts.md#microsoft-without-your-own-app-sign-in-with-a-code). |
 | `EXTRACT_MAX_BYTES` | `20971520` | Largest attachment (decoded bytes, 20 MB) whose text Rave reads itself: PDF, Office (docx, xlsx, xlsb, pptx, doc, xls, ppt), OpenDocument, RTF, text, CSV, HTML and attached e-mails (see [search](search.md)). |
 | `EXTRACT_TIMEOUT_SECS` | `30` | Seconds Rave's own text extraction may take for one attachment. |

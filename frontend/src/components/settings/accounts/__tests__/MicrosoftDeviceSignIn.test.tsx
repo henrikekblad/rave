@@ -14,7 +14,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const DEVICE = "/fetch-accounts/oauth/microsoft/device";
 const opts = { name: "Outlook", fetch_spam: false, apply_filters: true, cleanup_days: null, backfill_days: null };
-const pending = { state: "pending", user_code: "ABCD-EFGH", verification_uri: "https://microsoft.com/devicelogin", expires_at: 2_000_000_000 };
+const pending = { id: 1, state: "pending", user_code: "ABCD-EFGH", verification_uri: "https://microsoft.com/devicelogin", expires_at: 2_000_000_000 };
 
 function wrap(node: ReactNode) {
   return renderWithIntl(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
@@ -23,7 +23,7 @@ function wrap(node: ReactNode) {
 /** The status the server answers to the browser's polls. */
 function polls(...answers: object[]) {
   api.get.mockImplementation((path: string) => {
-    if (path !== DEVICE) return Promise.resolve({ accounts: [], lmtp: false, allow_plain: false, oauth: ["microsoft"], oauth_device: ["microsoft"] });
+    if (!path.startsWith(DEVICE)) return Promise.resolve({ accounts: [], lmtp: false, allow_plain: false, oauth: ["microsoft"], oauth_device: ["microsoft"] });
     return Promise.resolve(answers.length > 1 ? answers.shift() : answers[0]);
   });
 }
@@ -73,7 +73,8 @@ describe("MicrosoftDeviceSignIn", () => {
     wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
     expect((await screen.findByRole("alert")).textContent).toMatch(message);
     expect(screen.queryByTestId("ms-device-code")).toBeNull();
-    polls(pending);
+    api.post.mockResolvedValueOnce({ ...pending, id: 2 });
+    polls({ ...pending, id: 2 });
     fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     expect(await screen.findByTestId("ms-device-code")).toBeTruthy();
     expect(api.post).toHaveBeenCalledTimes(2);
@@ -104,7 +105,7 @@ describe("MicrosoftDeviceSignIn", () => {
     const { unmount } = wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
     await screen.findByTestId("ms-device-code");
     unmount();
-    await waitFor(() => expect(api.del).toHaveBeenCalledWith(DEVICE));
+    await waitFor(() => expect(api.del).toHaveBeenCalledWith(`${DEVICE}?id=1`));
   });
 
   it("ends a code that arrives after the panel closed", async () => {
@@ -116,7 +117,7 @@ describe("MicrosoftDeviceSignIn", () => {
     unmount();
     expect(api.del).not.toHaveBeenCalled();
     answer(pending);
-    await waitFor(() => expect(api.del).toHaveBeenCalledWith(DEVICE));
+    await waitFor(() => expect(api.del).toHaveBeenCalledWith(`${DEVICE}?id=1`));
   });
 
   it("ends nothing when it closes after the account was added", async () => {
@@ -134,8 +135,43 @@ describe("MicrosoftDeviceSignIn", () => {
     wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={onCancel} />);
     await screen.findByTestId("ms-device-code");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(onCancel).toHaveBeenCalled();
-    await waitFor(() => expect(api.del).toHaveBeenCalledWith(DEVICE));
+    await waitFor(() => expect(onCancel).toHaveBeenCalled());
+    expect(api.del).toHaveBeenCalledWith(`${DEVICE}?id=1`);
+  });
+
+  it("asks for the start it showed, by its id", async () => {
+    polls(pending);
+    wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByTestId("ms-device-code");
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`${DEVICE}?id=1`));
+  });
+
+  it("says the account is being added when Cancel comes after Microsoft signed in", async () => {
+    polls(pending);
+    api.del.mockResolvedValue({ cancelled: false, state: "finishing" });
+    const onCancel = vi.fn();
+    wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={onCancel} />);
+    await screen.findByTestId("ms-device-code");
+    polls({ id: 1, state: "finishing" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect((await screen.findByText(/adding the account/)).textContent).toMatch(/Signed in at Microsoft/);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  });
+
+  it("closed and opened again at once: the old start is ended by its id, the new one is asked for by its own", async () => {
+    polls(pending);
+    const first = wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByTestId("ms-device-code");
+    first.unmount();
+    const second = { ...pending, id: 2, user_code: "WXYZ-1234" };
+    api.post.mockResolvedValueOnce(second);
+    polls(second);
+    wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
+    expect((await screen.findByTestId("ms-device-code")).textContent).toBe("WXYZ-1234");
+    expect(api.del).toHaveBeenCalledWith(`${DEVICE}?id=1`);
+    expect(api.del).not.toHaveBeenCalledWith(`${DEVICE}?id=2`);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`${DEVICE}?id=2`));
   });
 });
 
@@ -165,7 +201,7 @@ describe("AddAccountForm: Sign in with Microsoft with a code", () => {
       Promise.resolve(
         path.startsWith("/fetch-accounts/autoconfig")
           ? outlook
-          : path === DEVICE
+          : path.startsWith(DEVICE)
             ? pending
             : { accounts: [], lmtp: false, allow_plain: false, oauth: ["microsoft"], oauth_device: ["microsoft"], capabilities: [] },
       ),

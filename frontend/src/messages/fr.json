@@ -2877,7 +2877,7 @@
         "copy": "Copier le code",
         "copied": "Code copié",
         "openPage": "Ouvrir {page}",
-        "note": "Microsoft peut indiquer que l'application provient d'un éditeur non vérifié. Pour un compte professionnel ou scolaire, l'administrateur devra peut-être d'abord approuver l'application.",
+        "note": "Ne saisissez qu'un code que vous avez lancé vous-même ici dans Rave, jamais un code que quelqu'un vous a envoyé. Microsoft peut indiquer que l'application provient d'un éditeur non vérifié. Pour un compte professionnel ou scolaire, l'administrateur devra peut-être d'abord approuver l'application.",
         "waiting": "En attente de votre connexion chez Microsoft…",
         "connected": "Connecté en tant que {email}.",
         "declined": "La connexion a été refusée chez Microsoft.",
@@ -2889,7 +2889,8 @@
         "startOver": "Recommencer",
         "refused": "Microsoft a refusé cette connexion ({error}). L'application de Rave est peut-être désactivée chez Microsoft ou non autorisée par votre organisation ; l'administrateur peut <link>configurer sa propre application Microsoft</link> à la place.",
         "failedRefused": "Microsoft a refusé cette connexion. L'application de Rave est peut-être désactivée chez Microsoft ou non autorisée par votre organisation ; l'administrateur peut <link>configurer sa propre application Microsoft</link> à la place.",
-        "lost": "La connexion n'est plus en attente (Rave a peut-être redémarré). Recommencez pour obtenir un nouveau code."
+        "lost": "La connexion n'est plus en attente (Rave a peut-être redémarré). Recommencez pour obtenir un nouveau code.",
+        "finishing": "Connecté chez Microsoft ; ajout du compte…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Il y en a déjà trop",
       "bookingClosed": "Cette réservation ne peut plus être modifiée",
       "bookingCustomServer": "Les pages de réservation ne sont pas disponibles pour ce compte",
-      "bookingPublicOff": "Les pages de réservation et liens publics sont désactivés sur ce serveur"
+      "bookingPublicOff": "Les pages de réservation et liens publics sont désactivés sur ce serveur",
+      "fetchOauthRefused": "Microsoft a refusé cette connexion ({detail}). L'administrateur peut configurer sa propre application Microsoft à la place.",
+      "fetchOauthOtherAccount": "Vous vous êtes connecté avec un autre compte que celui prévu pour cette connexion."
     }
   },
   "compose": {

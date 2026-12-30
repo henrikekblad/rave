@@ -2877,7 +2877,7 @@
         "copy": "Copy code",
         "copied": "Code copied",
         "openPage": "Open {page}",
-        "note": "Microsoft may say the app is from an unverified publisher. A work or school account may need its administrator to approve the app first.",
+        "note": "Only enter a code you started yourself here in Rave, never one someone sent you. Microsoft may say the app is from an unverified publisher. A work or school account may need its administrator to approve the app first.",
         "waiting": "Waiting for you to sign in at Microsoft…",
         "connected": "Signed in as {email}.",
         "declined": "The sign-in was declined at Microsoft.",
@@ -2889,7 +2889,8 @@
         "startOver": "Start over",
         "refused": "Microsoft refused this sign-in ({error}). Rave's app may be turned off at Microsoft or not allowed by your organisation; the administrator can <link>set up their own Microsoft app</link> instead.",
         "failedRefused": "Microsoft refused this sign-in. Rave's app may be turned off at Microsoft or not allowed by your organisation; the administrator can <link>set up their own Microsoft app</link> instead.",
-        "lost": "The sign-in is no longer waiting (Rave may have restarted). Start over to get a new code."
+        "lost": "The sign-in is no longer waiting (Rave may have restarted). Start over to get a new code.",
+        "finishing": "Signed in at Microsoft; adding the account…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "There are too many already",
       "bookingClosed": "This booking can no longer be changed",
       "bookingCustomServer": "Booking pages are not available for this account",
-      "bookingPublicOff": "Public booking pages and links are off on this server"
+      "bookingPublicOff": "Public booking pages and links are off on this server",
+      "fetchOauthRefused": "Microsoft refused this sign-in ({detail}). The administrator can set up their own Microsoft app instead.",
+      "fetchOauthOtherAccount": "You signed in as a different account than the one this sign-in was for."
     }
   },
   "compose": {

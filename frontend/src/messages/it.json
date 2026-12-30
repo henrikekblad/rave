@@ -2877,7 +2877,7 @@
         "copy": "Copia codice",
         "copied": "Codice copiato",
         "openPage": "Apri {page}",
-        "note": "Microsoft potrebbe indicare che l'app proviene da un editore non verificato. Per un account di lavoro o dell'istituto, l'amministratore potrebbe dover prima approvare l'app.",
+        "note": "Inserisci solo un codice che hai avviato tu stesso qui in Rave, mai uno che qualcuno ti ha inviato. Microsoft potrebbe indicare che l'app proviene da un editore non verificato. Per un account di lavoro o dell'istituto, l'amministratore potrebbe dover prima approvare l'app.",
         "waiting": "In attesa del tuo accesso su Microsoft…",
         "connected": "Accesso effettuato come {email}.",
         "declined": "L'accesso è stato rifiutato su Microsoft.",
@@ -2889,7 +2889,8 @@
         "startOver": "Ricomincia",
         "refused": "Microsoft ha rifiutato questo accesso ({error}). L'app di Rave potrebbe essere disattivata da Microsoft o non consentita dalla tua organizzazione; l'amministratore può invece <link>configurare la propria app Microsoft</link>.",
         "failedRefused": "Microsoft ha rifiutato questo accesso. L'app di Rave potrebbe essere disattivata da Microsoft o non consentita dalla tua organizzazione; l'amministratore può invece <link>configurare la propria app Microsoft</link>.",
-        "lost": "L'accesso non è più in attesa (Rave potrebbe essere stato riavviato). Ricomincia per ottenere un nuovo codice."
+        "lost": "L'accesso non è più in attesa (Rave potrebbe essere stato riavviato). Ricomincia per ottenere un nuovo codice.",
+        "finishing": "Accesso effettuato su Microsoft; aggiunta dell'account…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Ce ne sono già troppi",
       "bookingClosed": "Questa prenotazione non può più essere modificata",
       "bookingCustomServer": "Le pagine di prenotazione non sono disponibili per questo account",
-      "bookingPublicOff": "Pagine di prenotazione e link pubblici sono disattivati su questo server"
+      "bookingPublicOff": "Pagine di prenotazione e link pubblici sono disattivati su questo server",
+      "fetchOauthRefused": "Microsoft ha rifiutato questo accesso ({detail}). L'amministratore può invece configurare la propria app Microsoft.",
+      "fetchOauthOtherAccount": "Hai effettuato l'accesso con un account diverso da quello a cui era destinato questo accesso."
     }
   },
   "compose": {

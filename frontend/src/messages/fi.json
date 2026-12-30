@@ -2877,7 +2877,7 @@
         "copy": "Kopioi koodi",
         "copied": "Koodi kopioitu",
         "openPage": "Avaa {page}",
-        "note": "Microsoft saattaa ilmoittaa, että sovellus on vahvistamattomalta julkaisijalta. Työ- tai koulutilillä ylläpitäjän on ehkä ensin hyväksyttävä sovellus.",
+        "note": "Syötä vain koodi, jonka itse aloitit täällä Ravessa, älä koskaan koodia, jonka joku lähetti sinulle. Microsoft saattaa ilmoittaa, että sovellus on vahvistamattomalta julkaisijalta. Työ- tai koulutilillä ylläpitäjän on ehkä ensin hyväksyttävä sovellus.",
         "waiting": "Odotetaan, että kirjaudut Microsoftilla…",
         "connected": "Kirjautunut tilillä {email}.",
         "declined": "Kirjautuminen hylättiin Microsoftilla.",
@@ -2889,7 +2889,8 @@
         "startOver": "Aloita alusta",
         "refused": "Microsoft hylkäsi tämän kirjautumisen ({error}). Raven sovellus voi olla poistettu käytöstä Microsoftilla tai organisaatiosi ei salli sitä; ylläpitäjä voi sen sijaan <link>määrittää oman Microsoft-sovelluksen</link>.",
         "failedRefused": "Microsoft hylkäsi tämän kirjautumisen. Raven sovellus voi olla poistettu käytöstä Microsoftilla tai organisaatiosi ei salli sitä; ylläpitäjä voi sen sijaan <link>määrittää oman Microsoft-sovelluksen</link>.",
-        "lost": "Kirjautuminen ei enää odota (Rave on ehkä käynnistetty uudelleen). Aloita alusta saadaksesi uuden koodin."
+        "lost": "Kirjautuminen ei enää odota (Rave on ehkä käynnistetty uudelleen). Aloita alusta saadaksesi uuden koodin.",
+        "finishing": "Kirjautunut Microsoftilla; tiliä lisätään…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Niitä on jo liian monta",
       "bookingClosed": "Varausta ei voi enää muuttaa",
       "bookingCustomServer": "Varaussivuja ei ole saatavilla tälle tilille",
-      "bookingPublicOff": "Julkiset varaussivut ja linkit ovat pois päältä tällä palvelimella"
+      "bookingPublicOff": "Julkiset varaussivut ja linkit ovat pois päältä tällä palvelimella",
+      "fetchOauthRefused": "Microsoft hylkäsi tämän kirjautumisen ({detail}). Ylläpitäjä voi sen sijaan määrittää oman Microsoft-sovelluksen.",
+      "fetchOauthOtherAccount": "Kirjauduit eri tilillä kuin sillä, jota varten kirjautuminen oli."
     }
   },
   "compose": {

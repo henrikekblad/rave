@@ -2877,7 +2877,7 @@
         "copy": "Kopiera koden",
         "copied": "Koden kopierad",
         "openPage": "Öppna {page}",
-        "note": "Microsoft kan säga att appen kommer från en overifierad utgivare. Ett jobb- eller skolkonto kan behöva att administratören godkänner appen först.",
+        "note": "Skriv bara in en kod som du själv startade här i Rave, aldrig en som någon skickat till dig. Microsoft kan säga att appen kommer från en overifierad utgivare. Ett jobb- eller skolkonto kan behöva att administratören godkänner appen först.",
         "waiting": "Väntar på att du loggar in hos Microsoft…",
         "connected": "Inloggad som {email}.",
         "declined": "Inloggningen nekades hos Microsoft.",
@@ -2889,7 +2889,8 @@
         "startOver": "Börja om",
         "refused": "Microsoft nekade den här inloggningen ({error}). Raves app kan vara avstängd hos Microsoft eller inte tillåten av din organisation; administratören kan <link>sätta upp en egen Microsoft-app</link> i stället.",
         "failedRefused": "Microsoft nekade den här inloggningen. Raves app kan vara avstängd hos Microsoft eller inte tillåten av din organisation; administratören kan <link>sätta upp en egen Microsoft-app</link> i stället.",
-        "lost": "Inloggningen väntar inte längre (Rave kan ha startats om). Börja om för att få en ny kod."
+        "lost": "Inloggningen väntar inte längre (Rave kan ha startats om). Börja om för att få en ny kod.",
+        "finishing": "Inloggad hos Microsoft; lägger till kontot…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Det finns redan för många",
       "bookingClosed": "Bokningen kan inte längre ändras",
       "bookingCustomServer": "Bokningssidor finns inte för det här kontot",
-      "bookingPublicOff": "Publika bokningssidor och länkar är avstängda på den här servern"
+      "bookingPublicOff": "Publika bokningssidor och länkar är avstängda på den här servern",
+      "fetchOauthRefused": "Microsoft nekade den här inloggningen ({detail}). Administratören kan sätta upp en egen Microsoft-app i stället.",
+      "fetchOauthOtherAccount": "Du loggade in med ett annat konto än det inloggningen gällde."
     }
   },
   "compose": {

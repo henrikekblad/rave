@@ -532,6 +532,8 @@ export interface OAuthOptions {
   login_hint?: string;
   /** "The whole account" was chosen. */
   import_whole?: boolean;
+  /** "Sign in again" on the account's card: the sign-in must be `login_hint` (Microsoft). */
+  sign_in_again?: boolean;
 }
 
 /** sessionStorage: the shared mailbox (id) whose account a provider's sign-in was for. */
@@ -560,21 +562,25 @@ export function useOAuthStart() {
 
 /**
  * How a Sign in with Microsoft with a code stands (backend fetch/oauth_device.rs
- * `DeviceStatus`): the code to enter at `verification_uri` while pending; the
- * server waits for Microsoft itself and never hands the browser a token.
+ * `DeviceStatus`): the code to enter at `verification_uri` while pending;
+ * `finishing` once Microsoft signed the user in and the account is being
+ * saved (no longer cancelled). The server waits for Microsoft itself and never
+ * hands the browser a token. `id`: the start it is about.
  */
-export type DeviceSignIn =
+export type DeviceSignIn = { id?: number } & (
   | { state: "pending"; user_code: string; verification_uri: string; expires_at: number }
+  | { state: "finishing" }
   | { state: "connected"; email: string }
   | { state: "declined" }
   | { state: "expired" }
   | { state: "failed"; reason: "imap" | "limit" | "other_account" | "refused" | "failed" }
-  /** None for this session (never started, cancelled, or forgotten). */
-  | { state: "none" };
+  /** No such start for this session (replaced by a newer one, cancelled, or forgotten in a restart). */
+  | { state: "none" }
+);
 
 export const DEVICE_SIGN_IN_PATH = "/fetch-accounts/oauth/microsoft/device";
 
-/** Start Sign in with Microsoft with a code, with the form's options. */
+/** Start Sign in with Microsoft with a code, with the form's options: the start (with its `id`). */
 export function useDeviceSignInStart() {
   const api = useAccountsApi();
   return useMutation({
@@ -582,21 +588,32 @@ export function useDeviceSignInStart() {
   });
 }
 
-/** How the session's device sign-in stands, asked every few seconds while it is pending; `attempt` keeps each start's answers apart. */
-export function useDeviceSignInStatus(attempt: number, enabled: boolean) {
+/** How the start `id` stands, asked every few seconds until it has ended; null: none started. */
+export function useDeviceSignInStatus(id: number | null) {
   const api = useAccountsApi();
   const invalidate = useInvalidate();
   return useQuery({
-    queryKey: ["fetch-device-sign-in", api.mailbox, attempt],
+    queryKey: ["fetch-device-sign-in", api.mailbox, id],
     queryFn: async () => {
-      const status = await api.get<DeviceSignIn>(DEVICE_SIGN_IN_PATH);
+      const status = await api.get<DeviceSignIn>(`${DEVICE_SIGN_IN_PATH}?id=${id}`);
       if (status.state === "connected") invalidate();
       return status;
     },
-    enabled,
-    refetchInterval: (q) => (q.state.data && q.state.data.state !== "pending" ? false : 3000),
+    enabled: id != null,
+    refetchInterval: (q) => {
+      const state = q.state.data?.state;
+      return state === "finishing" ? 1000 : !state || state === "pending" ? 3000 : false;
+    },
     staleTime: 0,
   });
+}
+
+/**
+ * End the start `id` at the server (Cancel, the form closed). `finishing`:
+ * Microsoft had already signed the user in, and the account is being saved.
+ */
+export function cancelDeviceSignIn(api: ReturnType<typeof useAccountsApi>, id: number) {
+  return api.del<{ cancelled: boolean; state?: "finishing" }>(`${DEVICE_SIGN_IN_PATH}?id=${id}`);
 }
 
 export function useCleanup() {

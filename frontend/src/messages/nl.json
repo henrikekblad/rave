@@ -2877,7 +2877,7 @@
         "copy": "Code kopiëren",
         "copied": "Code gekopieerd",
         "openPage": "{page} openen",
-        "note": "Microsoft meldt mogelijk dat de app van een niet-geverifieerde uitgever is. Voor een werk- of schoolaccount moet de beheerder de app mogelijk eerst goedkeuren.",
+        "note": "Voer alleen een code in die je zelf hier in Rave hebt gestart, nooit een die iemand je heeft gestuurd. Microsoft meldt mogelijk dat de app van een niet-geverifieerde uitgever is. Voor een werk- of schoolaccount moet de beheerder de app mogelijk eerst goedkeuren.",
         "waiting": "Wachten tot je je bij Microsoft aanmeldt…",
         "connected": "Aangemeld als {email}.",
         "declined": "De aanmelding is bij Microsoft geweigerd.",
@@ -2889,7 +2889,8 @@
         "startOver": "Opnieuw beginnen",
         "refused": "Microsoft heeft deze aanmelding geweigerd ({error}). De app van Rave staat mogelijk uit bij Microsoft of is niet toegestaan door je organisatie; de beheerder kan in plaats daarvan <link>een eigen Microsoft-app instellen</link>.",
         "failedRefused": "Microsoft heeft deze aanmelding geweigerd. De app van Rave staat mogelijk uit bij Microsoft of is niet toegestaan door je organisatie; de beheerder kan in plaats daarvan <link>een eigen Microsoft-app instellen</link>.",
-        "lost": "De aanmelding wacht niet meer (Rave is misschien opnieuw gestart). Begin opnieuw voor een nieuwe code."
+        "lost": "De aanmelding wacht niet meer (Rave is misschien opnieuw gestart). Begin opnieuw voor een nieuwe code.",
+        "finishing": "Aangemeld bij Microsoft; het account wordt toegevoegd…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Er zijn er al te veel",
       "bookingClosed": "Deze boeking kan niet meer worden gewijzigd",
       "bookingCustomServer": "Boekingspagina's zijn niet beschikbaar voor dit account",
-      "bookingPublicOff": "Openbare boekingspagina's en links staan uit op deze server"
+      "bookingPublicOff": "Openbare boekingspagina's en links staan uit op deze server",
+      "fetchOauthRefused": "Microsoft heeft deze aanmelding geweigerd ({detail}). De beheerder kan in plaats daarvan een eigen Microsoft-app instellen.",
+      "fetchOauthOtherAccount": "Je hebt je aangemeld met een ander account dan waarvoor deze aanmelding bedoeld was."
     }
   },
   "compose": {

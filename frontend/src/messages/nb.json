@@ -2877,7 +2877,7 @@
         "copy": "Kopier koden",
         "copied": "Koden er kopiert",
         "openPage": "Åpne {page}",
-        "note": "Microsoft kan si at appen er fra en ubekreftet utgiver. En jobb- eller skolekonto kan trenge at administratoren godkjenner appen først.",
+        "note": "Skriv bare inn en kode du selv startet her i Rave, aldri en som noen har sendt deg. Microsoft kan si at appen er fra en ubekreftet utgiver. En jobb- eller skolekonto kan trenge at administratoren godkjenner appen først.",
         "waiting": "Venter på at du logger inn hos Microsoft…",
         "connected": "Logget inn som {email}.",
         "declined": "Påloggingen ble avvist hos Microsoft.",
@@ -2889,7 +2889,8 @@
         "startOver": "Start på nytt",
         "refused": "Microsoft avviste denne påloggingen ({error}). Raves app kan være slått av hos Microsoft eller ikke tillatt av organisasjonen din; administratoren kan <link>sette opp en egen Microsoft-app</link> i stedet.",
         "failedRefused": "Microsoft avviste denne påloggingen. Raves app kan være slått av hos Microsoft eller ikke tillatt av organisasjonen din; administratoren kan <link>sette opp en egen Microsoft-app</link> i stedet.",
-        "lost": "Påloggingen venter ikke lenger (Rave kan ha startet på nytt). Start på nytt for å få en ny kode."
+        "lost": "Påloggingen venter ikke lenger (Rave kan ha startet på nytt). Start på nytt for å få en ny kode.",
+        "finishing": "Logget inn hos Microsoft; legger til kontoen…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Det er allerede for mange",
       "bookingClosed": "Bookingen kan ikke lenger endres",
       "bookingCustomServer": "Bookingsider finnes ikke for denne kontoen",
-      "bookingPublicOff": "Offentlige bookingsider og lenker er slått av på denne serveren"
+      "bookingPublicOff": "Offentlige bookingsider og lenker er slått av på denne serveren",
+      "fetchOauthRefused": "Microsoft avviste denne påloggingen ({detail}). Administratoren kan sette opp en egen Microsoft-app i stedet.",
+      "fetchOauthOtherAccount": "Du logget inn med en annen konto enn den påloggingen gjaldt."
     }
   },
   "compose": {

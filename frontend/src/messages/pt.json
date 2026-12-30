@@ -2877,7 +2877,7 @@
         "copy": "Copiar código",
         "copied": "Código copiado",
         "openPage": "Abrir {page}",
-        "note": "A Microsoft pode dizer que o aplicativo é de um editor não verificado. Uma conta corporativa ou de estudante pode precisar que o administrador aprove o aplicativo primeiro.",
+        "note": "Digite apenas um código que você mesmo iniciou aqui no Rave, nunca um que alguém lhe enviou. A Microsoft pode dizer que o aplicativo é de um editor não verificado. Uma conta corporativa ou de estudante pode precisar que o administrador aprove o aplicativo primeiro.",
         "waiting": "Aguardando você entrar na Microsoft…",
         "connected": "Conectado como {email}.",
         "declined": "A entrada foi recusada na Microsoft.",
@@ -2889,7 +2889,8 @@
         "startOver": "Começar de novo",
         "refused": "A Microsoft recusou esta entrada ({error}). O aplicativo do Rave pode estar desativado na Microsoft ou não ser permitido pela sua organização; o administrador pode <link>configurar o próprio aplicativo da Microsoft</link>.",
         "failedRefused": "A Microsoft recusou esta entrada. O aplicativo do Rave pode estar desativado na Microsoft ou não ser permitido pela sua organização; o administrador pode <link>configurar o próprio aplicativo da Microsoft</link>.",
-        "lost": "A entrada não está mais aguardando (o Rave pode ter reiniciado). Comece de novo para obter um novo código."
+        "lost": "A entrada não está mais aguardando (o Rave pode ter reiniciado). Comece de novo para obter um novo código.",
+        "finishing": "Conectado na Microsoft; adicionando a conta…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Já existem demasiados",
       "bookingClosed": "Esta marcação já não pode ser alterada",
       "bookingCustomServer": "As páginas de marcações não estão disponíveis para esta conta",
-      "bookingPublicOff": "As páginas de marcações e links públicos estão desativados neste servidor"
+      "bookingPublicOff": "As páginas de marcações e links públicos estão desativados neste servidor",
+      "fetchOauthRefused": "A Microsoft recusou esta entrada ({detail}). O administrador pode configurar o próprio aplicativo da Microsoft.",
+      "fetchOauthOtherAccount": "Você entrou com uma conta diferente daquela a que esta entrada se destinava."
     }
   },
   "compose": {

@@ -5,7 +5,7 @@ import { Copy, ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  DEVICE_SIGN_IN_PATH,
+  cancelDeviceSignIn,
   useAccountsApi,
   useDeviceSignInStart,
   useDeviceSignInStatus,
@@ -47,26 +47,26 @@ export function MicrosoftDeviceSignIn({
   const tc = useTranslations("common");
   const api = useAccountsApi();
   const start = useDeviceSignInStart();
-  const [attempt, setAttempt] = useState(0);
   const [started, setStarted] = useState<DeviceSignIn | null>(null);
   const [startError, setStartError] = useState<unknown>(null);
-  const status = useDeviceSignInStatus(attempt, started?.state === "pending");
+  const status = useDeviceSignInStatus(started?.id ?? null);
   const codeRef = useRef<HTMLParagraphElement>(null);
   const done = useRef(false);
   const startAsync = start.mutateAsync;
   const optionsRef = useRef(options);
-  // For the way out: whether a code is pending at the server, and the API to end it with.
-  const pending = useRef(false);
+  // For the way out: the start whose code is pending at the server (if one
+  // is), and the API to end it with.
+  const pending = useRef<number | null>(null);
   const gone = useRef(false);
   const apiRef = useRef(api);
   useEffect(() => {
     apiRef.current = api;
   });
 
-  /** End the server's sign-in: the user gave up here, so no account may be added afterwards. */
-  const cancelAtServer = useCallback(() => {
-    pending.current = false;
-    void apiRef.current.del(DEVICE_SIGN_IN_PATH).catch(() => undefined);
+  /** End the server's sign-in `id`: the user gave up here, so no account may be added afterwards. */
+  const cancelAtServer = useCallback((id: number) => {
+    if (pending.current === id) pending.current = null;
+    return cancelDeviceSignIn(apiRef.current, id).catch(() => ({ cancelled: false }) as { cancelled: boolean; state?: "finishing" });
   }, []);
 
   const run = useCallback(() => {
@@ -74,10 +74,10 @@ export function MicrosoftDeviceSignIn({
       (s) => {
         // Closed while it was starting: end the code it got.
         if (gone.current) {
-          if (s.state === "pending") cancelAtServer();
+          if (s.state === "pending" && s.id != null) void cancelAtServer(s.id);
           return;
         }
-        pending.current = s.state === "pending";
+        pending.current = s.state === "pending" ? (s.id ?? null) : null;
         setStarted(s);
       },
       (e: unknown) => {
@@ -89,7 +89,6 @@ export function MicrosoftDeviceSignIn({
   const begin = () => {
     setStartError(null);
     setStarted(null);
-    setAttempt((n) => n + 1);
     run();
   };
 
@@ -102,7 +101,7 @@ export function MicrosoftDeviceSignIn({
     run();
     return () => {
       gone.current = true;
-      if (pending.current) cancelAtServer();
+      if (pending.current != null) void cancelAtServer(pending.current);
     };
   }, [run, cancelAtServer]);
 
@@ -111,7 +110,7 @@ export function MicrosoftDeviceSignIn({
   const userCode = current?.state === "pending" ? current.user_code : null;
 
   useEffect(() => {
-    pending.current = current?.state === "pending";
+    pending.current = current?.state === "pending" ? (started?.id ?? null) : null;
   });
 
   useEffect(() => {
@@ -126,8 +125,16 @@ export function MicrosoftDeviceSignIn({
     }
   }, [connectedAs, onConnected]);
 
-  const stop = () => {
-    if (current?.state === "pending") cancelAtServer();
+  const stop = async () => {
+    const id = started?.id;
+    if (current?.state === "pending" && id != null) {
+      const r = await cancelAtServer(id);
+      // Signed in at Microsoft meanwhile: the account is being added; say so and wait for it.
+      if (r.state === "finishing") {
+        void status.refetch();
+        return;
+      }
+    }
     onCancel();
   };
 
@@ -196,6 +203,11 @@ export function MicrosoftDeviceSignIn({
             <Loader2 className="size-4 animate-spin" />
             {t("waiting")}
           </>
+        ) : current?.state === "finishing" ? (
+          <>
+            <Loader2 className="size-4 animate-spin" />
+            {t("finishing")}
+          </>
         ) : current?.state === "connected" ? (
           t("connected", { email: current.email })
         ) : !current && !startError ? (
@@ -213,7 +225,7 @@ export function MicrosoftDeviceSignIn({
       )}
       {!refusedAtStart && <SignInError error={startError} />}
 
-      {current?.state !== "connected" && (
+      {current?.state !== "connected" && current?.state !== "finishing" && (
         <div className="flex flex-wrap items-center gap-2">
           {(ended != null || startError != null) && (
             <Button type="button" variant="outline" size="sm" onClick={begin} disabled={start.isPending}>
@@ -221,7 +233,7 @@ export function MicrosoftDeviceSignIn({
               {t("startOver")}
             </Button>
           )}
-          <Button type="button" variant="ghost" size="sm" onClick={stop}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => void stop()}>
             {tc("cancel")}
           </Button>
         </div>

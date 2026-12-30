@@ -2877,7 +2877,7 @@
         "copy": "Code kopieren",
         "copied": "Code kopiert",
         "openPage": "{page} öffnen",
-        "note": "Microsoft zeigt möglicherweise an, dass die App von einem nicht verifizierten Herausgeber stammt. Bei einem Arbeits- oder Schulkonto muss die Administration die App eventuell zuerst genehmigen.",
+        "note": "Gib nur einen Code ein, den du selbst hier in Rave gestartet hast, niemals einen, den dir jemand geschickt hat. Microsoft zeigt möglicherweise an, dass die App von einem nicht verifizierten Herausgeber stammt. Bei einem Arbeits- oder Schulkonto muss die Administration die App eventuell zuerst genehmigen.",
         "waiting": "Warte auf deine Anmeldung bei Microsoft…",
         "connected": "Angemeldet als {email}.",
         "declined": "Die Anmeldung wurde bei Microsoft abgelehnt.",
@@ -2889,7 +2889,8 @@
         "startOver": "Neu beginnen",
         "refused": "Microsoft hat diese Anmeldung abgelehnt ({error}). Raves App ist bei Microsoft möglicherweise deaktiviert oder von deiner Organisation nicht erlaubt; die Administration kann stattdessen <link>eine eigene Microsoft-App einrichten</link>.",
         "failedRefused": "Microsoft hat diese Anmeldung abgelehnt. Raves App ist bei Microsoft möglicherweise deaktiviert oder von deiner Organisation nicht erlaubt; die Administration kann stattdessen <link>eine eigene Microsoft-App einrichten</link>.",
-        "lost": "Die Anmeldung wartet nicht mehr (Rave wurde vielleicht neu gestartet). Beginne neu, um einen neuen Code zu erhalten."
+        "lost": "Die Anmeldung wartet nicht mehr (Rave wurde vielleicht neu gestartet). Beginne neu, um einen neuen Code zu erhalten.",
+        "finishing": "Bei Microsoft angemeldet; das Konto wird hinzugefügt…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Es gibt schon zu viele",
       "bookingClosed": "Diese Buchung kann nicht mehr geändert werden",
       "bookingCustomServer": "Buchungsseiten gibt es für dieses Konto nicht",
-      "bookingPublicOff": "Öffentliche Buchungsseiten und Links sind auf diesem Server aus"
+      "bookingPublicOff": "Öffentliche Buchungsseiten und Links sind auf diesem Server aus",
+      "fetchOauthRefused": "Microsoft hat diese Anmeldung abgelehnt ({detail}). Die Administration kann stattdessen eine eigene Microsoft-App einrichten.",
+      "fetchOauthOtherAccount": "Du hast dich mit einem anderen Konto angemeldet als dem, für das diese Anmeldung gedacht war."
     }
   },
   "compose": {

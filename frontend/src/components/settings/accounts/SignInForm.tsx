@@ -135,6 +135,8 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
       cleanup_days: account.cleanup_days,
       backfill_days: null,
       login_hint: account.username,
+      // This account and no other (Microsoft: a code cannot carry the hint to Microsoft's page).
+      sign_in_again: true,
     };
     if (ctx.oauthDevice?.includes(account.auth)) setDeviceSignIn(options);
     else oauthStart.mutate({ provider: account.auth, options }, { onError: (e) => setError(errorMessage(e)) });

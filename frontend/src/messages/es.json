@@ -2877,7 +2877,7 @@
         "copy": "Copiar código",
         "copied": "Código copiado",
         "openPage": "Abrir {page}",
-        "note": "Microsoft puede indicar que la aplicación es de un editor no verificado. En una cuenta profesional o educativa, puede que el administrador tenga que aprobar la aplicación antes.",
+        "note": "Introduce solo un código que hayas iniciado tú mismo aquí en Rave, nunca uno que alguien te haya enviado. Microsoft puede indicar que la aplicación es de un editor no verificado. En una cuenta profesional o educativa, puede que el administrador tenga que aprobar la aplicación antes.",
         "waiting": "Esperando a que inicies sesión en Microsoft…",
         "connected": "Sesión iniciada como {email}.",
         "declined": "El inicio de sesión se rechazó en Microsoft.",
@@ -2889,7 +2889,8 @@
         "startOver": "Empezar de nuevo",
         "refused": "Microsoft rechazó este inicio de sesión ({error}). Puede que la aplicación de Rave esté desactivada en Microsoft o que tu organización no la permita; el administrador puede <link>configurar su propia aplicación de Microsoft</link>.",
         "failedRefused": "Microsoft rechazó este inicio de sesión. Puede que la aplicación de Rave esté desactivada en Microsoft o que tu organización no la permita; el administrador puede <link>configurar su propia aplicación de Microsoft</link>.",
-        "lost": "El inicio de sesión ya no está esperando (puede que Rave se haya reiniciado). Empieza de nuevo para obtener un código nuevo."
+        "lost": "El inicio de sesión ya no está esperando (puede que Rave se haya reiniciado). Empieza de nuevo para obtener un código nuevo.",
+        "finishing": "Sesión iniciada en Microsoft; añadiendo la cuenta…"
       }
     },
     "admin": {
@@ -5610,7 +5611,9 @@
       "bookingTooMany": "Ya hay demasiados",
       "bookingClosed": "Esta reserva ya no se puede cambiar",
       "bookingCustomServer": "Las páginas de reservas no están disponibles para esta cuenta",
-      "bookingPublicOff": "Las páginas de reservas y enlaces públicos están desactivados en este servidor"
+      "bookingPublicOff": "Las páginas de reservas y enlaces públicos están desactivados en este servidor",
+      "fetchOauthRefused": "Microsoft rechazó este inicio de sesión ({detail}). El administrador puede configurar su propia aplicación de Microsoft.",
+      "fetchOauthOtherAccount": "Iniciaste sesión con una cuenta distinta de aquella para la que era este inicio de sesión."
     }
   },
   "compose": {

@@ -1276,16 +1276,23 @@ and Microsoft's sign-in with a code (the OAuth 2.0 device authorization grant):
    (`microsoft.com/devicelogin`).
 2. Open the page on any device (this one or your phone), enter the code, and sign in with the
    account at Microsoft.
-3. Rave waits for Microsoft itself (at the pace Microsoft asks for) and adds the account as soon as
-   you have signed in. Declined at Microsoft, or the code expired (after 15 minutes): the form says
+3. Rave waits for Microsoft itself (at the pace Microsoft asks for, and asking again, more slowly,
+   while Microsoft cannot be reached or has a server error) and adds the account as soon as you
+   have signed in. Declined at Microsoft, or the code expired (after 15 minutes): the form says
    so, with *Start over*. Closing the form (or *Cancel*) while the code is shown ends the sign-in
-   at Rave too, so no account is added afterwards; reloading the page does not end it. A restart
-   of Rave forgets a waiting sign-in: the form asks you to start over.
+   at Rave too, so no account is added afterwards; reloading the page does not end it. Once you
+   have signed in at Microsoft the account is added whole (*Cancel* then says it is being added).
+   A restart of Rave forgets a waiting sign-in: the form asks you to start over.
+
+**Only enter a code you started yourself in Rave**, never one someone sent you (by mail, chat or
+phone): whoever started the code gets access to the mailbox you sign in with. A *Sign in again* on
+an account's card must be made as that account; signing in as another one is refused.
 
 The browser only shows the code and asks Rave how it stands; the tokens go from Microsoft to Rave
 and are stored and renewed exactly as with your own app (the refresh token encrypted, access tokens
-in memory), plus the client id the account signed in with, since Microsoft renews a refresh token
-only for the app it was issued to. Renewals send no secret. A waiting sign-in belongs to the session
+in memory), plus the client id and tenant the account signed in with, since Microsoft renews a
+refresh token only for the app it was issued to (renewals go to that tenant even if
+`MICROSOFT_TENANT` changes later). Renewals send no secret. A waiting sign-in belongs to the session
 that started it: another session or another user neither sees it nor ends it, and the account goes
 to the user who started it. Starting is limited to a few in a row per user, then one a minute.
 
@@ -1294,7 +1301,10 @@ client of your own (an app registration with *Allow public client flows* on and 
 turns sign-in with a code off. Your own confidential app (the three variables above) always wins:
 with it set up, Rave redirects to Microsoft and back, as before. Accounts signed in with a code keep
 working when you set up your own app later (they keep their client id); *Sign in again* moves them
-to your app. The tenant is `MICROSOFT_TENANT` (`common` by default: personal and work accounts).
+to your app. The tenant is `MICROSOFT_TENANT` (`common` by default: personal and work accounts);
+a value that is not a tenant (`common`, `organizations`, `consumers`, a tenant id or a domain:
+letters, digits, `.` and `-`) turns *Sign in with Microsoft* off both ways, with a warning in the
+log.
 
 **Outlook calendars** work the same way: turning *Calendar* on for a Microsoft account signed in
 with a code starts another sign-in with a code that also asks for Microsoft Graph's
@@ -1307,13 +1317,17 @@ with a code starts another sign-in with a code that also asks for Microsoft Grap
 - **Work and school accounts:** many organisations do not let users approve apps their
   administrator has not approved, or block sign-in with a code altogether (Conditional Access). The
   organisation's administrator then has to approve the app (Entra admin center → Enterprise
-  applications), or you use your own app. The mailbox must also allow IMAP (and authenticated SMTP,
+  applications), or you use your own app. Tenant administrators can block sign-in with a code
+  for the whole organisation with a Conditional Access policy (*Authentication flows* → *Device
+  code flow*), which Microsoft recommends against device-code phishing; Rave's own app is then
+  refused there, and your own app (redirect sign-in) is the way. The mailbox must also allow IMAP (and authenticated SMTP,
   for sending).
 - When Microsoft refuses the app itself (the client id disabled or unknown, *Allow public client
   flows* off, a tenant that does not allow it), the form says *Microsoft refused this sign-in*
   with Microsoft's error code (`unauthorized_client`, `invalid_client`, ...) and links here.
-- If Microsoft disables Rave's app, sign-in with a code (and renewing accounts signed in with it)
-  stops for **every** server using it. Your own app (above) does not depend on it, and is the way
+- **One app for every server:** Rave's public client is shared by all installations that use it.
+  If Microsoft disables it (for abuse anywhere, or a lapsed verification), sign-in with a code
+  (and renewing accounts signed in with it) stops for **every** server using it. Your own app (above) does not depend on it, and is the way
   back: set it up and use *Sign in again*.
 - Google offers nothing like this for Gmail: its sign-in with a code does not allow Gmail's scopes,
   so Google needs your own app.
