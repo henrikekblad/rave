@@ -505,6 +505,26 @@ fn state_jobs(conn: &rusqlite::Connection, list: i64) -> usize {
 }
 
 #[test]
+fn sharing_a_list_forgets_what_an_agent_changed_on_it() {
+    let conn = open_test_db();
+    let (list, ids) = garden(&conn);
+    {
+        let _agent = crate::db::pool::AgentHere::set(true);
+        put(&conn, list, &title("Water"), false);
+        crate::seen::note_local_comment(&conn, &ids["Weed"], "c1", 1).unwrap();
+        // Rake is done: it moves to "Garden (done)".
+        let raw = store::stored(&conn, &ids["Rake"]).unwrap().unwrap().raw;
+        let todo = vtodo::parse(&raw, vtodo::zone_or_utc(None)).unwrap();
+        store::put_task(&conn, &ids["Rake"], list, &store::RemoteRef::default(), &raw, &todo, "").unwrap();
+    }
+    let rows = |c: &rusqlite::Connection| -> i64 { c.query_row("SELECT (SELECT COUNT(*) FROM task_changes) + (SELECT COUNT(*) FROM task_change_before)", [], |r| r.get(0)).unwrap() };
+    assert_eq!(rows(&conn), 3);
+    let made = initial_board("Garden", Some(&with_review()));
+    share_list(&conn, list, false, ("main", ROOM, ANNA), "Garden", &made).unwrap().unwrap();
+    assert_eq!(rows(&conn), 0);
+}
+
+#[test]
 fn a_list_of_raves_own_becomes_the_shared_board() {
     let conn = open_test_db();
     let (list, ids) = garden(&conn);

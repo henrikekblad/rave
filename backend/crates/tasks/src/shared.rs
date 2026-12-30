@@ -2484,6 +2484,10 @@ pub fn share_list(conn: &Connection, list_id: i64, include_done: bool, room: (&s
             params![list_id, room_id, name, pos],
         )?;
         tx.execute("INSERT INTO board_rooms (list_id, account, room_id, user_id) VALUES (?1, ?2, ?3, ?4)", params![list_id, account, room_id, user])?;
+        // What an agent changed on it while it was the user's own: the room
+        // tells the board's changes from now on (kept as a list again
+        // later, old marks would come back).
+        super::seen::forget_list(&tx, list_id)?;
         let shared: HashSet<&str> = cards.iter().map(|c| c.task_id.as_str()).collect();
         let left: Vec<String> = {
             let mut st = tx.prepare("SELECT id FROM tasks WHERE list_id = ?1")?;
