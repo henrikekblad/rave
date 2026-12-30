@@ -204,6 +204,31 @@ async fn mark_all_as_seen_follows_tasks_moved_to_another_list() {
 }
 
 #[tokio::test]
+async fn label_definitions_changed_by_the_user_are_not_the_agents_change() {
+    let a = Alice::new().await;
+    let b = none();
+    let id = a.create("Plan").await;
+    let input = vec![crate::marks::LabelInput { id: None, name: "Bug".into(), color: Some("red".into()) }];
+    let view = crate::marks::set_labels(&b, &a.pool, USER, a.list, input).await.unwrap();
+    let bug = view.marks.labels[0].id.clone();
+    crate::marks::set(&b, &a.pool, USER, &id, Some(std::slice::from_ref(&bug)), None).await.unwrap();
+    db::pool::as_agent(move_card(&b, &a.pool, USER, &id, "doing", Spot::default())).await.unwrap();
+    // Alice removes the label: the task loses it, not by the agent.
+    crate::marks::set_labels(&b, &a.pool, USER, a.list, Vec::new()).await.unwrap();
+    let c = a.change(&id).await.unwrap();
+    assert!(c.moved_from.as_deref() == Some("todo") && !c.edited, "{c:?}");
+
+    // The agent removing it is the agent's.
+    a.see(&id).await;
+    let input = vec![crate::marks::LabelInput { id: None, name: "Docs".into(), color: Some("blue".into()) }];
+    let view = crate::marks::set_labels(&b, &a.pool, USER, a.list, input).await.unwrap();
+    let docs = view.marks.labels[0].id.clone();
+    crate::marks::set(&b, &a.pool, USER, &id, Some(std::slice::from_ref(&docs)), None).await.unwrap();
+    db::pool::as_agent(crate::marks::set_labels(&b, &a.pool, USER, a.list, Vec::new())).await.unwrap();
+    assert!(a.change(&id).await.unwrap().edited);
+}
+
+#[tokio::test]
 async fn a_sync_write_over_an_agents_change_is_not_the_agents() {
     let a = Alice::new().await;
     let b = none();

@@ -418,14 +418,21 @@ pub fn redraw_labels(conn: &Connection, list_id: i64) -> Result<(), DbError> {
         return Ok(());
     }
     let marks = of_list(conn, list_id)?;
-    let rows: Vec<(String, String)> = {
-        let mut st = conn.prepare("SELECT id, raw FROM tasks WHERE list_id = ?1")?;
-        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
+    let rows: Vec<(String, String, String)> = {
+        let mut st = conn.prepare("SELECT id, raw, labels FROM tasks WHERE list_id = ?1")?;
+        st.query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?
     };
     let mut st = conn.prepare_cached("UPDATE tasks SET labels = ?2 WHERE id = ?1")?;
-    for (id, raw) in rows {
+    for (id, raw, had) in rows {
         let cats = vtodo::parse(&raw, chrono_tz::UTC).map(|t| t.categories).unwrap_or_default();
-        st.execute(params![id, json!(marks.labels_of_categories(&cats)).to_string()])?;
+        let labels = json!(marks.labels_of_categories(&cats)).to_string();
+        if labels == had {
+            continue;
+        }
+        // The task's labels change with the definitions: an agent's change
+        // to them is the agent's, the user's is not (`super::seen`).
+        super::seen::touch(conn, &id, None);
+        st.execute(params![id, labels])?;
     }
     Ok(())
 }
