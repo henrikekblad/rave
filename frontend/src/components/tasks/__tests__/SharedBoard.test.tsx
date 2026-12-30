@@ -46,6 +46,7 @@ const boardList = (s: TaskListShared, can_write = true): TaskList => ({
   features: all,
   view: "board",
   shared: s,
+  changed: s.changed ?? 0,
 });
 
 /** Who the board's card is assigned to; the tasks route serves the card too when set. */

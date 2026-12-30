@@ -59,6 +59,8 @@ export interface TaskList {
   view: TaskListView;
   /** A shared board (kind "matrix"). */
   shared?: TaskListShared | null;
+  /** Tasks (not archived) someone else changed since the user last looked: on a shared board other members or an agent, on any other list an agent (backend tasks::seen). */
+  changed?: number;
 }
 
 export type TaskListView = "list" | "board";
@@ -110,11 +112,11 @@ export interface Task {
   comment_count?: number;
   /** When the newest comment was written (RFC 3339, UTC); null: none. */
   last_comment_at?: string | null;
-  /** A shared card someone else changed since the user last looked (backend tasks::seen). */
+  /** What someone else changed on the card since the user last looked (backend tasks::seen); on a list that is not shared, an agent. */
   change?: TaskChange | null;
 }
 
-/** What someone else (another member, or an agent with the user's account) changed on a shared card since the user last looked. */
+/** What someone else (another member, or an agent with the user's account) changed on a card since the user last looked. */
 export interface TaskChange {
   /** Made since. */
   new: boolean;
@@ -126,7 +128,7 @@ export interface TaskChange {
   comments: number;
   /** Other fields changed. */
   edited: boolean;
-  /** Who made the latest of these changes (Matrix ID). */
+  /** Who made the latest of these changes (Matrix ID; empty on a list that is not shared). */
   by: string;
   /** An agent did, with the user's own account. */
   agent: boolean;

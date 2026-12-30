@@ -44,6 +44,7 @@ const list = (id: number, name: string, changed: number | null, view: TaskList["
     features: all,
     view,
     shared: changed === null ? undefined : { changed },
+    changed: changed ?? 0,
   }) as unknown as TaskList;
 
 let lists: TaskList[] = [];
@@ -170,7 +171,7 @@ describe("Tasks icon menu", () => {
     expect(within(dialog).getByText("Mark 3 changed cards as seen?")).toBeTruthy();
     expect(api.apiPost).not.toHaveBeenCalled();
     api.apiPost.mockResolvedValue({ seen: true });
-    lists = lists.map((l) => (l.shared ? { ...l, shared: { ...l.shared, changed: 0 } } : l));
+    lists = lists.map((l) => (l.shared ? { ...l, changed: 0, shared: { ...l.shared, changed: 0 } } : l));
     fireEvent.click(within(dialog).getByRole("button", { name: "Mark as seen" }));
     await waitFor(() => expect(api.apiPost).toHaveBeenCalledTimes(2));
     expect(api.apiPost).toHaveBeenCalledWith("/tasks/lists/2/seen", {});

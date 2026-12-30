@@ -40,6 +40,7 @@ import { NewTaskDetail, TaskDetail } from "./TaskDetail";
 import { BoardActivity } from "./BoardActivity";
 import { taskRows } from "./taskUtils";
 import { TaskRow } from "./TaskRow";
+import { MarkListSeen } from "./BoardChanged";
 import { TabDrawer } from "@/components/shared/TabDrawer";
 import { ResizeHandle } from "@/components/shared/ResizeHandle";
 import { SyncWarnings } from "@/components/shared/SyncWarnings";
@@ -272,14 +273,14 @@ function ListsNav({
                       <SharedMark list={l} />
                       {l.detached && <KeptBadge />}
                       {!l.can_write && <ReadOnlyMark />}
-                      {(l.shared?.changed ?? 0) > 0 && (
+                      {(l.changed ?? 0) > 0 && (
                         <span
                           className="rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground"
-                          title={t("changes.count", { count: l.shared!.changed! })}
-                          aria-label={t("changes.count", { count: l.shared!.changed! })}
+                          title={t("changes.count", { count: l.changed! })}
+                          aria-label={t("changes.count", { count: l.changed! })}
                           data-testid="list-changed"
                         >
-                          {l.shared!.changed}
+                          {l.changed}
                         </span>
                       )}
                       {l.open > 0 && <span className="text-xs text-muted-foreground">{l.open}</span>}
@@ -603,6 +604,7 @@ export function TasksPanel() {
             <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{list?.name ?? ""}</h1>
             {list?.account && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{list.account}</span>}
             {list && <ShareProgress list={list} />}
+            {list && list.view !== "board" && <MarkListSeen list={list} />}
             {list && <ViewToggle list={list} />}
             {list?.kind === "matrix" && (
               <Button

@@ -137,7 +137,7 @@
     "markAllChatsReadFailed": "Impossibile segnare le chat come lette",
     "markAllBoardsSeen": "Segna tutto come visto",
     "markAllBoardsSeenTitle": "{count, plural, one {Segnare # scheda modificata come vista?} other {Segnare # schede modificate come viste?}}",
-    "markAllBoardsSeenDescription": "Ciò che altri hanno modificato su tutte le tue bacheche condivise viene segnato come visto, anche sugli altri tuoi dispositivi.",
+    "markAllBoardsSeenDescription": "Ciò che altri hanno modificato sulle tue bacheche condivise, e gli agenti IA sui tuoi elenchi, viene segnato come visto, anche sugli altri tuoi dispositivi.",
     "markAllBoardsSeenConfirm": "Segna come visto",
     "markedAllBoardsSeen": "{count, plural, =0 {Niente da segnare} one {# bacheca segnata come vista} other {# bacheche segnate come viste}}",
     "markAllBoardsSeenPartly": "{count, plural, one {Non è stato possibile segnare # bacheca} other {Non è stato possibile segnare # bacheche}}",

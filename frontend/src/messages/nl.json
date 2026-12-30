@@ -137,7 +137,7 @@
     "markAllChatsReadFailed": "Kon de chats niet als gelezen markeren",
     "markAllBoardsSeen": "Alles als gezien markeren",
     "markAllBoardsSeenTitle": "{count, plural, one {# gewijzigde kaart als gezien markeren?} other {# gewijzigde kaarten als gezien markeren?}}",
-    "markAllBoardsSeenDescription": "Wat anderen op al je gedeelde borden hebben gewijzigd, wordt als gezien gemarkeerd, ook op je andere apparaten.",
+    "markAllBoardsSeenDescription": "Wat anderen op je gedeelde borden en AI-agents in je eigen lijsten hebben gewijzigd, wordt als gezien gemarkeerd, ook op je andere apparaten.",
     "markAllBoardsSeenConfirm": "Als gezien markeren",
     "markedAllBoardsSeen": "{count, plural, =0 {Niets te markeren} one {# bord als gezien gemarkeerd} other {# borden als gezien gemarkeerd}}",
     "markAllBoardsSeenPartly": "{count, plural, one {# bord kon niet worden gemarkeerd} other {# borden konden niet worden gemarkeerd}}",

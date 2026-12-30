@@ -8,9 +8,10 @@ import { errorMessage } from "@/lib/apiErrors";
 import type { Board, Task, TaskList } from "@/types/task";
 
 /**
- * What others changed on shared boards since the user last looked (backend
- * routes/task_seen.rs, tasks::seen): seeing a card or a whole board. The
- * server tells the user's other windows and devices (`BoardUpdate` `seen`).
+ * What others changed on shared boards, and agents on the user's other lists,
+ * since the user last looked (backend routes/task_seen.rs, tasks::seen):
+ * seeing a card or a whole board or list. The server tells the user's other
+ * windows and devices (`BoardUpdate` `seen`).
  */
 
 function reload(qc: QueryClient) {
@@ -26,7 +27,7 @@ function clearMarks(qc: QueryClient, listId: number, ids: string[] | null) {
   qc.setQueriesData<{ tasks: Task[] }>({ queryKey: ["tasks"] }, (d) => (d?.tasks ? { ...d, tasks: d.tasks.map((t) => (hit(t) ? { ...t, change: null } : t)) } : d));
   if (!ids) {
     qc.setQueryData<{ lists: TaskList[] }>(["task-lists"], (d) =>
-      d ? { ...d, lists: d.lists.map((l) => (l.id === listId && l.shared ? { ...l, shared: { ...l.shared, changed: 0 } } : l)) } : d,
+      d ? { ...d, lists: d.lists.map((l) => (l.id === listId ? { ...l, changed: 0, shared: l.shared ? { ...l.shared, changed: 0 } : l.shared } : l)) } : d,
     );
   }
 }
@@ -41,7 +42,7 @@ export function useSeeCard() {
   });
 }
 
-/** *Mark all as seen* on a shared board. */
+/** *Mark all as seen* on a board or list. */
 export function useSeeBoard(listId: number) {
   const qc = useQueryClient();
   return useMutation({
@@ -53,7 +54,7 @@ export function useSeeBoard(listId: number) {
 }
 
 /**
- * *Mark all as seen* on every shared board with changes (the Tasks icon's
+ * *Mark all as seen* on every board and list with changes (the Tasks icon's
  * menu): each board as its own button does, all at once; how many boards
  * were marked and how many could not be.
  */
@@ -71,9 +72,9 @@ export function useSeeBoards() {
   });
 }
 
-/** Cards changed by others on all the user's shared boards (the Tasks icon's count). */
+/** Cards changed by others on all the user's boards and lists (the Tasks icon's count). */
 export function changedCards(lists: TaskList[] | undefined): number {
-  return (lists ?? []).reduce((n, l) => n + (l.shared?.changed ?? 0), 0);
+  return (lists ?? []).reduce((n, l) => n + (l.changed ?? 0), 0);
 }
 
 /** How often a board that stays open is noted as visited again (while the page is shown). */

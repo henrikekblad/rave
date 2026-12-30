@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { CheckCheck, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useSeeBoard } from "@/hooks/useBoardSeen";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
-import type { Board } from "@/types/task";
+import type { Board, TaskList } from "@/types/task";
 
 /**
  * A board's "Changed" filter: only the cards others changed since the user
@@ -22,8 +24,8 @@ export function useChangedFilter(listId: number, loaded: Board | undefined) {
   useEffect(() => {
     if (changedFocus === listId) useUiStore.getState().setBoardChangedFocus(null);
   }, [changedFocus, listId]);
-  // Cards others changed since the user last looked, also those a filter hides.
-  const changedCount = loaded?.shared ? loaded.cards.filter((c) => c.change && !c.archived).length : 0;
+  // Cards others changed since the user last looked, also those a filter hides (on a list that is not shared: an agent).
+  const changedCount = loaded ? loaded.cards.filter((c) => c.change && !c.archived).length : 0;
   if (onlyChanged && loaded && changedCount === 0 && changedFocus !== listId) setChangedFor(null);
   return {
     onlyChanged,
@@ -61,5 +63,19 @@ export function ChangedPill({ count, on, onToggle, onSeeAll, pending }: { count:
         {tch("markAllRead")}
       </button>
     </div>
+  );
+}
+
+/** *Mark all as seen* above a list shown as a list (a board has its own among its filters). */
+export function MarkListSeen({ list }: { list: TaskList }) {
+  const tch = useTranslations("tasks.changes");
+  const see = useSeeBoard(list.id);
+  const count = list.changed ?? 0;
+  if (count === 0) return null;
+  return (
+    <Button variant="ghost" size="sm" onClick={() => see.mutate()} disabled={see.isPending} title={tch("count", { count })} aria-label={tch("markAllSeen")} data-testid="list-mark-seen">
+      <CheckCheck className="size-4" />
+      <span className="hidden sm:inline">{tch("markAllSeen")}</span>
+    </Button>
   );
 }

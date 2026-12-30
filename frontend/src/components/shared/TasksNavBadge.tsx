@@ -11,22 +11,24 @@ import type { TaskList } from "@/types/task";
 import { ConfirmReadDialog } from "./NavBadge";
 import type { NavBadgeState } from "./NavMarkRead";
 
-/** The user's shared boards with cards others changed since they last looked, in the lists' order. */
+/** The user's boards and lists with cards others (or agents) changed since they last looked, in the lists' order. */
 function changedBoards(lists: TaskList[] | undefined): TaskList[] {
-  return (lists ?? []).filter((l) => (l.shared?.changed ?? 0) > 0);
+  return (lists ?? []).filter((l) => (l.changed ?? 0) > 0);
 }
 
 /**
- * Open a shared board in Tasks as a board, only its changed cards shown (the
- * board's Changed filter, see BoardView).
+ * Open a board in Tasks, only its changed cards shown (the board's Changed
+ * filter, see BoardView): a shared board always as a board, any other list as
+ * the user left it (shown as a list, its changed tasks are marked).
  */
 function useOpenChangedBoard(): (list: TaskList) => void {
   const setView = useSetListView();
   return useCallback(
     (list: TaskList) => {
-      if (list.view !== "board") setView.mutate({ id: list.id, view: "board" });
+      const asBoard = list.view === "board" || !!list.shared;
+      if (list.view !== "board" && asBoard) setView.mutate({ id: list.id, view: "board" });
       const ui = useUiStore.getState();
-      ui.setBoardChangedFocus(list.id);
+      if (asBoard) ui.setBoardChangedFocus(list.id);
       ui.setTaskSelection(list.id, null);
       ui.setViewMode("tasks");
     },
@@ -35,8 +37,8 @@ function useOpenChangedBoard(): (list: TaskList) => void {
 }
 
 /**
- * The Tasks icon with a count, in the Tasks view: open the next shared board
- * with changes (the one after the board shown, round to the first). False when
+ * The Tasks icon with a count, in the Tasks view: open the next board or list
+ * with changes (the one after the one shown, round to the first). False when
  * the Tasks view is not shown yet (the first click shows it as it was) or there
  * is no board with changes other than the one shown, so the icon does what it
  * does without changes.
@@ -59,8 +61,8 @@ export function useOpenNextChangedBoard(): () => boolean {
 }
 
 /**
- * The Tasks icon's count: cards others changed on the user's shared boards
- * since they last looked (backend tasks::seen), as the lists give it. It
+ * The Tasks icon's count: cards others changed on the user's shared boards,
+ * and agents on their other lists, since they last looked (backend tasks::seen), as the lists give it. It
  * follows the board events like the lists do; no push. Its menu: "Mark all as
  * seen", which asks first (like Mail's and Chat's), and each board with changes.
  */
@@ -98,7 +100,7 @@ export function useTasksNavBadge(): NavBadgeState {
       },
       ...boards.map((b) => ({
         key: `board-${b.id}`,
-        label: t("openChangedBoard", { name: b.name, count: b.shared?.changed ?? 0 }),
+        label: t("openChangedBoard", { name: b.name, count: b.changed ?? 0 }),
         icon: <SquareKanban className="size-3.5" aria-hidden />,
         onSelect: () => openBoard(b),
       })),

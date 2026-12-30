@@ -137,7 +137,7 @@
     "markAllChatsReadFailed": "Kunde inte markera chattarna som lästa",
     "markAllBoardsSeen": "Markera alla som sedda",
     "markAllBoardsSeenTitle": "{count, plural, one {Markera # ändrat kort som sett?} other {Markera # ändrade kort som sedda?}}",
-    "markAllBoardsSeenDescription": "Det andra har ändrat på alla dina delade tavlor markeras som sett, även på dina andra enheter.",
+    "markAllBoardsSeenDescription": "Det andra har ändrat på dina delade tavlor, och AI-agenter i dina egna listor, markeras som sett, även på dina andra enheter.",
     "markAllBoardsSeenConfirm": "Markera som sedda",
     "markedAllBoardsSeen": "{count, plural, =0 {Inget att markera} one {# tavla markerad som sedd} other {# tavlor markerade som sedda}}",
     "markAllBoardsSeenPartly": "{count, plural, one {# tavla kunde inte markeras} other {# tavlor kunde inte markeras}}",

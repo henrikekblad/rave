@@ -137,7 +137,7 @@
     "markAllChatsReadFailed": "无法把聊天标为已读",
     "markAllBoardsSeen": "全部标为已查看",
     "markAllBoardsSeenTitle": "{count, plural, other {将 # 张有改动的卡片标为已查看？}}",
-    "markAllBoardsSeenDescription": "别人在所有共享看板上的改动标为已查看，其他设备上也是",
+    "markAllBoardsSeenDescription": "别人在共享看板上、智能体在你自己的列表上的改动标为已查看，其他设备上也是",
     "markAllBoardsSeenConfirm": "标为已查看",
     "markedAllBoardsSeen": "{count, plural, =0 {没有需要标记的看板} other {已将 # 个看板标为已查看}}",
     "markAllBoardsSeenPartly": "{count, plural, other {# 个看板无法标记}}",

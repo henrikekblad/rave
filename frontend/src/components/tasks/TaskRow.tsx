@@ -6,6 +6,8 @@ import { getEventColorClasses } from "@/components/calendar/calendarUtils";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Task, TaskList } from "@/types/task";
+import { useAssignable } from "./Assignees";
+import { CardChangeMark, useChangeReasons } from "./CardChange";
 import { BlockedMark, useBlockedGuard } from "./CardLinks";
 import { checklist } from "./boardUtils";
 import { dueTime, isOverdue, priorityLevel } from "./taskUtils";
@@ -43,6 +45,9 @@ export function TaskRow({ task, depth, active, onOpen, list }: { task: Task; dep
   const update = useUpdateTask();
   const blockedGuard = useBlockedGuard();
   const items = checklist(task.notes);
+  // What someone else (or an agent) changed since the user last looked; a list has no columns to name.
+  const reasons = useChangeReasons([], () => "");
+  const assignable = useAssignable(list);
   return (
     <li
       className={cn("flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent/50", active && "bg-accent", depth === 1 && "pl-9")}
@@ -62,6 +67,7 @@ export function TaskRow({ task, depth, active, onOpen, list }: { task: Task; dep
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={cn("truncate", task.completed && "text-muted-foreground line-through")}>{task.title || t("untitled")}</span>
+          {task.change && <CardChangeMark reasons={reasons(task.change)} change={task.change} assignable={assignable} />}
           {list && (
             <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" data-testid="task-hit-list">
               <span className={cn("size-2 shrink-0 rounded-full", getEventColorClasses(list.color).dot)} aria-hidden />

@@ -137,7 +137,7 @@
     "markAllChatsReadFailed": "Impossible de marquer les discussions comme lues",
     "markAllBoardsSeen": "Tout marquer comme vu",
     "markAllBoardsSeenTitle": "{count, plural, one {Marquer # carte modifiée comme vue ?} other {Marquer # cartes modifiées comme vues ?}}",
-    "markAllBoardsSeenDescription": "Ce que les autres ont modifié sur tous vos tableaux partagés est marqué comme vu, aussi sur vos autres appareils.",
+    "markAllBoardsSeenDescription": "Ce que les autres ont modifié sur vos tableaux partagés, et les agents IA sur vos propres listes, est marqué comme vu, aussi sur vos autres appareils.",
     "markAllBoardsSeenConfirm": "Marquer comme vu",
     "markedAllBoardsSeen": "{count, plural, =0 {Rien à marquer} one {# tableau marqué comme vu} other {# tableaux marqués comme vus}}",
     "markAllBoardsSeenPartly": "{count, plural, one {# tableau n’a pas pu être marqué} other {# tableaux n’ont pas pu être marqués}}",

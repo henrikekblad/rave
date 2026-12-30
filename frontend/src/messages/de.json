@@ -137,7 +137,7 @@
     "markAllChatsReadFailed": "Die Chats konnten nicht als gelesen markiert werden",
     "markAllBoardsSeen": "Alle als gesehen markieren",
     "markAllBoardsSeenTitle": "{count, plural, one {# geänderte Karte als gesehen markieren?} other {# geänderte Karten als gesehen markieren?}}",
-    "markAllBoardsSeenDescription": "Was andere auf all deinen geteilten Boards geändert haben, wird als gesehen markiert, auch auf deinen anderen Geräten.",
+    "markAllBoardsSeenDescription": "Was andere auf deinen geteilten Boards und KI-Agenten in deinen eigenen Listen geändert haben, wird als gesehen markiert, auch auf deinen anderen Geräten.",
     "markAllBoardsSeenConfirm": "Als gesehen markieren",
     "markedAllBoardsSeen": "{count, plural, =0 {Nichts zu markieren} one {# Board als gesehen markiert} other {# Boards als gesehen markiert}}",
     "markAllBoardsSeenPartly": "{count, plural, one {# Board konnte nicht markiert werden} other {# Boards konnten nicht markiert werden}}",

@@ -18,7 +18,7 @@ vi.mock("@/hooks/useMobileNav", () => ({ useMobileNav: () => ({ navigateTo: vi.f
 vi.mock("@/components/shared/CalendarNavBadge", () => ({ CalendarDot: () => null, useCalendarNavBadge: () => ({ state: null, label: "Calendar", items: [] }) }));
 const tasks = vi.hoisted(() => ({ changed: 0 }));
 vi.mock("@/hooks/useTasks", () => ({
-  useTaskLists: () => ({ data: { lists: [{ id: 1, kind: "matrix", shared: { changed: tasks.changed } }, { id: 2, kind: "local", shared: null }] } }),
+  useTaskLists: () => ({ data: { lists: [{ id: 1, kind: "matrix", shared: { changed: tasks.changed }, changed: tasks.changed }, { id: 2, kind: "local", shared: null, changed: 0 }] } }),
   useSetListView: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/hooks/useBoardSeen", async (importOriginal) => ({

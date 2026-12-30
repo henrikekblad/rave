@@ -27,7 +27,7 @@ vi.mock("@/components/shared/CalendarNavBadge", async (importOriginal) => ({
 }));
 const tasks = vi.hoisted(() => ({ changed: 0 }));
 vi.mock("@/hooks/useTasks", () => ({
-  useTaskLists: () => ({ data: { lists: [{ id: 1, kind: "matrix", shared: { changed: tasks.changed } }] } }),
+  useTaskLists: () => ({ data: { lists: [{ id: 1, kind: "matrix", shared: { changed: tasks.changed }, changed: tasks.changed }] } }),
   useSetListView: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/hooks/useBoardSeen", async (importOriginal) => ({
