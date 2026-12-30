@@ -141,7 +141,8 @@ pub enum DeviceStatus {
     Expired,
     /// Signed in, but it could not be used: `imap` (IMAP refused the token),
     /// `limit` (as many accounts as allowed), `other_account` (Calendar
-    /// turned on for one account, signed in as another) or `failed`.
+    /// turned on for one account, signed in as another), `refused`
+    /// (Microsoft refused the app itself) or `failed`.
     Failed { reason: &'static str },
 }
 
@@ -274,11 +275,11 @@ impl FetchService {
         let body = form(&[("client_id", client.provider.client_id.as_str()), ("scope", scope.as_str())]);
         let (status, text) = self.post_form(&client.devicecode_url, body).await?;
         if !status.is_success() {
-            let detail = match error_code(&text) {
-                Some(e) => format!("{status} {e}"),
-                None => status.to_string(),
-            };
-            return Err(FetchError::new(codes::PROTOCOL, "Microsoft refused to start the sign-in").with_detail(detail));
+            // The client id disabled or unknown (invalid_client,
+            // unauthorized_client), public client flows off, a tenant that
+            // does not allow the app: the admin's own app is the way out.
+            let detail = error_code(&text).unwrap_or_else(|| status.as_u16().to_string());
+            return Err(FetchError::new(codes::OAUTH_REFUSED, "Microsoft refused this sign-in").with_detail(detail));
         }
         let code: DeviceCodeResponse =
             serde_json::from_str(&text).map_err(|_| FetchError::new(codes::PROTOCOL, "Unexpected answer from the sign-in service"))?;
@@ -358,6 +359,11 @@ impl FetchService {
             // Microsoft says authorization_declined; RFC 8628 access_denied.
             Some("authorization_declined" | "access_denied") => Ok(Poll::Declined),
             Some("expired_token") => Ok(Poll::Expired),
+            // Refusals of the app itself, not of this user's sign-in: Microsoft
+            // disabled the client id, or the tenant does not allow it.
+            Some(e @ ("invalid_client" | "unauthorized_client" | "invalid_scope")) => {
+                Err(FetchError::new(codes::OAUTH_REFUSED, "Microsoft refused this sign-in").with_detail(e.to_string()))
+            }
             Some(e) => Err(FetchError::new(codes::PROTOCOL, "The sign-in was not accepted").with_detail(format!("{status} {e}"))),
             None => Err(FetchError::new(codes::PROTOCOL, "The sign-in was not accepted").with_detail(status.to_string())),
         }
@@ -380,7 +386,7 @@ impl FetchService {
                 Ok(Poll::Expired) => return DeviceStatus::Expired,
                 Err(e) => {
                     tracing::warn!(error = %e, "Other accounts: Microsoft device sign-in failed");
-                    return DeviceStatus::Failed { reason: "failed" };
+                    return DeviceStatus::Failed { reason: if e.code == codes::OAUTH_REFUSED { "refused" } else { "failed" } };
                 }
             }
         };

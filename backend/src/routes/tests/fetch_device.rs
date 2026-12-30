@@ -234,13 +234,17 @@ async fn a_device_sign_in_adds_the_account_and_renews_without_a_secret() {
 
 #[tokio::test]
 async fn declined_and_expired_codes_end_the_sign_in() {
-    for (answer, state) in [("authorization_declined", "declined"), ("access_denied", "declined"), ("expired_token", "expired"), ("invalid_client", "failed")] {
+    for (answer, state) in [("authorization_declined", "declined"), ("access_denied", "declined"), ("expired_token", "expired"), ("unauthorized_client", "failed:refused"), ("server_error", "failed:failed")] {
         let ms = fake_microsoft(device_code(), vec![pending(), error(answer)]).await;
         let s = setup(&format!("device-{answer}@example.com"), Some(&ms));
         let (status, _) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
         assert_eq!(status, StatusCode::OK);
         let done = outcome(&s, s.auth()).await;
-        assert_eq!(done["state"], state, "{answer}: {done}");
+        let got = match done["reason"].as_str() {
+            Some(reason) => format!("{}:{reason}", done["state"].as_str().unwrap_or_default()),
+            None => done["state"].as_str().unwrap_or_default().to_string(),
+        };
+        assert_eq!(got, state, "{answer}: {done}");
         assert_eq!(ms.token_requests().len(), 2, "{answer}: no more polls after it ended");
         let (_, list) = call(&s.app, "GET", "/api/fetch-accounts", s.auth(), "").await;
         assert_eq!(list["accounts"], serde_json::json!([]), "{answer}: nothing saved");
@@ -301,6 +305,18 @@ async fn calendar_asks_for_graph_and_must_be_the_same_account() {
     assert!(polls[1].contains("grant_type=refresh_token") && polls[1].contains("scope=offline_access%20openid%20email%20https%3A%2F%2Foutlook.office.com"), "{}", polls[1]);
     let (_, list) = call(&s.app, "GET", "/api/fetch-accounts", s.auth(), "").await;
     assert_eq!(list["accounts"], serde_json::json!([]));
+}
+
+/// Microsoft refusing the app at the start (the client id disabled, a
+/// tenant that does not allow it): its own error, with the OAuth error code.
+#[tokio::test]
+async fn a_refusal_at_the_start_says_so() {
+    let ms = fake_microsoft(error("unauthorized_client"), vec![pending()]).await;
+    let s = setup("device-refused@example.com", Some(&ms));
+    let (status, body) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!((&body["error"]["code"], &body["error"]["detail"]), (&serde_json::json!("FETCH_OAUTH_REFUSED"), &serde_json::json!("unauthorized_client")));
+    assert_eq!(call(&s.app, "GET", DEVICE, s.auth(), "").await.1["state"], "none");
 }
 
 #[tokio::test]

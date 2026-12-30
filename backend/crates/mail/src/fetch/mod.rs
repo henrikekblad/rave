@@ -94,6 +94,10 @@ pub mod codes {
     /// Calendar was turned on for one Microsoft account, and the sign-in
     /// that followed was another's.
     pub const OAUTH_OTHER_ACCOUNT: &str = "FETCH_OAUTH_OTHER_ACCOUNT";
+    /// The provider refused to start a sign-in (Microsoft's devicecode
+    /// endpoint: the app disabled, not allowed in the tenant, ...); `detail`
+    /// has its OAuth error code.
+    pub const OAUTH_REFUSED: &str = "FETCH_OAUTH_REFUSED";
 }
 
 /// A failure with a code for the frontend and an English message.
