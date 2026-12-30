@@ -22,7 +22,7 @@ client, in the browser and on your own server:
 - **Search as you type** over the whole archive, including words inside attachments.
 - **An app on phone and desktop** with push notifications for new mail.
 
-Already run a mail server (Dovecot, mailcow, Mailu)? Rave also works on its own in front of it,
+Already run a mail server (Dovecot, mailcow, Mailu, [Stalwart](mail-server.md#stalwart))? Rave also works on its own in front of it,
 in place of Roundcube or SnappyMail. It is not a mail platform: it connects to the server you have.
 
 ## What it does
@@ -31,9 +31,10 @@ A short tour; each part has a page of its own with the details.
 
 ### Connected accounts
 
-Rave fetches mail from your other accounts (Gmail, Outlook.com, a work account, any IMAP server)
-into the mailbox you own, keeps an inbox per account, reports spam back to the source and sends
-each address through its own account's server, or one you choose. One Accounts page lists every
+Rave fetches mail from your other accounts (Gmail, Outlook.com, a work account, any IMAP or JMAP
+server such as Fastmail or Stalwart) into the mailbox you own, keeps an inbox per account, reports
+spam back to the source, can keep read, starred and answered in step with it in either direction,
+and sends each address through its own account's server, or one you choose. One Accounts page lists every
 account (mail, calendars and contacts, chat networks, Immich) as a compact row with one **+ Add**
 for every kind. A whole account can be imported once, or mail from a file (a Takeout archive, an
 mbox or an Outlook .pst) under Settings → Import & export. More in [Accounts](other-accounts.md)
@@ -47,9 +48,11 @@ and [Coming from Gmail or Outlook](moving-to-rave.md).
 
 Conversations as a tree or one row per conversation, a compose window you can move, attachment
 and PDF previews, quick filters, a [split inbox](mail.md#split-inbox) with Gmail's tabs,
-selecting thousands of messages at once, mute and follow-up
-reminders, tags that other mail programs see, and filters and a vacation reply that run on the
-server. More in [Mail](mail.md).
+selecting thousands of messages at once, *All Sent* and *All Archive* across shared mailboxes,
+mute and follow-up reminders, tags that other mail programs see, PGP and S/MIME, and filters
+(which can also save attachments to Files or notify a webhook) and a vacation reply that run on
+the server. Shared mailboxes such as `support@` show who is reading or replying and who a
+conversation is assigned to ([Shared mailboxes](shared-mailboxes.md)). More in [Mail](mail.md).
 
 ### Search
 
@@ -59,20 +62,25 @@ search?](#how-fast-is-search)
 
 ### Calendar
 
-Rave's own calendar next to your Google, Outlook and CalDAV calendars and the calendars you
-subscribe to, with invitations in mail and reminders as notifications. More in
+Calendars of your own, shared with other users (also as free/busy only), next to your Google,
+Outlook and CalDAV calendars and the calendars you subscribe to: invitations sent and answered in
+mail, reminders as notifications, events dragged to a new time, a side panel with mini months on
+wide screens, bookings for flights, trains and hotels found in mail, and booking pages where
+others book your free time. Your phone's calendar app syncs with Rave over CalDAV. More in
 [Calendar](calendar.md).
 
 ### Contacts
 
 One address book of your own contacts, CardDAV address books and Google Contacts, both ways, with
-vCard and CSV import and export, filters, and duplicates found and merged. More in
-[Contacts](contacts.md).
+vCard and CSV import and export, filters, and duplicates found and merged; your phone syncs
+them over CardDAV. More in [Contacts](contacts.md).
 
 ### Tasks
 
 Lists of Rave's own, CalDAV task lists and Google Tasks; any list as a Kanban board, and boards
-shared with other people over chat. More in [Tasks and boards](tasks.md).
+shared with other people over chat, with comments and what changed since you last looked. Phone
+apps (Apple Reminders, Tasks.org with DAVx⁵) and Home Assistant see your lists over CalDAV. More
+in [Tasks and boards](tasks.md).
 
 ### Sharing
 
@@ -86,13 +94,15 @@ public links, and where each kind is shared from.
 ### Files
 
 Your own files next to the mail, when the administrator turns Files on: folders, versions, a
-trash, the same tags as mail, search inside documents, every mail attachment and chat file in one
-place, an import from Google Drive, and editors for Word, Excel, PowerPoint, PDF and pictures
+trash, the same tags as mail, search inside documents and scans, document fields with payment
+details read from invoices, every mail attachment and chat file in one place, sharing (also with
+people outside Rave), a WebDAV mount, PDFs signed and sent back, Immich photos, an import from
+Google Drive or Paperless-ngx, and editors for Word, Excel, PowerPoint, PDF and pictures
 (beta). More in [Files](files.md), and [editing](files.md#editing-beta).
 
 ### Notes
 
-A notebook next to the mail (beta), inspired by Trilium: a tree of Markdown notes at any depth
+A notebook next to the mail, inspired by Trilium: a tree of Markdown notes at any depth
 where one note can be in several places, tabs, a jump box (Ctrl+J), a slash menu, tables, code
 blocks and Mermaid diagrams, links between notes with backlinks, the same tags as mail, templates,
 a journal of day notes with the day's agenda beside them, revisions, a trash, attachments (also
@@ -128,20 +138,26 @@ are worded in your language: the one you picked under Appearance, else your brow
 
 ### Privacy and security
 
-Remote images through Rave's proxy, a sender check on every message, passkeys and two-step
-verification, and connected accounts' passwords stored encrypted. More in [Privacy and
+Remote images through Rave's proxy with the blocked trackers shown, a sender check on every
+message, warnings on risky attachments and misleading links, passkeys and two-step verification,
+and connected accounts' passwords stored encrypted. What Rave keeps on disk, and how to encrypt it
+at rest, is in [Data at rest](privacy-security.md#data-at-rest). More in [Privacy and
 security](privacy-security.md).
 
-### Agents, webhooks and languages
+### Agents, webhooks, Home Assistant and languages
 
 - AI agents: Claude Desktop, Claude Code and other MCP clients can search your mail, read
   threads, look at pictures and files in it, write drafts for you to review, organise mail, use the calendar, tasks and contacts, and
   read your vacation reply, filters and tags, and make filters that file and tag mail, with a token
-  whose permissions you choose and an activity log ([MCP](mcp.md)).
+  whose permissions you choose and an activity log ([MCP](mcp.md)). A token with *Send chat
+  messages* lets a script or automation post in a chat as you.
 - Webhooks: tell Home Assistant, n8n or your own script when new mail or a chat message arrives
-  (signed, retried and never with the content; the receiver reads the message through MCP), or
-  when a task or board card is added, changed, done or deleted
+  or a filter rule picks out a mail (signed, retried and never with the content; the receiver
+  reads the message through MCP), or when a task or board card is added, changed, done or deleted
   ([webhooks](webhooks.md), example in [contrib/webhook-mcp-mail](../contrib/webhook-mcp-mail/)).
+- Home Assistant: Rave runs as a Home Assistant app, Assist reads your mail, calendar and tasks
+  through Home Assistant's MCP integration, and blueprints connect filter rules and chats to
+  automations ([Home Assistant](homeassistant.md)).
 - 13 languages: English, Swedish, Danish, German, Spanish, Finnish, French, Italian, Norwegian
   (bokmål), Dutch, Brazilian Portuguese, Russian and Simplified Chinese. Automatic follows the browser, or choose one under
   Settings → Appearance ([translations welcome](translating.md)).
