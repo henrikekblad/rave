@@ -40,6 +40,9 @@ function folderSortOrder(folder: FolderType, displayName: string): number {
   return 6;
 }
 
+/** IMAP special-use attributes (RFC 6154), lower case. */
+const SPECIAL_USE = new Set(["\\all", "\\archive", "\\drafts", "\\flagged", "\\important", "\\junk", "\\sent", "\\trash"]);
+
 export type TreeNode = {
   folder: FolderType;
   /** Last path segment shown in the sidebar (e.g. "Work" for "Projects/Work"). */
@@ -70,14 +73,36 @@ export function filterFolderTree(nodes: TreeNode[], pins: ReadonlySet<string>, a
  * Converts a flat Folder[] (as returned by GET /api/folders) into a sorted tree.
  *
  * The tree respects the IMAP delimiter character (usually "/") stored on each
- * folder.  Folders without a matching parent in the list are treated as roots —
- * this handles edge cases where Dovecot doesn't emit a \Noselect ancestor.
+ * folder.  Folders without a matching parent in the list are treated as roots,
+ * unless `containers` is set: then each missing ancestor is added as a
+ * \Noselect row (a path only, as the sidebar shows it). The server's list
+ * leaves \Noselect folders out, so a folder below one has no parent there:
+ * Stalwart lists a group's folders as `Shared Folders/<group>/INBOX` under two
+ * such containers, which otherwise showed as `INBOX` among the user's own.
+ * A folder with a special use stays a root: Gmail's `[Gmail]/Sent Mail` and
+ * the like sit with the user's Inbox, not under a `[Gmail]` row.
  */
-export function buildFolderTree(folders: FolderType[]): TreeNode[] {
+export function buildFolderTree(folders: FolderType[], { containers = false }: { containers?: boolean } = {}): TreeNode[] {
   if (folders.length === 0) return [];
 
   // Use the first non-null delimiter found; fall back to "/".
   const delimiter = folders.find((f) => f.delimiter)?.delimiter ?? "/";
+
+  if (containers) {
+    const names = new Set(folders.map((f) => f.name));
+    const added: FolderType[] = [];
+    for (const folder of folders) {
+      if (folder.attributes.some((a) => SPECIAL_USE.has(a.toLowerCase()))) continue;
+      const parts = folder.name.split(delimiter);
+      for (let i = 1; i < parts.length; i++) {
+        const name = parts.slice(0, i).join(delimiter);
+        if (names.has(name)) continue;
+        names.add(name);
+        added.push({ id: "", name, delimiter, attributes: ["\\Noselect"], is_subscribed: true, total_count: 0, unread_count: 0, recent_messages: [] });
+      }
+    }
+    folders = [...folders, ...added];
+  }
 
   // Build a node for every folder.
   const nodeMap = new Map<string, TreeNode>();

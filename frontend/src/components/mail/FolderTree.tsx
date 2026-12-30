@@ -993,7 +993,7 @@ export function FolderTree() {
   // folders, then each shared mailbox's under its name.
   const { tree, sharedGroups } = useMemo(() => {
     const { own, shared } = splitShared(data?.folders ?? []);
-    return { tree: buildFolderTree(own), sharedGroups: shared };
+    return { tree: buildFolderTree(own, { containers: true }), sharedGroups: shared };
   }, [data]);
 
   const active = useUiStore((s) => s.activeFolder);
