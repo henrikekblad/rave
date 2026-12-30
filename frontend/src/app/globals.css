@@ -868,3 +868,18 @@ mark.search-hit {
     transparent 3px 9px
   );
 }
+
+/* Animations: Off (MotionProvider sets the attribute; also chosen by the
+   system's reduced motion when the setting is left unset). Every CSS animation
+   and transition ends at once, as the framer-motion ones do. A spinner keeps
+   turning: it says something is still loading, and a still one reads as stuck. */
+html[data-motion="off"] *:not(.animate-spin),
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}

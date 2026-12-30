@@ -15,6 +15,10 @@ version may change configuration or behaviour. Details of each change are in
 - **Shorter texts in Simplified Chinese.** Buttons, hints, settings and error messages are now short phrases instead of full sentences, so they are quicker to read. ([#197](https://github.com/henrikekblad/rave/pull/197))
 - **Adding an Outlook.com or Hotmail account tells you what is missing.** When the server does not offer Sign in with Microsoft, the form now says the administrator sets it up once and links to the steps, instead of only saying a sign-in with Microsoft is needed. See [Other accounts](docs/other-accounts.md#sign-in-with-google--microsoft-oauth-20). ([#198](https://github.com/henrikekblad/rave/issues/198))
 
+### Fixed
+
+- **Animations set to Off now turns them all off.** Dialogs, menus, popovers and other effects still moved before; now only loading spinners keep turning (Settings → Appearance).
+
 ## [0.30.0] – 2026-12-30
 
 Rave now runs as a Home Assistant app and works with Home Assistant: a filter rule can send mail to an automation, automations can post to a chat as you (also to WhatsApp, Signal or Telegram groups bridged into Rave), and task lists sync over CalDAV with Home Assistant and phones. Mail from JMAP servers such as Fastmail and Stalwart can be fetched and sent, and the calendar has a side panel with mini months.

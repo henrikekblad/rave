@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { MotionConfig as FramerMotionConfig } from "framer-motion";
 import {
   resolveMotionConfig,
   type AnimationMode,
@@ -60,6 +61,17 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     });
   }, [motionConfig.effectiveMode, motionConfig.storedMode, setAnimationModeState]);
 
+  // Off reaches what does not read the tokens: CSS animations and
+  // transitions (dialogs, menus, popovers, Tailwind's animate-*) through
+  // `html[data-motion="off"]` in globals.css, which also covers the toasts
+  // and dialogs outside this provider, and framer-motion components with
+  // transitions of their own through its MotionConfig below.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (motionConfig.isOff) root.dataset.motion = "off";
+    else delete root.dataset.motion;
+  }, [motionConfig.isOff]);
+
   const value = useMemo<MotionContextValue>(
     () => ({
       ...motionConfig,
@@ -68,7 +80,17 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     [motionConfig],
   );
 
-  return <MotionContext.Provider value={value}>{children}</MotionContext.Provider>;
+  return (
+    <MotionContext.Provider value={value}>
+      {motionConfig.isOff ? (
+        <FramerMotionConfig reducedMotion="always" transition={{ duration: 0 }}>
+          {children}
+        </FramerMotionConfig>
+      ) : (
+        children
+      )}
+    </MotionContext.Provider>
+  );
 }
 
 export function useMotionConfig() {
