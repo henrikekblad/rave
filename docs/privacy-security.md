@@ -57,6 +57,30 @@
 - Several users: an administrator page to add users, reset passwords, disable, export a
   mailbox (Maildir) and delete with a 30-day grace period (in the stack).
 
+## Data at rest
+
+Rave does not encrypt what it keeps on disk; whoever can read its data directory can read the
+mail in it. What lies where:
+
+| What | Where | Encrypted |
+|---|---|---|
+| Mail, with the bundled Dovecot | its Maildir (the mail volume) | No |
+| Mail, with an existing mail server | on that server, as it stores it | As that server does |
+| The message cache, settings, contacts, calendars, tasks, notes (each user's SQLite database) | `DATA_DIR/<user>/` | No |
+| The search indexes of mail, chat (plain text of encrypted chats too), Files and notes | `DATA_DIR/<user>/` | No |
+| Files and their thumbnails | `DATA_DIR/<user>/files/` (or `FILES_DIR`) | No |
+| Chat media and messages on the internal homeserver | its media store and database (the `matrix-data` volume) | Only what was end-to-end encrypted in the room |
+| Passwords and tokens of connected accounts, the login kept for `BACKGROUND_WATCH`, sessions kept with `SESSION_PERSIST` | `DATA_DIR` | Yes (AES-256-GCM), with keys in the same data volume |
+
+The encrypted rows protect against a database that leaks on its own (a copy, a backup of one
+file), not against someone who can read the whole data volume, since the keys are there too.
+
+For encryption at rest, put the data directory and the mail volume (or the whole disk) on an
+encrypted volume: LUKS, ZFS native encryption, or a NAS's encrypted shares. That covers all of
+the above at once, including the indexes and chat media, which encryption inside Rave would not.
+Mail that stays encrypted on the server too is what [PGP](mail.md#pgp) and
+[S/MIME](mail.md#smime) are for: the server keeps only the encrypted message.
+
 ## Who you can share with
 
 Rave never lists its users to you. When you share a calendar, a file or a folder, the people
