@@ -8,8 +8,8 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
-- **Shorter texts in Simplified Chinese.** Buttons, hints, settings and error messages are now short phrases instead of full sentences, so they are quicker to read.
-- **The note above *Show* in the blocked trackers list is shorter** and says, in every language, that the sender may learn you opened the message once the image is shown.
+- **Shorter texts in Simplified Chinese.** Buttons, hints, settings and error messages are now short phrases instead of full sentences, so they are quicker to read. ([#197](https://github.com/henrikekblad/rave/pull/197))
+- **The note above *Show* in the blocked trackers list is shorter** and says, in every language, that the sender may learn you opened the message once the image is shown. ([#197](https://github.com/henrikekblad/rave/pull/197))
 
 ## [0.30.0] – 2026-12-30
 
