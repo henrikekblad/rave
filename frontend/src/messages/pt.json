@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Verificar de novo",
       "editorsAnswers": "Responde",
       "editorsNoAnswer": "Sem resposta",
-      "editorsNotChecked": "Não verificado"
+      "editorsNotChecked": "Não verificado",
+      "signInPublicClient": "Oferecido com um código",
+      "signInPublicClientDetail": "Os usuários entram com um código na página da Microsoft, pelo aplicativo público do Rave (ou MICROSOFT_PUBLIC_CLIENT_ID). Para usar seu próprio aplicativo, defina MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET e MICROSOFT_REDIRECT_URI.",
+      "signInIncompletePublicDetail": "Seu próprio aplicativo está configurado pela metade, por isso não é oferecido: {problems}. Enquanto isso, os usuários entram com um código pelo aplicativo público do Rave."
     },
     "sessions": {
       "title": "Sessões",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Os IDs de utilizador desta chave não incluem {email}: outros programas de correio podem mostrar o correio assinado dele como não sendo deste endereço.",
         "saved": "Chave PGP guardada",
         "saveFailed": "Não foi possível guardar a chave PGP"
+      },
+      "deviceSignIn": {
+        "hint": "Você entra na própria página da Microsoft com um código; o Rave só obtém acesso a esta caixa de correio.",
+        "starting": "Pedindo um código à Microsoft…",
+        "instructions": "Abra a página de entrada da Microsoft em qualquer dispositivo, digite este código e entre com a conta.",
+        "codeLabel": "Código: {code}",
+        "copy": "Copiar código",
+        "copied": "Código copiado",
+        "openPage": "Abrir {page}",
+        "note": "A Microsoft pode dizer que o aplicativo é de um editor não verificado. Uma conta corporativa ou de estudante pode precisar que o administrador aprove o aplicativo primeiro.",
+        "waiting": "Aguardando você entrar na Microsoft…",
+        "connected": "Conectado como {email}.",
+        "declined": "A entrada foi recusada na Microsoft.",
+        "expired": "O código expirou antes de a entrada terminar.",
+        "failedImap": "A Microsoft conectou você, mas a caixa de correio recusou o acesso IMAP. Numa conta corporativa ou de estudante, o IMAP pode estar desativado para a caixa de correio.",
+        "failedLimit": "Você tem tantas outras contas quanto este servidor permite.",
+        "failedOtherAccount": "Você entrou com uma conta diferente desta.",
+        "failed": "A entrada falhou.",
+        "startOver": "Começar de novo"
       }
     },
     "admin": {

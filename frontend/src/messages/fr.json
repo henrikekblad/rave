@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Vérifier à nouveau",
       "editorsAnswers": "Répond",
       "editorsNoAnswer": "Pas de réponse",
-      "editorsNotChecked": "Non vérifié"
+      "editorsNotChecked": "Non vérifié",
+      "signInPublicClient": "Proposée avec un code",
+      "signInPublicClientDetail": "Les utilisateurs se connectent avec un code sur la page de Microsoft, via l'application publique de Rave (ou MICROSOFT_PUBLIC_CLIENT_ID). Pour utiliser votre propre application, définissez MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET et MICROSOFT_REDIRECT_URI.",
+      "signInIncompletePublicDetail": "Votre propre application est à moitié configurée, elle n'est donc pas proposée : {problems}. En attendant, les utilisateurs se connectent avec un code via l'application publique de Rave."
     },
     "sessions": {
       "title": "Sessions",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Les identifiants utilisateur de cette clé ne contiennent pas {email} : d'autres logiciels de messagerie peuvent indiquer que ses messages signés ne viennent pas de cette adresse.",
         "saved": "Clé PGP enregistrée",
         "saveFailed": "Impossible d'enregistrer la clé PGP"
+      },
+      "deviceSignIn": {
+        "hint": "Vous vous connectez sur la page de Microsoft avec un code ; Rave n'a accès qu'à cette boîte aux lettres.",
+        "starting": "Demande d'un code à Microsoft…",
+        "instructions": "Ouvrez la page de connexion de Microsoft sur n'importe quel appareil, saisissez ce code et connectez-vous avec le compte.",
+        "codeLabel": "Code : {code}",
+        "copy": "Copier le code",
+        "copied": "Code copié",
+        "openPage": "Ouvrir {page}",
+        "note": "Microsoft peut indiquer que l'application provient d'un éditeur non vérifié. Pour un compte professionnel ou scolaire, l'administrateur devra peut-être d'abord approuver l'application.",
+        "waiting": "En attente de votre connexion chez Microsoft…",
+        "connected": "Connecté en tant que {email}.",
+        "declined": "La connexion a été refusée chez Microsoft.",
+        "expired": "Le code a expiré avant la fin de la connexion.",
+        "failedImap": "Microsoft vous a connecté, mais la boîte aux lettres a refusé l'accès IMAP. Pour un compte professionnel ou scolaire, IMAP est peut-être désactivé pour la boîte aux lettres.",
+        "failedLimit": "Vous avez autant d'autres comptes que ce serveur le permet.",
+        "failedOtherAccount": "Vous vous êtes connecté avec un autre compte que celui-ci.",
+        "failed": "La connexion a échoué.",
+        "startOver": "Recommencer"
       }
     },
     "admin": {

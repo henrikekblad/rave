@@ -888,7 +888,10 @@
       "editorsCheckAgain": "重新检查",
       "editorsAnswers": "有响应",
       "editorsNoAnswer": "无响应",
-      "editorsNotChecked": "未检查"
+      "editorsNotChecked": "未检查",
+      "signInPublicClient": "以代码方式提供",
+      "signInPublicClientDetail": "用户通过 Rave 的公共应用（或 MICROSOFT_PUBLIC_CLIENT_ID）在 Microsoft 的页面上用代码登录。如需改用你自己的应用，请设置 MICROSOFT_CLIENT_ID、MICROSOFT_CLIENT_SECRET 和 MICROSOFT_REDIRECT_URI。",
+      "signInIncompletePublicDetail": "你自己的应用只设置了一半，因此不提供：{problems}。在此期间，用户通过 Rave 的公共应用用代码登录。"
     },
     "sessions": {
       "title": "登录会话",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "此密钥的用户 ID 不包含 {email}：其他邮件程序可能会将用此密钥签名的邮件显示为并非来自此地址",
         "saved": "PGP 密钥已保存",
         "saveFailed": "无法保存 PGP 密钥"
+      },
+      "deviceSignIn": {
+        "hint": "你将在 Microsoft 自己的页面上用代码登录；Rave 只能访问这个邮箱。",
+        "starting": "正在向 Microsoft 请求代码…",
+        "instructions": "在任意设备上打开 Microsoft 的登录页面，输入此代码并用该账户登录。",
+        "codeLabel": "代码：{code}",
+        "copy": "复制代码",
+        "copied": "已复制代码",
+        "openPage": "打开 {page}",
+        "note": "Microsoft 可能会提示该应用来自未验证的发布者。工作或学校账户可能需要管理员先批准该应用。",
+        "waiting": "正在等待你在 Microsoft 登录…",
+        "connected": "已登录为 {email}。",
+        "declined": "登录在 Microsoft 处被拒绝。",
+        "expired": "代码在登录完成前已过期。",
+        "failedImap": "Microsoft 已让你登录，但邮箱拒绝了 IMAP 访问。工作或学校账户的邮箱可能关闭了 IMAP。",
+        "failedLimit": "你的其他账户数量已达到此服务器允许的上限。",
+        "failedOtherAccount": "你登录的账户与此账户不同。",
+        "failed": "登录失败。",
+        "startOver": "重新开始"
       }
     },
     "admin": {

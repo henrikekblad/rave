@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Check again",
       "editorsAnswers": "Answers",
       "editorsNoAnswer": "No answer",
-      "editorsNotChecked": "Not checked"
+      "editorsNotChecked": "Not checked",
+      "signInPublicClient": "Offered with a code",
+      "signInPublicClientDetail": "Users sign in with a code on Microsoft's page, through Rave's public app (or MICROSOFT_PUBLIC_CLIENT_ID). To use your own app instead, set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET and MICROSOFT_REDIRECT_URI.",
+      "signInIncompletePublicDetail": "Your own app is half set up, so not offered: {problems}. Meanwhile users sign in with a code through Rave's public app."
     },
     "sessions": {
       "title": "Sessions",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "This key's user IDs do not include {email}: other mail programs may show signed mail from it as not from this address.",
         "saved": "PGP key saved",
         "saveFailed": "Could not save the PGP key"
+      },
+      "deviceSignIn": {
+        "hint": "You sign in on Microsoft's own page with a code; Rave gets access to this mailbox only.",
+        "starting": "Asking Microsoft for a code…",
+        "instructions": "Open Microsoft's sign-in page on any device, enter this code and sign in with the account.",
+        "codeLabel": "Code: {code}",
+        "copy": "Copy code",
+        "copied": "Code copied",
+        "openPage": "Open {page}",
+        "note": "Microsoft may say the app is from an unverified publisher. A work or school account may need its administrator to approve the app first.",
+        "waiting": "Waiting for you to sign in at Microsoft…",
+        "connected": "Signed in as {email}.",
+        "declined": "The sign-in was declined at Microsoft.",
+        "expired": "The code expired before the sign-in was finished.",
+        "failedImap": "Microsoft signed you in, but the mailbox refused IMAP access. For a work or school account, IMAP may be turned off for the mailbox.",
+        "failedLimit": "You have as many other accounts as this server allows.",
+        "failedOtherAccount": "You signed in as a different account than this one.",
+        "failed": "The sign-in failed.",
+        "startOver": "Start over"
       }
     },
     "admin": {

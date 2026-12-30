@@ -309,6 +309,32 @@ describe("StatusSettings", () => {
     ).toBeDefined();
   });
 
+  it("says when Microsoft is offered with a code through the public client", () => {
+    h.status = {
+      ...status(),
+      sign_in: [
+        { provider: "google", state: "off", missing: [], redirect_var: "GOOGLE_REDIRECT_URI", redirect_problem: null, public_client: false },
+        { provider: "microsoft", state: "off", missing: [], redirect_var: "MICROSOFT_REDIRECT_URI", redirect_problem: null, public_client: true },
+      ],
+    };
+    renderIt();
+    expect(screen.getByText("Offered with a code")).toBeDefined();
+    expect(screen.getByText(/Users sign in with a code on Microsoft's page, through Rave's public app/)).toBeDefined();
+    expect(screen.getByText("Not set up")).toBeDefined();
+  });
+
+  it("still warns about the admin's half-made app while the code is offered", () => {
+    h.status = {
+      ...status(),
+      sign_in: [
+        { provider: "microsoft", state: "incomplete", missing: ["MICROSOFT_CLIENT_SECRET"], redirect_var: "MICROSOFT_REDIRECT_URI", redirect_problem: null, public_client: true },
+      ],
+    };
+    renderIt();
+    expect(screen.getByText("Not offered")).toBeDefined();
+    expect(screen.getByText(/Your own app is half set up, so not offered: missing MICROSOFT_CLIENT_SECRET\. Meanwhile users sign in with a code/)).toBeDefined();
+  });
+
   it("has no sign-in section for others than administrators", () => {
     h.status = { ...status(), sign_in: null };
     renderIt();

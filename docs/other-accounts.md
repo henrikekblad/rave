@@ -10,7 +10,9 @@ Thunderbird do: one account, several services.
 
 ## What it does
 
-- Fetch from any IMAP account: *Sign in with Google* or *Microsoft* (your own OAuth app), or a password.
+- Fetch from any IMAP account: *Sign in with Google* or *Microsoft* (your own OAuth app; for
+  Microsoft also [with a code](#microsoft-without-your-own-app-sign-in-with-a-code) and no app of
+  your own), or a password.
 - Fetch from a JMAP server (Fastmail, Stalwart, Cyrus) with an API token or a password: see
   [JMAP accounts](#jmap-accounts-fastmail-stalwart-cyrus).
 - Spam both ways: the source's spam folder is fetched into Junk, and marking junk (or not junk)
@@ -1137,7 +1139,8 @@ the `rspamd` profile ([deploy/stack/README.md](../deploy/stack/README.md#spam-sc
 
 ### Sign in with Google / Microsoft (OAuth 2.0)
 
-The buttons appear only for providers the admin has set up. The sign-in uses PKCE (S256); the
+The buttons appear only for providers the admin has set up (for Microsoft, also when Rave's own
+app [signs in with a code](#microsoft-without-your-own-app-sign-in-with-a-code)). The sign-in uses PKCE (S256); the
 code verifier and a nonce stay in an HttpOnly cookie of the browser that started, which is cleared
 when the provider sends it back. Token renewals run one at a time per account. IMAP (and SMTP, for *Send through*)
 then logs in with SASL XOAUTH2. Rave stores the refresh token encrypted and renews access tokens
@@ -1150,7 +1153,8 @@ Google (other accounts' mail and Google calendars) is not offered: missing GOOGL
 *... GOOGLE_REDIRECT_URI has no host (is RAVE_DOMAIN empty?)* (`https:///api/...`, an empty
 `RAVE_DOMAIN` in the stack). Administrators see the same under Settings → Status, *Sign in with
 Google / Microsoft*: *Offered*, *Not set up* (neither client id nor secret set; a redirect URI alone does not count) or *Not offered* with the
-reason.
+reason. For Microsoft it also says when sign-in is *Offered with a code* through a public client
+instead (see below), also while your own app is half set up.
 
 **Google** reuses the calendar's OAuth client (see [Google calendars](calendar.md#google-calendars)) and
 its redirect URI, `https://<your host>/api/calendar/google/callback`. When an account is added with
@@ -1261,6 +1265,54 @@ resource and the calendar for Microsoft Graph (`Calendars.ReadWrite`), one renew
 account; when Microsoft hands out a new refresh token it is stored for the account only if the
 stored one is still the one that was renewed. A refused calendar renewal stops only the calendar.
 
+#### Microsoft without your own app: sign in with a code
+
+When `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and `MICROSOFT_REDIRECT_URI` are not all set,
+Rave can still offer *Sign in with Microsoft*, through a **public client** (an app with no secret)
+and Microsoft's sign-in with a code (the OAuth 2.0 device authorization grant):
+
+1. *Sign in with Microsoft* in the add form (or *Sign in again* on a Microsoft account, or the
+   *Calendar* switch) shows a code, a button that copies it, and a link to Microsoft's page
+   (`microsoft.com/devicelogin`).
+2. Open the page on any device (this one or your phone), enter the code, and sign in with the
+   account at Microsoft.
+3. Rave waits for Microsoft itself (at the pace Microsoft asks for) and adds the account as soon as
+   you have signed in. Declined at Microsoft, or the code expired (after 15 minutes): the form says
+   so, with *Start over*.
+
+The browser only shows the code and asks Rave how it stands; the tokens go from Microsoft to Rave
+and are stored and renewed exactly as with your own app (the refresh token encrypted, access tokens
+in memory), plus the client id the account signed in with, since Microsoft renews a refresh token
+only for the app it was issued to. Renewals send no secret. A waiting sign-in belongs to the session
+that started it: another session or another user neither sees it nor ends it, and the account goes
+to the user who started it. Starting is limited to a few in a row per user, then one a minute.
+
+**Which app:** the one that ships with Rave, unless you set `MICROSOFT_PUBLIC_CLIENT_ID` to a public
+client of your own (an app registration with *Allow public client flows* on and no secret); `off`
+turns sign-in with a code off. Your own confidential app (the three variables above) always wins:
+with it set up, Rave redirects to Microsoft and back, as before. Accounts signed in with a code keep
+working when you set up your own app later (they keep their client id); *Sign in again* moves them
+to your app. The tenant is `MICROSOFT_TENANT` (`common` by default: personal and work accounts).
+
+**Outlook calendars** work the same way: turning *Calendar* on for a Microsoft account signed in
+with a code starts another sign-in with a code that also asks for Microsoft Graph's
+`Calendars.ReadWrite`, and must be made as the same account.
+
+**Things to know:**
+
+- Until Rave's app has completed Microsoft's publisher verification, Microsoft's page says the app
+  is from an **unverified publisher**. Signing in still works for personal accounts.
+- **Work and school accounts:** many organisations do not let users approve apps their
+  administrator has not approved, or block sign-in with a code altogether (Conditional Access). The
+  organisation's administrator then has to approve the app (Entra admin center → Enterprise
+  applications), or you use your own app. The mailbox must also allow IMAP (and authenticated SMTP,
+  for sending).
+- If Microsoft disables Rave's app, sign-in with a code (and renewing accounts signed in with it)
+  stops for **every** server using it. Your own app (above) does not depend on it, and is the way
+  back: set it up and use *Sign in again*.
+- Google offers nothing like this for Gmail: its sign-in with a code does not allow Gmail's scopes,
+  so Google needs your own app.
+
 ## Send through (per identity)
 
 On a connected account, *Send* means "this account's login may be used for sending". Turned on,
@@ -1363,6 +1415,7 @@ GreenMail test account fails; real servers (Gmail, Outlook, Dovecot, ...) send t
 | `LMTP_RECIPIENT` | `{login}` | The LMTP recipient: `{login}` (the user's login), `{local}` (before the @). |
 | `IDENTITY_SMTP_ENABLED` | `true` | Offer *Send* on connected accounts and *Send through* on addresses. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_REDIRECT_URI`, `MICROSOFT_TENANT` | none, `common` | *Sign in with Microsoft*. |
+| `MICROSOFT_PUBLIC_CLIENT_ID` | Rave's own | *Sign in with Microsoft* with a code, without the app above (`off`: not offered). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | none | *Sign in with Google* (shared with calendars). |
 
 ### Proton Mail Bridge

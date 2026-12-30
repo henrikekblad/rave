@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Tarkista uudelleen",
       "editorsAnswers": "Vastaa",
       "editorsNoAnswer": "Ei vastausta",
-      "editorsNotChecked": "Ei tarkistettu"
+      "editorsNotChecked": "Ei tarkistettu",
+      "signInPublicClient": "Tarjolla koodilla",
+      "signInPublicClientDetail": "Käyttäjät kirjautuvat koodilla Microsoftin sivulla Raven julkisen sovelluksen kautta (tai MICROSOFT_PUBLIC_CLIENT_ID). Jos haluat käyttää omaa sovellusta, aseta MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET ja MICROSOFT_REDIRECT_URI.",
+      "signInIncompletePublicDetail": "Oma sovelluksesi on puoliksi määritetty, joten sitä ei tarjota: {problems}. Sillä välin käyttäjät kirjautuvat koodilla Raven julkisen sovelluksen kautta."
     },
     "sessions": {
       "title": "Istunnot",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Avaimen käyttäjätunnisteissa ei ole osoitetta {email}: muut sähköpostiohjelmat voivat näyttää sen allekirjoittaman postin muualta tulleena.",
         "saved": "PGP-avain tallennettu",
         "saveFailed": "PGP-avaimen tallentaminen epäonnistui"
+      },
+      "deviceSignIn": {
+        "hint": "Kirjaudut Microsoftin omalla sivulla koodilla; Rave saa pääsyn vain tähän postilaatikkoon.",
+        "starting": "Pyydetään Microsoftilta koodia…",
+        "instructions": "Avaa Microsoftin kirjautumissivu millä tahansa laitteella, syötä tämä koodi ja kirjaudu tilillä.",
+        "codeLabel": "Koodi: {code}",
+        "copy": "Kopioi koodi",
+        "copied": "Koodi kopioitu",
+        "openPage": "Avaa {page}",
+        "note": "Microsoft saattaa ilmoittaa, että sovellus on vahvistamattomalta julkaisijalta. Työ- tai koulutilillä ylläpitäjän on ehkä ensin hyväksyttävä sovellus.",
+        "waiting": "Odotetaan, että kirjaudut Microsoftilla…",
+        "connected": "Kirjautunut tilillä {email}.",
+        "declined": "Kirjautuminen hylättiin Microsoftilla.",
+        "expired": "Koodi vanheni ennen kuin kirjautuminen valmistui.",
+        "failedImap": "Microsoft kirjasi sinut sisään, mutta postilaatikko hylkäsi IMAP-yhteyden. Työ- tai koulutilillä IMAP voi olla poistettu käytöstä postilaatikolta.",
+        "failedLimit": "Sinulla on niin monta muuta tiliä kuin tämä palvelin sallii.",
+        "failedOtherAccount": "Kirjauduit eri tilillä kuin tällä.",
+        "failed": "Kirjautuminen epäonnistui.",
+        "startOver": "Aloita alusta"
       }
     },
     "admin": {

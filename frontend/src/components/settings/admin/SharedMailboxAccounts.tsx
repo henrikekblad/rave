@@ -49,6 +49,7 @@ function AccountsList({ mailbox }: { mailbox: SharedMailbox }) {
     lmtp: accounts.data?.lmtp ?? false,
     allowPlain: accounts.data?.allow_plain ?? false,
     oauth: accounts.data?.oauth ?? [],
+    oauthDevice: accounts.data?.oauth_device ?? [],
     // The calendar of an account is a user's, not a shared mailbox's.
     googleConfigured: false,
     spamScan: accounts.data?.spam_scan ?? false,

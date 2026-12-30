@@ -168,6 +168,8 @@ export interface FetchAccountsResponse {
   allow_plain: boolean;
   /** OAuth sign-in offered for these providers. */
   oauth?: string[];
+  /** Of those, the ones offered with a code (Microsoft without the admin's own app): `useDeviceSignInStart`. */
+  oauth_device?: string[];
   /** Fetched inbox mail is scanned for spam with Rspamd (RSPAMD_SCAN); each account can turn it off. */
   spam_scan?: boolean;
 }
@@ -554,6 +556,53 @@ export function useOAuthStart() {
       window.location.href = url;
     },
   });
+}
+
+/**
+ * How a Sign in with Microsoft with a code stands (backend fetch/oauth_device.rs
+ * `DeviceStatus`): the code to enter at `verification_uri` while pending; the
+ * server waits for Microsoft itself and never hands the browser a token.
+ */
+export type DeviceSignIn =
+  | { state: "pending"; user_code: string; verification_uri: string; expires_at: number }
+  | { state: "connected"; email: string }
+  | { state: "declined" }
+  | { state: "expired" }
+  | { state: "failed"; reason: "imap" | "limit" | "other_account" | "failed" }
+  /** None for this session (never started, cancelled, or forgotten). */
+  | { state: "none" };
+
+const DEVICE_PATH = "/fetch-accounts/oauth/microsoft/device";
+
+/** Start Sign in with Microsoft with a code, with the form's options. */
+export function useDeviceSignInStart() {
+  const api = useAccountsApi();
+  return useMutation({
+    mutationFn: (options: OAuthOptions) => api.post<DeviceSignIn>(DEVICE_PATH, options as unknown as Record<string, unknown>),
+  });
+}
+
+/** How the session's device sign-in stands, asked every few seconds while it is pending; `attempt` keeps each start's answers apart. */
+export function useDeviceSignInStatus(attempt: number, enabled: boolean) {
+  const api = useAccountsApi();
+  const invalidate = useInvalidate();
+  return useQuery({
+    queryKey: ["fetch-device-sign-in", api.mailbox, attempt],
+    queryFn: async () => {
+      const status = await api.get<DeviceSignIn>(DEVICE_PATH);
+      if (status.state === "connected") invalidate();
+      return status;
+    },
+    enabled,
+    refetchInterval: (q) => (q.state.data && q.state.data.state !== "pending" ? false : 3000),
+    staleTime: 0,
+  });
+}
+
+/** Stop waiting for the session's device sign-in (Cancel, Start over). */
+export function useDeviceSignInCancel() {
+  const api = useAccountsApi();
+  return useMutation({ mutationFn: () => api.del<{ cancelled: boolean }>(DEVICE_PATH) });
 }
 
 export function useCleanup() {

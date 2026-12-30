@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Tjek igen",
       "editorsAnswers": "Svarer",
       "editorsNoAnswer": "Intet svar",
-      "editorsNotChecked": "Ikke tjekket"
+      "editorsNotChecked": "Ikke tjekket",
+      "signInPublicClient": "Tilbydes med kode",
+      "signInPublicClientDetail": "Brugerne logger ind med en kode på Microsofts side via Raves offentlige app (eller MICROSOFT_PUBLIC_CLIENT_ID). Angiv MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET og MICROSOFT_REDIRECT_URI for at bruge din egen app i stedet.",
+      "signInIncompletePublicDetail": "Din egen app er halvt sat op og tilbydes derfor ikke: {problems}. Imens logger brugerne ind med en kode via Raves offentlige app."
     },
     "sessions": {
       "title": "Sessioner",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Nøglens bruger-id'er indeholder ikke {email}: andre mailprogrammer kan vise signeret mail fra den som ikke fra denne adresse.",
         "saved": "PGP-nøglen er gemt",
         "saveFailed": "PGP-nøglen kunne ikke gemmes"
+      },
+      "deviceSignIn": {
+        "hint": "Du logger ind på Microsofts egen side med en kode; Rave får kun adgang til denne postkasse.",
+        "starting": "Beder Microsoft om en kode…",
+        "instructions": "Åbn Microsofts loginside på en vilkårlig enhed, indtast koden og log ind med kontoen.",
+        "codeLabel": "Kode: {code}",
+        "copy": "Kopiér koden",
+        "copied": "Koden er kopieret",
+        "openPage": "Åbn {page}",
+        "note": "Microsoft siger måske, at appen er fra en ubekræftet udgiver. En arbejds- eller skolekonto kan kræve, at administratoren godkender appen først.",
+        "waiting": "Venter på, at du logger ind hos Microsoft…",
+        "connected": "Logget ind som {email}.",
+        "declined": "Login blev afvist hos Microsoft.",
+        "expired": "Koden udløb, før login var færdigt.",
+        "failedImap": "Microsoft loggede dig ind, men postkassen afviste IMAP-adgang. For en arbejds- eller skolekonto kan IMAP være slået fra for postkassen.",
+        "failedLimit": "Du har så mange andre konti, som denne server tillader.",
+        "failedOtherAccount": "Du loggede ind med en anden konto end denne.",
+        "failed": "Login mislykkedes.",
+        "startOver": "Start forfra"
       }
     },
     "admin": {

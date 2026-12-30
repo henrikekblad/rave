@@ -272,6 +272,7 @@ export function AccountsSettings() {
     lmtp: fetch.data?.lmtp ?? false,
     allowPlain: fetch.data?.allow_plain ?? false,
     oauth: fetch.data?.oauth ?? [],
+    oauthDevice: fetch.data?.oauth_device ?? [],
     googleConfigured: google.data?.configured ?? false,
     spamScan: fetch.data?.spam_scan ?? false,
     smtpDefault,

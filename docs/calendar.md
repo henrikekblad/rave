@@ -967,7 +967,8 @@ For a connected **Microsoft** account (Outlook.com, Hotmail, Live or Microsoft 3
 1. Settings → My account → **Accounts** → open the Microsoft account's card → turn **Calendar** on.
 2. Microsoft asks you to sign in once more and to allow Rave to *read and write your calendars*
    (the mail permissions you gave before are kept). Sign in as the same account: another account
-   is refused.
+   is refused. On a server without its own Microsoft app this is a sign-in with a code, shown on
+   the card (see [Other accounts](other-accounts.md#microsoft-without-your-own-app-sign-in-with-a-code)).
 3. Back in Rave the card lists the account's calendars with a checkbox to turn each one on or off
    and a colour; the default calendar is marked *primary*, calendars Outlook does not let you
    change (birthdays, holidays, calendars shared with you read-only) *read-only*. The events

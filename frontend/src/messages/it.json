@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Controlla di nuovo",
       "editorsAnswers": "Risponde",
       "editorsNoAnswer": "Nessuna risposta",
-      "editorsNotChecked": "Non controllato"
+      "editorsNotChecked": "Non controllato",
+      "signInPublicClient": "Offerto con un codice",
+      "signInPublicClientDetail": "Gli utenti accedono con un codice sulla pagina di Microsoft, tramite l'app pubblica di Rave (o MICROSOFT_PUBLIC_CLIENT_ID). Per usare la tua app, imposta MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET e MICROSOFT_REDIRECT_URI.",
+      "signInIncompletePublicDetail": "La tua app è configurata a metà, quindi non è offerta: {problems}. Nel frattempo gli utenti accedono con un codice tramite l'app pubblica di Rave."
     },
     "sessions": {
       "title": "Sessioni",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Gli ID utente di questa chiave non includono {email}: altri programmi di posta potrebbero mostrare la sua posta firmata come non proveniente da questo indirizzo.",
         "saved": "Chiave PGP salvata",
         "saveFailed": "Impossibile salvare la chiave PGP"
+      },
+      "deviceSignIn": {
+        "hint": "Accedi sulla pagina di Microsoft con un codice; Rave ottiene accesso solo a questa casella di posta.",
+        "starting": "Richiesta di un codice a Microsoft…",
+        "instructions": "Apri la pagina di accesso di Microsoft su qualsiasi dispositivo, inserisci questo codice e accedi con l'account.",
+        "codeLabel": "Codice: {code}",
+        "copy": "Copia codice",
+        "copied": "Codice copiato",
+        "openPage": "Apri {page}",
+        "note": "Microsoft potrebbe indicare che l'app proviene da un editore non verificato. Per un account di lavoro o dell'istituto, l'amministratore potrebbe dover prima approvare l'app.",
+        "waiting": "In attesa del tuo accesso su Microsoft…",
+        "connected": "Accesso effettuato come {email}.",
+        "declined": "L'accesso è stato rifiutato su Microsoft.",
+        "expired": "Il codice è scaduto prima che l'accesso fosse completato.",
+        "failedImap": "Microsoft ti ha fatto accedere, ma la casella di posta ha rifiutato l'accesso IMAP. Per un account di lavoro o dell'istituto, IMAP potrebbe essere disattivato per la casella.",
+        "failedLimit": "Hai tanti altri account quanti ne consente questo server.",
+        "failedOtherAccount": "Hai effettuato l'accesso con un account diverso da questo.",
+        "failed": "L'accesso non è riuscito.",
+        "startOver": "Ricomincia"
       }
     },
     "admin": {

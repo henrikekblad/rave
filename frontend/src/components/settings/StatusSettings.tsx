@@ -217,7 +217,9 @@ function SignInSection({ setups }: { setups: SignInSetup[] }) {
   const t = useTranslations("settings.status");
   const describe = (s: SignInSetup) => {
     if (s.state === "offered") return t("signInOfferedDetail");
-    if (s.state === "off") return t("signInOffDetail", { names: SIGN_IN_VARS[s.provider].join(", ") });
+    if (s.state === "off") {
+      return s.public_client ? t("signInPublicClientDetail") : t("signInOffDetail", { names: SIGN_IN_VARS[s.provider].join(", ") });
+    }
     const problems = [
       s.missing.length > 0 ? t("signInMissing", { names: s.missing.join(", ") }) : "",
       s.redirect_problem === "not_https"
@@ -226,7 +228,7 @@ function SignInSection({ setups }: { setups: SignInSetup[] }) {
           ? t("signInNoHost", { name: s.redirect_var })
           : "",
     ].filter(Boolean);
-    return t("signInIncompleteDetail", { problems: problems.join("; ") });
+    return t(s.public_client ? "signInIncompletePublicDetail" : "signInIncompleteDetail", { problems: problems.join("; ") });
   };
   const badge = {
     offered: { text: t("signInOffered"), tone: "ok" },
@@ -235,11 +237,15 @@ function SignInSection({ setups }: { setups: SignInSetup[] }) {
   } as const satisfies Record<SignInSetup["state"], { text: string; tone: Tone }>;
   return (
     <SettingsSection id="setting-sign-in-status" title={t("signIn")}>
-      {setups.map((s) => (
-        <SettingsRow key={s.provider} label={SIGN_IN_PROVIDER[s.provider]} description={describe(s)}>
-          <StatusBadge tone={badge[s.state].tone}>{badge[s.state].text}</StatusBadge>
-        </SettingsRow>
-      ))}
+      {setups.map((s) => {
+        // Offered with a code meanwhile: a half-made app of the admin's still warns.
+        const b = s.public_client && s.state === "off" ? { text: t("signInPublicClient"), tone: "ok" as const } : badge[s.state];
+        return (
+          <SettingsRow key={s.provider} label={SIGN_IN_PROVIDER[s.provider]} description={describe(s)}>
+            <StatusBadge tone={b.tone}>{b.text}</StatusBadge>
+          </SettingsRow>
+        );
+      })}
     </SettingsSection>
   );
 }

@@ -126,6 +126,8 @@ export interface AccountsContext {
   allowPlain: boolean;
   /** OAuth sign-ins offered: "google", "microsoft". */
   oauth: string[];
+  /** Of those, the ones offered with a code instead of a redirect (Microsoft without the admin's own app). */
+  oauthDevice?: string[];
   /** Google calendars are set up here. */
   googleConfigured: boolean;
   /** Fetched inbox mail is scanned for spam (RSPAMD_SCAN): each account has a switch. */

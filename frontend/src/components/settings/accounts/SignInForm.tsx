@@ -12,12 +12,14 @@ import {
   type FetchAccount,
   type FetchSecurity,
   type FetchTestResult,
+  type OAuthOptions,
 } from "@/hooks/useFetchAccounts";
 import { errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { fieldLabelClass, inputClass, selectClass } from "../SettingsUi";
 import { accountInput, googlePasswordRefused, nameTaken, type AccountsContext } from "./model";
 import { JmapFields, type JmapState } from "./JmapFields";
+import { MicrosoftDeviceSignIn } from "./MicrosoftDeviceSignIn";
 import { SignInError } from "./SignInError";
 
 export const PROVIDER_NAME: Record<string, string> = { google: "Google", microsoft: "Microsoft" };
@@ -122,6 +124,21 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
   const save = useSaveFetchAccount();
   const test = useTestFetchAccount();
   const oauthStart = useOAuthStart();
+  // Signing in again with a code (Microsoft without the admin's own app): its options while it is shown.
+  const [deviceSignIn, setDeviceSignIn] = useState<OAuthOptions | null>(null);
+
+  const signInAgain = () => {
+    const options: OAuthOptions = {
+      name: account.name,
+      fetch_spam: account.fetch_spam,
+      apply_filters: account.apply_filters,
+      cleanup_days: account.cleanup_days,
+      backfill_days: null,
+      login_hint: account.username,
+    };
+    if (ctx.oauthDevice?.includes(account.auth)) setDeviceSignIn(options);
+    else oauthStart.mutate({ provider: account.auth, options }, { onError: (e) => setError(errorMessage(e)) });
+  };
 
   const input = () =>
     accountInput(account, {
@@ -182,24 +199,20 @@ export function SignInForm({ account, ctx, onDone }: { account: FetchAccount; ct
           <p className="min-w-0 flex-1 text-sm text-muted-foreground">
             {ta("signedInWith", { provider: PROVIDER_NAME[account.auth] ?? account.auth, user: account.username })}
           </p>
-          {ctx.oauth.includes(account.auth) && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={oauthStart.isPending}
-              onClick={() =>
-                oauthStart.mutate(
-                  {
-                    provider: account.auth,
-                    options: { name: account.name, fetch_spam: account.fetch_spam, apply_filters: account.apply_filters, cleanup_days: account.cleanup_days, backfill_days: null, login_hint: account.username },
-                  },
-                  { onError: (e) => setError(errorMessage(e)) },
-                )
-              }
-            >
+          {ctx.oauth.includes(account.auth) && !deviceSignIn && (
+            <Button type="button" variant="outline" size="sm" disabled={oauthStart.isPending} onClick={signInAgain}>
               {ta("signInAgain")}
             </Button>
+          )}
+          {deviceSignIn && (
+            <MicrosoftDeviceSignIn
+              options={deviceSignIn}
+              onConnected={() => {
+                toast.success(t("saved"));
+                setDeviceSignIn(null);
+              }}
+              onCancel={() => setDeviceSignIn(null)}
+            />
           )}
         </div>
       ) : jmap ? (

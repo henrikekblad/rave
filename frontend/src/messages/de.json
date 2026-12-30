@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Erneut prüfen",
       "editorsAnswers": "Antwortet",
       "editorsNoAnswer": "Keine Antwort",
-      "editorsNotChecked": "Nicht geprüft"
+      "editorsNotChecked": "Nicht geprüft",
+      "signInPublicClient": "Mit Code angeboten",
+      "signInPublicClientDetail": "Benutzer melden sich mit einem Code auf Microsofts Seite an, über Raves öffentliche App (oder MICROSOFT_PUBLIC_CLIENT_ID). Um stattdessen eine eigene App zu verwenden, setze MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET und MICROSOFT_REDIRECT_URI.",
+      "signInIncompletePublicDetail": "Deine eigene App ist halb eingerichtet, daher nicht angeboten: {problems}. Bis dahin melden sich Benutzer mit einem Code über Raves öffentliche App an."
     },
     "sessions": {
       "title": "Sitzungen",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Die User-IDs dieses Schlüssels enthalten {email} nicht: andere Mailprogramme zeigen signierte Mails von ihr womöglich als nicht von dieser Adresse an.",
         "saved": "PGP-Schlüssel gespeichert",
         "saveFailed": "PGP-Schlüssel konnte nicht gespeichert werden"
+      },
+      "deviceSignIn": {
+        "hint": "Du meldest dich mit einem Code auf Microsofts eigener Seite an; Rave erhält nur Zugriff auf dieses Postfach.",
+        "starting": "Microsoft wird um einen Code gebeten…",
+        "instructions": "Öffne Microsofts Anmeldeseite auf einem beliebigen Gerät, gib diesen Code ein und melde dich mit dem Konto an.",
+        "codeLabel": "Code: {code}",
+        "copy": "Code kopieren",
+        "copied": "Code kopiert",
+        "openPage": "{page} öffnen",
+        "note": "Microsoft zeigt möglicherweise an, dass die App von einem nicht verifizierten Herausgeber stammt. Bei einem Arbeits- oder Schulkonto muss die Administration die App eventuell zuerst genehmigen.",
+        "waiting": "Warte auf deine Anmeldung bei Microsoft…",
+        "connected": "Angemeldet als {email}.",
+        "declined": "Die Anmeldung wurde bei Microsoft abgelehnt.",
+        "expired": "Der Code ist abgelaufen, bevor die Anmeldung abgeschlossen war.",
+        "failedImap": "Microsoft hat dich angemeldet, aber das Postfach hat den IMAP-Zugriff verweigert. Bei einem Arbeits- oder Schulkonto ist IMAP für das Postfach möglicherweise deaktiviert.",
+        "failedLimit": "Du hast so viele andere Konten, wie dieser Server erlaubt.",
+        "failedOtherAccount": "Du hast dich mit einem anderen Konto als diesem angemeldet.",
+        "failed": "Die Anmeldung ist fehlgeschlagen.",
+        "startOver": "Neu beginnen"
       }
     },
     "admin": {

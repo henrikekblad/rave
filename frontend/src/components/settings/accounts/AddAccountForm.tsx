@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { useAutoconfig, useFetchAccounts, useOAuthStart, useSaveFetchAccount, type AutoconfigResult } from "@/hooks/useFetchAccounts";
+import { useAutoconfig, useFetchAccounts, useOAuthStart, useSaveFetchAccount, type AutoconfigResult, type OAuthOptions } from "@/hooks/useFetchAccounts";
 import { useConnectGoogle } from "@/hooks/useGoogleCalendars";
 import { useFilesEnabled } from "@/hooks/useFiles";
 import { errorMessage } from "@/lib/apiErrors";
@@ -14,6 +14,7 @@ import { DeliverFolderPicker } from "./DeliverFolder";
 import { ExistingMailChoice, type ExistingMail } from "./ExistingMailChoice";
 import { ProviderIcon } from "./ProviderIcon";
 import { JmapFields, type JmapState } from "./JmapFields";
+import { MicrosoftDeviceSignIn } from "./MicrosoftDeviceSignIn";
 import { SignInError } from "./SignInError";
 import { DEFAULT_PORT, PROVIDER_NAME, ServerFields, type ServerState } from "./SignInForm";
 import { googlePasswordRefused, nameTaken, type AccountsContext, type Provider } from "./model";
@@ -94,6 +95,8 @@ export function AddAccountForm({
   const [jmapLogin, setJmapLogin] = useState<JmapState>({ url: "", auth: "token", username: "", password: "" });
   const [error, setError] = useState<unknown>(null);
   const [googleRefused, setGoogleRefused] = useState(false);
+  // Sign in with Microsoft with a code: the options it was started with, while it is shown.
+  const [deviceSignIn, setDeviceSignIn] = useState<OAuthOptions | null>(null);
   const autoconfig = useAutoconfig();
   const save = useSaveFetchAccount();
   const oauthStart = useOAuthStart();
@@ -102,6 +105,7 @@ export function AddAccountForm({
 
   const provider = found?.provider ?? null;
   const oauthProvider = provider && ctx.oauth.includes(provider) ? provider : null;
+  const withCode = !!oauthProvider && !!ctx.oauthDevice?.includes(oauthProvider);
   const iconProvider: Provider = provider === "google" || provider === "microsoft" ? provider : "generic";
   const calendarOffered = provider === "google" && ctx.googleConfigured;
   const google = calendarOffered ? { calendar, contacts, tasks, drive: drive && filesOn } : { calendar: false, contacts: false, tasks: false, drive: false };
@@ -240,10 +244,17 @@ export function AddAccountForm({
       return;
     }
     if (!nameFree()) return;
-    oauthStart.mutate(
-      { provider: oauthProvider!, options: { ...options(), ...google, login_hint: email.trim() } },
-      { onError: (e) => setError(e) },
-    );
+    const signInOptions = { ...options(), ...google, login_hint: email.trim() };
+    if (withCode) {
+      setDeviceSignIn(signInOptions);
+      return;
+    }
+    oauthStart.mutate({ provider: oauthProvider!, options: signInOptions }, { onError: (e) => setError(e) });
+  };
+
+  const deviceConnected = () => {
+    toast.success(!receive ? t("addedNoFetch") : to("added"));
+    onDone();
   };
 
   const busy = save.isPending || oauthStart.isPending || connectGoogle.isPending;
@@ -381,7 +392,9 @@ export function AddAccountForm({
               : to(hintKey)}
           </p>
         )}
-        {viaOauth ? (
+        {viaOauth && deviceSignIn ? (
+          <MicrosoftDeviceSignIn options={deviceSignIn} onConnected={deviceConnected} onCancel={() => setDeviceSignIn(null)} />
+        ) : viaOauth ? (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" onClick={signIn} disabled={busy || nothing}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : <ProviderIcon provider={iconProvider} className="size-5 border-0 bg-transparent" />}
@@ -392,7 +405,7 @@ export function AddAccountForm({
                 {t("usePassword")}
               </button>
             )}
-            <p className="w-full text-xs text-muted-foreground">{googleWanted && mailWanted ? t("oneSignIn") : to("signInHint")}</p>
+            <p className="w-full text-xs text-muted-foreground">{googleWanted && mailWanted ? t("oneSignIn") : withCode ? t("deviceSignIn.hint") : to("signInHint")}</p>
           </div>
         ) : jmap ? (
           <JmapFields idPrefix="add-account" value={jmapLogin} onChange={(p) => setJmapLogin((s) => ({ ...s, ...p }))} />

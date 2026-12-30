@@ -10,6 +10,8 @@ version may change configuration or behaviour. Details of each change are in
 
 - **See what an AI agent changed on your own lists.** When an agent working with your account adds, edits, moves or comments on tasks in a list that is not shared, the list now counts them in the sidebar, the tasks are marked, and the Tasks icon counts them, as on shared boards. Opening a task or *Mark all as seen* clears them on all your devices; your own changes are never marked. See [Tasks](docs/tasks.md#changes-since-you-last-looked).
 
+- **Sign in with Microsoft with a code.** On a server whose administrator has not registered an app with Microsoft, Outlook.com, Hotmail and Microsoft 365 accounts can still be added: Rave shows a code, you enter it on Microsoft's page on any device and sign in there, and the account is added. Signing in again and Outlook calendars work the same way. Administrators can use a public client of their own (`MICROSOFT_PUBLIC_CLIENT_ID`); their own app, when set up, is still used as before. See [Other accounts](docs/other-accounts.md#microsoft-without-your-own-app-sign-in-with-a-code).
+
 ### Changed
 
 - **Shorter texts in Simplified Chinese.** Buttons, hints, settings and error messages are now short phrases instead of full sentences, so they are quicker to read. ([#197](https://github.com/henrikekblad/rave/pull/197))

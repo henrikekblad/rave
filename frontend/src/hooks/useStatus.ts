@@ -125,6 +125,8 @@ export interface SignInSetup {
   missing: string[];
   redirect_var: string;
   redirect_problem: "not_https" | "no_host" | null;
+  /** Microsoft: offered with a code through a public client (Rave's, or MICROSOFT_PUBLIC_CLIENT_ID) since the admin's own app is not set up. */
+  public_client?: boolean;
 }
 
 export interface MailBackupStatus {

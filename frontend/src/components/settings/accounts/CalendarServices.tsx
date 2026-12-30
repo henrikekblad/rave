@@ -10,7 +10,7 @@ import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import { DetachChoice } from "@/components/tasks/DetachChoice";
 import { EVENT_COLORS, getEventColorClasses } from "@/components/calendar/calendarUtils";
 import { useCalDavAccounts, useCalDavDialog, type CalDavAccount } from "@/hooks/useCalDavAccounts";
-import { useOAuthStart } from "@/hooks/useFetchAccounts";
+import { useOAuthStart, type OAuthOptions } from "@/hooks/useFetchAccounts";
 import {
   calendarOn,
   needsSignIn,
@@ -28,6 +28,8 @@ import { useGraphCalendars, useRefreshGraph, useRemoveGraph, useUpdateGraphCalen
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
+import { MicrosoftDeviceSignIn } from "./MicrosoftDeviceSignIn";
 import { StatusBadge } from "../SettingsUi";
 import { formatAgo } from "../format";
 import { caldavError } from "./CalDavAccountCard";
@@ -143,6 +145,9 @@ function MicrosoftCalendarService({ account, ctx }: { account: ConnectedAccount;
   const remove = useRemoveGraph();
   const refresh = useRefreshGraph();
   const update = useUpdateGraphCalendar();
+  const qc = useQueryClient();
+  // Turning Calendar on with a code (no app of the admin's): its options while it is shown.
+  const [deviceSignIn, setDeviceSignIn] = useState<OAuthOptions | null>(null);
   const mail = account.mail;
   const source = mail ? data?.accounts.find((a) => a.fetch_account_id === mail.id) : undefined;
 
@@ -153,23 +158,20 @@ function MicrosoftCalendarService({ account, ctx }: { account: ConnectedAccount;
     return <ServiceRow icon={CalendarDays} part="calendar" title={t("calendar")} description={tm("needsMicrosoftSignIn")} />;
   }
 
-  const turnOn = () =>
-    start.mutate(
-      {
-        provider: "microsoft",
-        options: {
-          name: mail.name,
-          fetch_spam: mail.fetch_spam,
-          apply_filters: mail.apply_filters,
-          cleanup_days: mail.cleanup_days,
-          backfill_days: null,
-          receive: mail.enabled,
-          calendar: true,
-          login_hint: account.email,
-        },
-      },
-      { onError: (e) => toast.error(errorMessage(e)) },
-    );
+  const turnOn = () => {
+    const options: OAuthOptions = {
+      name: mail.name,
+      fetch_spam: mail.fetch_spam,
+      apply_filters: mail.apply_filters,
+      cleanup_days: mail.cleanup_days,
+      backfill_days: null,
+      receive: mail.enabled,
+      calendar: true,
+      login_hint: account.email,
+    };
+    if (ctx.oauthDevice?.includes("microsoft")) setDeviceSignIn(options);
+    else start.mutate({ provider: "microsoft", options }, { onError: (e) => toast.error(errorMessage(e)) });
+  };
   const toggle = (on: boolean) => {
     if (on) turnOn();
     else if (source) {
@@ -192,15 +194,25 @@ function MicrosoftCalendarService({ account, ctx }: { account: ConnectedAccount;
       title={t("calendar")}
       description={source ? t("calendarOn") : tm("calendarOff")}
       testId="service-calendar"
-      control={<Switch aria-label={t("calendar")} checked={source != null} disabled={start.isPending || remove.isPending} onChange={toggle} />}
+      control={<Switch aria-label={t("calendar")} checked={source != null} disabled={start.isPending || remove.isPending || deviceSignIn != null} onChange={toggle} />}
     >
+      {deviceSignIn && (
+        <MicrosoftDeviceSignIn
+          options={deviceSignIn}
+          onConnected={() => {
+            setDeviceSignIn(null);
+            void qc.invalidateQueries({ queryKey: ["calendar-microsoft"] });
+          }}
+          onCancel={() => setDeviceSignIn(null)}
+        />
+      )}
       {source && (
         <>
           <p className={cn("text-xs", failing ? "text-destructive" : "text-muted-foreground")} role="status" data-testid="graph-status">
             {graphStatus(tdav, tm, source)}
           </p>
           {source.status === "needs_consent" && (
-            <Button variant="outline" size="sm" onClick={turnOn} disabled={start.isPending}>
+            <Button variant="outline" size="sm" onClick={turnOn} disabled={start.isPending || deviceSignIn != null}>
               {start.isPending && <Loader2 className="size-4 animate-spin" />}
               {t("signIn")}
             </Button>

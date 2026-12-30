@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Comprobar de nuevo",
       "editorsAnswers": "Responde",
       "editorsNoAnswer": "Sin respuesta",
-      "editorsNotChecked": "Sin comprobar"
+      "editorsNotChecked": "Sin comprobar",
+      "signInPublicClient": "Ofrecido con un código",
+      "signInPublicClientDetail": "Los usuarios inician sesión con un código en la página de Microsoft, a través de la aplicación pública de Rave (o MICROSOFT_PUBLIC_CLIENT_ID). Para usar tu propia aplicación, define MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET y MICROSOFT_REDIRECT_URI.",
+      "signInIncompletePublicDetail": "Tu propia aplicación está configurada a medias, así que no se ofrece: {problems}. Mientras tanto, los usuarios inician sesión con un código a través de la aplicación pública de Rave."
     },
     "sessions": {
       "title": "Sesiones",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Los ID de usuario de esta clave no incluyen {email}: otros programas de correo pueden mostrar su correo firmado como si no viniera de esta dirección.",
         "saved": "Clave PGP guardada",
         "saveFailed": "No se pudo guardar la clave PGP"
+      },
+      "deviceSignIn": {
+        "hint": "Inicias sesión en la propia página de Microsoft con un código; Rave solo obtiene acceso a este buzón.",
+        "starting": "Pidiendo un código a Microsoft…",
+        "instructions": "Abre la página de inicio de sesión de Microsoft en cualquier dispositivo, introduce este código e inicia sesión con la cuenta.",
+        "codeLabel": "Código: {code}",
+        "copy": "Copiar código",
+        "copied": "Código copiado",
+        "openPage": "Abrir {page}",
+        "note": "Microsoft puede indicar que la aplicación es de un editor no verificado. En una cuenta profesional o educativa, puede que el administrador tenga que aprobar la aplicación antes.",
+        "waiting": "Esperando a que inicies sesión en Microsoft…",
+        "connected": "Sesión iniciada como {email}.",
+        "declined": "El inicio de sesión se rechazó en Microsoft.",
+        "expired": "El código caducó antes de terminar el inicio de sesión.",
+        "failedImap": "Microsoft inició tu sesión, pero el buzón rechazó el acceso IMAP. En una cuenta profesional o educativa, puede que IMAP esté desactivado para el buzón.",
+        "failedLimit": "Tienes tantas otras cuentas como permite este servidor.",
+        "failedOtherAccount": "Iniciaste sesión con una cuenta distinta de esta.",
+        "failed": "El inicio de sesión ha fallado.",
+        "startOver": "Empezar de nuevo"
       }
     },
     "admin": {

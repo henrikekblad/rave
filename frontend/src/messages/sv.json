@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Kontrollera igen",
       "editorsAnswers": "Svarar",
       "editorsNoAnswer": "Inget svar",
-      "editorsNotChecked": "Inte kontrollerad"
+      "editorsNotChecked": "Inte kontrollerad",
+      "signInPublicClient": "Erbjuds med kod",
+      "signInPublicClientDetail": "Användarna loggar in med en kod på Microsofts sida, via Raves publika app (eller MICROSOFT_PUBLIC_CLIENT_ID). Sätt MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET och MICROSOFT_REDIRECT_URI för att använda en egen app i stället.",
+      "signInIncompletePublicDetail": "Din egen app är halvt inställd, så den erbjuds inte: {problems}. Under tiden loggar användarna in med en kod via Raves publika app."
     },
     "sessions": {
       "title": "Sessioner",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Nyckelns användar-id innehåller inte {email}: andra e-postprogram kan visa signerad e-post från den som att den inte kommer från adressen.",
         "saved": "PGP-nyckeln har sparats",
         "saveFailed": "Det gick inte att spara PGP-nyckeln"
+      },
+      "deviceSignIn": {
+        "hint": "Du loggar in på Microsofts egen sida med en kod; Rave får bara åtkomst till den här brevlådan.",
+        "starting": "Ber Microsoft om en kod…",
+        "instructions": "Öppna Microsofts inloggningssida på valfri enhet, skriv in koden och logga in med kontot.",
+        "codeLabel": "Kod: {code}",
+        "copy": "Kopiera koden",
+        "copied": "Koden kopierad",
+        "openPage": "Öppna {page}",
+        "note": "Microsoft kan säga att appen kommer från en overifierad utgivare. Ett jobb- eller skolkonto kan behöva att administratören godkänner appen först.",
+        "waiting": "Väntar på att du loggar in hos Microsoft…",
+        "connected": "Inloggad som {email}.",
+        "declined": "Inloggningen nekades hos Microsoft.",
+        "expired": "Koden gick ut innan inloggningen var klar.",
+        "failedImap": "Microsoft loggade in dig, men brevlådan nekade IMAP-åtkomst. För ett jobb- eller skolkonto kan IMAP vara avstängt för brevlådan.",
+        "failedLimit": "Du har så många andra konton som den här servern tillåter.",
+        "failedOtherAccount": "Du loggade in med ett annat konto än det här.",
+        "failed": "Inloggningen misslyckades.",
+        "startOver": "Börja om"
       }
     },
     "admin": {

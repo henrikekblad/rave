@@ -888,7 +888,10 @@
       "editorsCheckAgain": "Sjekk igjen",
       "editorsAnswers": "Svarer",
       "editorsNoAnswer": "Ikke noe svar",
-      "editorsNotChecked": "Ikke sjekket"
+      "editorsNotChecked": "Ikke sjekket",
+      "signInPublicClient": "Tilbys med kode",
+      "signInPublicClientDetail": "Brukerne logger inn med en kode på Microsofts side, via Raves offentlige app (eller MICROSOFT_PUBLIC_CLIENT_ID). Sett MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET og MICROSOFT_REDIRECT_URI for å bruke din egen app i stedet.",
+      "signInIncompletePublicDetail": "Din egen app er halvveis satt opp og tilbys derfor ikke: {problems}. I mellomtiden logger brukerne inn med en kode via Raves offentlige app."
     },
     "sessions": {
       "title": "Økter",
@@ -2865,6 +2868,25 @@
         "warnNotForAddress": "Nøkkelens bruker-ID-er inneholder ikke {email}: andre e-postprogrammer kan vise signert e-post fra den som ikke fra denne adressen.",
         "saved": "PGP-nøkkelen er lagret",
         "saveFailed": "Kunne ikke lagre PGP-nøkkelen"
+      },
+      "deviceSignIn": {
+        "hint": "Du logger inn på Microsofts egen side med en kode; Rave får bare tilgang til denne postkassen.",
+        "starting": "Ber Microsoft om en kode…",
+        "instructions": "Åpne Microsofts påloggingsside på en hvilken som helst enhet, skriv inn koden og logg inn med kontoen.",
+        "codeLabel": "Kode: {code}",
+        "copy": "Kopier koden",
+        "copied": "Koden er kopiert",
+        "openPage": "Åpne {page}",
+        "note": "Microsoft kan si at appen er fra en ubekreftet utgiver. En jobb- eller skolekonto kan trenge at administratoren godkjenner appen først.",
+        "waiting": "Venter på at du logger inn hos Microsoft…",
+        "connected": "Logget inn som {email}.",
+        "declined": "Påloggingen ble avvist hos Microsoft.",
+        "expired": "Koden utløp før påloggingen var ferdig.",
+        "failedImap": "Microsoft logget deg inn, men postkassen avviste IMAP-tilgang. For en jobb- eller skolekonto kan IMAP være slått av for postkassen.",
+        "failedLimit": "Du har så mange andre kontoer som denne serveren tillater.",
+        "failedOtherAccount": "Du logget inn med en annen konto enn denne.",
+        "failed": "Påloggingen mislyktes.",
+        "startOver": "Start på nytt"
       }
     },
     "admin": {
