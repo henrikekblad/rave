@@ -119,14 +119,20 @@ pub fn global() -> Option<&'static Arc<GraphAccounts>> {
     GLOBAL.get()
 }
 
-/// Set up the service (not in demo mode, only with Microsoft sign-in offered,
-/// with the admin's app or with a code)
+/// Set up the service (not in demo mode; only with Microsoft sign-in offered,
+/// with the admin's app or with a code, or accounts signed in with a code)
 /// and start the scheduler.
 pub async fn init(config: &crate::config::AppConfig, pool: Arc<db::pool::DbPoolManager>, fetch: Option<Arc<FetchService>>) -> Result<(), String> {
     if config.demo.mode {
         return Ok(());
     }
-    let Some(fetch) = fetch.filter(|f| f.microsoft_offered()) else { return Ok(()) };
+    let Some(fetch) = fetch else { return Ok(()) };
+    // Also without either sign-in offered now (MICROSOFT_PUBLIC_CLIENT_ID=off
+    // after accounts signed in with a code): their calendars still renew with
+    // the client they keep, as their mail does.
+    if !fetch.microsoft_offered() && !fetch.has_public_client_accounts(&config.data_dir).await {
+        return Ok(());
+    }
     let svc = Arc::new(GraphAccounts::new(GraphClient::new(graph::GRAPH_BASE)?, fetch, pool));
     let _ = GLOBAL.set(Arc::clone(&svc));
     svc.start(&config.data_dir).await;

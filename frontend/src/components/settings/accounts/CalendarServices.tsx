@@ -151,7 +151,8 @@ function MicrosoftCalendarService({ account, ctx }: { account: ConnectedAccount;
   const mail = account.mail;
   const source = mail ? data?.accounts.find((a) => a.fetch_account_id === mail.id) : undefined;
 
-  if (!data?.available || !ctx.oauth.includes("microsoft")) {
+  // Calendars of an account signed in with a code still sync when no sign-in is offered now.
+  if (!data?.available || (!ctx.oauth.includes("microsoft") && !source)) {
     return <ServiceRow icon={CalendarDays} part="calendar" title={t("calendar")} description={tm("notConfigured")} />;
   }
   if (!mail || mail.auth !== "microsoft") {
