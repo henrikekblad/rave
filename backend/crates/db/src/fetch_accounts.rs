@@ -69,6 +69,9 @@ pub struct FetchAccount {
     pub protocol: String,
     /// A JMAP account's session resource URL (V178).
     pub jmap_url: Option<String>,
+    /// The public client a Microsoft account signed in with (the device code
+    /// flow, V180), renewed with it and no secret; `None`: the admin's app.
+    pub oauth_client_id: Option<String>,
 }
 
 /// Which accounts' fetched mail is left unscanned when the server scans for
@@ -270,7 +273,7 @@ pub struct AccountFields {
 const COLUMNS: &str = "id, name, host, port, security, username, auth, password_enc, fetch_spam, enabled, apply_filters,
      cleanup_days, backfill_days, local_login, created_at, updated_at, last_ok_at, last_error, last_error_code,
      last_error_at, last_cleanup_at, last_cleanup_moved, deliver_folder, mirror_deletes, mirror_since, mirror_blocked, trash_folder,
-     flags_to_source, flags_since, flags_refused, flags_from_source, protocol, jmap_url";
+     flags_to_source, flags_since, flags_refused, flags_from_source, protocol, jmap_url, oauth_client_id";
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
     Ok(FetchAccount {
@@ -307,6 +310,7 @@ fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<FetchAccount> {
         flags_from_source: row.get::<_, i64>(30)? != 0,
         protocol: row.get(31)?,
         jmap_url: row.get(32)?,
+        oauth_client_id: row.get(33)?,
         // Filled in from user_meta by the callers (`with_colours`).
         colour: None,
         spam_scan: true,
@@ -627,6 +631,15 @@ pub fn set_jmap_url(conn: &Connection, id: i64, url: &str) -> Result<(), DbError
     conn.execute("UPDATE fetch_accounts SET jmap_url = ?2 WHERE id = ?1 AND protocol = 'jmap'", params![id, url])
         .map(|_| ())
         .context("jmap url")
+}
+
+/// Which client an OAuth account signed in with: a public client's id (the
+/// device code flow), or `None` for the admin's app. Set with each sign-in,
+/// so signing in again the other way renews with the right client.
+pub fn set_oauth_client(conn: &Connection, id: i64, client_id: Option<&str>) -> Result<(), DbError> {
+    conn.execute("UPDATE fetch_accounts SET oauth_client_id = ?2 WHERE id = ?1", params![id, client_id])
+        .map(|_| ())
+        .context("oauth client")
 }
 
 /// Replace an account's stored secret, only if it is still `old`
