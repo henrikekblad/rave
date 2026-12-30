@@ -145,11 +145,15 @@ pub fn wanted(conn: &Connection) -> bool {
 
 /// Note a task before it is written or removed (`list_id`: its list when
 /// it is new). Call it inside the write's transaction, before the write.
-/// A note for webhooks that cannot be written is logged: it never fails the
-/// write. An MCP agent's changes on lists that are not shared are noted here
-/// too ([`super::seen::touch`]).
+/// An MCP agent's changes on lists that are not shared are noted here too
+/// ([`super::seen::touch`]). Neither note fails the write when it cannot be
+/// written (a full disk, a database busy where the write runs without a
+/// transaction of its own): only the note is lost, logged. The write goes
+/// on; when the error broke the transaction, the write itself fails with it.
 pub fn touch(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), DbError> {
-    super::seen::touch(conn, task_id, list_id)?;
+    if let Err(e) = super::seen::touch(conn, task_id, list_id) {
+        tracing::warn!(error = %e, "Agent's task change not noted");
+    }
     if let Err(e) = note(conn, task_id, list_id) {
         tracing::warn!(error = %e, "Task change not noted for webhooks");
     }
