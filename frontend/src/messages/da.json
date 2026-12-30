@@ -4714,7 +4714,7 @@
     "trackers": {
       "blocked": "{count, plural, one {# sporer blokeret} other {# sporere blokeret}}",
       "description": "Billeder, der kan fortælle afsenderen, hvornår du åbner beskeden. Rave fjernede dem uden at hente dem.",
-      "hint": "Viser du et billede, kan afsenderen se, at du har åbnet beskeden",
+      "hint": "Kan ved visning afsløre for afsenderen, at du har åbnet beskeden",
       "kind": {
         "address": "Mulig sporer",
         "hidden": "Skjult billede",
