@@ -2886,7 +2886,10 @@
         "failedLimit": "Du har så mange andre konti, som denne server tillader.",
         "failedOtherAccount": "Du loggede ind med en anden konto end denne.",
         "failed": "Login mislykkedes.",
-        "startOver": "Start forfra"
+        "startOver": "Start forfra",
+        "refused": "Microsoft afviste dette login ({error}). Raves app kan være slået fra hos Microsoft eller ikke tilladt af din organisation; administratoren kan <link>sætte sin egen Microsoft-app op</link> i stedet.",
+        "failedRefused": "Microsoft afviste dette login. Raves app kan være slået fra hos Microsoft eller ikke tilladt af din organisation; administratoren kan <link>sætte sin egen Microsoft-app op</link> i stedet.",
+        "lost": "Login venter ikke længere (Rave er måske genstartet). Start forfra for at få en ny kode."
       }
     },
     "admin": {

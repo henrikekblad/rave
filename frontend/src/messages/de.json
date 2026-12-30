@@ -2886,7 +2886,10 @@
         "failedLimit": "Du hast so viele andere Konten, wie dieser Server erlaubt.",
         "failedOtherAccount": "Du hast dich mit einem anderen Konto als diesem angemeldet.",
         "failed": "Die Anmeldung ist fehlgeschlagen.",
-        "startOver": "Neu beginnen"
+        "startOver": "Neu beginnen",
+        "refused": "Microsoft hat diese Anmeldung abgelehnt ({error}). Raves App ist bei Microsoft möglicherweise deaktiviert oder von deiner Organisation nicht erlaubt; die Administration kann stattdessen <link>eine eigene Microsoft-App einrichten</link>.",
+        "failedRefused": "Microsoft hat diese Anmeldung abgelehnt. Raves App ist bei Microsoft möglicherweise deaktiviert oder von deiner Organisation nicht erlaubt; die Administration kann stattdessen <link>eine eigene Microsoft-App einrichten</link>.",
+        "lost": "Die Anmeldung wartet nicht mehr (Rave wurde vielleicht neu gestartet). Beginne neu, um einen neuen Code zu erhalten."
       }
     },
     "admin": {

@@ -2886,7 +2886,10 @@
         "failedLimit": "Tienes tantas otras cuentas como permite este servidor.",
         "failedOtherAccount": "Iniciaste sesión con una cuenta distinta de esta.",
         "failed": "El inicio de sesión ha fallado.",
-        "startOver": "Empezar de nuevo"
+        "startOver": "Empezar de nuevo",
+        "refused": "Microsoft rechazó este inicio de sesión ({error}). Puede que la aplicación de Rave esté desactivada en Microsoft o que tu organización no la permita; el administrador puede <link>configurar su propia aplicación de Microsoft</link>.",
+        "failedRefused": "Microsoft rechazó este inicio de sesión. Puede que la aplicación de Rave esté desactivada en Microsoft o que tu organización no la permita; el administrador puede <link>configurar su propia aplicación de Microsoft</link>.",
+        "lost": "El inicio de sesión ya no está esperando (puede que Rave se haya reiniciado). Empieza de nuevo para obtener un código nuevo."
       }
     },
     "admin": {

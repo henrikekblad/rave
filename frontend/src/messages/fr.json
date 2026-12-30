@@ -2886,7 +2886,10 @@
         "failedLimit": "Vous avez autant d'autres comptes que ce serveur le permet.",
         "failedOtherAccount": "Vous vous êtes connecté avec un autre compte que celui-ci.",
         "failed": "La connexion a échoué.",
-        "startOver": "Recommencer"
+        "startOver": "Recommencer",
+        "refused": "Microsoft a refusé cette connexion ({error}). L'application de Rave est peut-être désactivée chez Microsoft ou non autorisée par votre organisation ; l'administrateur peut <link>configurer sa propre application Microsoft</link> à la place.",
+        "failedRefused": "Microsoft a refusé cette connexion. L'application de Rave est peut-être désactivée chez Microsoft ou non autorisée par votre organisation ; l'administrateur peut <link>configurer sa propre application Microsoft</link> à la place.",
+        "lost": "La connexion n'est plus en attente (Rave a peut-être redémarré). Recommencez pour obtenir un nouveau code."
       }
     },
     "admin": {

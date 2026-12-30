@@ -2886,7 +2886,10 @@
         "failedLimit": "你的其他账户数量已达到此服务器允许的上限。",
         "failedOtherAccount": "你登录的账户与此账户不同。",
         "failed": "登录失败。",
-        "startOver": "重新开始"
+        "startOver": "重新开始",
+        "refused": "Microsoft 拒绝了此次登录（{error}）。Rave 的应用可能已被 Microsoft 停用，或不被你的组织允许；管理员可以改为<link>设置自己的 Microsoft 应用</link>。",
+        "failedRefused": "Microsoft 拒绝了此次登录。Rave 的应用可能已被 Microsoft 停用，或不被你的组织允许；管理员可以改为<link>设置自己的 Microsoft 应用</link>。",
+        "lost": "登录已不再等待（Rave 可能已重启）。请重新开始以获取新代码。"
       }
     },
     "admin": {

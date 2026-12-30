@@ -2886,7 +2886,10 @@
         "failedLimit": "Du har så många andra konton som den här servern tillåter.",
         "failedOtherAccount": "Du loggade in med ett annat konto än det här.",
         "failed": "Inloggningen misslyckades.",
-        "startOver": "Börja om"
+        "startOver": "Börja om",
+        "refused": "Microsoft nekade den här inloggningen ({error}). Raves app kan vara avstängd hos Microsoft eller inte tillåten av din organisation; administratören kan <link>sätta upp en egen Microsoft-app</link> i stället.",
+        "failedRefused": "Microsoft nekade den här inloggningen. Raves app kan vara avstängd hos Microsoft eller inte tillåten av din organisation; administratören kan <link>sätta upp en egen Microsoft-app</link> i stället.",
+        "lost": "Inloggningen väntar inte längre (Rave kan ha startats om). Börja om för att få en ny kod."
       }
     },
     "admin": {

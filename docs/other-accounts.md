@@ -1278,7 +1278,9 @@ and Microsoft's sign-in with a code (the OAuth 2.0 device authorization grant):
    account at Microsoft.
 3. Rave waits for Microsoft itself (at the pace Microsoft asks for) and adds the account as soon as
    you have signed in. Declined at Microsoft, or the code expired (after 15 minutes): the form says
-   so, with *Start over*.
+   so, with *Start over*. Closing the form (or *Cancel*) while the code is shown ends the sign-in
+   at Rave too, so no account is added afterwards; reloading the page does not end it. A restart
+   of Rave forgets a waiting sign-in: the form asks you to start over.
 
 The browser only shows the code and asks Rave how it stands; the tokens go from Microsoft to Rave
 and are stored and renewed exactly as with your own app (the refresh token encrypted, access tokens
@@ -1307,6 +1309,9 @@ with a code starts another sign-in with a code that also asks for Microsoft Grap
   organisation's administrator then has to approve the app (Entra admin center → Enterprise
   applications), or you use your own app. The mailbox must also allow IMAP (and authenticated SMTP,
   for sending).
+- When Microsoft refuses the app itself (the client id disabled or unknown, *Allow public client
+  flows* off, a tenant that does not allow it), the form says *Microsoft refused this sign-in*
+  with Microsoft's error code (`unauthorized_client`, `invalid_client`, ...) and links here.
 - If Microsoft disables Rave's app, sign-in with a code (and renewing accounts signed in with it)
   stops for **every** server using it. Your own app (above) does not depend on it, and is the way
   back: set it up and use *Sign in again*.

@@ -1,19 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  useDeviceSignInCancel,
+  DEVICE_SIGN_IN_PATH,
+  useAccountsApi,
   useDeviceSignInStart,
   useDeviceSignInStatus,
   type DeviceSignIn,
   type OAuthOptions,
 } from "@/hooks/useFetchAccounts";
+import { ApiRequestError } from "@/lib/apiErrors";
 import { copyText } from "@/lib/clipboard";
 import { useTranslations } from "@/lib/i18n";
 import { SignInError } from "./SignInError";
+
+/** What an administrator does when Microsoft refuses Rave's app: their own app. */
+const OWN_APP_DOCS_URL = "https://rave.sensnology.se/docs/other-accounts#microsoft-without-your-own-app-sign-in-with-a-code";
 
 const FAILED_KEY = {
   imap: "failedImap",
@@ -40,33 +45,74 @@ export function MicrosoftDeviceSignIn({
 }) {
   const t = useTranslations("settings.accounts.deviceSignIn");
   const tc = useTranslations("common");
+  const api = useAccountsApi();
   const start = useDeviceSignInStart();
-  const cancel = useDeviceSignInCancel();
   const [attempt, setAttempt] = useState(0);
   const [started, setStarted] = useState<DeviceSignIn | null>(null);
   const [startError, setStartError] = useState<unknown>(null);
   const status = useDeviceSignInStatus(attempt, started?.state === "pending");
   const codeRef = useRef<HTMLParagraphElement>(null);
   const done = useRef(false);
-  const startMutate = start.mutate;
+  const startAsync = start.mutateAsync;
   const optionsRef = useRef(options);
+  // For the way out: whether a code is pending at the server, and the API to end it with.
+  const pending = useRef(false);
+  const gone = useRef(false);
+  const apiRef = useRef(api);
+  useEffect(() => {
+    apiRef.current = api;
+  });
 
-  const begin = useCallback(() => {
+  /** End the server's sign-in: the user gave up here, so no account may be added afterwards. */
+  const cancelAtServer = useCallback(() => {
+    pending.current = false;
+    void apiRef.current.del(DEVICE_SIGN_IN_PATH).catch(() => undefined);
+  }, []);
+
+  const run = useCallback(() => {
+    startAsync(optionsRef.current).then(
+      (s) => {
+        // Closed while it was starting: end the code it got.
+        if (gone.current) {
+          if (s.state === "pending") cancelAtServer();
+          return;
+        }
+        pending.current = s.state === "pending";
+        setStarted(s);
+      },
+      (e: unknown) => {
+        if (!gone.current) setStartError(e);
+      },
+    );
+  }, [startAsync, cancelAtServer]);
+
+  const begin = () => {
     setStartError(null);
     setStarted(null);
     setAttempt((n) => n + 1);
-    startMutate(optionsRef.current, { onSuccess: setStarted, onError: setStartError });
-  }, [startMutate]);
+    run();
+  };
 
-  // Started as soon as it is shown: the button that showed it was the click.
+  // Started as soon as it is shown (the button that showed it was the click);
+  // closed (the form cancelled, the page left) while a code is pending: ended
+  // at the server too. A reload ends nothing: the code can still be used and
+  // the account appears, but the panel is gone.
   useEffect(() => {
-    startMutate(optionsRef.current, { onSuccess: setStarted, onError: setStartError });
-  }, [startMutate]);
+    gone.current = false;
+    run();
+    return () => {
+      gone.current = true;
+      if (pending.current) cancelAtServer();
+    };
+  }, [run, cancelAtServer]);
 
-  // The server's answer once it has one; "none" after a start: the sign-in was lost (a restart).
   const polled = status.data;
-  const current: DeviceSignIn | null = polled ? (polled.state === "none" ? { state: "expired" } : polled) : started;
+  const current: DeviceSignIn | null = polled ?? started;
   const userCode = current?.state === "pending" ? current.user_code : null;
+
+  useEffect(() => {
+    pending.current = current?.state === "pending";
+  });
 
   useEffect(() => {
     if (userCode) codeRef.current?.focus();
@@ -81,7 +127,7 @@ export function MicrosoftDeviceSignIn({
   }, [connectedAs, onConnected]);
 
   const stop = () => {
-    if (current?.state === "pending") cancel.mutate();
+    if (current?.state === "pending") cancelAtServer();
     onCancel();
   };
 
@@ -89,14 +135,27 @@ export function MicrosoftDeviceSignIn({
     if (userCode && (await copyText(userCode))) toast.success(t("copied"));
   };
 
-  const ended =
+  const ownApp = (chunks: ReactNode) => (
+    <a href={OWN_APP_DOCS_URL} target="_blank" rel="noopener noreferrer" className="underline">
+      {chunks}
+    </a>
+  );
+  const refusedAtStart = startError instanceof ApiRequestError && startError.code === "FETCH_OAUTH_REFUSED";
+  const ended: ReactNode =
     current?.state === "declined"
       ? t("declined")
       : current?.state === "expired"
         ? t("expired")
-        : current?.state === "failed"
-          ? t(FAILED_KEY[current.reason] ?? "failed")
-          : null;
+        : // The server no longer knows it (Rave restarted).
+          current?.state === "none"
+          ? t("lost")
+          : current?.state === "failed"
+            ? current.reason === "refused"
+              ? t.rich("failedRefused", { link: ownApp })
+              : t(FAILED_KEY[current.reason] ?? "failed")
+            : refusedAtStart
+              ? t.rich("refused", { error: startError.detail ?? "", link: ownApp })
+              : null;
 
   return (
     <div className="w-full space-y-3 rounded-md border border-border bg-background p-3" data-testid="ms-device-sign-in">
@@ -147,16 +206,16 @@ export function MicrosoftDeviceSignIn({
         ) : null}
       </p>
 
-      {ended && (
+      {ended != null && (
         <p className="text-sm text-destructive" role="alert">
           {ended}
         </p>
       )}
-      <SignInError error={startError} />
+      {!refusedAtStart && <SignInError error={startError} />}
 
       {current?.state !== "connected" && (
         <div className="flex flex-wrap items-center gap-2">
-          {(!!ended || startError != null) && (
+          {(ended != null || startError != null) && (
             <Button type="button" variant="outline" size="sm" onClick={begin} disabled={start.isPending}>
               <RotateCcw className="size-4" />
               {t("startOver")}

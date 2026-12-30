@@ -2886,7 +2886,10 @@
         "failedLimit": "Você tem tantas outras contas quanto este servidor permite.",
         "failedOtherAccount": "Você entrou com uma conta diferente desta.",
         "failed": "A entrada falhou.",
-        "startOver": "Começar de novo"
+        "startOver": "Começar de novo",
+        "refused": "A Microsoft recusou esta entrada ({error}). O aplicativo do Rave pode estar desativado na Microsoft ou não ser permitido pela sua organização; o administrador pode <link>configurar o próprio aplicativo da Microsoft</link>.",
+        "failedRefused": "A Microsoft recusou esta entrada. O aplicativo do Rave pode estar desativado na Microsoft ou não ser permitido pela sua organização; o administrador pode <link>configurar o próprio aplicativo da Microsoft</link>.",
+        "lost": "A entrada não está mais aguardando (o Rave pode ter reiniciado). Comece de novo para obter um novo código."
       }
     },
     "admin": {

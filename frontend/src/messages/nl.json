@@ -2886,7 +2886,10 @@
         "failedLimit": "Je hebt zoveel andere accounts als deze server toestaat.",
         "failedOtherAccount": "Je hebt je aangemeld met een ander account dan dit.",
         "failed": "De aanmelding is mislukt.",
-        "startOver": "Opnieuw beginnen"
+        "startOver": "Opnieuw beginnen",
+        "refused": "Microsoft heeft deze aanmelding geweigerd ({error}). De app van Rave staat mogelijk uit bij Microsoft of is niet toegestaan door je organisatie; de beheerder kan in plaats daarvan <link>een eigen Microsoft-app instellen</link>.",
+        "failedRefused": "Microsoft heeft deze aanmelding geweigerd. De app van Rave staat mogelijk uit bij Microsoft of is niet toegestaan door je organisatie; de beheerder kan in plaats daarvan <link>een eigen Microsoft-app instellen</link>.",
+        "lost": "De aanmelding wacht niet meer (Rave is misschien opnieuw gestart). Begin opnieuw voor een nieuwe code."
       }
     },
     "admin": {

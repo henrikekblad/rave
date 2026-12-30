@@ -2886,7 +2886,10 @@
         "failedLimit": "Du har så mange andre kontoer som denne serveren tillater.",
         "failedOtherAccount": "Du logget inn med en annen konto enn denne.",
         "failed": "Påloggingen mislyktes.",
-        "startOver": "Start på nytt"
+        "startOver": "Start på nytt",
+        "refused": "Microsoft avviste denne påloggingen ({error}). Raves app kan være slått av hos Microsoft eller ikke tillatt av organisasjonen din; administratoren kan <link>sette opp en egen Microsoft-app</link> i stedet.",
+        "failedRefused": "Microsoft avviste denne påloggingen. Raves app kan være slått av hos Microsoft eller ikke tillatt av organisasjonen din; administratoren kan <link>sette opp en egen Microsoft-app</link> i stedet.",
+        "lost": "Påloggingen venter ikke lenger (Rave kan ha startet på nytt). Start på nytt for å få en ny kode."
       }
     },
     "admin": {

@@ -2886,7 +2886,10 @@
         "failedLimit": "Sinulla on niin monta muuta tiliä kuin tämä palvelin sallii.",
         "failedOtherAccount": "Kirjauduit eri tilillä kuin tällä.",
         "failed": "Kirjautuminen epäonnistui.",
-        "startOver": "Aloita alusta"
+        "startOver": "Aloita alusta",
+        "refused": "Microsoft hylkäsi tämän kirjautumisen ({error}). Raven sovellus voi olla poistettu käytöstä Microsoftilla tai organisaatiosi ei salli sitä; ylläpitäjä voi sen sijaan <link>määrittää oman Microsoft-sovelluksen</link>.",
+        "failedRefused": "Microsoft hylkäsi tämän kirjautumisen. Raven sovellus voi olla poistettu käytöstä Microsoftilla tai organisaatiosi ei salli sitä; ylläpitäjä voi sen sijaan <link>määrittää oman Microsoft-sovelluksen</link>.",
+        "lost": "Kirjautuminen ei enää odota (Rave on ehkä käynnistetty uudelleen). Aloita alusta saadaksesi uuden koodin."
       }
     },
     "admin": {

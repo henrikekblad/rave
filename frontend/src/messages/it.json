@@ -2886,7 +2886,10 @@
         "failedLimit": "Hai tanti altri account quanti ne consente questo server.",
         "failedOtherAccount": "Hai effettuato l'accesso con un account diverso da questo.",
         "failed": "L'accesso non è riuscito.",
-        "startOver": "Ricomincia"
+        "startOver": "Ricomincia",
+        "refused": "Microsoft ha rifiutato questo accesso ({error}). L'app di Rave potrebbe essere disattivata da Microsoft o non consentita dalla tua organizzazione; l'amministratore può invece <link>configurare la propria app Microsoft</link>.",
+        "failedRefused": "Microsoft ha rifiutato questo accesso. L'app di Rave potrebbe essere disattivata da Microsoft o non consentita dalla tua organizzazione; l'amministratore può invece <link>configurare la propria app Microsoft</link>.",
+        "lost": "L'accesso non è più in attesa (Rave potrebbe essere stato riavviato). Ricomincia per ottenere un nuovo codice."
       }
     },
     "admin": {

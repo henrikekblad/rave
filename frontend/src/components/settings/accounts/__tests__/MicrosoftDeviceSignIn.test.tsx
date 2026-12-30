@@ -65,8 +65,9 @@ describe("MicrosoftDeviceSignIn", () => {
     [{ state: "expired" }, /code expired/],
     [{ state: "failed", reason: "imap" }, /refused IMAP access/],
     [{ state: "failed", reason: "other_account" }, /different account/],
-    // The server forgot it (a restart): as expired.
-    [{ state: "none" }, /code expired/],
+    [{ state: "failed", reason: "refused" }, /Microsoft refused this sign-in/],
+    // The server forgot it (a restart).
+    [{ state: "none" }, /no longer waiting.*Start over/],
   ])("ends with a clear message and a way to start over (%o)", async (answer, message) => {
     polls(answer);
     wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
@@ -86,6 +87,45 @@ describe("MicrosoftDeviceSignIn", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/400 invalid_client/);
     fireEvent.click(screen.getByRole("button", { name: "Start over" }));
     expect(await screen.findByTestId("ms-device-code")).toBeTruthy();
+  });
+
+  it("names Microsoft's refusal and points to the administrator's own app", async () => {
+    api.post.mockRejectedValueOnce(new ApiRequestError({ code: "FETCH_OAUTH_REFUSED", message: "Microsoft refused this sign-in", status: 400, detail: "unauthorized_client" }));
+    polls(pending);
+    wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/Microsoft refused this sign-in \(unauthorized_client\)/);
+    expect(screen.getByRole("link", { name: /own Microsoft app/ }).getAttribute("href")).toMatch(/other-accounts#microsoft-without-your-own-app-sign-in-with-a-code$/);
+    expect(screen.queryByText(/answered unexpectedly/)).toBeNull();
+  });
+
+  it("ends the server's sign-in when the panel closes while a code is pending", async () => {
+    polls(pending);
+    const { unmount } = wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByTestId("ms-device-code");
+    unmount();
+    await waitFor(() => expect(api.del).toHaveBeenCalledWith(DEVICE));
+  });
+
+  it("ends a code that arrives after the panel closed", async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    api.post.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    polls(pending);
+    const { unmount } = wrap(<MicrosoftDeviceSignIn options={opts} onConnected={vi.fn()} onCancel={vi.fn()} />);
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    unmount();
+    expect(api.del).not.toHaveBeenCalled();
+    answer(pending);
+    await waitFor(() => expect(api.del).toHaveBeenCalledWith(DEVICE));
+  });
+
+  it("ends nothing when it closes after the account was added", async () => {
+    polls({ state: "connected", email: "alice@outlook.example" });
+    const onConnected = vi.fn();
+    const { unmount } = wrap(<MicrosoftDeviceSignIn options={opts} onConnected={onConnected} onCancel={vi.fn()} />);
+    await waitFor(() => expect(onConnected).toHaveBeenCalled());
+    unmount();
+    expect(api.del).not.toHaveBeenCalled();
   });
 
   it("stops waiting on Cancel", async () => {

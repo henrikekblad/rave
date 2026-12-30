@@ -2886,7 +2886,10 @@
         "failedLimit": "You have as many other accounts as this server allows.",
         "failedOtherAccount": "You signed in as a different account than this one.",
         "failed": "The sign-in failed.",
-        "startOver": "Start over"
+        "startOver": "Start over",
+        "refused": "Microsoft refused this sign-in ({error}). Rave's app may be turned off at Microsoft or not allowed by your organisation; the administrator can <link>set up their own Microsoft app</link> instead.",
+        "failedRefused": "Microsoft refused this sign-in. Rave's app may be turned off at Microsoft or not allowed by your organisation; the administrator can <link>set up their own Microsoft app</link> instead.",
+        "lost": "The sign-in is no longer waiting (Rave may have restarted). Start over to get a new code."
       }
     },
     "admin": {

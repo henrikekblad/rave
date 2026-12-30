@@ -568,17 +568,17 @@ export type DeviceSignIn =
   | { state: "connected"; email: string }
   | { state: "declined" }
   | { state: "expired" }
-  | { state: "failed"; reason: "imap" | "limit" | "other_account" | "failed" }
+  | { state: "failed"; reason: "imap" | "limit" | "other_account" | "refused" | "failed" }
   /** None for this session (never started, cancelled, or forgotten). */
   | { state: "none" };
 
-const DEVICE_PATH = "/fetch-accounts/oauth/microsoft/device";
+export const DEVICE_SIGN_IN_PATH = "/fetch-accounts/oauth/microsoft/device";
 
 /** Start Sign in with Microsoft with a code, with the form's options. */
 export function useDeviceSignInStart() {
   const api = useAccountsApi();
   return useMutation({
-    mutationFn: (options: OAuthOptions) => api.post<DeviceSignIn>(DEVICE_PATH, options as unknown as Record<string, unknown>),
+    mutationFn: (options: OAuthOptions) => api.post<DeviceSignIn>(DEVICE_SIGN_IN_PATH, options as unknown as Record<string, unknown>),
   });
 }
 
@@ -589,7 +589,7 @@ export function useDeviceSignInStatus(attempt: number, enabled: boolean) {
   return useQuery({
     queryKey: ["fetch-device-sign-in", api.mailbox, attempt],
     queryFn: async () => {
-      const status = await api.get<DeviceSignIn>(DEVICE_PATH);
+      const status = await api.get<DeviceSignIn>(DEVICE_SIGN_IN_PATH);
       if (status.state === "connected") invalidate();
       return status;
     },
@@ -597,12 +597,6 @@ export function useDeviceSignInStatus(attempt: number, enabled: boolean) {
     refetchInterval: (q) => (q.state.data && q.state.data.state !== "pending" ? false : 3000),
     staleTime: 0,
   });
-}
-
-/** Stop waiting for the session's device sign-in (Cancel, Start over). */
-export function useDeviceSignInCancel() {
-  const api = useAccountsApi();
-  return useMutation({ mutationFn: () => api.del<{ cancelled: boolean }>(DEVICE_PATH) });
 }
 
 export function useCleanup() {
