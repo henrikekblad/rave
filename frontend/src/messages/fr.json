@@ -545,6 +545,7 @@
       "hintAppPasswordIcloud": "iCloud : utilisez un mot de passe pour app (appleid.apple.com → Connexion et sécurité).",
       "hintAppPasswordYahoo": "Yahoo : utilisez un mot de passe d’application (Sécurité du compte → Générer un mot de passe d’application).",
       "hintOauth": "Outlook.com et Hotmail n’acceptent plus les mots de passe pour IMAP ; il faut Se connecter avec Microsoft.",
+      "hintOauthNotSetUp": "Outlook.com et Hotmail exigent Se connecter avec Microsoft, qui n'est pas configuré sur ce serveur. L'administrateur enregistre une fois une application auprès de Microsoft : <link>comment le configurer</link>.",
       "name": "Nom",
       "namePlaceholder": "Gmail, Travail…",
       "username": "Nom d’utilisateur",

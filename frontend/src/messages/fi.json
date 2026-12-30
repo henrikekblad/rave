@@ -545,6 +545,7 @@
       "hintAppPasswordIcloud": "iCloud: käytä sovelluskohtaista salasanaa (appleid.apple.com → Kirjautuminen ja suojaus).",
       "hintAppPasswordYahoo": "Yahoo: käytä sovellussalasanaa (Tilin suojaus → Luo sovellussalasana).",
       "hintOauth": "Outlook.com ja Hotmail eivät enää hyväksy salasanoja IMAPille; ne vaativat kirjautumisen Microsoftilla.",
+      "hintOauthNotSetUp": "Outlook.com ja Hotmail vaativat Microsoft-kirjautumisen, jota ei ole otettu käyttöön tällä palvelimella. Ylläpitäjä rekisteröi sovelluksen Microsoftille kerran: <link>ohjeet</link>.",
       "name": "Nimi",
       "namePlaceholder": "Gmail, Työ, ...",
       "username": "Käyttäjänimi",

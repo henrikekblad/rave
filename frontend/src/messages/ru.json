@@ -545,6 +545,7 @@
       "hintAppPasswordIcloud": "iCloud: используйте пароль приложения (appleid.apple.com → Вход и безопасность).",
       "hintAppPasswordYahoo": "Yahoo: используйте пароль приложения (Безопасность аккаунта → Создать пароль приложения).",
       "hintOauth": "Outlook.com и Hotmail больше не принимают пароли для IMAP; требуется вход через Microsoft.",
+      "hintOauthNotSetUp": "Для Outlook.com и Hotmail нужен вход через Microsoft, а на этом сервере он не настроен. Администратор один раз регистрирует приложение в Microsoft: <link>как это настроить</link>.",
       "name": "Название",
       "namePlaceholder": "Gmail, Работа, …",
       "username": "Имя пользователя",

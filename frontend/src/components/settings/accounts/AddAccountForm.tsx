@@ -31,6 +31,9 @@ const APP_PASSWORD_HINT = {
   yahoo: "hintAppPasswordYahoo",
 } as const;
 
+/** How an admin sets up Sign in with Google / Microsoft. */
+const OAUTH_DOCS_URL = "https://rave.sensnology.se/docs/other-accounts#sign-in-with-google--microsoft-oauth-20";
+
 const SUGGESTED_NAME: Record<string, string> = { google: "Gmail", microsoft: "Outlook", icloud: "iCloud", yahoo: "Yahoo" };
 
 /**
@@ -119,9 +122,12 @@ export function AddAccountForm({
   const mailWanted = ctx.fetchEnabled && (receive || send);
   const viaOauth = !!oauthProvider && !usePassword;
   const days = Math.max(1, Math.min(365, parseInt(backfillDays, 10) || 7));
+  // Outlook.com without Sign in with Microsoft on this server: the admin has to set it up.
   const hintKey =
     found?.hint === "oauth"
-      ? "hintOauth"
+      ? oauthProvider
+        ? "hintOauth"
+        : "hintOauthNotSetUp"
       : found?.hint === "app_password" && provider && provider !== "microsoft"
         ? APP_PASSWORD_HINT[provider]
         : null;
@@ -362,7 +368,19 @@ export function AddAccountForm({
 
       <div className="space-y-3">
         <div className={fieldLabelClass}>{t("signIn")}</div>
-        {hintKey && !viaOauth && !googleRefused && <p className="text-xs text-amber-700 dark:text-amber-400">{to(hintKey)}</p>}
+        {hintKey && !viaOauth && !googleRefused && (
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            {hintKey === "hintOauthNotSetUp"
+              ? to.rich(hintKey, {
+                  link: (chunks) => (
+                    <a href={OAUTH_DOCS_URL} target="_blank" rel="noopener noreferrer" className="underline">
+                      {chunks}
+                    </a>
+                  ),
+                })
+              : to(hintKey)}
+          </p>
+        )}
         {viaOauth ? (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" onClick={signIn} disabled={busy || nothing}>

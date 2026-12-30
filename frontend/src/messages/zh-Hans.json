@@ -545,6 +545,7 @@
       "hintAppPasswordIcloud": "iCloud：请使用应用专用密码（appleid.apple.com → 登录和安全）",
       "hintAppPasswordYahoo": "Yahoo：请使用应用专用密码（账户安全 → 生成应用专用密码）",
       "hintOauth": "Outlook.com 和 Hotmail 已不再接受用密码登录 IMAP，需要使用 Microsoft 登录",
+      "hintOauthNotSetUp": "Outlook.com 和 Hotmail 需要使用 Microsoft 登录，但此服务器尚未设置。需由管理员在 Microsoft 注册一次应用：<link>设置方法</link>",
       "name": "名称",
       "namePlaceholder": "Gmail、工作、…",
       "username": "用户名",

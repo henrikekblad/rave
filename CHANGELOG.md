@@ -9,6 +9,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Changed
 
 - **Shorter texts in Simplified Chinese.** Buttons, hints, settings and error messages are now short phrases instead of full sentences, so they are quicker to read. ([#197](https://github.com/henrikekblad/rave/pull/197))
+- **Adding an Outlook.com or Hotmail account tells you what is missing.** When the server does not offer Sign in with Microsoft, the form now says the administrator sets it up once and links to the steps, instead of only saying a sign-in with Microsoft is needed. See [Other accounts](docs/other-accounts.md#sign-in-with-google--microsoft-oauth-20). ([#198](https://github.com/henrikekblad/rave/issues/198))
 
 ## [0.30.0] – 2026-12-30
 

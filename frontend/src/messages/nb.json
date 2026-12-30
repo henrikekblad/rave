@@ -545,6 +545,7 @@
       "hintAppPasswordIcloud": "iCloud: bruk et appspesifikt passord (appleid.apple.com → Pålogging og sikkerhet).",
       "hintAppPasswordYahoo": "Yahoo: bruk et app-passord (Kontosikkerhet → Generer app-passord).",
       "hintOauth": "Outlook.com og Hotmail godtar ikke lenger passord for IMAP; de krever Logg på med Microsoft.",
+      "hintOauthNotSetUp": "Outlook.com og Hotmail krever Logg på med Microsoft, som ikke er satt opp på denne serveren. Administratoren registrerer en app hos Microsoft én gang: <link>slik gjør du det</link>.",
       "name": "Navn",
       "namePlaceholder": "Gmail, Jobb, …",
       "username": "Brukernavn",

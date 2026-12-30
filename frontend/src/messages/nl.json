@@ -545,6 +545,7 @@
       "hintAppPasswordIcloud": "iCloud: gebruik een appspecifiek wachtwoord (appleid.apple.com → Inloggen en beveiliging).",
       "hintAppPasswordYahoo": "Yahoo: gebruik een app-wachtwoord (Accountbeveiliging → App-wachtwoord genereren).",
       "hintOauth": "Outlook.com en Hotmail accepteren geen wachtwoorden meer voor IMAP; ze vereisen Inloggen met Microsoft.",
+      "hintOauthNotSetUp": "Outlook.com en Hotmail hebben Inloggen met Microsoft nodig, en dat is op deze server niet ingesteld. De beheerder registreert eenmalig een app bij Microsoft: <link>zo stel je het in</link>.",
       "name": "Naam",
       "namePlaceholder": "Gmail, Werk, ...",
       "username": "Gebruikersnaam",
