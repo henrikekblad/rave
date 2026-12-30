@@ -38,8 +38,8 @@ function PriorityMark({ priority }: { priority: number }) {
   return <Flag className={cn("size-3.5 shrink-0", color)} aria-label={t(level)} />;
 }
 
-/** A task in a list; a search hit also names its list (`list`). */
-export function TaskRow({ task, depth, active, onOpen, list }: { task: Task; depth: 0 | 1; active: boolean; onOpen: () => void; list?: TaskList }) {
+/** A task in a list (`inList`, whose members name who changed it); a search hit also names its list (`list`). */
+export function TaskRow({ task, depth, active, onOpen, list, inList }: { task: Task; depth: 0 | 1; active: boolean; onOpen: () => void; list?: TaskList; inList?: TaskList }) {
   const t = useTranslations("tasks");
   const tb = useTranslations("tasks.board");
   const update = useUpdateTask();
@@ -47,7 +47,7 @@ export function TaskRow({ task, depth, active, onOpen, list }: { task: Task; dep
   const items = checklist(task.notes);
   // What someone else (or an agent) changed since the user last looked; a list has no columns to name.
   const reasons = useChangeReasons([], () => "");
-  const assignable = useAssignable(list);
+  const assignable = useAssignable(list ?? inList);
   return (
     <li
       className={cn("flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent/50", active && "bg-accent", depth === 1 && "pl-9")}

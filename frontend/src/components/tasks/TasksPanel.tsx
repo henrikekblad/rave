@@ -678,7 +678,7 @@ export function TasksPanel() {
                   )}
                   <ul className="divide-y divide-border" data-testid="open-tasks">
                     {open.map(({ task: x, depth }) => (
-                      <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} onOpen={() => setSelection(listId, x.id)} />
+                      <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} inList={list} onOpen={() => setSelection(listId, x.id)} />
                     ))}
                   </ul>
                   {canAdd && (
@@ -708,7 +708,7 @@ export function TasksPanel() {
                       {(showDone || filtering) && (
                         <ul className="divide-y divide-border" data-testid="completed-tasks">
                           {done.map(({ task: x, depth }) => (
-                            <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} onOpen={() => setSelection(listId, x.id)} />
+                            <TaskRow key={x.id} task={x} depth={depth} active={x.id === taskId} inList={list} onOpen={() => setSelection(listId, x.id)} />
                           ))}
                         </ul>
                       )}
