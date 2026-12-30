@@ -2604,6 +2604,35 @@ async fn task_tools_need_their_scopes() {
 }
 
 #[tokio::test]
+async fn an_agents_task_changes_on_a_list_of_ones_own_are_told_to_the_open_rave() {
+    let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
+    let mut rx = e.t.services.event_bus.subscribe(&e.user_hash).await;
+    let mut told = || {
+        let mut lists = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            if let crate::realtime::events::MailEvent::BoardUpdate { list_id, kind, .. } = ev {
+                assert_eq!(kind, "changed");
+                lists.push(list_id);
+            }
+        }
+        lists
+    };
+    let (err, text) = tool(&e, "create_task", json!({ "title": "Paint the fence" })).await;
+    assert!(!err, "{text}");
+    let d = data_of(&text);
+    let (id, list) = (d["id"].as_str().unwrap().to_string(), d["list_id"].as_i64().unwrap());
+    assert_eq!(told(), [list]);
+    // Reading changes nothing: nothing told.
+    assert!(!tool(&e, "list_tasks", json!({})).await.0);
+    assert!(told().is_empty());
+    assert!(!tool(&e, "add_task_comment", json!({ "task_id": id, "text": "Bought white paint" })).await.0);
+    assert_eq!(told(), [list]);
+    // Deleted: its marks go, and the list's count with them.
+    assert!(!tool(&e, "delete_task", json!({ "task_id": id })).await.0);
+    assert_eq!(told(), [list]);
+}
+
+#[tokio::test]
 async fn comments_on_a_task_are_added_and_read_as_untrusted_data() {
     let e = env(Setup { scopes: "tasks.read tasks.write", ..Setup::default() }).await;
     let (err, text) = tool(&e, "create_task", json!({ "title": "Paint the fence" })).await;

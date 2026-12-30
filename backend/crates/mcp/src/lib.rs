@@ -1004,7 +1004,12 @@ async fn run_checked(
     let session = session_for(token, login.as_ref(), &services.config, Some(agent));
     let ctx = ToolCtx { services: services.clone(), session, token: token.clone(), ext };
     // Card changes on shared boards are marked as an agent's (`db::pool::as_agent`).
+    let tasks_before = if def.scope == crate::db::token_scopes::SCOPE_TASKS_WRITE { Some(agent_marks(services, &token.user_hash).await) } else { None };
     let outcome = crate::db::pool::as_agent(tools::run(def, &ctx, args)).await;
+    // Also after a refusal: a bulk change may have made some of its changes.
+    if let Some(before) = tasks_before {
+        tell_agent_changes(services, &token.user_hash, before).await;
+    }
     // The agent counts as a client while it uses the mail login: the kept
     // login is not dropped as unused. Pings and index-only tools do not
     // keep the password alive.
@@ -1012,6 +1017,32 @@ async fn run_checked(
         host::get().login_used(&token.user_hash).await;
     }
     outcome
+}
+
+/// What the user's lists that are not shared hold of agents' changes
+/// (`tasks::seen::agent_marks`); empty when it cannot be read (no event
+/// then, the lists show the changes when they load again).
+async fn agent_marks(services: &Services, user_hash: &str) -> HashMap<i64, (i64, i64, i64)> {
+    crate::db::pool::with_user_db(&services.db_pool_manager, user_hash, crate::tasks::seen::agent_marks).await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "Agent's task changes not read");
+        HashMap::new()
+    })
+}
+
+/// A task tool changed what is noted on lists that are not shared: the
+/// user's open Rave loads those lists again (`BoardUpdate` `changed`, as a
+/// shared board's change from its room does), so the counts and marks show
+/// at once on every device.
+async fn tell_agent_changes(services: &Services, user_hash: &str, before: HashMap<i64, (i64, i64, i64)>) {
+    let after = agent_marks(services, user_hash).await;
+    let mut lists: Vec<i64> = after.iter().filter(|(l, v)| before.get(l) != Some(v)).map(|(l, _)| *l).collect();
+    // A list whose changes all went (its tasks deleted).
+    lists.extend(before.keys().filter(|l| !after.contains_key(l)));
+    lists.sort_unstable();
+    for list_id in lists {
+        let ev = rave_core::events::MailEvent::BoardUpdate { list_id, kind: "changed".into(), cards: Vec::new(), by: None, column: None, title: None, joined: false };
+        services.event_bus.publish(user_hash, ev).await;
+    }
 }
 
 /// `GET /api/mcp/audit?limit=N` (session): the latest tool calls, for Settings → Apps & access.

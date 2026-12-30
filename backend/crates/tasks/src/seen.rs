@@ -520,6 +520,20 @@ fn list_seen(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
     Ok(true)
 }
 
+/// Per list that is not shared, the tasks with an agent's changes noted or
+/// not compared yet, their rows and when the latest was made: what an MCP
+/// tool call changed shows as a difference before and after it (the server
+/// tells the user's open Rave then, `BoardUpdate`).
+pub fn agent_marks(conn: &Connection) -> Result<HashMap<i64, (i64, i64, i64)>, DbError> {
+    let mut st = conn.prepare_cached(
+        "SELECT t.list_id, COUNT(DISTINCT x.task_id), COUNT(*), MAX(x.ts) FROM
+             (SELECT task_id, ts FROM task_changes UNION ALL SELECT task_id, ts FROM task_change_before) x
+         JOIN tasks t ON t.id = x.task_id GROUP BY t.list_id",
+    )?;
+    let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?))))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
+}
+
 /// A comment an MCP agent added to a task of a list that is not shared
 /// (`super::comments::add_local`).
 pub fn note_local_comment(conn: &Connection, task_id: &str, comment_id: &str, ts: i64) -> Result<(), DbError> {
