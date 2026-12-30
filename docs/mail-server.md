@@ -170,9 +170,10 @@ With the `fs` layout (`MAIL_INBOX_DIR`), the namespace also needs
 
 ## Stalwart
 
-Rave works as a client of [Stalwart](https://stalw.art) (tested with 1.3): mail stays on
-Stalwart, Rave keeps its search index and cache. Stalwart also speaks JMAP, so JMAP clients see
-the same mailboxes. Rave's `.env`, for Stalwart's default listeners:
+Rave works as a client of [Stalwart](https://stalw.art) (tested with 1.3 and 1.4.0, which behave
+the same for Rave): mail stays on Stalwart, Rave keeps its search index and cache. Stalwart also
+speaks JMAP, so JMAP clients see the same mailboxes. Rave's `.env`, for Stalwart's default
+listeners:
 
 ```
 IMAP_HOST=mail.example.com
@@ -201,15 +202,15 @@ Settings that matter:
   `localhost` and makes a new one at every start, so even trusting it with `TLS_CA_CERT_PATH`
   stops sign-ins after Stalwart restarts. Give Stalwart a certificate for its host name (ACME or
   your own).
-- **Headers in the search index.** Stalwart answers IMAP searches from its search index, which
-  by default holds no headers, so a search for a Message-ID finds nothing. Rave then compares
-  the folder's Message-IDs itself (for drafts, snoozed mail, follow-up reminders and connected
-  accounts), which is slower in large folders. With `headers` added to the index's email fields
-  (`indexEmailFields`, in Stalwart's search settings; a restart applies it) the server finds them
-  in new mail.
-- **An Archive folder.** Stalwart makes none, so Archive is greyed out and the archive swipe
-  deletes. Make a folder named *Archive* (Rave finds it by that name) or one with the `\Archive`
-  special use.
+- **Headers in the search index.** Stalwart answers IMAP searches from its search index, which by
+  default holds no headers (1.4 too), so a search for a Message-ID finds nothing. Rave then
+  compares the folder's Message-IDs itself (for drafts, snoozed mail, follow-up reminders and
+  connected accounts), which is slower in large folders. With `headers` added to the index's email
+  fields (`indexEmailFields`, in Stalwart's search settings; a restart applies it) the server finds
+  them in new mail.
+- **An Archive folder.** Stalwart makes none (1.4 neither), so Archive is greyed out and the
+  archive swipe deletes. Make a folder named *Archive* (Rave finds it by that name) or one with the
+  `\Archive` special use.
 
 Group mailboxes: a Stalwart group's folders show in Rave under *Shared Folders* →
 *family@example.com* for each member (subscribed or not). Members read, flag and move mail
