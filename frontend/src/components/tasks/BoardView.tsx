@@ -18,6 +18,7 @@ import type { Board, BoardCard, BoardColumn, Task, TaskList } from "@/types/task
 import { AssigneeFaces, useAssignable, type Assignable } from "./Assignees";
 import { ReleaseDialog } from "./BoardMarksDialog";
 import { CardChangeMark, useChangeReasons } from "./CardChange";
+import { ChangedPill, useChangedFilter } from "./BoardChanged";
 import { ArchivedByMilestone, CardMarks, CardRefText, MarksFilterBar } from "./CardMarks";
 import { useBlockedGuard } from "./CardLinks";
 import { matchesFilter, NO_FILTER, type MarksFilter } from "./marks";
@@ -577,15 +578,8 @@ export function BoardView({
   const assignable = useAssignable(list);
   const [mine, setMine] = useState(false);
   const [marks, setMarks] = useState<MarksFilter>(NO_FILTER);
-  // "Changed": only the cards others changed since the user last looked (the board it was turned on for).
-  const [changedFor, setChangedFor] = useState<number | null>(null);
-  const onlyChanged = changedFor === list.id;
-  // The Tasks icon opened this board to show its changes: the filter on, once.
-  const changedFocus = useUiStore((s) => s.boardChangedFocus);
-  if (changedFocus === list.id && !onlyChanged) setChangedFor(list.id);
-  useEffect(() => {
-    if (changedFocus === list.id) useUiStore.getState().setBoardChangedFocus(null);
-  }, [changedFocus, list.id]);
+  const changed = useChangedFilter(list.id, loaded);
+  const { onlyChanged, changedCount } = changed;
   // "Assigned to me", "Changed" and the label and milestone filters: the other cards are left out (moves place cards among those shown).
   const search = useMemo(() => parseTaskQuery(query), [query]);
   const searching = !isEmptyQuery(search);
@@ -782,11 +776,6 @@ export function BoardView({
       ?.querySelector<HTMLElement>('[aria-selected="true"]')
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: instant ? "auto" : "smooth" });
   }, [selectedTab, instant]);
-  // Cards others changed since the user last looked, also those a filter hides.
-  const changedCount = loaded?.shared ? loaded.cards.filter((c) => c.change && !c.archived).length : 0;
-  // All seen (cards opened, *Mark all as seen*): the filter goes off, the board is not left empty.
-  if (onlyChanged && loaded && changedCount === 0 && changedFocus !== list.id) setChangedFor(null);
-
   if (isLoading || !board) {
     return (
       <div className="flex justify-center p-6">
@@ -848,7 +837,7 @@ export function BoardView({
   const activeFilters = [mine, onlyChanged, marks.labels.length > 0, !!marks.milestone, showArchived].filter(Boolean).length;
   const clearFilters = () => {
     setMine(false);
-    setChangedFor(null);
+    changed.clear();
     setMarks(NO_FILTER);
     setShowArchived(false);
   };
@@ -872,34 +861,7 @@ export function BoardView({
     </Button>
   );
   // A phone: changed cards and *Mark all read* in one tap, above the cards.
-  const changedPill = isMobile && changedCount > 0 && (
-    <div className="flex items-center gap-1 border-b border-border px-2 py-1.5" data-testid="board-changed-pill">
-      <button
-        type="button"
-        aria-pressed={onlyChanged}
-        onClick={() => setChangedFor(onlyChanged ? null : list.id)}
-        aria-label={tch("showChanged", { count: changedCount })}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
-          onlyChanged ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
-        )}
-      >
-        <Sparkles className="size-3.5" aria-hidden />
-        {tch("changedCount", { count: changedCount })}
-      </button>
-      <span aria-hidden className="text-muted-foreground">·</span>
-      <button
-        type="button"
-        onClick={() => seeBoard.mutate()}
-        disabled={seeBoard.isPending}
-        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
-        data-testid="board-mark-read"
-      >
-        <CheckCheck className="size-3.5" aria-hidden />
-        {tch("markAllRead")}
-      </button>
-    </div>
-  );
+  const changedPill = isMobile && changedCount > 0 && <ChangedPill count={changedCount} on={onlyChanged} onToggle={changed.toggle} onSeeAll={() => seeBoard.mutate()} pending={seeBoard.isPending} />;
 
   const onDropAt = (column: string, index: number) => {
     const card = board.cards.find((c) => c.id === dragId);
@@ -938,7 +900,7 @@ export function BoardView({
       refs={refs}
       onRelease={canMove && canManage ? () => setReleasing(true) : undefined}
       add={canMove && onAdd ? () => onAdd(c.id) : undefined}
-      onShowChanged={() => setChangedFor(list.id)}
+      onShowChanged={changed.show}
       beside={beside}
     />
   );
@@ -971,7 +933,7 @@ export function BoardView({
                 </Button>
                 {(changedCount > 0 || onlyChanged) && (
                   <Button variant="ghost"
-            className={cn(onlyChanged && FILTER_ON)} aria-pressed={onlyChanged} onClick={() => setChangedFor(onlyChanged ? null : list.id)} data-testid="board-filter-changed">
+            className={cn(onlyChanged && FILTER_ON)} aria-pressed={onlyChanged} onClick={changed.toggle} data-testid="board-filter-changed">
                     <Sparkles className="size-4" />
                     {tch("filter", { count: changedCount })}
                   </Button>
@@ -1014,7 +976,7 @@ export function BoardView({
             className={cn(onlyChanged && FILTER_ON)}
               size="sm"
               aria-pressed={onlyChanged}
-              onClick={() => setChangedFor(onlyChanged ? null : list.id)}
+              onClick={changed.toggle}
               data-testid="board-filter-changed"
             >
               <Sparkles className="size-4" />
