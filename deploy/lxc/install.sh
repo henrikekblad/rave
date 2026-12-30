@@ -1013,6 +1013,7 @@ FETCH_MAX_PARALLEL_DOWNLOADS=4
 #MICROSOFT_CLIENT_ID=
 #MICROSOFT_CLIENT_SECRET=
 #MICROSOFT_TENANT=common
+#MICROSOFT_PUBLIC_CLIENT_ID=
 
 # Push to the Rave Mail Android app through the public relay (docs/android.md).
 #NATIVE_PUSH_RELAY=https://rave.sensnology.se

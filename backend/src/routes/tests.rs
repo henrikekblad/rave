@@ -6584,6 +6584,8 @@
         config.microsoft_client_id = Some("ms-id-value".into());
         config.microsoft_client_secret = Some("ms-secret-value".into());
         config.microsoft_redirect_uri = Some("https:///api/fetch-accounts/oauth/microsoft/callback".into());
+        // The admin's app is half set up: the public client is offered with a code instead.
+        config.microsoft_public_client_id = Some("public-id-value".into());
         let app = create_router(AppServices {
             config: Arc::new(config),
             store,
@@ -6599,8 +6601,8 @@
         assert_eq!(
             json["sign_in"],
             serde_json::json!([
-                { "provider": "google", "state": "incomplete", "missing": ["GOOGLE_REDIRECT_URI"], "redirect_var": "GOOGLE_REDIRECT_URI", "redirect_problem": null },
-                { "provider": "microsoft", "state": "incomplete", "missing": [], "redirect_var": "MICROSOFT_REDIRECT_URI", "redirect_problem": "no_host" },
+                { "provider": "google", "state": "incomplete", "missing": ["GOOGLE_REDIRECT_URI"], "redirect_var": "GOOGLE_REDIRECT_URI", "redirect_problem": null, "public_client": false },
+                { "provider": "microsoft", "state": "incomplete", "missing": [], "redirect_var": "MICROSOFT_REDIRECT_URI", "redirect_problem": "no_host", "public_client": true },
             ])
         );
 
@@ -9645,6 +9647,7 @@ mod search_all;
 mod mute_follow_up;
 
 mod push_actions;
+mod fetch_device;
 
 mod auto_empty;
 

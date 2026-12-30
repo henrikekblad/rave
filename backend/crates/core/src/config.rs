@@ -532,6 +532,12 @@ pub struct AppConfig {
     /// `consumers`, `organizations` or a tenant id.
     #[serde(default)]
     pub microsoft_tenant: Option<String>,
+    /// A public client (no secret) for "Sign in with Microsoft" with a code
+    /// (the device code flow), offered when the admin's own app above is not
+    /// set up. Unset or empty: the client id that ships with Rave
+    /// (`fetch::oauth_device::RAVE_CLIENT_ID`); `off`: not offered.
+    #[serde(default)]
+    pub microsoft_public_client_id: Option<String>,
 
     /// Largest attachment (decoded bytes) whose text Rave reads itself (PDF,
     /// Office, OpenDocument, RTF, ...; `search::builtin`). Unset:
@@ -1032,6 +1038,7 @@ impl AppConfig {
         self.microsoft_client_id = None;
         self.microsoft_client_secret = None;
         self.microsoft_redirect_uri = None;
+        self.microsoft_public_client_id = Some("off".into());
         self.native_push_relay = None;
         self.password_change_command = None;
         self.user_directory_command = None;

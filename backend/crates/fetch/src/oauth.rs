@@ -38,6 +38,9 @@
 //!   not tied to one resource), cached apart from the mail token. A refused
 //!   Graph refresh is the calendar's problem ("needs consent"), never the
 //!   mail account's.
+//! - Without the admin's Microsoft app, Sign in with Microsoft may be offered
+//!   with a code instead (a public client, `oauth_device`); such accounts keep
+//!   the client id they signed in with and are renewed with it, no secret.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -104,13 +107,17 @@ pub fn providers(config: &AppConfig) -> Vec<Provider> {
             redirect_uri: redirect,
             auth_url: format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize"),
             token_url: format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token"),
-            scope: "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send",
+            scope: MICROSOFT_SCOPE,
             imap_host: "outlook.office365.com",
             imap_port: 993,
         });
     }
     out
 }
+
+/// What Sign in with Microsoft asks for: IMAP and SMTP at Outlook, a refresh
+/// token, and the address.
+pub const MICROSOFT_SCOPE: &str = "offline_access openid email https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send";
 
 /// Whether a provider's sign-in is offered (see [`SignInSetup`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -145,6 +152,10 @@ pub struct SignInSetup {
     /// The redirect URI's variable, and its problem when it has one.
     pub redirect_var: &'static str,
     pub redirect_problem: Option<RedirectProblem>,
+    /// Microsoft: offered with a code instead, with a public client (Rave's,
+    /// or MICROSOFT_PUBLIC_CLIENT_ID), since the admin's app is not set up
+    /// (`oauth_device`). Always false for Google.
+    pub public_client: bool,
 }
 
 impl SignInSetup {
@@ -206,14 +217,14 @@ fn classify(provider: &'static str, vars: [(&'static str, &Option<String>); 3]) 
     } else {
         (SignInState::Incomplete, missing)
     };
-    SignInSetup { provider, state, missing, redirect_var, redirect_problem }
+    SignInSetup { provider, state, missing, redirect_var, redirect_problem, public_client: false }
 }
 
 /// Google's and Microsoft's sign-in setup, in that order. Google's client
 /// is shared by other accounts' mail and Google calendars
 /// (`calendar::google`); MICROSOFT_TENANT has a default.
 pub fn sign_in_setup(config: &AppConfig) -> Vec<SignInSetup> {
-    vec![
+    let mut setup = vec![
         classify(
             "google",
             [
@@ -230,7 +241,10 @@ pub fn sign_in_setup(config: &AppConfig) -> Vec<SignInSetup> {
                 ("MICROSOFT_REDIRECT_URI", &config.microsoft_redirect_uri),
             ],
         ),
-    ]
+    ];
+    let microsoft = &mut setup[1];
+    microsoft.public_client = microsoft.state != SignInState::Offered && super::oauth_device::public_client_id(config).is_some();
+    setup
 }
 
 /// Whether Google's OAuth client is fully and correctly set up.
@@ -319,15 +333,15 @@ pub struct State {
 }
 
 #[derive(Deserialize)]
-struct TokenResponse {
-    access_token: String,
+pub(crate) struct TokenResponse {
+    pub(crate) access_token: String,
     #[serde(default)]
-    expires_in: i64,
-    refresh_token: Option<String>,
-    id_token: Option<String>,
+    pub(crate) expires_in: i64,
+    pub(crate) refresh_token: Option<String>,
+    pub(crate) id_token: Option<String>,
     /// The scopes granted (space-separated), when the provider says.
     #[serde(default)]
-    scope: Option<String>,
+    pub(crate) scope: Option<String>,
 }
 
 /// The address an ID token was issued for (taken from the token endpoint over
@@ -342,7 +356,7 @@ pub fn id_token_email(id_token: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn url_encode(s: &str) -> String {
+pub(crate) fn url_encode(s: &str) -> String {
     s.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect()
@@ -424,6 +438,26 @@ impl FetchService {
         self.oauth.iter().find(|p| p.id == id)
     }
 
+    /// The client an OAuth account's refresh token is renewed with: the
+    /// public client it signed in with (its id kept with the account, no
+    /// secret), whichever way sign-in is offered now; else the admin's app.
+    pub fn renewal_client(&self, account: &crate::db::fetch_accounts::FetchAccount) -> Option<Provider> {
+        match account.oauth_client_id.as_deref().filter(|id| !id.is_empty()) {
+            Some(client_id) if account.auth == "microsoft" => Some(Provider {
+                id: "microsoft",
+                client_id: client_id.to_string(),
+                client_secret: String::new(),
+                redirect_uri: String::new(),
+                auth_url: String::new(),
+                token_url: self.ms_token_url.clone(),
+                scope: MICROSOFT_SCOPE,
+                imap_host: "outlook.office365.com",
+                imap_port: 993,
+            }),
+            _ => self.provider(&account.auth).cloned(),
+        }
+    }
+
     /// The provider's login page for this user, and the value of the cookie
     /// (nonce and PKCE verifier) for the browser that starts. Google, signing
     /// in again (`login_hint`) as an address whose Calendar, Tasks, Contacts
@@ -503,8 +537,12 @@ impl FetchService {
         (st.exp >= now() && same_browser).then(|| (st, verifier.to_string()))
     }
 
-    async fn token_request(&self, p: &Provider, form: &[(&str, &str)]) -> Result<TokenResponse, FetchError> {
-        let mut all = vec![("client_id", p.client_id.as_str()), ("client_secret", p.client_secret.as_str())];
+    pub(crate) async fn token_request(&self, p: &Provider, form: &[(&str, &str)]) -> Result<TokenResponse, FetchError> {
+        let mut all = vec![("client_id", p.client_id.as_str())];
+        // A public client (the device sign-in) has no secret to send.
+        if !p.client_secret.is_empty() {
+            all.push(("client_secret", p.client_secret.as_str()));
+        }
         all.extend_from_slice(form);
         let body: Vec<String> = all.iter().map(|(k, v)| format!("{k}={}", url_encode(v))).collect();
         let resp = self
@@ -616,9 +654,8 @@ impl FetchService {
         // The stored refresh token as it is now (another renewal may have rotated it).
         let account = self.load(user, account.id).await?;
         let p = self
-            .provider(&account.auth)
-            .ok_or_else(|| FetchError::new(codes::AUTH_FAILED, "Sign-in with this provider is no longer set up on this server"))?
-            .clone();
+            .renewal_client(&account)
+            .ok_or_else(|| FetchError::new(codes::AUTH_FAILED, "Sign-in with this provider is no longer set up on this server"))?;
         let (refresh, legacy) = self.open_secret(user, &account)?;
         let t = self.token_request(&p, &[("grant_type", "refresh_token"), ("refresh_token", refresh.as_str())]).await?;
         self.keep_rotated(user, &account, &refresh, legacy, t.refresh_token.as_deref()).await;
@@ -662,7 +699,7 @@ impl FetchService {
         if account.auth != "microsoft" {
             return Err(GraphTokenError::NeedsConsent("not a Microsoft sign-in".into()));
         }
-        let p = self.provider("microsoft").ok_or(GraphTokenError::NotSetUp)?.clone();
+        let p = self.renewal_client(&account).ok_or(GraphTokenError::NotSetUp)?;
         let (refresh, legacy) = self.open_secret(user, &account).map_err(|_| GraphTokenError::NeedsConsent("unreadable".into()))?;
         let scope = format!("{GRAPH_CALENDAR_SCOPE} offline_access");
         let t = match self

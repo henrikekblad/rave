@@ -181,6 +181,7 @@ impl FetchService {
         self.forget_session(user_hash);
         self.account_locks.lock().unwrap().retain(|(u, _), _| u != user_hash);
         self.tokens.forget_user(user_hash);
+        self.device.forget_user(user_hash);
         handles
     }
 

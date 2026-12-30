@@ -30,6 +30,9 @@
 //!   the preview's, standing for the messages it showed), `POST .../import/source-cleanup/stop`
 //!
 //! - `POST /api/fetch-accounts/oauth/{provider}/start`: the provider's sign-in page
+//! - `POST|GET|DELETE /api/fetch-accounts/oauth/microsoft/device`: Sign in
+//!   with Microsoft with a code (start, how it stands, stop), when the admin
+//!   has no app of their own (`fetch::oauth_device`)
 //! - `GET /api/fetch-accounts/oauth/microsoft/callback` (and Google's through
 //!   `/api/calendar/google/callback`): where the provider returns the browser
 //!
@@ -260,6 +263,9 @@ pub struct ListResponse {
     pub allow_plain: bool,
     /// OAuth sign-in offered: "google", "microsoft".
     pub oauth: Vec<&'static str>,
+    /// Of those, the ones offered with a code (the device sign-in,
+    /// `/fetch-accounts/oauth/microsoft/device`) instead of a redirect.
+    pub oauth_device: Vec<&'static str>,
     /// Fetched inbox mail is scanned for spam (RSPAMD_SCAN); each account
     /// can turn it off.
     pub spam_scan: bool,
@@ -275,13 +281,14 @@ pub async fn list(
 ) -> Result<Response, AppError> {
     if fetch.is_none() && services.config.demo.mode {
         let accounts = list_views(&services.db_pool_manager, &session.user_hash, zone.time_zone).await.map_err(AppError::InternalError)?;
-        return Ok(Json(ListResponse { accounts, lmtp: false, allow_plain: false, oauth: Vec::new(), spam_scan: false }).into_response());
+        return Ok(Json(ListResponse { accounts, lmtp: false, allow_plain: false, oauth: Vec::new(), oauth_device: Vec::new(), spam_scan: false }).into_response());
     }
     let svc = service(fetch)?;
     note(&svc, &session);
     let accounts = list_views(&svc.db, &session.user_hash, zone.time_zone).await.map_err(AppError::InternalError)?;
-    let oauth = svc.oauth.iter().map(|p| p.id).collect();
-    Ok(Json(ListResponse { accounts, lmtp: svc.lmtp.is_some(), allow_plain: svc.allow_plain, oauth, spam_scan: svc.spam_scan.is_some() }).into_response())
+    let oauth_device: Vec<&'static str> = svc.microsoft_device().map(|d| d.provider.id).into_iter().collect();
+    let oauth = svc.oauth.iter().map(|p| p.id).chain(oauth_device.iter().copied()).collect();
+    Ok(Json(ListResponse { accounts, lmtp: svc.lmtp.is_some(), allow_plain: svc.allow_plain, oauth, oauth_device, spam_scan: svc.spam_scan.is_some() }).into_response())
 }
 
 /// What the settings form sends.
@@ -1473,12 +1480,7 @@ pub async fn oauth_start(
 ) -> Result<Response, AppError> {
     let svc = service(fetch)?;
     note(&svc, &session);
-    if options.cleanup_days.is_some_and(|d| d == 0 || d > 3650) || options.backfill_days.is_some_and(|d| d == 0 || d > 365) {
-        return Err(invalid("days"));
-    }
-    if deliver_folder(options.deliver_folder.as_deref()).is_none() {
-        return Err(invalid("deliver_folder"));
-    }
+    check_options(&options)?;
     let (url, cookie_val) = svc.oauth_start(&provider, &session.user_hash, &session.email, options, app.is_app()).await?;
     // Lax, so it comes back with the provider's top-level redirect.
     let secure = if secure { " Secure;" } else { "" };
@@ -1493,6 +1495,101 @@ pub async fn oauth_start(
         res.headers_mut().insert(axum::http::header::SET_COOKIE, v);
     }
     Ok(res)
+}
+
+/// The form's options a sign-in carries, in range.
+fn check_options(options: &crate::fetch::oauth::Options) -> Result<(), AppError> {
+    if options.cleanup_days.is_some_and(|d| d == 0 || d > 3650) || options.backfill_days.is_some_and(|d| d == 0 || d > 365) {
+        return Err(invalid("days"));
+    }
+    if deliver_folder(options.deliver_folder.as_deref()).is_none() {
+        return Err(invalid("deliver_folder"));
+    }
+    Ok(())
+}
+
+/// Device sign-ins each user may start: a few (a code that expired, Start
+/// over), then one a minute. Each asks Microsoft for a code and keeps a poll
+/// running until it ends.
+static DEVICE_STARTS: std::sync::LazyLock<governor::DefaultKeyedRateLimiter<String>> = std::sync::LazyLock::new(|| {
+    let per_minute = std::num::NonZeroU32::new(1).expect("not zero");
+    let burst = std::num::NonZeroU32::new(DEVICE_START_BURST).expect("not zero");
+    governor::RateLimiter::keyed(governor::Quota::per_minute(per_minute).allow_burst(burst))
+});
+const DEVICE_START_BURST: u32 = 5;
+
+fn device_turn(session: &SessionState) -> Result<(), AppError> {
+    if DEVICE_STARTS.len() > 10_000 {
+        DEVICE_STARTS.retain_recent();
+    }
+    DEVICE_STARTS.check_key(&session.user_hash).map_err(|_| AppError::Status {
+        status: axum::http::StatusCode::TOO_MANY_REQUESTS,
+        code: crate::error::codes::RATE_LIMITED,
+        message: "Too many sign-ins started; wait a minute".into(),
+    })
+}
+
+/// `POST /api/fetch-accounts/oauth/microsoft/device`: Sign in with Microsoft
+/// with a code (no app of the admin's, see `fetch::oauth_device`), with the
+/// form's options. Answers the code and the page to enter it on; Rave waits
+/// for Microsoft itself and saves the account for this user when the user
+/// has signed in there. Starting again replaces the session's pending one.
+pub async fn device_start(
+    Extension(session): Extension<SessionState>,
+    Extension(fetch): Fetch,
+    Json(options): Json<crate::fetch::oauth::Options>,
+) -> Result<Response, AppError> {
+    let svc = service(fetch)?;
+    note(&svc, &session);
+    check_options(&options)?;
+    if svc.microsoft_device().is_none() {
+        return Err(FetchError::new(codes::INVALID, "This sign-in is not set up").with_detail("provider").into());
+    }
+    device_turn(&session)?;
+    let calendar = options.calendar;
+    // The user (and login) it is saved for are this session's, taken now.
+    let st = crate::fetch::oauth::State {
+        user: session.user_hash.clone(),
+        provider: "microsoft".into(),
+        exp: crate::fetch::now() + crate::fetch::oauth::STATE_TTL_SECS,
+        nonce: String::new(),
+        login: session.email.clone(),
+        options,
+        app: false,
+    };
+    let saver = Arc::clone(&svc);
+    type Saving = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), FetchError>> + Send>>;
+    let finish: crate::fetch::oauth_device::Finish = Box::new(move |t: crate::fetch::oauth_device::DeviceTokens| -> Saving {
+        Box::pin(async move {
+            let crate::fetch::oauth_device::DeviceTokens { email, refresh, access, expires_in, scope, client_id, provider } = t;
+            let signed_in = SignedIn { email, refresh, access, expires_in, granted_scope: scope, client_id: Some(client_id) };
+            save_signed_in(&saver, &st, &provider, signed_in).await?;
+            // A shared mailbox's account (an administrator acting as it).
+            crate::shared_mailbox::account_connected(&st.login).await;
+            Ok(())
+        })
+    });
+    let status = svc.device_start(&session.user_hash, &session.account_id, calendar, finish).await?;
+    Ok(Json(status).into_response())
+}
+
+/// `GET /api/fetch-accounts/oauth/microsoft/device`: how this session's
+/// device sign-in stands (`state`: `pending`, `connected`, `declined`,
+/// `expired`, `failed`, or `none`).
+pub async fn device_status(Extension(session): Extension<SessionState>, Extension(fetch): Fetch) -> Result<Response, AppError> {
+    let svc = service(fetch)?;
+    Ok(match svc.device_status(&session.user_hash, &session.account_id) {
+        Some(status) => Json(status).into_response(),
+        None => Json(serde_json::json!({ "state": "none" })).into_response(),
+    })
+}
+
+/// `DELETE /api/fetch-accounts/oauth/microsoft/device`: stop waiting for this
+/// session's device sign-in (Cancel, Start over).
+pub async fn device_cancel(Extension(session): Extension<SessionState>, Extension(fetch): Fetch) -> Result<Response, AppError> {
+    let svc = service(fetch)?;
+    let cancelled = svc.device_cancel(&session.user_hash, &session.account_id);
+    Ok(Json(serde_json::json!({ "cancelled": cancelled })).into_response())
 }
 
 #[derive(Deserialize)]
@@ -1578,13 +1675,33 @@ pub async fn oauth_finish(
 async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State, code: &str, verifier: &str) -> Result<(), FetchError> {
     let p = svc.provider(&st.provider).ok_or_else(|| FetchError::new(codes::INVALID, "not set up"))?.clone();
     let (email, refresh, access, expires_in, granted_scope) = svc.oauth_exchange(&st.provider, code, verifier, st.options.calendar).await?;
+    let tokens = SignedIn { email, refresh, access, expires_in, granted_scope, client_id: None };
+    save_signed_in(svc, st, &p, tokens).await
+}
+
+/// A provider's answer to a finished sign-in, either way.
+struct SignedIn {
+    email: String,
+    refresh: String,
+    access: String,
+    expires_in: i64,
+    granted_scope: Option<String>,
+    /// The public client of a device sign-in (kept with the account, see
+    /// `fetch::oauth_device`); `None`: the admin's app.
+    client_id: Option<String>,
+}
+
+/// Check that IMAP accepts the token and save the account for the user in
+/// `st` (or the new sign-in of one already there), with the services chosen.
+async fn save_signed_in(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State, p: &crate::fetch::oauth::Provider, signed_in: SignedIn) -> Result<(), FetchError> {
+    let SignedIn { email, refresh, access, expires_in, granted_scope, client_id } = signed_in;
     // Calendar turned on for an account: the sign-in must be that account.
     if st.options.calendar
         && p.id == "microsoft"
         && let Some(hint) = st.options.login_hint.as_deref().filter(|h| h.contains('@'))
         && !hint.trim().eq_ignore_ascii_case(&email)
     {
-        return Err(FetchError::new(codes::INVALID, "Signed in as another account than the one Calendar was turned on for"));
+        return Err(FetchError::new(codes::OAUTH_OTHER_ACCOUNT, "Signed in as another account than the one Calendar was turned on for"));
     }
     let login = RemoteLogin {
         host: p.imap_host.to_string(),
@@ -1632,10 +1749,16 @@ async fn connect_oauth(svc: &Arc<FetchService>, st: &crate::fetch::oauth::State,
                     "UPDATE fetch_accounts SET password_enc = ?2, updated_at = ?3 WHERE id = ?1",
                     rusqlite::params![a.id, seal(a.id, refresh.as_bytes()), now],
                 )?;
+                // Signed in the other way than before: renewed with this client from now on.
+                db::fetch_accounts::set_oauth_client(c, a.id, client_id.as_deref())?;
                 Ok(Ok(a.id))
             }
             None if db::fetch_accounts::list_accounts(c)?.len() as u32 >= max_accounts => Ok(Err(())),
-            None => db::fetch_accounts::insert_account_sealed(c, &f, |id| seal(id, refresh.as_bytes()), now).map(Ok),
+            None => {
+                let id = db::fetch_accounts::insert_account_sealed(c, &f, |id| seal(id, refresh.as_bytes()), now)?;
+                db::fetch_accounts::set_oauth_client(c, id, client_id.as_deref())?;
+                Ok(Ok(id))
+            }
         }
     })
     .await
@@ -1759,6 +1882,8 @@ pub(crate) fn account_routes() -> crate::routes::Routes {
         .route("/fetch-accounts/autoconfig", get(autoconfig))
         .demo_hidden()
         .route("/fetch-accounts/oauth/{provider}/start", post(oauth_start))
+        .demo_hidden()
+        .route("/fetch-accounts/oauth/microsoft/device", get(device_status).post(device_start).delete(device_cancel))
         .demo_hidden()
         .route("/fetch-accounts/{id}", put(update).delete(remove))
         .demo_hidden()

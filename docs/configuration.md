@@ -138,6 +138,7 @@ The essentials:
 | `MICROSOFT_CLIENT_SECRET` | none | Its secret. |
 | `MICROSOFT_REDIRECT_URI` | none | `https://<your host>/api/fetch-accounts/oauth/microsoft/callback`. |
 | `MICROSOFT_TENANT` | `common` | `common`, `consumers`, `organizations` or a tenant id. |
+| `MICROSOFT_PUBLIC_CLIENT_ID` | Rave's own | A public client (no secret, *Allow public client flows* on) for *Sign in with Microsoft* with a code, offered only while the three variables above are not all set; empty or unset: the client that ships with Rave (none yet: not offered), `off`: not offered. See [Other accounts](other-accounts.md#microsoft-without-your-own-app-sign-in-with-a-code). |
 | `EXTRACT_MAX_BYTES` | `20971520` | Largest attachment (decoded bytes, 20 MB) whose text Rave reads itself: PDF, Office (docx, xlsx, xlsb, pptx, doc, xls, ppt), OpenDocument, RTF, text, CSV, HTML and attached e-mails (see [search](search.md)). |
 | `EXTRACT_TIMEOUT_SECS` | `30` | Seconds Rave's own text extraction may take for one attachment. |
 | `TIKA_URL`, `TIKA_*` | — | Ignored since 0.22: Rave no longer uses Apache Tika and reads attachment text itself. If any is still set, Rave logs once at start: *Tika is no longer used; you can remove it to free memory*. Updates do not remove a running Tika ([how to remove it](search.md#removing-tika-after-upgrading)). Formats Rave does not read: [search](search.md#formats-rave-doesnt-read). |

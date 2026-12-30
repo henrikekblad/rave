@@ -292,7 +292,10 @@ MICROSOFT_TENANT=common
 ```
 
 Step by step: [docs/other-accounts.md](../../docs/other-accounts.md#sign-in-with-google--microsoft-oauth-20).
-Microsoft 365 tenants must allow IMAP and authenticated SMTP for the mailbox.
+Microsoft 365 tenants must allow IMAP and authenticated SMTP for the mailbox. Without your own
+app, Rave can offer *Sign in with Microsoft* with a code through a public client instead
+(`MICROSOFT_PUBLIC_CLIENT_ID`, see
+[sign in with a code](../../docs/other-accounts.md#microsoft-without-your-own-app-sign-in-with-a-code)).
 
 **A work or hosting account** (One.com, Loopia, your company's mail server, ...): the normal
 mailbox password usually works. If the server is not found automatically, enter the IMAP

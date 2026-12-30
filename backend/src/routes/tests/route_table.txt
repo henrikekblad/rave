@@ -28,6 +28,7 @@ GET /api/admin/log | restore_sessions csrf auth admin two_step_session recent_au
 POST /api/admin/reauth | restore_sessions csrf auth admin | rate 4 | demo refused
 ANY /api/admin/shared-mailbox-accounts/fetch-accounts | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused / changes refused
 ANY /api/admin/shared-mailbox-accounts/fetch-accounts/autoconfig | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused / changes refused
+ANY /api/admin/shared-mailbox-accounts/fetch-accounts/oauth/microsoft/device | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused / changes refused
 ANY /api/admin/shared-mailbox-accounts/fetch-accounts/oauth/{provider}/start | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused / changes refused
 ANY /api/admin/shared-mailbox-accounts/fetch-accounts/test | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused / changes refused
 ANY /api/admin/shared-mailbox-accounts/fetch-accounts/{id} | restore_sessions csrf auth admin two_step_session recent_auth | rate - | demo refused / changes refused
@@ -308,6 +309,9 @@ GET /api/fetch-accounts | restore_sessions csrf auth | rate - | demo read
 POST /api/fetch-accounts | restore_sessions csrf auth | rate - | demo refused
 GET /api/fetch-accounts/autoconfig | restore_sessions csrf auth | rate - | demo refused
 GET /api/fetch-accounts/oauth/microsoft/callback | restore_sessions | rate - | demo refused
+DELETE /api/fetch-accounts/oauth/microsoft/device | restore_sessions csrf auth | rate - | demo refused
+GET /api/fetch-accounts/oauth/microsoft/device | restore_sessions csrf auth | rate - | demo refused
+POST /api/fetch-accounts/oauth/microsoft/device | restore_sessions csrf auth | rate - | demo refused
 POST /api/fetch-accounts/oauth/{provider}/start | restore_sessions csrf auth | rate - | demo refused
 POST /api/fetch-accounts/test | restore_sessions csrf auth | rate - | demo refused
 DELETE /api/fetch-accounts/{id} | restore_sessions csrf auth | rate - | demo refused

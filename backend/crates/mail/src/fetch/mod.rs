@@ -91,6 +91,9 @@ pub mod codes {
     /// refused it without the login (`detail`: that host): the session's
     /// address there is to be entered instead.
     pub const JMAP_OTHER_HOST: &str = "FETCH_JMAP_OTHER_HOST";
+    /// Calendar was turned on for one Microsoft account, and the sign-in
+    /// that followed was another's.
+    pub const OAUTH_OTHER_ACCOUNT: &str = "FETCH_OAUTH_OTHER_ACCOUNT";
 }
 
 /// A failure with a code for the frontend and an English message.
