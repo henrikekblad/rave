@@ -31,7 +31,9 @@
 //!   refresh token only for the client it was issued to; renewals send no
 //!   secret and go to that tenant.
 //! - Calendar (Graph `Calendars.ReadWrite`) works the same way: turning it on
-//!   starts a device sign-in that asks for the Graph scope too.
+//!   starts a device sign-in that asks for Graph's calendar alone (Microsoft
+//!   takes one resource per token request), and the mail's Outlook token is
+//!   then had by refreshing with the mail scopes.
 //! - Codes and tokens are never logged.
 
 use std::collections::HashMap;
@@ -41,7 +43,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-use super::oauth::{id_token_email, url_encode, Provider, TokenResponse, GRAPH_CALENDAR_SCOPE, MICROSOFT_SCOPE};
+use super::oauth::{id_token_email, url_encode, Provider, TokenResponse, MICROSOFT_SCOPE};
 use super::{codes, now, FetchError, FetchService};
 use crate::config::AppConfig;
 
@@ -53,6 +55,10 @@ pub const RAVE_CLIENT_ID: &str = "";
 /// Microsoft's sign-in service (tests point it elsewhere through
 /// `FetchService::ms_login_base`).
 pub const LOGIN_BASE: &str = "https://login.microsoftonline.com";
+
+/// What turning Calendar on asks for with a code: Graph's calendar alone
+/// (one resource per sign-in), a refresh token and the address.
+pub const CALENDAR_DEVICE_SCOPE: &str = "https://graph.microsoft.com/Calendars.ReadWrite offline_access openid email";
 
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 /// RFC 8628 §3.2: the interval when the server names none.
@@ -291,6 +297,13 @@ enum Poll {
     Retry,
 }
 
+/// Microsoft's errors that refuse the app itself (its client id disabled or
+/// unknown, not allowed in the tenant), as opposed to a request of Rave's
+/// that is wrong (`invalid_scope`, `invalid_request`) or this one code.
+fn refuses_the_app(error: &str) -> bool {
+    matches!(error, "invalid_client" | "unauthorized_client")
+}
+
 /// An OAuth error code from an answer (`{"error": "..."}`), when it is a
 /// plain word (anything else is not shown or logged).
 fn error_code(body: &str) -> Option<String> {
@@ -350,18 +363,28 @@ impl FetchService {
     /// `calendar`: also ask for Graph calendars (Calendar turned on).
     pub async fn device_start(self: &Arc<Self>, user: &str, session: &str, calendar: bool, finish: Finish) -> Result<(u64, DeviceStatus), FetchError> {
         let client = self.ms_device.clone().ok_or_else(|| FetchError::new(codes::INVALID, "This sign-in is not set up").with_detail("provider"))?;
-        let scope = if calendar { format!("{MICROSOFT_SCOPE} {GRAPH_CALENDAR_SCOPE}") } else { MICROSOFT_SCOPE.to_string() };
+        // One resource per sign-in: Microsoft's token endpoint refuses scopes of
+        // two (invalid_scope, "more than one resource"), and the device poll
+        // cannot name one. Calendar is turned on for an account whose mail is
+        // signed in already, so it asks for Graph's calendar alone; the
+        // Outlook token comes from refreshing with the mail scopes
+        // (`device_finish`), which the account consented to before.
+        let scope = if calendar { CALENDAR_DEVICE_SCOPE.to_string() } else { MICROSOFT_SCOPE.to_string() };
         let body = form(&[("client_id", client.provider.client_id.as_str()), ("scope", scope.as_str())]);
         let (status, text) = self
             .post_form(&client.devicecode_url, body)
             .await
             .map_err(|e| FetchError::new(codes::PROTOCOL, "The sign-in service could not be reached").with_detail(e.without_url().to_string()))?;
         if !status.is_success() {
-            // The client id disabled or unknown (invalid_client,
-            // unauthorized_client), public client flows off, a tenant that
-            // does not allow the app: the admin's own app is the way out.
-            let detail = error_code(&text).unwrap_or_else(|| status.as_u16().to_string());
-            return Err(FetchError::new(codes::OAUTH_REFUSED, "Microsoft refused this sign-in").with_detail(detail));
+            return Err(match error_code(&text) {
+                // The client id disabled or unknown, public client flows off,
+                // a tenant that does not allow the app: the admin's own app is
+                // the way out.
+                Some(e) if refuses_the_app(&e) => FetchError::new(codes::OAUTH_REFUSED, "Microsoft refused this sign-in").with_detail(e),
+                // Anything else (invalid_scope, ...) is Rave's request or Microsoft's trouble.
+                Some(e) => FetchError::new(codes::PROTOCOL, "Microsoft did not start the sign-in").with_detail(format!("{status} {e}")),
+                None => FetchError::new(codes::PROTOCOL, "Microsoft did not start the sign-in").with_detail(status.to_string()),
+            });
         }
         let code: DeviceCodeResponse =
             serde_json::from_str(&text).map_err(|_| FetchError::new(codes::PROTOCOL, "Unexpected answer from the sign-in service"))?;
@@ -457,9 +480,7 @@ impl FetchService {
             Some("server_error" | "temporarily_unavailable") => Ok(Poll::Retry),
             // Refusals of the app itself, not of this user's sign-in: Microsoft
             // disabled the client id, or the tenant does not allow it.
-            Some(e @ ("invalid_client" | "unauthorized_client" | "invalid_scope")) => {
-                Err(FetchError::new(codes::OAUTH_REFUSED, "Microsoft refused this sign-in").with_detail(e.to_string()))
-            }
+            Some(e) if refuses_the_app(e) => Err(FetchError::new(codes::OAUTH_REFUSED, "Microsoft refused this sign-in").with_detail(e.to_string())),
             // A 5xx (or 429) without an error of its own: its gateway or load.
             None if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS => Ok(Poll::Retry),
             // invalid_grant, bad_verification_code, ...: this code is no good.
@@ -528,10 +549,10 @@ impl FetchService {
             .ok_or_else(|| FetchError::new(codes::PROTOCOL, "The sign-in gave no lasting access (no refresh token)"))?;
         let (mut access, mut expires_in, scope) = (t.access_token, t.expires_in, t.scope);
         if calendar {
-            // A token is for one resource, and this sign-in named two
-            // (Outlook's mail and Graph's calendar) without a way to say
-            // which the poll's token is for: ask for Outlook's explicitly,
-            // as the redirect sign-in names it when redeeming its code.
+            // The calendar's sign-in asked for Graph alone (one resource per
+            // token request): the mail's Outlook token comes from the same
+            // refresh token, asked for with the mail scopes, which the
+            // account granted when its mail was signed in.
             let mail = self.token_request(p, &[("grant_type", "refresh_token"), ("refresh_token", refresh.as_str()), ("scope", MICROSOFT_SCOPE)]).await?;
             access = mail.access_token;
             expires_in = mail.expires_in;

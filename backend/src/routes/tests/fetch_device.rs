@@ -347,6 +347,9 @@ async fn declined_and_expired_codes_end_the_sign_in() {
         ("access_denied", "declined"),
         ("expired_token", "expired"),
         ("unauthorized_client", "failed:refused"),
+        ("invalid_client", "failed:refused"),
+        // Rave's request was wrong, not the app refused: a plain failure.
+        ("invalid_scope", "failed:failed"),
         ("invalid_grant", "failed:failed"),
     ] {
         let ms = fake_microsoft(device_code(), vec![pending(), error(answer)]).await;
@@ -480,7 +483,10 @@ async fn calendar_and_sign_in_again_must_be_the_same_account() {
     assert_eq!(outcome(&s, s.auth(), id).await, serde_json::json!({ "id": id, "state": "failed", "reason": "other_account" }));
     let seen = ms.requests();
     let asked = seen.iter().find(|r| r.contains("/devicecode ")).unwrap();
-    assert!(asked.contains("SMTP.Send%20https%3A%2F%2Fgraph.microsoft.com%2FCalendars.ReadWrite"), "{asked}");
+    // One resource per sign-in (Microsoft refuses two with invalid_scope): Graph's calendar alone.
+    let scope = asked.split("scope=").nth(1).unwrap().split('&').next().unwrap().trim();
+    assert_eq!(scope, "https%3A%2F%2Fgraph.microsoft.com%2FCalendars.ReadWrite%20offline_access%20openid%20email", "{asked}");
+    assert!(!asked.contains("outlook.office.com"), "{asked}");
     let polls = ms.token_requests();
     assert!(polls[1].contains("grant_type=refresh_token") && polls[1].contains("scope=offline_access%20openid%20email%20https%3A%2F%2Foutlook.office.com"), "{}", polls[1]);
     assert_eq!(accounts(&s).await, serde_json::json!([]));
@@ -556,6 +562,18 @@ async fn a_refusal_at_the_start_says_so() {
     let (status, body) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!((&body["error"]["code"], &body["error"]["detail"]), (&serde_json::json!("FETCH_OAUTH_REFUSED"), &serde_json::json!("unauthorized_client")));
+}
+
+/// Microsoft not starting because of Rave's own request (invalid_scope):
+/// a plain failure with the error word, not "Microsoft refused the app".
+#[tokio::test]
+async fn a_wrong_request_at_the_start_is_no_refusal() {
+    let ms = fake_microsoft(error("invalid_scope"), vec![pending()]).await;
+    let s = setup("device-scope@example.com", Some(&ms));
+    let (status, body) = call(&s.app, "POST", DEVICE, s.auth(), "{}").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "FETCH_PROTOCOL");
+    assert!(body["error"]["detail"].as_str().unwrap().ends_with("invalid_scope"), "{body}");
 }
 
 #[tokio::test]

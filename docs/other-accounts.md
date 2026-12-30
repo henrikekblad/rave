@@ -1307,8 +1307,9 @@ letters, digits, `.` and `-`) turns *Sign in with Microsoft* off both ways, with
 log.
 
 **Outlook calendars** work the same way: turning *Calendar* on for a Microsoft account signed in
-with a code starts another sign-in with a code that also asks for Microsoft Graph's
-`Calendars.ReadWrite`, and must be made as the same account.
+with a code starts another sign-in with a code that asks for Microsoft Graph's
+`Calendars.ReadWrite` (Microsoft takes one resource per sign-in with a code; the mail's
+permissions stay as they are), and must be made as the same account.
 
 **Things to know:**
 
