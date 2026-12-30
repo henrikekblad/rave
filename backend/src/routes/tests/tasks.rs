@@ -389,3 +389,28 @@ async fn a_refused_label_milestone_or_link_makes_no_task_and_changes_none() {
     assert_eq!(t["links"][0]["card"], 1, "{t}");
     assert_eq!(count(), 2);
 }
+
+#[tokio::test]
+async fn mark_all_as_seen_on_a_list_of_ones_own() {
+    let data_dir = TempDir::new().unwrap();
+    let (app, _folder_id, browser_id, account_id, token, user_hash) = setup_bulk_test_messages(&data_dir, "INBOX");
+    let auth = (browser_id.as_str(), account_id.as_str(), token.as_str());
+    let (_, v) = send_json(app.clone(), "GET", "/api/tasks/lists", None, auth).await;
+    let list = v["lists"][0]["id"].as_i64().unwrap();
+    let (status, t) = send_json(app.clone(), "POST", "/api/tasks", Some(json!({ "list_id": list, "title": "Plan" }).to_string()), auth).await;
+    assert_eq!(status, StatusCode::CREATED, "{t}");
+    // What an agent made (as rave-tasks notes it).
+    {
+        let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+        conn.execute("INSERT INTO task_changes (task_id, kind, ts) VALUES (?1, 'created', 1)", [t["id"].as_str().unwrap()]).unwrap();
+    }
+    let changed = |v: &serde_json::Value| v["lists"].as_array().unwrap().iter().find(|l| l["id"] == list).unwrap()["changed"].clone();
+    let (_, v) = send_json(app.clone(), "GET", "/api/tasks/lists", None, auth).await;
+    assert_eq!(changed(&v), 1);
+    let (status, v) = send_json(app.clone(), "POST", &format!("/api/tasks/lists/{list}/seen"), Some("{}".into()), auth).await;
+    assert_eq!((status, v), (StatusCode::OK, json!({ "seen": true })));
+    let (_, v) = send_json(app.clone(), "GET", "/api/tasks/lists", None, auth).await;
+    assert_eq!(changed(&v), 0);
+    let (status, _) = send_json(app.clone(), "POST", "/api/tasks/lists/999999/seen", Some("{}".into()), auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

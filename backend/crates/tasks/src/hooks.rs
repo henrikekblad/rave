@@ -151,9 +151,7 @@ pub fn wanted(conn: &Connection) -> bool {
 /// transaction of its own): only the note is lost, logged. The write goes
 /// on; when the error broke the transaction, the write itself fails with it.
 pub fn touch(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), DbError> {
-    if let Err(e) = super::seen::touch(conn, task_id, list_id) {
-        tracing::warn!(error = %e, "Agent's task change not noted");
-    }
+    super::seen::touch(conn, task_id, list_id);
     if let Err(e) = note(conn, task_id, list_id) {
         tracing::warn!(error = %e, "Task change not noted for webhooks");
     }

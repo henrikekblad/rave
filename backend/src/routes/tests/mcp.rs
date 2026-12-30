@@ -2630,6 +2630,23 @@ async fn an_agents_task_changes_on_a_list_of_ones_own_are_told_to_the_open_rave(
     // Deleted: its marks go, and the list's count with them.
     assert!(!tool(&e, "delete_task", json!({ "task_id": id })).await.0);
     assert_eq!(told(), [list]);
+
+    // Several at once: each edited, told once.
+    let mut ids = Vec::new();
+    for title in ["Sand the fence", "Oil the fence"] {
+        let (_, text) = tool(&e, "create_task", json!({ "title": title })).await;
+        ids.push(data_of(&text)["id"].as_str().unwrap().to_string());
+    }
+    crate::db::pool::with_user_db(&e.pool, &e.user_hash, move |c| crate::tasks::seen::board_seen(c, list)).await.unwrap();
+    told();
+    let changes: Vec<Value> = ids.iter().map(|id| json!({ "task_id": id, "priority": 1 })).collect();
+    let (err, text) = tool(&e, "update_tasks", json!({ "changes": changes })).await;
+    assert!(!err, "{text}");
+    assert_eq!(told(), [list]);
+    let (_, text) = tool(&e, "list_tasks", json!({})).await;
+    let tasks = data_of(&text)["tasks"].as_array().unwrap().clone();
+    assert_eq!(tasks.len(), 2);
+    assert!(tasks.iter().all(|t| t["change"]["edited"] == true && t["change"]["new"] == false && t["change"]["agent"] == true), "{tasks:?}");
 }
 
 #[tokio::test]

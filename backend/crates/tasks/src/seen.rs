@@ -281,7 +281,8 @@ pub fn attach(conn: &Connection, tasks: &mut [super::store::TaskView]) -> Result
     let mut found: HashMap<String, CardChange> = HashMap::new();
     for list in lists {
         if me(conn, list)?.is_none() {
-            found.extend(local_changes(conn, list)?);
+            let ids: HashSet<&str> = tasks.iter().filter(|t| t.list_id == list).map(|t| t.id.as_str()).collect();
+            found.extend(local_changes(conn, list, Some(&ids))?);
             continue;
         }
         let rows = st.query_map([list], |r| {
@@ -335,11 +336,20 @@ fn noted_here(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
 /// The task `task_id` (of list `list_id` when it is new) is about to be
 /// written or removed (`super::hooks::touch`, in the write's transaction):
 /// an MCP agent's change keeps how it was, unless that is kept already;
-/// anyone else's first notes what the agent changed until now.
-pub fn touch(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), DbError> {
-    if !crate::db::pool::by_agent() {
-        return settle(conn, task_id);
+/// anyone else's first notes what the agent changed until now. A note that
+/// cannot be written is logged and never fails the write: a full disk, or
+/// a database busy where the write runs without a transaction of its own,
+/// lose only the note (half a note is taken back, [`settle`]); when the
+/// error broke the transaction, the write itself fails with it.
+pub fn touch(conn: &Connection, task_id: &str, list_id: Option<i64>) {
+    let done = if crate::db::pool::by_agent() { keep_before(conn, task_id, list_id) } else { settle(conn, task_id) };
+    if let Err(e) = done {
+        tracing::warn!(error = %e, "Agent's task change not noted");
     }
+}
+
+/// How the task is now, kept before the agent changes it (one statement).
+fn keep_before(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(), DbError> {
     let before = super::hooks::snap(conn, task_id)?;
     let Some(list) = before.as_ref().map(|s| s.list_id).or(list_id) else { return Ok(()) };
     if !noted_here(conn, list)? {
@@ -347,9 +357,9 @@ pub fn touch(conn: &Connection, task_id: &str, list_id: Option<i64>) -> Result<(
     }
     let before = before.map(|s| serde_json::to_string(&s).unwrap_or_default());
     conn.execute(
-        "INSERT INTO task_change_before (task_id, list_id, before, ts) VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO task_change_before (task_id, before, ts) VALUES (?1, ?2, ?3)
          ON CONFLICT (task_id) DO UPDATE SET ts = excluded.ts",
-        params![task_id, list, before, now_ms()],
+        params![task_id, before, now_ms()],
     )?;
     Ok(())
 }
@@ -362,12 +372,28 @@ fn kept_before(conn: &Connection, task_id: &str) -> Result<Option<(Option<super:
     Ok(row.map(|(before, ts)| (before.and_then(|b| serde_json::from_str(&b).ok()), ts)))
 }
 
-/// The agent's changes to the task until now, noted.
+/// The agent's changes to the task until now, noted: all of it or nothing
+/// (a savepoint), so a failure halfway neither loses them nor leaves the
+/// kept state for a later change of the user's to be credited to the agent.
 fn settle(conn: &Connection, task_id: &str) -> Result<(), DbError> {
     let Some((before, ts)) = kept_before(conn, task_id)? else { return Ok(()) };
+    conn.execute_batch("SAVEPOINT seen_settle")?;
+    match settle_in(conn, task_id, before.as_ref(), ts) {
+        Ok(()) => conn.execute_batch("RELEASE seen_settle").map_err(DbError::from),
+        Err(e) => {
+            // Taking it back fails only when the transaction is broken: the
+            // write that follows fails with that.
+            let _ = conn.execute_batch("ROLLBACK TO seen_settle; RELEASE seen_settle");
+            Err(e)
+        }
+    }
+}
+
+fn settle_in(conn: &Connection, task_id: &str, before: Option<&super::hooks::Snap>, ts: i64) -> Result<(), DbError> {
     conn.execute("DELETE FROM task_change_before WHERE task_id = ?1", [task_id])?;
     let Some(now) = super::hooks::snap(conn, task_id)? else { return Ok(()) };
-    for n in compare(conn, before.as_ref(), &now)? {
+    let layout = Layout::of(conn, now.list_id)?;
+    for n in compare(&layout, before, &now) {
         let kind = match &n {
             Noted::Created => "created",
             Noted::Assigned => "assigned",
@@ -400,12 +426,35 @@ fn settle(conn: &Connection, task_id: &str) -> Result<(), DbError> {
     Ok(())
 }
 
-/// What changed between `before` (`None`: nothing, it is new) and `now`,
-/// as on a shared board: assigned to the user, moved to another column,
-/// other fields (title, notes, due date, priority, labels, milestone,
-/// links, unassigned). Status alone shows as the move it makes on the board.
-fn compare(conn: &Connection, before: Option<&super::hooks::Snap>, now: &super::hooks::Snap) -> Result<Vec<Noted>, DbError> {
-    let Some(b) = before else { return Ok(vec![Noted::Created]) };
+/// A list's board as comparing needs it (read once per list).
+struct Layout {
+    list_id: i64,
+    google: bool,
+    board: super::board::Board,
+}
+
+impl Layout {
+    fn of(conn: &Connection, list_id: i64) -> Result<Layout, DbError> {
+        let row: Option<(String, Option<String>)> =
+            conn.query_row("SELECT kind, board FROM task_lists WHERE id = ?1", [list_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let (kind, board) = row.unwrap_or_default();
+        Ok(Layout { list_id, google: kind == "google", board: super::board::Board::read(board.as_deref()) })
+    }
+
+    /// The board column (id) a task is in.
+    fn column_of(&self, s: &super::hooks::Snap) -> Option<String> {
+        let held = super::board::Held::of(s.status.as_deref(), s.completed, self.google);
+        self.board.column_for(held, s.column_id.as_deref(), self.google).map(|i| self.board.columns[i].id.clone())
+    }
+}
+
+/// What changed between `before` (`None`: nothing, it is new) and `now`
+/// (in list `layout`), as on a shared board: assigned to the user, moved to
+/// another column, other fields (title, notes, due date, priority, labels,
+/// milestone, links, unassigned). Status alone shows as the move it makes on
+/// the board.
+fn compare(layout: &Layout, before: Option<&super::hooks::Snap>, now: &super::hooks::Snap) -> Vec<Noted> {
+    let Some(b) = before else { return vec![Noted::Created] };
     let mut out = Vec::new();
     let mine = |v: &[String]| v.iter().any(|a| a == super::store::ME);
     if mine(&now.assignees) && !mine(&b.assignees) {
@@ -423,30 +472,28 @@ fn compare(conn: &Connection, before: Option<&super::hooks::Snap>, now: &super::
     {
         out.push(Noted::Edited);
     }
-    if let (Some(from), Some(to)) = (column_of(conn, b)?, column_of(conn, now)?)
+    // Columns compare within one list only: a task Rave moved to another
+    // list itself (its done tasks when a list is shared, a synced list
+    // detached) is in another board's columns, not moved.
+    if b.list_id == layout.list_id && now.list_id == layout.list_id
+        && let (Some(from), Some(to)) = (layout.column_of(b), layout.column_of(now))
         && from != to
     {
         out.push(Noted::Moved(from, to));
     }
-    Ok(out)
+    out
 }
 
-/// The board column (id) a task is in, as its list's board shows it.
-fn column_of(conn: &Connection, s: &super::hooks::Snap) -> Result<Option<String>, DbError> {
-    let Some((kind, layout)): Option<(String, Option<String>)> =
-        conn.query_row("SELECT kind, board FROM task_lists WHERE id = ?1", [s.list_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?
-    else {
-        return Ok(None);
-    };
-    let google = kind == "google";
-    let board = super::board::Board::read(layout.as_deref());
-    let held = super::board::Held::of(s.status.as_deref(), s.completed, google);
-    Ok(board.column_for(held, s.column_id.as_deref(), google).map(|i| board.columns[i].id.clone()))
+/// Whether a card's change has anything to show.
+fn shows(c: &CardChange) -> bool {
+    c.new || c.assigned || c.moved_from.is_some() || c.comments > 0 || c.edited
 }
 
-/// What the agent changed on each task of a list that is not shared since
-/// the user last looked (by task id; archived tasks included).
-fn local_changes(conn: &Connection, list_id: i64) -> Result<HashMap<String, CardChange>, DbError> {
+/// What the agent changed on the tasks of a list that is not shared since
+/// the user last looked (by task id; archived tasks included), of the tasks
+/// in `only` when given.
+fn local_changes(conn: &Connection, list_id: i64, only: Option<&HashSet<&str>>) -> Result<HashMap<String, CardChange>, DbError> {
+    let wanted = |t: &str| only.is_none_or(|o| o.contains(t));
     let mut found: HashMap<String, CardChange> = HashMap::new();
     let mut st = conn.prepare_cached(
         "SELECT c.task_id, c.kind, c.from_column, c.ts FROM task_changes c JOIN tasks t ON t.id = c.task_id WHERE t.list_id = ?1",
@@ -454,16 +501,29 @@ fn local_changes(conn: &Connection, list_id: i64) -> Result<HashMap<String, Card
     let rows = st.query_map([list_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, i64>(3)?)))?;
     for row in rows {
         let (task, kind, from, ts) = row?;
-        add(found.entry(task).or_default(), &kind, from, String::new(), true, ts);
+        if wanted(&task) {
+            add(found.entry(task).or_default(), &kind, from, String::new(), true, ts);
+        }
     }
-    // Not compared yet: compared now, as they would be noted.
-    let pending: Vec<String> = conn
-        .prepare_cached("SELECT b.task_id FROM task_change_before b JOIN tasks t ON t.id = b.task_id WHERE t.list_id = ?1")?
-        .query_map([list_id], |r| r.get(0))?
+    // Not compared yet: compared now, as they would be noted (reads never
+    // write: a read between an agent's change and its write would compare
+    // too early and lose the change).
+    let pending: Vec<(String, Option<String>, i64)> = conn
+        .prepare_cached("SELECT b.task_id, b.before, b.ts FROM task_change_before b JOIN tasks t ON t.id = b.task_id WHERE t.list_id = ?1")?
+        .query_map([list_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<Result<_, _>>()?;
-    for task in pending {
-        let (Some((before, ts)), Some(now)) = (kept_before(conn, &task)?, super::hooks::snap(conn, &task)?) else { continue };
-        let noted = compare(conn, before.as_ref(), &now)?;
+    let mut layout = None;
+    for (task, before, ts) in pending {
+        if !wanted(&task) {
+            continue;
+        }
+        let Some(now) = super::hooks::snap(conn, &task)? else { continue };
+        let before: Option<super::hooks::Snap> = before.and_then(|b| serde_json::from_str(&b).ok());
+        if layout.is_none() {
+            layout = Some(Layout::of(conn, list_id)?);
+        }
+        let Some(l) = layout.as_ref() else { continue };
+        let noted = compare(l, before.as_ref(), &now);
         if noted.is_empty() {
             continue;
         }
@@ -473,6 +533,7 @@ fn local_changes(conn: &Connection, list_id: i64) -> Result<HashMap<String, Card
                 Noted::Created => add(c, "created", None, String::new(), true, ts),
                 Noted::Assigned => add(c, "assigned", None, String::new(), true, ts),
                 Noted::Edited => add(c, "edited", None, String::new(), true, ts),
+                // As [`settle`] notes it: back where the user last saw it, no move.
                 Noted::Moved(from, to) => {
                     let first = match c.moved_from.take() {
                         Some(f) if f == to => None,
@@ -484,12 +545,13 @@ fn local_changes(conn: &Connection, list_id: i64) -> Result<HashMap<String, Card
             }
         }
     }
+    found.retain(|_, c| shows(c));
     Ok(found)
 }
 
 /// [`changed_count`] of a list that is not shared.
 fn local_count(conn: &Connection, list_id: i64) -> Result<i64, DbError> {
-    let changes = local_changes(conn, list_id)?;
+    let changes = local_changes(conn, list_id, None)?;
     if changes.is_empty() {
         return Ok(0);
     }
@@ -515,9 +577,16 @@ fn list_seen(conn: &Connection, list_id: i64) -> Result<bool, DbError> {
     if !noted_here(conn, list_id)? {
         return Ok(false);
     }
-    conn.execute("DELETE FROM task_changes WHERE task_id IN (SELECT id FROM tasks WHERE list_id = ?1)", [list_id])?;
-    conn.execute("DELETE FROM task_change_before WHERE list_id = ?1", [list_id])?;
+    forget_list(conn, list_id)?;
     Ok(true)
+}
+
+/// Everything noted of the tasks in a list goes (seen, or the list is a
+/// shared board now: [`super::shared::share_list`]), by the tasks in it now.
+pub fn forget_list(conn: &Connection, list_id: i64) -> Result<(), DbError> {
+    conn.execute("DELETE FROM task_changes WHERE task_id IN (SELECT id FROM tasks WHERE list_id = ?1)", [list_id])?;
+    conn.execute("DELETE FROM task_change_before WHERE task_id IN (SELECT id FROM tasks WHERE list_id = ?1)", [list_id])?;
+    Ok(())
 }
 
 /// Per list that is not shared, the tasks with an agent's changes noted or

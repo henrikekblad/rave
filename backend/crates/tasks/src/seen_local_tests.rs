@@ -8,6 +8,7 @@ use std::time::Duration;
 use super::*;
 use crate::board::{move_card, Spot};
 use crate::vtodo::Patch;
+use crate::store::Detach;
 use crate::{comments, create_with, db, delete_with, store, update_with, Backends};
 
 const USER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -163,4 +164,61 @@ async fn assigned_moved_back_comments_and_deleted() {
     assert_eq!(a.count().await, 0);
     let rows: i64 = a.db(|c| Ok(c.query_row("SELECT (SELECT COUNT(*) FROM task_changes) + (SELECT COUNT(*) FROM task_change_before)", [], |r| r.get(0))?)).await;
     assert_eq!(rows, 0);
+}
+
+#[tokio::test]
+async fn moved_away_and_back_by_the_agent_shows_nothing() {
+    let a = Alice::new().await;
+    let b = none();
+    let id = a.create("Plan").await;
+    db::pool::as_agent(move_card(&b, &a.pool, USER, &id, "doing", Spot::default())).await.unwrap();
+    // Alice's change settles the move; the agent then moves it back.
+    update_with(&b, &a.pool, USER, &id, &Patch { priority: Some(1), ..Patch::default() }).await.unwrap();
+    db::pool::as_agent(move_card(&b, &a.pool, USER, &id, "todo", Spot::default())).await.unwrap();
+    assert_eq!((a.change(&id).await, a.count().await), (None, 0));
+}
+
+#[tokio::test]
+async fn mark_all_as_seen_follows_tasks_moved_to_another_list() {
+    let a = Alice::new().await;
+    let b = none();
+    let id = a.create("Plan").await;
+    // In a column of this list's own, which the other list has not.
+    let list = a.list;
+    a.db(move |c| {
+        let mut layout = crate::board::Board::default();
+        layout.columns.insert(2, crate::board::Column { id: "review".into(), name: "Review".into(), role: None, extra: serde_json::Map::new() });
+        crate::board::save_layout(c, list, &layout)
+    })
+    .await;
+    move_card(&b, &a.pool, USER, &id, "review", Spot::default()).await.unwrap();
+    db::pool::as_agent(update_with(&b, &a.pool, USER, &id, &titled("Plan by agent"))).await.unwrap();
+    // Rave moves the tasks to a list of their own (as when a synced list is kept).
+    let Detach::Into(into) = a.db(move |c| store::detach_list(c, list, "Office")).await else { panic!("not moved") };
+    let c = a.change(&id).await.unwrap();
+    assert!(c.edited && c.moved_from.is_none(), "another list's columns are no move: {c:?}");
+    assert!(a.db(move |c| board_seen(c, into)).await);
+    assert_eq!(a.change(&id).await, None);
+    let rows: i64 = a.db(|c| Ok(c.query_row("SELECT (SELECT COUNT(*) FROM task_changes) + (SELECT COUNT(*) FROM task_change_before)", [], |r| r.get(0))?)).await;
+    assert_eq!(rows, 0);
+}
+
+#[tokio::test]
+async fn a_sync_write_over_an_agents_change_is_not_the_agents() {
+    let a = Alice::new().await;
+    let b = none();
+    let id = a.create("Plan").await;
+    db::pool::as_agent(move_card(&b, &a.pool, USER, &id, "doing", Spot::default())).await.unwrap();
+    // Another app's change comes in through the sync.
+    let (tid, list) = (id.clone(), a.list);
+    a.db(move |c| {
+        let _sync = crate::hooks::acting(crate::hooks::Actor::Sync);
+        let now = store::stored(c, &tid)?.unwrap();
+        let raw = crate::vtodo::apply(&now.raw, &Patch { notes: Some("From the phone".into()), ..Patch::default() }, chrono::Utc::now()).unwrap();
+        let todo = crate::vtodo::parse(&raw, chrono_tz::UTC).unwrap();
+        store::put_task(c, &tid, list, &store::RemoteRef::default(), &raw, &todo, "")
+    })
+    .await;
+    let c = a.change(&id).await.unwrap();
+    assert!(c.moved_from.as_deref() == Some("todo") && !c.edited, "{c:?}");
 }

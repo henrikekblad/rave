@@ -21,10 +21,9 @@ CREATE TABLE task_changes (
 -- How a task was before the agent's first change to it that is not
 -- compared yet (the JSON of tasks::hooks::Snap; NULL: the agent made it).
 -- Written before the task is, so it cannot refer to it; the trigger takes it
--- away with the task.
+-- away with the task. Its list is the task's (it may move to another list).
 CREATE TABLE task_change_before (
     task_id TEXT PRIMARY KEY,
-    list_id INTEGER NOT NULL REFERENCES task_lists(id) ON DELETE CASCADE,
     before TEXT,
     -- When the agent last changed it (ms).
     ts INTEGER NOT NULL
