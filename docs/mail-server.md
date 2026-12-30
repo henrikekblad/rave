@@ -9,7 +9,7 @@ its own: people sign in with their normal mail login.
 | IMAP `IDLE` | New mail in the open folder within a second | Checked every 30 s |
 | IMAP `NOTIFY` (RFC 5465) | New mail in *every* folder at once (mail that server filters file into a folder shows up immediately) | Other folders are checked every 30 s |
 | Full-text search (FTS) | Search also finds mail Rave has not indexed yet, and words inside attachments (Rave reads them itself) | Rave's own index only (it fills in the background) |
-| ManageSieve | Filters and the vacation responder run on the server, also when no Rave window is open | Rules are kept in Rave and applied while Rave is watching the mailbox |
+| ManageSieve | Filters run on the server, also when no Rave window is open | Rules are kept in Rave and applied while Rave is watching the mailbox |
 | Special-use folders (`\Sent`, `\Drafts`, `\Junk`, `\Trash`, `\Archive`) | Rave finds them whatever they are called | Common names are guessed |
 | LMTP | Mail fetched from other accounts is delivered like incoming mail (Sieve, quota, duplicates) | It is appended to Inbox / Junk without server-side filters |
 | ACL + shared namespace (bundled Dovecot) | [Shared mailboxes](shared-mailboxes.md) | No shared mailboxes |
@@ -90,8 +90,10 @@ SIEVE_SCRIPT=active
 
 With `SIEVE_SCRIPT` Rave edits the user's active Sieve script itself, so rules made in Rave,
 Roundcube's managesieve plugin or Thunderbird's Sieve add-on are one set of rules. Rules Rave's
-editor cannot show are kept untouched and can be edited as Sieve text. The vacation responder
-writes a `vacation` rule into the same script.
+editor cannot show are kept untouched and can be edited as Sieve text. The vacation responder is
+Rave's own, not a Sieve rule: Rave answers new mail itself (also while no window is open, with
+`BACKGROUND_WATCH`), so it works on any server; a `vacation` rule already in the script is kept
+and shown as Sieve text.
 
 ### LMTP for other accounts
 
@@ -153,8 +155,7 @@ With the `fs` layout (`MAIL_INBOX_DIR`), the namespace also needs
 
 ## Other servers
 
-- **Stalwart** offers IMAP, IDLE, full-text search and ManageSieve out of the box. It also
-  speaks JMAP, so JMAP clients can use the same mailboxes that Rave shows.
+- **Stalwart**: see [Stalwart](#stalwart) below.
 - **Gmail / Google Workspace** and **Outlook.com** work where the account allows IMAP with a
   password (usually an app password). They have no ManageSieve and no NOTIFY, so filters stay
   in Rave and folders other than the open one are checked every 30 seconds. Gmail has no
@@ -166,3 +167,56 @@ With the `fs` layout (`MAIL_INBOX_DIR`), the namespace also needs
 - **Servers without special-use flags** (older Courier, Cyrus and cPanel setups): Rave finds the
   trash, spam, Sent and Drafts by their common names, also under the inbox
   (`INBOX.Trash`, `INBOX.Junk`), and Delete everywhere in Rave moves to the same folder.
+
+## Stalwart
+
+Rave works as a client of [Stalwart](https://stalw.art) (tested with 1.3): mail stays on
+Stalwart, Rave keeps its search index and cache. Stalwart also speaks JMAP, so JMAP clients see
+the same mailboxes. Rave's `.env`, for Stalwart's default listeners:
+
+```
+IMAP_HOST=mail.example.com
+IMAP_PORT=993
+SMTP_HOST=mail.example.com
+SMTP_PORT=465
+SIEVE_HOST=mail.example.com
+SIEVE_PORT=4190
+SIEVE_SCRIPT=active
+```
+
+Port 465 is TLS from the start; with a submission listener on 587 (STARTTLS) use
+`SMTP_PORT=587` instead. ManageSieve on 4190 uses STARTTLS.
+
+What works as with Dovecot: signing in with the mail login, the special-use folders (Stalwart
+calls them *Sent Items*, *Deleted Items*, *Junk Mail*), new mail within a second or two (also
+mail Stalwart's filters file into another folder, although Stalwart has no `NOTIFY`), threads,
+drafts, sending with one copy in *Sent Items* (Stalwart keeps none itself), reply, forward,
+moving, deleting, junk, flags and Undo, Rave's search (also of attachments), and filters as the
+user's active Sieve script, which Stalwart runs on delivery. The `$hasattachment` keywords
+Stalwart sets are not shown as tags.
+
+Settings that matter:
+
+- **A real certificate.** Without one Stalwart presents a self-signed certificate for
+  `localhost` and makes a new one at every start, so even trusting it with `TLS_CA_CERT_PATH`
+  stops sign-ins after Stalwart restarts. Give Stalwart a certificate for its host name (ACME or
+  your own).
+- **Headers in the search index.** Stalwart answers IMAP searches from its search index, which
+  by default holds no headers, so a search for a Message-ID finds nothing. Rave then compares
+  the folder's Message-IDs itself (for drafts, snoozed mail, follow-up reminders and connected
+  accounts), which is slower in large folders. With `headers` added to the index's email fields
+  (`indexEmailFields`, in Stalwart's search settings; a restart applies it) the server finds them
+  in new mail.
+- **An Archive folder.** Stalwart makes none, so Archive is greyed out and the archive swipe
+  deletes. Make a folder named *Archive* (Rave finds it by that name) or one with the `\Archive`
+  special use.
+
+Group mailboxes: a Stalwart group's folders show in Rave under *Shared Folders* →
+*family@example.com* for each member (subscribed or not). Members read, flag and move mail
+there, it is searched and new mail in it shows at once. Stalwart gives a group's folders no
+special-use flags, so Delete and Junk move a group's message to the member's own *Deleted Items*
+or *Junk Mail*, out of the group. To send as the group, add its address as an identity (Settings
+→ My account); the copy goes to the member's own *Sent Items*. Rave's
+[shared mailboxes](shared-mailboxes.md) (members, roles, assignment) are a different thing and
+need the bundled Dovecot.
+
