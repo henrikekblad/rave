@@ -229,6 +229,33 @@ it. An SSO sign-in does not start the recent-authentication timer; a fresh
 confirmation with `prompt=login` and a recent `auth_time` does (see
 [Single sign-on](sso.md)).
 
+### Two-step verification from the command line
+
+Without a user directory there is no Administration, and administrators cannot
+reset themselves or each other in the web. Whoever can run commands on the
+server can remove a lost second factor there:
+
+| Command | Removes |
+|---|---|
+| `rav-email-server remove-passkeys <login>` | all the user's passkeys (both kinds) and passkey-only sign-in; an authenticator app stays |
+| `rav-email-server remove-2fa <login>` | those and the authenticator app, so the password alone signs in until two-step verification is set up again |
+
+Rave can keep running. With Docker:
+
+    docker compose exec rave /app/rav-email-server remove-2fa alice@example.com
+
+As a systemd service, with the service's settings (adjust the paths):
+
+    systemd-run --wait --pipe --collect -p EnvironmentFile=/etc/rave/rave.env \
+      /opt/rave/rav-email-server remove-2fa alice@example.com
+
+Both work for logins on the configured mail server (`IMAP_HOST`) and are
+written to the administrators' log. Unlike *Reset two-step* they leave single
+sign-on links, open sessions and app tokens as they are. After a lost or
+stolen device, therefore, first sign it out (Settings → My account → Security on
+another device) and change the mail password: without the second factor, the
+password is all that protects the account.
+
 ### First-run setup
 
 On a server with a user directory and no users at all, the web app shows

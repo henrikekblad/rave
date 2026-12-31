@@ -569,13 +569,20 @@ pub struct TwoStepReset {
 /// passkey-only mode, so the user can sign in with their password alone.
 pub fn reset_two_step(conn: &Connection) -> Result<TwoStepReset, DbError> {
     let totp = is_totp_enrolled(conn)?;
+    let removed = remove_passkeys(conn)?;
+    delete_totp(conn)?;
+    Ok(TwoStepReset { totp, ..removed })
+}
+
+/// Every second-factor and passwordless passkey and passkey-only mode (which
+/// needs one). TOTP stays.
+pub fn remove_passkeys(conn: &Connection) -> Result<TwoStepReset, DbError> {
     let second_factor_keys = conn
         .execute("DELETE FROM mfa_second_factor_keys", [])
         .context("DB error deleting second-factor passkeys")?;
     let passkeys = delete_all_passkeys(conn)?;
-    delete_totp(conn)?;
     set_passkey_only(conn, false)?;
-    Ok(TwoStepReset { totp, second_factor_keys, passkeys })
+    Ok(TwoStepReset { totp: false, second_factor_keys, passkeys })
 }
 
 // ---------------------------------------------------------------------------

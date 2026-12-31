@@ -11,6 +11,7 @@ pub mod listing;
 pub mod login_case;
 pub mod mail_reset;
 pub mod shutdown;
+pub mod two_step_cli;
 
 use crate::db::pool::DbPoolManager;
 use crate::db::server::{self, ServerDb};

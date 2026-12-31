@@ -571,5 +571,7 @@ removed.
 Rave has no recovery codes: a user who lost every second factor asks an administrator to reset
 their two-step verification (Administration → Users → *Reset two-step*), which removes the
 authenticator app and all their passkeys and signs them out everywhere (their app tokens too).
+Without an administrator who can, whoever runs the server does it
+[on the command line](configuration.md#two-step-verification-from-the-command-line).
 Passkeys need `WEBAUTHN_RP_ID` and `WEBAUTHN_RP_ORIGIN` ([configuration.md](configuration.md)).
 The public demo turns the Security settings off.

@@ -171,6 +171,14 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
         config.check_login_case()?;
         std::process::exit(users::mail_reset::reset_mail_cli(&config, &args[2..]).await);
     }
+    // `rav-email-server remove-passkeys|remove-2fa <login>`: for a user who
+    // lost their second factor and has no administrator to reset it
+    // (users::two_step_cli).
+    if let Some(what) = args.get(1).and_then(|a| users::two_step_cli::Remove::from_command(a)) {
+        let config = AppConfig::load()?;
+        config.check_login_case()?;
+        std::process::exit(users::two_step_cli::cli(&config, what, &args[2..]).await);
+    }
     // `rav-email-server files-move`: with Rave stopped (it holds
     // DATA_DIR/rave.lock), move every user's files from DATA_DIR/<user>/files
     // to FILES_DIR/<user> (files::relocate).

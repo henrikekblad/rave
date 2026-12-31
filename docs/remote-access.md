@@ -227,7 +227,7 @@ Some things are tied to the exact address (scheme, host and port) they were set 
 
 | What | Tied to | When the address changes |
 |---|---|---|
-| Passkeys | `WEBAUTHN_RP_ID` | every passkey stops working; users with passkey-only sign-in cannot sign in until an administrator uses *Reset two-step* |
+| Passkeys | `WEBAUTHN_RP_ID` | every passkey stops working; users with passkey-only sign-in cannot sign in until an administrator uses *Reset two-step* or removes them [on the command line](configuration.md#two-step-verification-from-the-command-line) |
 | The installed app (PWA) | its origin | install it again from the new address, remove the old one |
 | Push subscriptions | the browser's origin | turn notifications on again; remove the old entries under Settings → Notifications → *Devices that get notifications* |
 | The Android app | the address typed at first start | *Change server* in the app |
