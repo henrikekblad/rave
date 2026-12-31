@@ -95,7 +95,7 @@ tesseract-plumbing = { version = "0.11", optional = true }
 # (MIT/Apache, no unsafe code) for what zune-heic does not decode (10-bit).
 # Pure Rust, no libheif/libde265 (LGPL). Pinned: decoders of untrusted data.
 zune-heic = { version = "=0.5.1", optional = true }
-heic-rs = { version = "=0.1.5", optional = true, default-features = false, features = ["std"] }
+heic-rs = { version = "=0.2.0", optional = true, default-features = false, features = ["std"] }
 
 [features]
 # Tesseract and HEIC/HEIF: the server's features `ocr` and `heic` turn these on.
