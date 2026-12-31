@@ -193,7 +193,7 @@ pub trait ChatHost: Send + Sync {
     /// list as the board routes give it.
     fn open_board<'a>(&'a self, user: &'a str, c: &'a crate::UserClient, room: crate::handle::RoomHandle, join: bool) -> BoxFuture<'a, Result<Value, crate::ChatError>>;
     /// Remove a task (the task store: task webhooks and agents hear of it).
-    fn remove_task(&self, conn: &rusqlite::Connection, id: &str) -> Result<(), String>;
+    fn remove_task(&self, conn: &rusqlite::Connection, id: &str) -> Result<(), rave_db::DbError>;
 }
 
 static HOST: OnceLock<Arc<dyn ChatHost>> = OnceLock::new();
@@ -248,8 +248,8 @@ impl ChatHost for NoHost {
         Vec::new()
     }
     fn boards_rooms_changed(&self, _: &str) {}
-    fn remove_task(&self, _: &rusqlite::Connection, _: &str) -> Result<(), String> {
-        Err("no task store".to_string())
+    fn remove_task(&self, _: &rusqlite::Connection, _: &str) -> Result<(), rave_db::DbError> {
+        Err(rave_db::DbError::unavailable("no task store"))
     }
     fn board_lists<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str) -> BoxFuture<'a, Result<(Option<i64>, i64), String>> {
         Box::pin(async { Err("no task store".to_string()) })
@@ -311,7 +311,7 @@ pub(crate) mod testing {
             NoHost.spawn_boards(c, u, a)
         }
         fn boards_rooms_changed(&self, _: &str) {}
-        fn remove_task(&self, c: &rusqlite::Connection, id: &str) -> Result<(), String> {
+        fn remove_task(&self, c: &rusqlite::Connection, id: &str) -> Result<(), rave_db::DbError> {
             NoHost.remove_task(c, id)
         }
         fn board_lists<'a>(&'a self, u: &'a str, a: &'a str, r: &'a str) -> BoxFuture<'a, Result<(Option<i64>, i64), String>> {

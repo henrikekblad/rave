@@ -587,7 +587,7 @@ pub const CHAT_REMOVE_TOO_MANY: &str = "CHAT_REMOVE_TOO_MANY";
 
 /// How a task is removed (the server's task store, which tells task
 /// webhooks and agents).
-pub type RemoveTask = dyn Fn(&rusqlite::Connection, &str) -> Result<(), String>;
+pub type RemoveTask = dyn Fn(&rusqlite::Connection, &str) -> Result<(), rave_db::DbError>;
 
 /// The most messages one request removes (the app sends larger selections
 /// in parts).
