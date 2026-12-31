@@ -588,22 +588,26 @@ round, the password they know is all they need.
    passwords; the old one is not needed there. Then end the mail connections
    that are still open (Dovecot: `doveadm kick <login>`).
 2. **End the Rave sessions,** unless *Reset password* did. If the owner is
-   still signed in somewhere: Settings → My account → Security. If not, stop
-   Rave, empty `DATA_DIR/sessions` (it is there with `SESSION_PERSIST=true`)
-   and start Rave again; this signs everyone out, not only this user. With
-   Docker Compose:
+   still signed in somewhere: Settings → Security. If not, restart Rave; this
+   signs everyone out, not only this user. With `SESSION_PERSIST=true` (as
+   Rave's installers and example settings have it) sessions survive a restart,
+   so remove the saved ones first:
 
-       docker compose stop rave
-       docker compose run --rm --no-deps rave sh -c 'rm -rf "$DATA_DIR"/sessions/*'
-       docker compose start rave
+   | Install | Commands |
+   |---|---|
+   | Docker stack, or the Rave image with `docker-compose.yml` | `docker compose exec rave sh -c 'rm -rf /data/sessions/*'`, then `docker compose restart rave` |
+   | All-in-one image | `docker exec rave sh -c 'rm -rf /data/rave/sessions/*'`, then `docker restart rave` |
+   | LXC, or a systemd unit of your own | as root: `rm -rf /var/lib/rave/sessions/*` (in your `DATA_DIR`), then `systemctl restart rave` |
 
 3. **Remove the second factors.** They may have added a passkey or an
-   authenticator app of their own: *Reset two-step*, or `rave-rescue
-   remove-2fa <login>`
-   ([on the command line](configuration.md#two-step-verification-from-the-command-line)).
-4. **Sign in and set up two-step verification again,** and remove everything
-   you do not know under Settings → Apps & access: a password set outside Rave
-   does not revoke app tokens.
+   authenticator app of their own: *Reset two-step*, or `remove-2fa`
+   [on the command line](configuration.md#two-step-verification-from-the-command-line).
+4. **Sign in and take away every other way in.** Set up two-step verification
+   again. Under Settings → Security → Sign-in, disconnect single sign-on
+   accounts you do not know: someone who linked their own signs in with it
+   whatever the password is (*Reset two-step* removes these links,
+   `remove-2fa` does not). Under Settings → Apps & access, remove what you do
+   not know: a password set outside Rave does not revoke app tokens.
 5. **Look for what they left behind.** A filter that forwards mail keeps doing
    so after a password change: check Settings → Filters, and any Sieve script
    on the mail server that Rave did not write. Also the webhooks, the other

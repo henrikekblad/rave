@@ -398,6 +398,8 @@ check "rave-aio adduser: a short password is refused" bash -c "! printf 'short\n
 # Rave lists the users again for an unknown login at most every 2 s (users/listing.rs).
 sleep 3
 check "bob signs in" login bob bob@example.com "$PW_BOB"
+check "rave-aio remove-2fa bob" bash -c "docker exec '$AIO' rave-aio remove-2fa bob@example.com | grep -q 'there was no authenticator app'"
+check "rave-aio remove-passkeys: an unknown login is refused" bash -c "! docker exec '$AIO' rave-aio remove-passkeys nobody@example.com 2>/dev/null"
 check "bob is no administrator" bash -c "[[ \$($(declare -f admin_call); $(declare -p ACCOUNT TMP API); admin_call bob GET /admin/users) == 403 ]]"
 
 # Administration → Users (the user directory helper through the web)

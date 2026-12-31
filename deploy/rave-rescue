@@ -6,9 +6,9 @@
 #   rave-rescue remove-2fa <login>        their passkeys and authenticator app: the
 #                                         password alone signs in until they set it up again
 #
-# In a container:            docker exec rave rave-rescue remove-2fa alice@example.com
-# Beside a systemd service:  sudo rave-rescue remove-2fa alice@example.com
-#                            (another unit than rave.service: RAVE_SERVICE=name)
+# For the release package run by a systemd unit of your own: run it as root;
+# RAVE_SERVICE=name for another unit than rave.service. The other installs have
+# the same commands in rave-admin, ./rave-stack and rave-aio.
 #
 # The work is done by the server program, rav-email-server; this finds it and
 # gives it the running server's settings.
@@ -22,15 +22,10 @@ usage() { sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "$0"; }
 
 case ${1:-} in
   -h | --help | help) usage; exit 0 ;;
-esac
-command=${1:-}
-command=${command,,} # "remove-2FA" too
-case $command in
   remove-passkeys | remove-2fa) ;;
   *) usage >&2; exit 2 ;;
 esac
 [[ $# -eq 2 && -n $2 && $2 != -* ]] || { usage >&2; exit 2; }
-login=$2
 
 service=${RAVE_SERVICE:-rave}
 unit() { systemctl show "$service" -p "$1" --value; }
@@ -45,6 +40,9 @@ if command -v systemctl >/dev/null && [[ $(unit LoadState 2>/dev/null) == loaded
   run=(systemd-run --wait --pipe --quiet --collect)
   user=$(unit User)
   [[ -z $user || $(unit DynamicUser) == yes ]] || run+=(-p "User=$user")
+  # Shown with "!" where the unit has "-" (the directory may be missing).
+  dir=$(unit WorkingDirectory)
+  [[ -z $dir ]] || run+=(-p "WorkingDirectory=${dir/#!/-}")
   env=$(unit Environment)
   [[ -z $env ]] || run+=(-p "Environment=$env")
   while IFS= read -r line; do
@@ -53,17 +51,11 @@ if command -v systemctl >/dev/null && [[ $(unit LoadState 2>/dev/null) == loaded
     [[ $line != *"(ignore_errors=yes)" ]] || file=-$file
     run+=(-p "EnvironmentFile=$file")
   done <<<"$(unit EnvironmentFiles)"
-  exec "${run[@]}" "$bin" "$command" "$login"
+  unset_env=$(unit UnsetEnvironment)
+  [[ -z $unset_env ]] || run+=(-p "UnsetEnvironment=$unset_env")
+  exec "${run[@]}" "$bin" "$@"
 fi
 
 bin=$(dirname "$(readlink -f "$0")")/rav-email-server
 [[ -x $bin ]] || die "no rav-email-server beside this script and no $service.service"
-# The all-in-one image: rave-aio sets these for Rave only, so a command run
-# in the container does not have them.
-if [[ -n ${RAVE_AIO_VERSION:-} ]]; then
-  export DATA_DIR=/data/rave
-  if [[ $EUID == 0 ]]; then
-    exec setpriv --reuid=rave --regid=rave --clear-groups "$bin" "$command" "$login"
-  fi
-fi
-exec "$bin" "$command" "$login"
+exec "$bin" "$@"

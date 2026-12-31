@@ -237,26 +237,22 @@ server can remove a lost second factor there, while Rave runs:
 
 | Command | Removes |
 |---|---|
-| `rave-rescue remove-passkeys <login>` | all the user's passkeys (both kinds) and passkey-only sign-in; an authenticator app stays |
-| `rave-rescue remove-2fa <login>` | those and the authenticator app, so the password alone signs in until two-step verification is set up again |
+| `remove-passkeys <login>` | all the user's passkeys (both kinds) and passkey-only sign-in; an authenticator app stays |
+| `remove-2fa <login>` | those and the authenticator app, so the password alone signs in until two-step verification is set up again |
 
-With Docker (the container is called `rave` here):
-
-    docker exec rave rave-rescue remove-2fa alice@example.com
-
-As a systemd service, as root; it takes the settings from `rave.service`
-(`RAVE_SERVICE=name` for another unit). In the release package it is
-`bin/rave-rescue`, so with the [LXC install](proxmox.md):
-
-    /opt/rave/current/bin/rave-rescue remove-2fa alice@example.com
-
-`rave-rescue` finds the server program and its settings and runs
-`rav-email-server remove-passkeys` or `remove-2fa`, which do the work.
+| Install | Command |
+|---|---|
+| [Docker stack](../deploy/stack/README.md#users) | `./rave-stack remove-2fa alice@example.com` |
+| All-in-one image | `docker exec rave rave-aio remove-2fa alice@example.com` |
+| [LXC or Debian](proxmox.md) | `rave-admin remove-2fa alice@example.com` |
+| The Rave image with your own mail server (`docker-compose.yml`) | `docker compose exec rave /app/rav-email-server remove-2fa alice@example.com` |
+| Release package, with a systemd unit of your own | `sudo /opt/rave/bin/rave-rescue remove-2fa alice@example.com` (it takes the settings from `rave.service`; `RAVE_SERVICE=name` for another unit) |
 
 Both are for logins on the configured mail server (`IMAP_HOST`) and are
-written to the administrators' log. Unlike *Reset two-step* they leave single
-sign-on links, open sessions and app tokens as they are. So after a stolen
-device or a hijacked account, do more than this, in the right order: see
+written to the administrators' log. A user who was deleted and waits for the
+purge is refused. Unlike *Reset two-step* they leave single sign-on links, open
+sessions and app tokens as they are. So after a stolen device or a hijacked
+account, do more than this, in the right order: see
 [When someone else got into an account](privacy-security.md#when-someone-else-got-into-an-account).
 
 ### First-run setup

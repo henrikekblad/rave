@@ -64,11 +64,12 @@ fn remove_from(db: &Path, what: Remove) -> DbResult<(TwoStepReset, bool)> {
 pub async fn cli(config: &AppConfig, what: Remove, args: &[String]) -> i32 {
     let name = what.command();
     let login = match args {
-        [l] if !l.trim().is_empty() && !l.starts_with('-') => l.trim().to_string(),
-        _ => {
-            eprintln!("usage: rav-email-server {name} <login>");
-            return 2;
-        }
+        [l] if !l.starts_with('-') => crate::users::accounts::clean_login(l),
+        _ => None,
+    };
+    let Some(login) = login else {
+        eprintln!("usage: rav-email-server {name} <login>");
+        return 2;
     };
     match run(config, what, &login).await {
         Ok(()) => 0,
@@ -86,6 +87,12 @@ async fn run(config: &AppConfig, what: Remove, login: &str) -> Result<(), String
         return Err(format!("no Rave data in {} (is DATA_DIR set as for the server?)", config.data_dir));
     }
     let server_db = ServerDb::open(&config.data_dir)?;
+    // Deleted in the web and waiting for the purge: *Reset two-step* leaves
+    // these alone too.
+    let l = login.to_string();
+    if server::with_server_db(&server_db, move |c| server::deletion_pending(c, &l)).await?.is_some() {
+        return Err(format!("{login} is deleted and waits to be purged; restore the user first"));
+    }
     // Every spelling's directory, as *Reset two-step* does: sign-in refuses
     // one without a factor beside another that has one (`users::login_case`).
     let hashes = crate::users::login_case::existing_dirs(config, &server_db, login).await?;
@@ -126,7 +133,7 @@ async fn run(config: &AppConfig, what: Remove, login: &str) -> Result<(), String
     }
     println!("Open sessions and app tokens were not ended.");
 
-    let (target, now) = (login.to_lowercase(), chrono::Utc::now().timestamp());
+    let (target, now) = (login.to_string(), chrono::Utc::now().timestamp());
     let detail = format!(
         "{} totp={} second_factor_passkeys={} passkeys={} signed_out=false",
         what.command(),

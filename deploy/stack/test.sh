@@ -242,6 +242,7 @@ check "adduser: two users in the passwd-file" bash -c "[[ \$(docker compose --pr
 check "adduser: per-user homes" dove test -d /srv/vmail/example.test/anna/Maildir -a -d /srv/vmail/example.test/bob/Maildir
 check "adduser: an existing login is refused" bash -c "! echo '$PW_ANNA' | ./rave-stack adduser anna@example.test --password-stdin 2>/dev/null"
 check "adduser: an upper-case login is refused" bash -c "! echo '$PW_ANNA' | ./rave-stack adduser Carl@example.test --password-stdin 2>/dev/null"
+check "remove-2fa: a user who never signed in is refused" bash -c "./rave-stack remove-2fa bob@example.test 2>&1 | grep -q 'no Rave data for bob@example.test'"
 check "password hashes are ARGON2ID" bash -c "docker compose --progress quiet --project-directory '$STACK_DIR' exec -T dovecot grep -c '{ARGON2ID}' /etc/dovecot/auth/passwd | grep -q '^2'"
 
 check "SSO introspection secret: on the shared volume, root-only" bash -c "[[ \$(docker compose --progress quiet --project-directory '$STACK_DIR' exec -T dovecot stat -c '%a %u %s' /etc/dovecot/auth/sso-introspect.key | tr -d '\r') == '600 0 64' ]]"

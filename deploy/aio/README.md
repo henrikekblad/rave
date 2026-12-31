@@ -390,6 +390,7 @@ host networking it is reachable without being published.
   rave-aio users                        # the logins
   rave-aio adduser anna@example.com     # asks for a password (10 characters or more)
   rave-aio passwd anna@example.com      # a new password, e.g. when no administrator can sign in
+  rave-aio remove-2fa anna@example.com  # a lost authenticator app and passkeys (remove-passkeys: only those)
   ```
 
   In a script, pipe the password in: `printf '%s\n' "$PW" | docker exec -i rave rave-aio passwd anna@example.com`.

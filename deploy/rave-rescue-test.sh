@@ -10,7 +10,6 @@ mkdir "$tmp/app" "$tmp/fake"
 sed 's/\$EUID/${FAKE_EUID:-0}/' "$here/rave-rescue" >"$tmp/app/rave-rescue"
 printf '#!/bin/sh\necho "DATA_DIR=${DATA_DIR:-} $*"\n' >"$tmp/app/rav-email-server"
 printf '#!/bin/sh\nprintf "[%%s]" "$@"; echo\n' >"$tmp/fake/systemd-run"
-printf '#!/bin/sh\nshift 3; exec "$@"\n' >"$tmp/fake/setpriv"
 cat >"$tmp/fake/systemctl" <<'S'
 #!/bin/sh
 case $4 in
@@ -19,13 +18,15 @@ case $4 in
   User) echo "${UNIT_USER:-}" ;;
   DynamicUser) echo "${DYNAMIC:-no}" ;;
   Environment) echo "${UNIT_ENV:-}" ;;
+  UnsetEnvironment) echo "${UNIT_UNSET:-}" ;;
+  WorkingDirectory) echo "${UNIT_DIR:-}" ;;
   EnvironmentFiles) printf '/etc/rave/rave.env (ignore_errors=no)\n/etc/rave/more env (ignore_errors=yes)\n' ;;
 esac
 S
 chmod +x "$tmp"/app/* "$tmp"/fake/*
 ln -s "$tmp/app/rave-rescue" "$tmp/rave-rescue"
 export PATH="$tmp/fake:$PATH" PROGRAM="$tmp/app/rav-email-server"
-unset DATA_DIR RAVE_AIO_VERSION RAVE_SERVICE
+unset DATA_DIR RAVE_SERVICE
 
 failed=0
 # check <what> <expected exit code> <expected text> <command...>
@@ -41,13 +42,12 @@ check() {
   fi
 }
 r=$tmp/rave-rescue
-check "in the image, through a link" 0 "DATA_DIR=/data remove-2fa alice@example.com" env DATA_DIR=/data "$r" remove-2fa alice@example.com
-check "capitals in the command" 0 " remove-2fa alice@example.com" "$r" remove-2FA alice@example.com
-check "all-in-one: its data directory" 0 "DATA_DIR=/data/rave remove-passkeys alice@example.com" env RAVE_AIO_VERSION=1 "$r" remove-passkeys alice@example.com
+check "without a service, through a link" 0 "DATA_DIR=/data remove-2fa alice@example.com" env DATA_DIR=/data "$r" remove-2fa alice@example.com
 check "systemd: the service's user and settings" 0 \
-  "[-p][User=rave][-p][Environment=A=1 B=2][-p][EnvironmentFile=/etc/rave/rave.env][-p][EnvironmentFile=-/etc/rave/more env][$PROGRAM][remove-2fa][alice@example.com]" \
-  env LOAD=loaded UNIT_USER=rave UNIT_ENV="A=1 B=2" "$r" remove-2fa alice@example.com
+  "[-p][User=rave][-p][WorkingDirectory=/var/lib/rave][-p][Environment=A=1 B=2][-p][EnvironmentFile=/etc/rave/rave.env][-p][EnvironmentFile=-/etc/rave/more env][-p][UnsetEnvironment=C D][$PROGRAM][remove-2fa][alice@example.com]" \
+  env LOAD=loaded UNIT_USER=rave UNIT_ENV="A=1 B=2" UNIT_UNSET="C D" UNIT_DIR=/var/lib/rave "$r" remove-2fa alice@example.com
 check "systemd: DynamicUser runs as root" 0 "[--collect][-p][EnvironmentFile=" env LOAD=loaded UNIT_USER=rave DYNAMIC=yes "$r" remove-2fa alice@example.com
+check "systemd: a working directory that may be missing" 0 "[WorkingDirectory=-/srv/rave]" env LOAD=loaded UNIT_DIR='!/srv/rave' "$r" remove-2fa alice@example.com
 check "systemd: needs root" 1 "as root" env LOAD=loaded FAKE_EUID=1000 "$r" remove-2fa alice@example.com
 check "systemd: a unit that runs a container" 1 "docker exec" env LOAD=loaded PROGRAM=/bin/sh "$r" remove-2fa alice@example.com
 check "no login" 2 "rave-rescue remove-2fa <login>" "$r" remove-2fa

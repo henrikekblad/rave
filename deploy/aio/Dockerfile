@@ -198,7 +198,6 @@ RUN chmod 0755 /usr/local/bin/rave-aio \
     && mkdir -p /data \
     && ln -s /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /usr/local/bin/ \
     && ln -s /opt/rave-chat/bin/yq /usr/local/bin/yq \
-    && ln -s /app/rave-rescue /usr/local/bin/rave-rescue \
     && add_user() { groupadd --system --gid "$2" "$1" \
          && useradd --system --uid "$2" --gid "$2" --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin "$1"; } \
     && add_user rave 61000 \

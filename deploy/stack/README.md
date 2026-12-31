@@ -77,6 +77,7 @@ the web ([Administrators](#administrators)):
 |---|---|
 | `./rave-stack adduser anna@example.com` | Asks for a password (10 characters or more), stores an ARGON2ID hash and creates the user's home and Maildir. |
 | `./rave-stack passwd anna@example.com` | Sets a new password. |
+| `./rave-stack remove-passkeys anna@example.com` / `remove-2fa` | Lets a user back in who lost their passkeys, or their authenticator app too, when no administrator can reset them in the web ([configuration.md](../../docs/configuration.md#two-step-verification-from-the-command-line)). |
 | `./rave-stack list` | Users, with the size of their mail and of their Rave data, and those deleted in the web with the date their mail goes. |
 | `./rave-stack export anna@example.com [file]` | A `.tar.gz` with the user's home (Maildir, Sieve scripts) and Rave data. |
 | `./rave-stack deluser anna@example.com` | Offers an export, asks you to type the login, then removes the login, the home and the Rave data. |
