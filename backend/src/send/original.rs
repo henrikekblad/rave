@@ -28,7 +28,7 @@
 use std::sync::Arc;
 
 use crate::db;
-use crate::imap::client::{ImapClient, ImapCredentials};
+use crate::imap::client::{ImapClient, ImapCredentials, Namespaces};
 use crate::realtime::events::{EventBus, MailEvent};
 
 pub(crate) const ANSWERED: &str = "\\Answered";
@@ -41,11 +41,6 @@ pub(crate) const MAX_COPIES: usize = 50;
 /// UIDs per STORE.
 const STORE_CHUNK: usize = 100;
 
-/// Stalwart's shared namespace: other accounts' and groups' folders the
-/// server shares with this user (`Shared Folders/<group>/INBOX`, Stalwart's
-/// default `shared-folders` name).
-const STALWART_SHARED: &str = "Shared Folders";
-
 /// The originals of a sent message: (Message-ID, flag to set). A reply's
 /// In-Reply-To gets `\Answered`, a forward's original `$Forwarded`.
 pub(crate) fn originals(in_reply_to: Option<&str>, forwarded: Option<&str>) -> Vec<(String, &'static str)> {
@@ -56,16 +51,13 @@ pub(crate) fn originals(in_reply_to: Option<&str>, forwarded: Option<&str>) -> V
 }
 
 /// Whether `folder` is one of the user's personal folders, which the user's
-/// own sends mark. Not the folders a server shares with the user: Dovecot's
-/// `shared/<user>/...` (Rave's shared mailboxes, and ACL shares of owners
-/// Rave does not manage, which `shared_mailbox::is_shared` does not know;
-/// nor does it know Rave's own before the registry is read at start, when
-/// the Outbox may already send) and Stalwart's `Shared Folders/...`. Rave's
-/// IMAP client does not ask for the server's NAMESPACE, so these are the
-/// prefixes of the servers Rave supports.
-pub(crate) fn personal(folder: &str) -> bool {
-    let stalwart = folder.strip_prefix(STALWART_SHARED).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
-    crate::shared_mailbox::names::owner_segment(folder).is_none() && !stalwart
+/// own sends mark: in the server's personal namespace, not one the server
+/// shares with the user (Dovecot's `shared/<user>/...`: Rave's shared
+/// mailboxes and ACL shares of owners Rave does not manage; Stalwart's
+/// `Shared Folders/...`; a public namespace under any prefix). See
+/// [`Namespaces`] for a server without NAMESPACE.
+pub(crate) fn personal(folder: &str, ns: &Namespaces) -> bool {
+    ns.personal(folder)
 }
 
 /// The marking a sent message still has to do, done after it went out.
@@ -122,13 +114,26 @@ pub(crate) async fn mark(
         },
         None => None,
     };
+    // The user's own folders by the server's namespaces (a send as a shared
+    // mailbox marks in that mailbox and needs none). Not known: nothing is
+    // marked, as when a STORE fails (the server is not answering now).
+    let ns = match (&root, imap.namespaces(creds).await) {
+        (Some(_), _) => Namespaces::default(),
+        (None, Ok(ns)) => Namespaces::or_guessed(ns),
+        (None, Err(e)) => {
+            tracing::debug!(error = %e, "Could not read the mail server's namespaces; the answered or forwarded message is not marked");
+            return changed;
+        }
+    };
+    let ns = Arc::new(ns);
     for (message_id, flag) in originals {
         let root = root.clone();
+        let ns = ns.clone();
         let mid = message_id.clone();
         let copies = db::pool::with_user_db(pools, user_hash, move |conn| {
             db::messages::copies_by_message_id(conn, &mid, |f| match &root {
                 Some(r) => r.contains(f),
-                None => personal(f),
+                None => personal(f, &ns),
             })
         })
         .await;
@@ -199,11 +204,27 @@ mod tests {
 
     #[test]
     fn only_personal_folders_are_the_users_own() {
-        for f in ["INBOX", "Archive/2026", "Shared", "Shared Folders Old", "sharedstuff"] {
-            assert!(personal(f), "{f}");
+        use crate::imap::namespace::Namespace;
+        // A server without NAMESPACE: Dovecot's and Stalwart's prefixes, as before.
+        let guessed = Namespaces::or_guessed(None);
+        for f in ["INBOX", "Archive/2026", "Shared", "Shared Folders Old", "sharedstuff", "Public/Sales"] {
+            assert!(personal(f, &guessed), "{f}");
         }
         for f in ["shared/team@example.com", "shared/bob@example.com/Archive", "Shared Folders", "Shared Folders/family@example.com/INBOX"] {
-            assert!(!personal(f), "{f}");
+            assert!(!personal(f, &guessed), "{f}");
+        }
+        // The server's: a public namespace under its own prefix, and no
+        // guessing from names it does not use.
+        let ns = Namespaces {
+            personal: vec![Namespace::new("", Some("/"))],
+            other_users: vec![Namespace::new("Other Users/", Some("/"))],
+            shared: vec![Namespace::new("Public/", Some("/"))],
+        };
+        for f in ["INBOX", "shared/team@example.com", "Shared Folders/family@example.com/INBOX"] {
+            assert!(personal(f, &ns), "{f}");
+        }
+        for f in ["Public/Sales", "Other Users/bob@example.com/INBOX"] {
+            assert!(!personal(f, &ns), "{f}");
         }
     }
 }
