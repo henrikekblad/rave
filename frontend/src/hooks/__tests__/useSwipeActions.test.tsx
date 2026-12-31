@@ -9,8 +9,9 @@ const m = vi.hoisted(() => ({
   spam: vi.fn(),
   ham: vi.fn(),
   ensureMessage: vi.fn(),
-  folders: [] as { name: string; attributes: string[]; shared?: { mailbox_id: number; kind?: string }; role?: "archive" | "trash" | "spam" }[],
+  folders: [] as { name: string; attributes: string[]; shared?: { mailbox_id: number; kind?: string }; server_shared?: { root: string; kind?: string }; role?: "archive" | "trash" | "spam" }[],
   toast: Object.assign(vi.fn(), { error: vi.fn() }),
+  confirm: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}) }));
@@ -27,6 +28,7 @@ vi.mock("@/hooks/useSpamReport", () => ({
   useReportHam: () => ({ mutate: m.ham }),
 }));
 vi.mock("@/hooks/useSnooze", () => ({ useSnoozedFolder: () => "Snoozed" }));
+vi.mock("@/components/shared/ConfirmDialog", () => ({ confirmDialog: m.confirm }));
 
 import { conversationUids, unreadConversationUids, useSwipeActions } from "../useSwipeActions";
 import { useUiStore } from "@/stores/useUiStore";
@@ -139,6 +141,31 @@ describe("useSwipeActions", () => {
 
     await run("delete", row({ folder_name: "Trash", uid: 4 }));
     expect(m.remove).toHaveBeenCalledWith({ folder: "Trash", uid: 4 }, expect.anything());
+    expect(m.confirm).not.toHaveBeenCalled();
+  });
+
+  it("delete without a trash asks first, also in a server-shared group without one", async () => {
+    const group = "Shared Folders/sales@example.com";
+    m.folders = [...folderList("INBOX", "Trash"), { name: `${group}/INBOX`, attributes: [], server_shared: { root: group, kind: "inbox" } }];
+    m.confirm.mockResolvedValue(false);
+    await run("delete", row({ folder_name: `${group}/INBOX`, uid: 4 }));
+    expect(m.confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
+    expect(m.move).not.toHaveBeenCalled();
+    expect(m.remove).not.toHaveBeenCalled();
+
+    m.confirm.mockResolvedValue(true);
+    await run("delete", row({ folder_name: `${group}/INBOX`, uid: 4 }));
+    expect(m.remove).toHaveBeenCalledWith({ folder: `${group}/INBOX`, uid: 4 }, expect.anything());
+    expect(m.move).not.toHaveBeenCalled();
+  });
+
+  it("not junk in a group's Junk Mail goes back to the group's Inbox", async () => {
+    const group = "Shared Folders/family@example.com";
+    const inTree = (leaf: string, kind: string) => ({ name: `${group}/${leaf}`, attributes: [], server_shared: { root: group, kind } });
+    m.folders = [...folderList("INBOX", "Trash", "Spam"), inTree("INBOX", "inbox"), inTree("Junk Mail", "junk")];
+    const { result } = renderHook(() => useSwipeActions());
+    await act(() => result.current.notSpam(row({ folder_name: `${group}/Junk Mail`, uid: 3 })));
+    expect(m.move).toHaveBeenCalledWith({ fromFolder: `${group}/Junk Mail`, toFolder: `${group}/INBOX`, uid: 3 });
   });
 
   it("spam reports and moves; Undo reports ham and moves back", async () => {

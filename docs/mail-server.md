@@ -165,8 +165,9 @@ With the `fs` layout (`MAIL_INBOX_DIR`), the namespace also needs
   made with Dovecot's virtual plugin, is a search over every folder that takes no mail, so it
   is never the archive (muting makes an Archive folder instead).
 - **Servers without special-use flags** (older Courier, Cyrus and cPanel setups): Rave finds the
-  trash, spam, Sent and Drafts by their common names, also under the inbox
-  (`INBOX.Trash`, `INBOX.Junk`), and Delete everywhere in Rave moves to the same folder.
+  trash, spam, Sent and Drafts by their common names (*Deleted Items*, *Junk Mail*), also under
+  the inbox (`INBOX.Trash`, `INBOX.Junk`), and Delete everywhere in Rave moves to the same folder.
+  Folders the server shares with you (its NAMESPACE answer) are never yours.
 
 ## Stalwart
 
@@ -227,8 +228,10 @@ it goes to the group's own *Deleted Items* or *Junk Mail* (Not junk back to its 
 member's, so the other members still find it. Rave knows these folders from the server's
 `NAMESPACE` answer (Stalwart's other users' namespace, `Shared Folders`) and, since Stalwart
 gives them no special-use flags, by their names. In a group without a *Deleted Items* folder,
-Delete asks first and deletes for good, as in a mailbox without a trash; without *Junk Mail*
-there is no Junk. Archive still files the message in your own *Archive*. To send as the group,
+Delete (the button or a swipe) asks first and deletes for good, as in a mailbox without a trash;
+without *Junk Mail* there is no Junk. Other mail servers' shared folders work the same way: on
+Dovecot, folders other users share with you (`shared/<user>/…`, when not a Rave shared mailbox)
+and public folders keep their mail in their own tree when it has a Trash or Junk folder. Archive still files the message in your own *Archive*. To send as the group,
 add its address as an identity (Settings → My account); the copy goes to the member's own *Sent
 Items*. Rave's
 [shared mailboxes](shared-mailboxes.md) (members, roles, assignment) are a different thing and

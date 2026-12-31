@@ -14,9 +14,11 @@ import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useSnoozeWithUndo } from "@/components/mail/SnoozeMenu";
 import { rememberUndo } from "@/lib/shortcuts/handlers";
 import { formatFolderName } from "@/components/mail/FolderTree";
+import { confirmDialog } from "@/components/shared/ConfirmDialog";
 import {
   DEFAULT_SWIPE_LEFT,
   DEFAULT_SWIPE_RIGHT,
+  findInbox,
   findSpecialFolder,
   parseSwipeAction,
   type RowSwipe,
@@ -180,12 +182,8 @@ export function useSwipeActions(): {
   // The inbox of the spam folder's mailbox (a shared mailbox has its own).
   const notSpam = useCallback(
     async (row: MessageHeader) => {
-      const list = foldersData?.folders ?? [];
-      const mailbox = list.find((f) => f.name === row.folder_name)?.shared?.mailbox_id;
-      const inbox =
-        mailbox == null
-          ? "INBOX"
-          : list.find((f) => f.shared?.mailbox_id === mailbox && f.shared.kind === "inbox")?.name;
+      // A shared mailbox's or a server-shared tree's (a Stalwart group's) own.
+      const inbox = findInbox(foldersData?.folders ?? [], row.folder_name);
       if (!inbox) return;
       const uids = conversationUids(row, await loadConversation(row));
       for (const uid of uids) ham({ folder: row.folder_name, uid });
@@ -236,8 +234,20 @@ export function useSwipeActions(): {
             await moveConversation(row, targets.trash, translate("mailList")("movedToTrash"));
             return;
           }
-          // Already in Trash (or no Trash): gone for good, like the phone's delete button.
-          for (const uid of conversationUids(row, await loadConversation(row))) {
+          // Already in Trash: gone for good, like the phone's delete button.
+          // No trash (an account or shared mailbox without one, a Stalwart
+          // group without Deleted Items, which takes it from every member):
+          // asked first, as Delete in the toolbar does.
+          const uids = conversationUids(row, await loadConversation(row));
+          if (!targets.trash) {
+            const ok = await confirmDialog({
+              message: translate("bulk")("confirmDeleteForever", { count: uids.length }),
+              confirmLabel: translate("bulk")("delete"),
+              destructive: true,
+            });
+            if (!ok) return;
+          }
+          for (const uid of uids) {
             remove({ folder, uid }, { onError: (e) => toast.error(translate("mailList")("actionFailed", { error: e.message })) });
           }
           return;
