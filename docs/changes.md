@@ -12,6 +12,17 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 *Server side*
 
+- **Answered and forwarded on the server** ([mail.md](mail.md#reading-and-writing), board #325):
+  `send::send_and_keep`, once the SMTP server took the message, sets `\Answered` on the
+  message its In-Reply-To names and `$Forwarded` on the one `SendJob::forwarded` names
+  (`send::original`): every cached copy by Message-ID (`db::messages::copies_by_message_id`),
+  outside the shared mailboxes for the user's own sends, in the mailbox for a send as it (which
+  replaces the single `\Answered` `shared_mailbox::assign::record_answer` set), with
+  `UID STORE` and the cache changed with it; `Sent::marked` names the folders, announced as
+  `FlagsChanged` by the send route and the Outbox worker. The forwarded Message-ID comes from
+  Compose (`SendRequest.forwarded`), is kept in the Outbox (`outbox.forwarded`, V181) and in a
+  forward's draft (`X-Rave-Forwarded`). An undone or failed send never reaches it. Fetched mail's
+  `\Answered` goes back to its source through `fetch::flags`, which reads the cache.
 - **Combined views** ([mail.md](mail.md#all-sent-all-drafts-and-all-archive), board #267):
   `in:all-sent`, `in:all-drafts` and `in:all-archive` in the search syntax
   (`search::mail::Combined`, `combined_folders`): the user's own folder of the kind

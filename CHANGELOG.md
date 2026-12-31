@@ -18,6 +18,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Replied and forwarded mail is marked so on the server.** Sending a reply now marks the original as answered, and sending a forward marks it as forwarded, so Thunderbird, phone apps and the account the mail was fetched from show it too; before, only replies sent as a shared mailbox did. Undone or failed sends mark nothing. See [Mail](docs/mail.md#reading-and-writing).
 - **A recipient chip can be fixed.** Clicking a chip in To, Cc or Bcc, or pressing Left in the empty field, takes the address back as text to correct it, instead of having to remove and retype it. A half-typed address left as a chip is shown in red.
 - **Snoozed mail comes back on Stalwart.** Stalwart's search finds no message by its Message-ID unless headers are in its search index, so snoozed mail stayed in the Snoozed folder for good; Rave now finds it itself, and reads a folder's Message-IDs again only when the folder has changed. See [Stalwart](docs/mail-server.md#stalwart).
 - **Folders below a folder that holds no mail show in their place.** Stalwart lists a group's folders under *Shared Folders* and the group's address, which hold no mail; their *INBOX*, *Drafts* and *Sent Items* showed among your own folders, as if inside yours. They now show under *Shared Folders* → the group. See [Stalwart](docs/mail-server.md#stalwart).

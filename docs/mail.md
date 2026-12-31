@@ -85,6 +85,13 @@ an entry that gathers them, newest first:
   empty field) to edit it, and an address that cannot be sent to is shown in red. Templates, *Send later*, undo send, a
   reminder when the text mentions an attachment that is not there, and in-browser
   [PGP](#pgp).
+- A reply you send marks the message it answers as answered (`\Answered`), a forward the message
+  it forwards as forwarded (`$Forwarded`), on the mail server, so other mail programs show it
+  too. Every copy you have of that message is marked (in a shared mailbox, only the mailbox's
+  copies when you send as it). This happens when the message actually goes out: after the undo
+  delay or at the time picked with *Send later*, never for a send you undid or that failed.
+  Answered also goes back to the account fetched mail came from when that account [sends read,
+  starred and answered back](other-accounts.md#send-read-starred-and-answered-back).
 - PGP (Settings → Security → *PGP keys*, when the server has `PGP_ENABLED`): *Encrypt & sign*
   needs each recipient's public key, and checking a signed message needs the sender's. For
   your own addresses Rave takes your own key (one assigned to that identity, or whose user IDs
