@@ -250,6 +250,8 @@ pub(crate) async fn perform_send(
     creds: &SendCredentials,
     job: SendJob,
 ) -> Result<String, AppError> {
+    // Its callers (invitation answers, unsubscribe mails) send no reply or
+    // forward from Compose: nothing to mark (`Sent::marks`).
     send_and_keep(config, transport, smtp_client, imap_client, db_pool_manager, creds, job).await.map(|s| s.message_id)
 }
 
@@ -302,12 +304,13 @@ impl AgentSender {
 }
 
 /// A message sent: its Message-ID, where its copy in the Sent folder went
-/// when the server said (APPENDUID), and the folders whose messages it
-/// answered or forwarded were marked so ([`original`]), to announce.
+/// when the server said (APPENDUID), and the marking of what it answered or
+/// forwarded, for the caller to run without making the send wait
+/// ([`original`]).
 pub(crate) struct Sent {
     pub message_id: String,
     pub copy: Option<db::follow_up::SentCopy>,
-    pub marked: Vec<String>,
+    pub marks: original::Pending,
 }
 
 /// [`perform_send`], also telling where the Sent copy went.
@@ -422,16 +425,14 @@ pub(crate) async fn send_and_keep(
         )
         .await;
     }
-    // What it answers or forwards is marked so on the server (board #325).
-    let marked = original::mark(
-        imap_client.as_ref(),
-        db_pool_manager,
+    // What it answers or forwards, marked so on the server by the caller
+    // once this returns (board #325).
+    let marks = original::Pending::new(
         &creds.user_hash,
-        &creds.imap_login(),
+        creds.imap_login(),
         shared.as_ref().map(|(id, _)| *id),
         original::originals(message.in_reply_to.as_deref(), job.forwarded.as_deref()),
-    )
-    .await;
+    );
 
     // Best-effort: append a copy to the Sent folder via IMAP.
     // Don't fail the send if this fails. Invitations, updates and
@@ -494,7 +495,7 @@ pub(crate) async fn send_and_keep(
         cleanup_draft(config, db_pool_manager, creds, draft_id, imap_client).await;
     }
 
-    Ok(Sent { message_id, copy, marked })
+    Ok(Sent { message_id, copy, marks })
 }
 
 /// A failed SMTP submission, with a code for the client to translate.

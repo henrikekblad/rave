@@ -341,7 +341,7 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
     };
 
     match result {
-        Ok(send::Sent { message_id, copy, marked }) => {
+        Ok(send::Sent { message_id, copy, marks }) => {
             let _ = db::pool::with_user_db(db_pool_manager, user_hash, {
                 let id = entry.id.clone();
                 let thread = db::messages::compute_thread_id(Some(&message_id), entry.in_reply_to.as_deref(), entry.references_hdr.as_deref());
@@ -370,10 +370,9 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
                     fail_reason: None,
                 })
                 .await;
-            // What it answered or forwarded now shows so (`send::original`).
-            for folder in marked {
-                event_bus.publish(user_hash, MailEvent::FlagsChanged { folder }).await;
-            }
+            // What it answered or forwarded, marked so (`send::original`)
+            // after the client was told it went.
+            marks.run(imap_client.as_ref(), db_pool_manager, event_bus).await;
         }
         Err(e) if send::is_retryable(&e) && entry.attempt_count + 1 < MAX_ATTEMPTS => {
             let reason = e.to_string();

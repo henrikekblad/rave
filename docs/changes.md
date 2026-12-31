@@ -13,15 +13,18 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 *Server side*
 
 - **Answered and forwarded on the server** ([mail.md](mail.md#reading-and-writing), board #325):
-  `send::send_and_keep`, once the SMTP server took the message, sets `\Answered` on the
-  message its In-Reply-To names and `$Forwarded` on the one `SendJob::forwarded` names
-  (`send::original`): every cached copy by Message-ID (`db::messages::copies_by_message_id`),
-  outside the shared mailboxes for the user's own sends, in the mailbox for a send as it (which
-  replaces the single `\Answered` `shared_mailbox::assign::record_answer` set), with
-  `UID STORE` and the cache changed with it; `Sent::marked` names the folders, announced as
-  `FlagsChanged` by the send route and the Outbox worker. The forwarded Message-ID comes from
-  Compose (`SendRequest.forwarded`), is kept in the Outbox (`outbox.forwarded`, V181) and in a
-  forward's draft (`X-Rave-Forwarded`). An undone or failed send never reaches it. Fetched mail's
+  a message sent (`send::send_and_keep`, once the SMTP server took it and its Sent copy was
+  kept) returns `Sent::marks` (`send::original::Pending`): `\Answered` for the message its
+  In-Reply-To names, `$Forwarded` for the one `SendJob::forwarded` names. The send route spawns
+  it, the Outbox worker runs it after announcing the entry sent: every cached copy by Message-ID
+  (`db::messages::copies_by_message_id`, at most `MAX_COPIES`, 50), in the personal folders for
+  the user's own sends (`original::personal`: not under `shared/` nor Stalwart's
+  `Shared Folders/`, whether or not the shared mailboxes' registry is loaded), in the mailbox for
+  a send as it (which replaces the single `\Answered` `shared_mailbox::assign::record_answer`
+  set); `UID STORE` per folder in chunks, the cache changed for what the server took, and each
+  folder announced as `FlagsChanged`. The forwarded Message-ID comes from Compose
+  (`SendRequest.forwarded`), is kept in the Outbox (`outbox.forwarded`, V181) and in a forward's
+  draft (`X-Rave-Forwarded`). An undone or failed send never reaches it. Fetched mail's
   `\Answered` goes back to its source through `fetch::flags`, which reads the cache.
 - **Combined views** ([mail.md](mail.md#all-sent-all-drafts-and-all-archive), board #267):
   `in:all-sent`, `in:all-drafts` and `in:all-archive` in the search syntax

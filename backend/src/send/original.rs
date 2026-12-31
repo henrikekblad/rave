@@ -12,8 +12,12 @@
 //!   user has is marked (the same message in Inbox and in an archive folder
 //!   on a server without labels). Not in the cache: nothing.
 //! - A send as a shared mailbox marks the copies in that mailbox only; the
-//!   user's own sends only the copies outside the shared mailboxes (a
-//!   private reply to a team's message is no answer for the team).
+//!   user's own sends only the copies in the user's personal folders (a
+//!   private reply to a team's message is no answer for the team), see
+//!   [`personal`]. At most [`MAX_COPIES`] copies per Message-ID.
+//! - Done after the message went out and its Sent copy was kept: the send
+//!   route spawns it ([`Pending::spawn`]), the Outbox worker runs it after
+//!   telling the client the entry was sent, so neither waits for the STOREs.
 //! - The cache is changed with the server, so the flag shows without
 //!   waiting for the sync, and the cache is what `fetch::flags` reads:
 //!   `\Answered` on fetched mail goes back to the account it came from
@@ -21,11 +25,26 @@
 //!   the flags that sync sends.
 //! - Best effort: a server that refuses the STORE leaves the send sent.
 
+use std::sync::Arc;
+
 use crate::db;
 use crate::imap::client::{ImapClient, ImapCredentials};
+use crate::realtime::events::{EventBus, MailEvent};
 
 pub(crate) const ANSWERED: &str = "\\Answered";
 pub(crate) const FORWARDED: &str = "$Forwarded";
+
+/// The most copies of one Message-ID marked. A Message-ID is not always one
+/// message: senders reuse them (newsletters, broken mailers) and spam forges
+/// them, so a reply to one must not mark a pile of others.
+pub(crate) const MAX_COPIES: usize = 50;
+/// UIDs per STORE.
+const STORE_CHUNK: usize = 100;
+
+/// Stalwart's shared namespace: other accounts' and groups' folders the
+/// server shares with this user (`Shared Folders/<group>/INBOX`, Stalwart's
+/// default `shared-folders` name).
+const STALWART_SHARED: &str = "Shared Folders";
 
 /// The originals of a sent message: (Message-ID, flag to set). A reply's
 /// In-Reply-To gets `\Answered`, a forward's original `$Forwarded`.
@@ -36,9 +55,53 @@ pub(crate) fn originals(in_reply_to: Option<&str>, forwarded: Option<&str>) -> V
         .collect()
 }
 
+/// Whether `folder` is one of the user's personal folders, which the user's
+/// own sends mark. Not the folders a server shares with the user: Dovecot's
+/// `shared/<user>/...` (Rave's shared mailboxes, and ACL shares of owners
+/// Rave does not manage, which `shared_mailbox::is_shared` does not know;
+/// nor does it know Rave's own before the registry is read at start, when
+/// the Outbox may already send) and Stalwart's `Shared Folders/...`. Rave's
+/// IMAP client does not ask for the server's NAMESPACE, so these are the
+/// prefixes of the servers Rave supports.
+pub(crate) fn personal(folder: &str) -> bool {
+    let stalwart = folder.strip_prefix(STALWART_SHARED).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    crate::shared_mailbox::names::owner_segment(folder).is_none() && !stalwart
+}
+
+/// The marking a sent message still has to do, done after it went out.
+pub(crate) struct Pending {
+    user_hash: String,
+    creds: ImapCredentials,
+    /// Sent as this shared mailbox.
+    shared: Option<i64>,
+    originals: Vec<(String, &'static str)>,
+}
+
+impl Pending {
+    pub(crate) fn new(user_hash: &str, creds: ImapCredentials, shared: Option<i64>, originals: Vec<(String, &'static str)>) -> Self {
+        Pending { user_hash: user_hash.to_string(), creds, shared, originals }
+    }
+
+    /// Mark (see the module) and announce the folders whose flags changed.
+    pub(crate) async fn run(self, imap: &dyn ImapClient, pools: &db::pool::DbPoolManager, bus: &EventBus) {
+        let user_hash = self.user_hash.clone();
+        for folder in mark(imap, pools, &user_hash, &self.creds, self.shared, self.originals).await {
+            bus.publish(&user_hash, MailEvent::FlagsChanged { folder }).await;
+        }
+    }
+
+    /// [`Self::run`] in a task of its own, so the send's answer does not wait.
+    pub(crate) fn spawn(self, imap: Arc<dyn ImapClient>, pools: Arc<db::pool::DbPoolManager>, bus: Arc<EventBus>) {
+        if self.originals.is_empty() {
+            return;
+        }
+        tokio::spawn(async move { self.run(imap.as_ref(), &pools, &bus).await });
+    }
+}
+
 /// Mark the originals (see the module), in the shared mailbox `shared` for
-/// a send as it, else outside the shared mailboxes. Returns the folders
-/// whose cached flags changed, for the caller to announce.
+/// a send as it, else in the [`personal`] folders. Returns the folders
+/// whose cached flags changed.
 pub(crate) async fn mark(
     imap: &dyn ImapClient,
     pools: &db::pool::DbPoolManager,
@@ -54,7 +117,7 @@ pub(crate) async fn mark(
     let root = match shared {
         Some(id) => match crate::shared_mailbox::names::root_by_id(id) {
             Some(root) => Some(root),
-            // No longer a mailbox Rave knows: nowhere to mark.
+            // Not a mailbox Rave knows (now): nowhere to mark.
             None => return changed,
         },
         None => None,
@@ -65,7 +128,7 @@ pub(crate) async fn mark(
         let copies = db::pool::with_user_db(pools, user_hash, move |conn| {
             db::messages::copies_by_message_id(conn, &mid, |f| match &root {
                 Some(r) => r.contains(f),
-                None => !crate::shared_mailbox::is_shared(f),
+                None => personal(f),
             })
         })
         .await;
@@ -78,7 +141,7 @@ pub(crate) async fn mark(
         };
         // Per folder, the copies without the flag yet.
         let mut by_folder: Vec<(String, Vec<u32>)> = Vec::new();
-        for (folder, uid, flags) in copies {
+        for (folder, uid, flags) in copies.into_iter().take(MAX_COPIES) {
             if flags.split(',').any(|f| f == flag) {
                 continue;
             }
@@ -88,13 +151,19 @@ pub(crate) async fn mark(
             }
         }
         for (folder, uids) in by_folder {
-            if let Err(e) = imap.add_flags_bulk(creds, &folder, &uids, &[flag]).await {
-                tracing::debug!(error = %e, flag, "The message a send answered or forwarded was not marked");
+            let mut stored: Vec<u32> = Vec::new();
+            for chunk in uids.chunks(STORE_CHUNK) {
+                match imap.add_flags_bulk(creds, &folder, chunk, &[flag]).await {
+                    Ok(()) => stored.extend_from_slice(chunk),
+                    Err(e) => tracing::debug!(error = %e, flag, "The message a send answered or forwarded was not marked"),
+                }
+            }
+            if stored.is_empty() {
                 continue;
             }
             let f = folder.clone();
             let saved = db::pool::with_user_db(pools, user_hash, move |conn| {
-                for uid in uids {
+                for uid in stored {
                     let Some(m) = db::messages::get_single_message(conn, &f, uid)? else { continue };
                     let mut flags: Vec<&str> = m.flags.split(',').filter(|s| !s.is_empty()).collect();
                     if !flags.contains(&flag) {
@@ -126,5 +195,15 @@ mod tests {
         assert_eq!(originals(None, Some("<b@example.com>")), vec![("<b@example.com>".to_string(), FORWARDED)]);
         assert!(originals(Some(""), None).is_empty(), "a new message");
         assert!(originals(None, None).is_empty());
+    }
+
+    #[test]
+    fn only_personal_folders_are_the_users_own() {
+        for f in ["INBOX", "Archive/2026", "Shared", "Shared Folders Old", "sharedstuff"] {
+            assert!(personal(f), "{f}");
+        }
+        for f in ["shared/team@example.com", "shared/bob@example.com/Archive", "Shared Folders", "Shared Folders/family@example.com/INBOX"] {
+            assert!(!personal(f), "{f}");
+        }
     }
 }

@@ -87,8 +87,9 @@ an entry that gathers them, newest first:
   [PGP](#pgp).
 - A reply you send marks the message it answers as answered (`\Answered`), a forward the message
   it forwards as forwarded (`$Forwarded`), on the mail server, so other mail programs show it
-  too. Every copy you have of that message is marked (in a shared mailbox, only the mailbox's
-  copies when you send as it). This happens when the message actually goes out: after the undo
+  too. Every copy in your own folders is marked, not those in folders others share with you
+  (a shared mailbox, another user's or a group's folders); a reply sent as a shared mailbox marks
+  only that mailbox's copies. This happens when the message actually goes out: after the undo
   delay or at the time picked with *Send later*, never for a send you undid or that failed.
   Answered also goes back to the account fetched mail came from when that account [sends read,
   starred and answered back](other-accounts.md#send-read-starred-and-answered-back).

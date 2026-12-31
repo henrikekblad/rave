@@ -12,7 +12,6 @@ use serde::Serialize;
 use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
-use crate::realtime::events::MailEvent;
 use crate::send::{
     PGP_REQUEST_LIMIT, SendCredentials, SendJob, SendRequest, Sent, body_part, clean_recipients, follow_up_days, load_body_parts, normalize_optional_draft_id,
     refuse_shared_for_agent, resolve_pgp_params, send_and_keep, validate_send_request,
@@ -82,10 +81,8 @@ pub async fn send_message_handler(
         agent: None,
     };
 
-    let Sent { message_id, copy, marked } = send_and_keep(&config, &transport, &smtp_client, &imap_client, &db_pool_manager, &creds, job).await?;
-    for folder in marked {
-        event_bus.publish(&session.user_hash, MailEvent::FlagsChanged { folder }).await;
-    }
+    let Sent { message_id, copy, marks } = send_and_keep(&config, &transport, &smtp_client, &imap_client, &db_pool_manager, &creds, job).await?;
+    marks.spawn(imap_client.clone(), db_pool_manager.clone(), event_bus.clone());
 
     if let Some((days, subject, in_reply_to, references)) = follow_up {
         let mid = message_id.clone();
