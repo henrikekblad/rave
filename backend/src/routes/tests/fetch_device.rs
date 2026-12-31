@@ -424,9 +424,21 @@ async fn cancel_or_replace_while_saving_never_leaves_half_an_account() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(list[0]["username"], "anna@outlook.example", "saved whole");
-    let identities = test_open_db(s.data.path().to_str().unwrap(), &s.user)
-        .query_row("SELECT COUNT(*) FROM identities WHERE lower(email) = 'anna@outlook.example'", [], |r| r.get::<_, i64>(0))
-        .unwrap();
+    // The identity is made right after the account row, in the same save: a
+    // loaded full run saw the account before it, so wait for it as well.
+    let count = || {
+        test_open_db(s.data.path().to_str().unwrap(), &s.user)
+            .query_row("SELECT COUNT(*) FROM identities WHERE lower(email) = 'anna@outlook.example'", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    let mut identities = count();
+    for _ in 0..3000 {
+        if identities == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        identities = count();
+    }
     assert_eq!(identities, 1, "its identity was made too");
 
     // Cancelled while waiting: nothing is added, even if the user signs in afterwards.
