@@ -183,6 +183,7 @@ export function ComposeDialog() {
     quotedText,
     inReplyTo,
     references,
+    forwardOf,
     draftId,
     showCc,
     showBcc,
@@ -448,6 +449,8 @@ export function ComposeDialog() {
         fromIdentityId,
         // And its OpenPGP choice (X-Rave-Pgp).
         pgp: draftPgp,
+        // And what a forward forwards (X-Rave-Forwarded).
+        forwardOf,
       };
       // mutateAsync, not mutate: mutate's callbacks only run for the latest
       // call, and a failed save must never go unnoticed.
@@ -483,6 +486,7 @@ export function ComposeDialog() {
       setDraftId,
       inReplyTo,
       references,
+      forwardOf,
       fromIdentityId,
       draftPgp,
       saveDraftMutation,
@@ -588,6 +592,7 @@ export function ComposeDialog() {
         references,
         fromIdentityId,
         pgp: draftPgp,
+        forwardOf,
       });
       return id;
     };
@@ -602,6 +607,7 @@ export function ComposeDialog() {
         htmlBody: sendHtml,
         inReplyTo,
         references,
+        forwardOf,
         draftId: sendDraftId,
         fromIdentityId,
         sendAt,
@@ -693,6 +699,7 @@ export function ComposeDialog() {
     isHtml,
     inReplyTo,
     references,
+    forwardOf,
     draftId,
     setDraftId,
     saveDraftMutation,

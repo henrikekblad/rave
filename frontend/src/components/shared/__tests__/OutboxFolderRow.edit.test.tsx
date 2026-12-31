@@ -36,6 +36,7 @@ const failed: OutboxEntry = {
   send_after: "2026-12-05T14:52:53Z",
   scheduled: false,
   draft_uid: null,
+  forwarded: null,
 };
 
 beforeEach(() => {

@@ -111,6 +111,8 @@ export function useReplyActions(): ReplyActions {
           ? buildForwardBodyHtml(data.html!, data.from_address, data.date, data.subject, toList)
           : buildForwardBody(data.text, data.from_address, data.date, data.subject, toList),
         isHtml: hasHtml,
+        // Marked forwarded on the server once this is sent.
+        forwardOf: extractHeader(data.raw_headers, "Message-ID"),
       });
       if (replace) forwardAttachments(data, replace);
       else forwardAttachments(data);

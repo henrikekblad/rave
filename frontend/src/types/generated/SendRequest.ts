@@ -7,6 +7,11 @@ import type { PgpSendRequest } from "./PgpSendRequest";
  */
 export type SendRequest = { to: Array<string>, cc: Array<string>, bcc: Array<string>, subject: string, text_body: string | null, html_body: string | null, in_reply_to: string | null, references: string | null, 
 /**
+ * A forward: the Message-ID of the message forwarded, marked
+ * `$Forwarded` when this goes out.
+ */
+forwarded: string | null, 
+/**
  * If sending from a draft, include the draft ID to load attachments
  * and clean up after send.
  */

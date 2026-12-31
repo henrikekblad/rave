@@ -18,4 +18,9 @@ scheduled: boolean,
  * UID of the entry's draft in the Drafts folder, so the message list can
  * show that draft as scheduled. Filled in by the outbox list route.
  */
-draft_uid: number | null, };
+draft_uid: number | null, 
+/**
+ * A forward: the Message-ID of the message it forwards (V181), marked
+ * `$Forwarded` when this goes out.
+ */
+forwarded: string | null, };

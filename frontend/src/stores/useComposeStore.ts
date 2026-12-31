@@ -28,6 +28,8 @@ export interface ForwardParams {
   subject: string;
   body: string;
   isHtml?: boolean;
+  /** The forwarded message's Message-ID: marked forwarded on the server when this is sent. */
+  forwardOf?: string | null;
 }
 
 export interface DraftResumeParams {
@@ -51,6 +53,8 @@ export interface DraftResumeParams {
   fromAddress?: string | null;
   /** OpenPGP as the draft was left (its X-Rave-Pgp header, see `parseDraftPgp`). */
   pgp?: DraftPgp | null;
+  /** A forward's draft: the forwarded message's Message-ID (its X-Rave-Forwarded header). */
+  forwardOf?: string | null;
 }
 
 export interface ComposeAttachment {
@@ -79,6 +83,8 @@ interface ComposeState {
   quotedText: string | null;
   inReplyTo: string | null;
   references: string | null;
+  /** A forward: the forwarded message's Message-ID, marked forwarded on the server when sent. */
+  forwardOf: string | null;
   draftId: string | null;
   /** Files a forward is still fetching and putting on this message: Send waits for them. */
   attachmentsLoading: number;
@@ -245,6 +251,7 @@ const initialState = {
   quotedHtml: null as string | null,
   quotedText: null as string | null,
   inReplyTo: null as string | null,
+  forwardOf: null as string | null,
   references: null as string | null,
   draftId: null as string | null,
   attachmentsLoading: 0,
@@ -300,6 +307,7 @@ export const useComposeStore = create<ComposeState>((set) => ({
       subject: params.subject,
       body: params.body,
       isHtml: params.isHtml ?? true,
+      forwardOf: params.forwardOf ?? null,
     }),
 
   openDraft: (params) =>
@@ -322,6 +330,7 @@ export const useComposeStore = create<ComposeState>((set) => ({
       quotedHtml: params.quotedHtml ?? null,
       quotedText: params.quotedText ?? null,
       draftFrom: params.fromAddress ?? null,
+      forwardOf: params.forwardOf ?? null,
       mode: params.inReplyTo ? "reply" : "new",
       pgpMode: params.pgp?.mode ?? "off",
       pgpInline: params.pgp?.inline ?? false,

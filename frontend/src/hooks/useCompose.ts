@@ -24,6 +24,8 @@ export type SendParams = {
   htmlBody: string | null;
   inReplyTo: string | null;
   references: string | null;
+  /** A forward: the forwarded message's Message-ID, marked forwarded on the server once sent. */
+  forwardOf?: string | null;
   /** UUID of the draft this send originates from, if any. Used to clean up the IMAP copy after send. */
   draftId: string | null;
   fromIdentityId: number | null;
@@ -52,6 +54,7 @@ function toSendRequest(params: SendParams): SendRequest {
     html_body: params.htmlBody,
     in_reply_to: params.inReplyTo,
     references: params.references,
+    forwarded: params.forwardOf ?? null,
     draft_id: params.draftId,
     from_identity_id: params.fromIdentityId,
     pgp: params.pgp ?? null,
@@ -89,6 +92,8 @@ type SaveDraftParams = {
   fromIdentityId?: number | null;
   /** OpenPGP picked in compose ("encrypt inline", "sign", ...; null: off), kept with the draft. */
   pgp?: string | null;
+  /** A forward: the forwarded message's Message-ID, kept with the draft (X-Rave-Forwarded). */
+  forwardOf?: string | null;
 };
 
 type SaveDraftResponse = {
@@ -233,6 +238,7 @@ export function useSaveDraft() {
         references: params.references,
         from_identity_id: params.fromIdentityId ?? null,
         pgp: params.pgp ?? null,
+        forwarded: params.forwardOf ?? null,
       }),
     // The saved draft replaces the old one on the server under a new UID;
     // refresh the lists so Drafts shows (and opens) the new copy.

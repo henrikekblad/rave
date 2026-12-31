@@ -75,6 +75,7 @@ function useEditOutboxEntry() {
           body,
           inReplyTo: entry.in_reply_to,
           references: entry.references_hdr,
+          forwardOf: entry.forwarded,
           attachments: attachments.map((a) => ({
             id: a.id,
             filename: a.filename,

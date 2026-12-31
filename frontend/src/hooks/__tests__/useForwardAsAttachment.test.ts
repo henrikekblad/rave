@@ -15,7 +15,12 @@ vi.mock("sonner", () => ({ toast }));
 import { attachForwardedFiles, attachToOpenCompose, useForwardAsAttachment } from "../useForwardAsAttachment";
 import { useComposeStore } from "@/stores/useComposeStore";
 
-const message = { folder_id: "f/1", uid: 42, subject: "Quarterly report" } as MessageDetail;
+const message = {
+  folder_id: "f/1",
+  uid: 42,
+  subject: "Quarterly report",
+  raw_headers: "Message-ID: <report@example.com>\r\nSubject: Quarterly report\r\n",
+} as MessageDetail;
 
 beforeEach(() => {
   useComposeStore.getState().reset();
@@ -38,6 +43,8 @@ describe("forward as attachment", () => {
     expect(state.isOpen).toBe(true);
     expect(state.mode).toBe("forward");
     expect(state.subject).toBe("Fwd: Quarterly report");
+    // Marked forwarded on the server once sent.
+    expect(state.forwardOf).toBe("<report@example.com>");
     expect(state.draftId).toBeTruthy();
     const [path, form] = apiPostFormData.mock.calls[0] as [string, FormData];
     expect(path).toBe(`/drafts/${state.draftId}/attachments`);

@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { apiFile } from "@/lib/api";
-import { buildForwardSubject } from "@/lib/email-utils";
+import { buildForwardSubject, extractHeader } from "@/lib/email-utils";
 import { useTranslations } from "@/lib/i18n";
 import { MAX_ATTACHMENT_BYTES, uploadDraftFiles, type UploadedAttachment } from "@/lib/draftUpload";
 import { randomUUID } from "@/lib/uuid";
@@ -129,7 +129,12 @@ export function useForwardAsAttachment(): (message: MessageDetail) => Promise<vo
   const t = useTranslations("reader.actions");
   return useCallback(
     async (message: MessageDetail) => {
-      useComposeStore.getState().openForward({ subject: buildForwardSubject(message.subject), body: "<p></p>", isHtml: true });
+      useComposeStore.getState().openForward({
+        subject: buildForwardSubject(message.subject),
+        body: "<p></p>",
+        isHtml: true,
+        forwardOf: extractHeader(message.raw_headers, "Message-ID"),
+      });
       const forward = claimForward();
       if (!forward) return;
       try {

@@ -23,6 +23,7 @@ import { useForwardAsAttachment, useForwardAttachments } from "@/hooks/useForwar
 import { formatFolderName } from "@/components/mail/FolderTree";
 import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import {
+  extractHeader,
   buildForwardSubject,
   buildForwardBody,
   buildForwardBodyHtml,
@@ -230,6 +231,7 @@ function ReadingHeader() {
         ? buildForwardBodyHtml(data.html!, data.from_address, data.date, data.subject, toList)
         : buildForwardBody(data.text, data.from_address, data.date, data.subject, toList),
       isHtml: hasHtml,
+      forwardOf: extractHeader(data.raw_headers, "Message-ID"),
     });
     forwardAttachments(data);
     setMenuOpen(false);

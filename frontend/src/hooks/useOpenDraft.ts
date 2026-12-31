@@ -68,6 +68,7 @@ export function useOpenDraft(): (folder: string, uid: number) => void {
         attachments: [],
         isHtml: !!detail.html,
         pgp: parseDraftPgp(extractHeader(detail.raw_headers, "X-Rave-Pgp")),
+        forwardOf: extractHeader(detail.raw_headers, "X-Rave-Forwarded"),
       });
     }
   }, [pendingDraft, messageDetail.data, openDraft]);
@@ -113,6 +114,8 @@ export function useOpenDraft(): (folder: string, uid: number) => void {
       source: { folder: detail.folder_name, uid: detail.uid },
       fromAddress: detail.from_address,
       pgp: parseDraftPgp(local ? local.pgp : extractHeader(detail.raw_headers, "X-Rave-Pgp")),
+      // A forward's draft: what it forwards, marked forwarded once sent.
+      forwardOf: extractHeader(detail.raw_headers, "X-Rave-Forwarded"),
       quotedHtml: orig && hasOrigHtml
         ? buildReplyQuoteHtml(orig.html!, orig.from_address, orig.date)
         : null,
