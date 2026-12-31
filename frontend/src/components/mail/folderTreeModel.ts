@@ -14,12 +14,16 @@ export function isDraftsFolder(name: string): boolean {
   return lower === "drafts" || lower === "[gmail]/drafts";
 }
 
-/** A shared mailbox's folder kinds in the sidebar's order. */
+/** A shared mailbox's (or server-shared tree's) folder kinds in the sidebar's order. */
 const SHARED_ORDER: Record<string, number> = { inbox: 0, drafts: 1, sent: 2, junk: 3, trash: 4, archive: 5 };
 
 /** Sort priority for well-known folders — lower value sorts higher. */
 function folderSortOrder(folder: FolderType, displayName: string): number {
   if (folder.shared) return folder.shared.kind ? SHARED_ORDER[folder.shared.kind] : 6;
+  // A Stalwart group's INBOX, Drafts, Sent Items, Junk Mail and Deleted
+  // Items carry no special-use flags: the server names their kind (#327).
+  const treeKind = folder.server_shared?.kind;
+  if (treeKind && treeKind in SHARED_ORDER) return SHARED_ORDER[treeKind];
   if (folder.name.toLowerCase() === "inbox") return 0;
   // Use IMAP special-use attributes first — more reliable than name matching.
   const attrs = folder.attributes.map((a) => a.toLowerCase());

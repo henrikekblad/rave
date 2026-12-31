@@ -104,10 +104,34 @@ pub async fn mail(
 
 /// For mail in a shared mailbox, that mailbox's own Archive or Trash (as
 /// the member names it), never the member's own: its mail stays in it.
-/// None for a personal folder. A shared mailbox without the folder is
-/// refused (404 `SHARED_MAILBOX_NO_FOLDER`).
+/// Likewise the Trash of a tree the mail server shares (a Stalwart group,
+/// `imap::namespace`; its Archive stays the user's, as in the web app).
+/// None for a personal folder. A shared mailbox or tree without the folder
+/// is refused (404 `SHARED_MAILBOX_NO_FOLDER`).
 async fn special_folder(session: &SessionState, services: &AppServices, folder: &str, kind: Kind) -> Result<Option<String>, AppError> {
-    let Some(root) = crate::shared_mailbox::names::root_of(folder) else { return Ok(None) };
+    let Some(root) = crate::shared_mailbox::names::root_of(folder) else {
+        if kind != Kind::Trash {
+            return Ok(None);
+        }
+        let f = folder.to_string();
+        let tree = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| {
+            let ns = crate::imap::namespace::Namespaces::from_stored(db::folders::namespaces_json(c).as_deref());
+            if ns.tree_of(&f).is_none() {
+                return Ok::<_, db::DbError>(None);
+            }
+            let list: Vec<(String, String)> = db::folders::get_all_folders(c)?.into_iter().map(|f| (f.name, f.flags)).collect();
+            Ok(Some(ns.tree_special(&list, &f, kind)))
+        })
+        .await
+        .map_err(AppError::from)?;
+        return match tree {
+            None => Ok(None),
+            Some(Some(trash)) => Ok(Some(trash)),
+            Some(None) => Err(AppError::NotFound("The shared folders have no trash folder".to_string())
+                .with_code(crate::error::codes::SHARED_MAILBOX_NO_FOLDER)
+                .with_detail(kind.as_str())),
+        };
+    };
     let wanted = root.special(kind);
     let folders = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, db::folders::get_all_folders)
         .await

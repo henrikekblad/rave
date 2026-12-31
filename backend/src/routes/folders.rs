@@ -8,7 +8,7 @@ use crate::auth::session::SessionState;
 use crate::db;
 use crate::error::AppError;
 use crate::folder_cipher::FolderId;
-use crate::imap::client::ImapClient;
+use crate::imap::client::{ImapClient, Namespaces};
 use crate::routes::messages::types::MessageSummary;
 
 /// How many recent messages to embed per folder in the list response.
@@ -47,6 +47,13 @@ struct FolderEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     shared: Option<SharedFolder>,
+    /// In a tree of folders the mail server shares with the user (another
+    /// user's or a group's, a public namespace: its NAMESPACE, see
+    /// `imap::namespace`), when not a Rave shared mailbox's: which tree and
+    /// the folder's place in it. Delete and Spam keep its mail in the tree.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    server_shared: Option<ServerSharedFolder>,
     /// `archive`, `trash` or `spam`: the user's own folder Archive, Delete
     /// and Spam move mail to, as the server finds it (special-use flags,
     /// common names such as `INBOX.Trash`, Gmail's All Mail), so the web app
@@ -73,6 +80,20 @@ struct SharedFolder {
     rights: &'static str,
 }
 
+/// A folder in a tree the mail server shares, in `GET /api/folders`.
+#[derive(Serialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+struct ServerSharedFolder {
+    /// The tree's top (`Shared Folders/<group>`), the same for all its folders.
+    root: String,
+    /// `inbox`, `sent`, `drafts`, `junk`, `trash` or `archive` (by
+    /// special-use flag, else by name); none for the tree's other folders.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    kind: Option<&'static str>,
+}
+
 /// The user's own archive, trash and spam folder (`role` in the response):
 /// the same ones the server's Archive, Delete and Spam use.
 struct Roles {
@@ -82,9 +103,10 @@ struct Roles {
 }
 
 impl Roles {
-    fn of(folders: &[db::folders::CachedFolder], all_mail: bool) -> Self {
+    fn of(folders: &[db::folders::CachedFolder], all_mail: bool, ns: &Namespaces) -> Self {
         use db::folders::{SpecialFolder, special_folder_in};
-        let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name)).cloned().collect();
+        // Not a folder the server shares: another user's flagged Trash is not the user's.
+        let own: Vec<db::folders::CachedFolder> = folders.iter().filter(|f| !crate::shared_mailbox::is_shared(&f.name) && ns.personal(&f.name)).cloned().collect();
         let flags: Vec<(String, String)> = own.iter().map(|f| (f.name.clone(), f.flags.clone())).collect();
         Roles {
             archive: crate::tag_jobs::find_archive(&own, all_mail),
@@ -174,6 +196,17 @@ pub async fn list_folders(
             Some(false)
         };
 
+        // Which folders are the user's own and which the server shares
+        // (asked once per login; kept with the folder list for the requests
+        // that do not ask the server). Not answered now: what was known stays.
+        let namespaces = match imap_client.namespaces(&creds).await {
+            Ok(ns) => Some(ns.map(|n| n.to_stored())),
+            Err(e) => {
+                tracing::warn!(error = %e, "NAMESPACE failed, keeping what was known of the namespaces");
+                None
+            }
+        };
+
         db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
             // Sync each folder into SQLite cache.
             // Use INSERT OR IGNORE to create new folders without triggering CASCADE on
@@ -197,6 +230,9 @@ pub async fn list_folders(
             if let Some(takes) = all_mail {
                 db::folders::set_all_mail_takes_moves(conn, takes)?;
             }
+            if let Some(ns) = &namespaces {
+                db::folders::set_namespaces_json(conn, ns.as_deref())?;
+            }
 
             Ok(())
         })
@@ -209,15 +245,17 @@ pub async fn list_folders(
         folder_previews: Vec<(Vec<db::messages::ThreadedMessage>, Option<u32>)>,
         tags_map: std::collections::HashMap<(u32, String), Vec<db::tags::MessageTag>>,
         roles: Roles,
+        namespaces: Namespaces,
     }
 
-    let FoldersPage { cached, folder_previews, tags_map, roles } = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
+    let FoldersPage { cached, folder_previews, tags_map, roles, namespaces } = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
         // Refresh unread counts from cached messages (as the badge API does).
         db::folders::refresh_unread_counts(conn)?;
 
         // Read back from cache to get the refreshed counts.
         let cached = db::folders::get_all_folders(conn)?;
-        let roles = Roles::of(&cached, db::folders::all_mail_takes_moves(conn));
+        let namespaces = Namespaces::from_stored(db::folders::namespaces_json(conn).as_deref());
+        let roles = Roles::of(&cached, db::folders::all_mail_takes_moves(conn), &namespaces);
 
         // Fetch threaded message previews for every folder, then batch-fetch their tags.
         let mut folder_previews: Vec<(Vec<db::messages::ThreadedMessage>, Option<u32>)> = Vec::new();
@@ -238,7 +276,7 @@ pub async fn list_folders(
             .collect();
         let tags_map = db::tags::get_tags_for_messages(conn, &all_refs).unwrap_or_default();
 
-        Ok(FoldersPage { cached, folder_previews, tags_map, roles })
+        Ok(FoldersPage { cached, folder_previews, tags_map, roles, namespaces })
     })
     .await
     .map_err(|e: crate::db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
@@ -257,6 +295,17 @@ pub async fn list_folders(
             kind: root.kind_of(name).map(|k| k.as_str()),
             mailbox_name: root.name,
             rights: role.as_str(),
+        })
+    };
+
+    let names_and_flags: Vec<(String, String)> = cached.iter().map(|f| (f.name.clone(), f.flags.clone())).collect();
+    let server_shared_of = |name: &str| {
+        if crate::shared_mailbox::root_of(name).is_some() {
+            return None;
+        }
+        Some(ServerSharedFolder {
+            root: namespaces.tree_of(name)?,
+            kind: namespaces.tree_kind_of(&names_and_flags, name).map(|k| k.as_str()),
         })
     };
 
@@ -302,6 +351,7 @@ pub async fn list_folders(
             FolderEntry {
                 role: roles.role_of(&f.name),
                 shared: shared_of(&f.name),
+                server_shared: server_shared_of(&f.name),
                 id: cipher.encrypt(&f.name),
                 name: f.name,
                 delimiter: f.delimiter,

@@ -220,11 +220,17 @@ Settings that matter:
   `\Archive` special use.
 
 Group mailboxes: a Stalwart group's folders show in Rave under *Shared Folders* →
-*family@example.com* for each member (subscribed or not). Members read, flag and move mail
-there, it is searched and new mail in it shows at once. Stalwart gives a group's folders no
-special-use flags, so Delete and Junk move a group's message to the member's own *Deleted Items*
-or *Junk Mail*, out of the group. To send as the group, add its address as an identity (Settings
-→ My account); the copy goes to the member's own *Sent Items*. Rave's
+*family@example.com* for each member (subscribed or not), its Inbox, Drafts, Sent Items, Junk
+Mail and Deleted Items first, as your own. Members read, flag and move mail there, it is
+searched and new mail in it shows at once. Delete and Junk keep a group's message in the group:
+it goes to the group's own *Deleted Items* or *Junk Mail* (Not junk back to its Inbox), not the
+member's, so the other members still find it. Rave knows these folders from the server's
+`NAMESPACE` answer (Stalwart's other users' namespace, `Shared Folders`) and, since Stalwart
+gives them no special-use flags, by their names. In a group without a *Deleted Items* folder,
+Delete asks first and deletes for good, as in a mailbox without a trash; without *Junk Mail*
+there is no Junk. Archive still files the message in your own *Archive*. To send as the group,
+add its address as an identity (Settings → My account); the copy goes to the member's own *Sent
+Items*. Rave's
 [shared mailboxes](shared-mailboxes.md) (members, roles, assignment) are a different thing and
 need the bundled Dovecot.
 

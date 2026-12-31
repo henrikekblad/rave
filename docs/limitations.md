@@ -9,9 +9,10 @@ listed again in every release's notes. Problems that can be fixed are under *Kno
 - **With an existing mail server, the mail server owns the users.** On the Debian/Proxmox install
   with a mail server of your own there is no Administration page in Rave: users and passwords are
   made and changed on the mail server. See [Existing mail server](mail-server.md).
-- **A Stalwart group's folders are plain folders in Rave,** not a shared mailbox: Stalwart marks
-  none of them as the group's trash or junk, so Delete and Junk there move mail to your own
-  folders, and mail sent as the group is kept in your own Sent. See [Stalwart](mail-server.md#stalwart).
+- **A Stalwart group's folders are not a shared mailbox in Rave:** there are no members or roles
+  to manage in Rave, Archive files the group's mail in your own Archive, and mail sent as the
+  group is kept in your own Sent. (Delete and Junk keep it in the group.) See
+  [Stalwart](mail-server.md#stalwart).
 - **The document editors run at an address of their own,** never under a path of Rave's: they run
   third-party code on untrusted documents and must not share Rave's session and cookies. See
   [the editors' address](../deploy/office/README.md#the-editors-address).

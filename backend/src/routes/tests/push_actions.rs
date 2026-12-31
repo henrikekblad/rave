@@ -154,6 +154,33 @@ async fn a_shared_mailbox_without_an_archive_or_trash_refuses() {
     assert_eq!(count(&data_dir, &user_hash, &format!("SELECT COUNT(*) FROM messages WHERE folder = 'shared/{owner}'")), 2, "nothing moved");
 }
 
+/// A Stalwart group (`Shared Folders/<group>`, board #327): Delete files
+/// the mail in the group's own Deleted Items, not in the member's, so it
+/// stays in the group; a group without one refuses.
+#[tokio::test]
+async fn a_server_shared_groups_mail_goes_to_its_own_trash() {
+    let group = "Shared Folders/family@example.com";
+    let inbox = format!("{group}/INBOX");
+    let data_dir = TempDir::new().unwrap();
+    let (app, _, b, a, t, user_hash) = setup_bulk_test_messages(&data_dir, &inbox);
+    let auth = (b.as_str(), a.as_str(), t.as_str());
+    let conn = test_open_db(data_dir.path().to_str().unwrap(), &user_hash);
+    folder(&conn, "Deleted Items", "\\Trash");
+    let ns = r#"{"personal":[{"prefix":"","delimiter":"/"}],"other_users":[{"prefix":"Shared Folders","delimiter":"/"}],"shared":[]}"#;
+    crate::db::folders::set_namespaces_json(&conn, Some(ns)).unwrap();
+
+    let body = serde_json::json!({ "action": "trash", "folder": inbox, "uids": [1] }).to_string();
+    let (status, json) = post_json(app.clone(), "/api/push/actions/mail", body.clone(), auth).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "no trash in the group: {json}");
+    assert_eq!(json["error"]["code"], crate::error::codes::SHARED_MAILBOX_NO_FOLDER, "{json}");
+
+    folder(&conn, &format!("{group}/Deleted Items"), "");
+    let (status, json) = post_json(app, "/api/push/actions/mail", body, auth).await;
+    assert_eq!((status, json["done"].as_i64()), (StatusCode::OK, Some(1)), "{json}");
+    assert_eq!(count(&data_dir, &user_hash, "SELECT COUNT(*) FROM messages WHERE folder = 'Deleted Items'"), 0, "not the member's own trash");
+    assert_eq!(count(&data_dir, &user_hash, &format!("SELECT COUNT(*) FROM messages WHERE folder = '{inbox}'")), 1);
+}
+
 #[tokio::test]
 async fn mail_actions_need_a_session() {
     let data_dir = TempDir::new().unwrap();

@@ -104,6 +104,8 @@ export interface FolderLike {
   attributes?: string[];
   /** A shared mailbox's folder (GET /api/folders). */
   shared?: { mailbox_id: number; kind?: string } | null;
+  /** A folder in a tree the mail server shares, such as a Stalwart group (GET /api/folders). */
+  server_shared?: { root: string; kind?: string } | null;
   /**
    * The user's own archive, trash or spam folder, as the server finds it
    * (GET /api/folders): the folder its Archive, Delete and Spam move to.
@@ -121,26 +123,39 @@ const SPECIAL_USE = { trash: "\\trash", spam: "\\junk" } as const;
  * Gmail's All Mail where there is no archive), so Delete here moves to the
  * same folder as the server's Delete, and no list of names is kept here.
  * Null when the account has none. With `from`, a folder of a shared mailbox:
- * that mailbox's own (`shared.kind`).
+ * that mailbox's own (`shared.kind`); a folder in a tree the mail server
+ * shares (a Stalwart group): that tree's own trash or spam folder
+ * (`server_shared.kind`, null when it has none: Delete then deletes for
+ * good after asking, as in a mailbox without a trash), so the mail does not
+ * leave the group for everyone. Its Archive is the user's.
  */
 export function findSpecialFolder(all: readonly FolderLike[], kind: SpecialKind, from?: string | null): string | null {
+  const here = from ? all.find((f) => f.name === from) : undefined;
+  const want = kind === "spam" ? "junk" : kind;
   // Mail in a shared mailbox goes to that mailbox's own folder, never across.
-  const mailbox = from ? all.find((f) => f.name === from)?.shared?.mailbox_id : undefined;
+  const mailbox = here?.shared?.mailbox_id;
   if (mailbox != null) {
-    const want = kind === "spam" ? "junk" : kind;
     return all.find((f) => f.shared?.mailbox_id === mailbox && f.shared.kind === want)?.name ?? null;
+  }
+  const tree = kind === "archive" ? undefined : here?.server_shared?.root;
+  if (tree != null) {
+    return all.find((f) => f.server_shared?.root === tree && f.server_shared.kind === want)?.name ?? null;
   }
   return all.find((f) => !f.shared && f.role === kind)?.name ?? null;
 }
 
 /**
  * The inbox of the mailbox `from` belongs to: a shared mailbox's own inbox
- * (`shared.kind`, null when it has none), else the user's INBOX (as the
- * account names it; IMAP's INBOX is case-insensitive).
+ * (`shared.kind`, null when it has none), a server-shared tree's (Not junk
+ * in a Stalwart group's Junk Mail), else the user's INBOX (as the account
+ * names it; IMAP's INBOX is case-insensitive).
  */
 export function findInbox(all: readonly FolderLike[], from?: string | null): string | null {
-  const mailbox = from ? all.find((f) => f.name === from)?.shared?.mailbox_id : undefined;
+  const here = from ? all.find((f) => f.name === from) : undefined;
+  const mailbox = here?.shared?.mailbox_id;
   if (mailbox != null) return all.find((f) => f.shared?.mailbox_id === mailbox && f.shared.kind === "inbox")?.name ?? null;
+  const tree = here?.server_shared?.root;
+  if (tree != null) return all.find((f) => f.server_shared?.root === tree && f.server_shared.kind === "inbox")?.name ?? null;
   return all.find((f) => !f.shared && f.name.toUpperCase() === "INBOX")?.name ?? "INBOX";
 }
 
