@@ -2136,6 +2136,19 @@ mod tests {
     use crate::imap::types::FolderStatusExtended;
     use tempfile::TempDir;
 
+    /// A user of its own for each test. The sync keeps state per user for
+    /// the whole process (`worker::wake_pending`'s flag, the backfill's
+    /// backoff, the snippet and source backfills), and tests run in parallel
+    /// in one process: a route test that sends as alice once a worker of
+    /// hers has run (its bell stays registered) sets her wake flag
+    /// (`ring_after_append`), and a sync of alice then hands over early and
+    /// leaves gaps unfilled.
+    fn unique_user_hash() -> String {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        crate::auth::user_data::hash_email(&format!("sync-test-{n}@example.com"))
+    }
+
     fn test_db_pool_manager(data_dir: &std::path::Path) -> Arc<db::pool::DbPoolManager> {
         Arc::new(db::pool::DbPoolManager::new(
             data_dir.to_str().unwrap().to_string(),
@@ -2183,7 +2196,7 @@ mod tests {
     /// Seed a fresh user DB with an INBOX folder containing one cached
     /// message (uid 1), and return the user_hash used.
     async fn seed_user_with_one_message(data_dir: &std::path::Path, highest_modseq: u64) -> String {
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        let user_hash = unique_user_hash();
         crate::auth::user_data::provision_user_data(data_dir.to_str().unwrap(), &user_hash).unwrap();
 
         let db_pool_manager = test_db_pool_manager(data_dir);
@@ -2780,7 +2793,7 @@ mod tests {
     #[tokio::test]
     async fn future_dated_rows_are_corrected_after_the_migration() {
         let data_dir = TempDir::new().unwrap();
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        let user_hash = unique_user_hash();
         crate::auth::user_data::provision_user_data(data_dir.path().to_str().unwrap(), &user_hash).unwrap();
         let db_pool_manager = test_db_pool_manager(data_dir.path());
         let now = chrono::Utc::now().timestamp();
@@ -2839,7 +2852,7 @@ mod tests {
     /// Seed INBOX with only its newest message cached (uid `newest`), like a
     /// first load whose background fetch of older headers failed.
     async fn seed_user_with_newest_message(data_dir: &std::path::Path, newest: u32, highest_modseq: u64) -> String {
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        let user_hash = unique_user_hash();
         crate::auth::user_data::provision_user_data(data_dir.to_str().unwrap(), &user_hash).unwrap();
 
         let db_pool_manager = test_db_pool_manager(data_dir);
@@ -2928,7 +2941,7 @@ mod tests {
     #[tokio::test]
     async fn sync_loads_never_opened_folders_in_batches() {
         let data_dir = TempDir::new().unwrap();
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        let user_hash = unique_user_hash();
         crate::auth::user_data::provision_user_data(data_dir.path().to_str().unwrap(), &user_hash).unwrap();
         let db_pool_manager = test_db_pool_manager(data_dir.path());
         db::pool::with_user_db(&db_pool_manager, &user_hash, |conn| {
@@ -3230,7 +3243,7 @@ mod tests {
     /// A user with `n` INBOX messages that have attachments, deep indexing
     /// on, and bodies cached when `cached`.
     async fn seed_attachments(data_dir: &std::path::Path, n: u32, cached: bool) -> (String, Arc<db::pool::DbPoolManager>) {
-        let user_hash = crate::auth::user_data::hash_email("alice@example.com");
+        let user_hash = unique_user_hash();
         crate::auth::user_data::provision_user_data(data_dir.to_str().unwrap(), &user_hash).unwrap();
         let db = test_db_pool_manager(data_dir);
         db::pool::with_user_db(&db, &user_hash, move |conn| {
