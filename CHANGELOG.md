@@ -8,7 +8,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
-- **Remove a lost passkey or authenticator app on the command line.** `rav-email-server remove-passkeys` and `remove-2fa` let a user back in when *Reset two-step* is not available: on a server without a user directory, or when the only administrator is locked out. Rave keeps running. See [Configuration](docs/configuration.md#two-step-verification-from-the-command-line).
+- **Remove a lost passkey or authenticator app on the command line.** `rave-rescue remove-passkeys` and `rave-rescue remove-2fa` let a user back in when *Reset two-step* is not available: on a server without a user directory, or when the only administrator is locked out. Rave keeps running. See [Configuration](docs/configuration.md#two-step-verification-from-the-command-line). What to do when someone else got into an account, step by step, is in [Privacy and security](docs/privacy-security.md#when-someone-else-got-into-an-account).
 
 ## [0.31.0] – 2026-12-31
 

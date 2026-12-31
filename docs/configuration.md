@@ -233,28 +233,31 @@ confirmation with `prompt=login` and a recent `auth_time` does (see
 
 Without a user directory there is no Administration, and administrators cannot
 reset themselves or each other in the web. Whoever can run commands on the
-server can remove a lost second factor there:
+server can remove a lost second factor there, while Rave runs:
 
 | Command | Removes |
 |---|---|
-| `rav-email-server remove-passkeys <login>` | all the user's passkeys (both kinds) and passkey-only sign-in; an authenticator app stays |
-| `rav-email-server remove-2fa <login>` | those and the authenticator app, so the password alone signs in until two-step verification is set up again |
+| `rave-rescue remove-passkeys <login>` | all the user's passkeys (both kinds) and passkey-only sign-in; an authenticator app stays |
+| `rave-rescue remove-2fa <login>` | those and the authenticator app, so the password alone signs in until two-step verification is set up again |
 
-Rave can keep running. With Docker:
+With Docker (the container is called `rave` here):
 
-    docker compose exec rave /app/rav-email-server remove-2fa alice@example.com
+    docker exec rave rave-rescue remove-2fa alice@example.com
 
-As a systemd service, with the service's settings (adjust the paths):
+As a systemd service, as root; it takes the settings from `rave.service`
+(`RAVE_SERVICE=name` for another unit). In the release package it is
+`bin/rave-rescue`, so with the [LXC install](proxmox.md):
 
-    systemd-run --wait --pipe --collect -p EnvironmentFile=/etc/rave/rave.env \
-      /opt/rave/rav-email-server remove-2fa alice@example.com
+    /opt/rave/current/bin/rave-rescue remove-2fa alice@example.com
 
-Both work for logins on the configured mail server (`IMAP_HOST`) and are
+`rave-rescue` finds the server program and its settings and runs
+`rav-email-server remove-passkeys` or `remove-2fa`, which do the work.
+
+Both are for logins on the configured mail server (`IMAP_HOST`) and are
 written to the administrators' log. Unlike *Reset two-step* they leave single
-sign-on links, open sessions and app tokens as they are. After a lost or
-stolen device, therefore, first sign it out (Settings → My account → Security on
-another device) and change the mail password: without the second factor, the
-password is all that protects the account.
+sign-on links, open sessions and app tokens as they are. So after a stolen
+device or a hijacked account, do more than this, in the right order: see
+[When someone else got into an account](privacy-security.md#when-someone-else-got-into-an-account).
 
 ### First-run setup
 

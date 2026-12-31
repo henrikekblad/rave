@@ -186,6 +186,9 @@ WORKDIR /app
 # Copy the release binary and frontend static files
 COPY --from=backend-build /app/backend/target/release/rav-email-server .
 COPY --from=frontend-build /app/frontend/out ./static
+# For whoever runs the server, a user locked out: docker exec rave rave-rescue
+COPY --chmod=0755 deploy/rave-rescue ./rave-rescue
+RUN ln -s /app/rave-rescue /usr/local/bin/rave-rescue
 # OCR language data (OCR_TESSDATA's default): Rave's interface languages.
 COPY --from=ocr-libs /opt/tessdata /usr/share/rave/tessdata
 
