@@ -11,9 +11,10 @@
 #                            (another unit than rave.service: RAVE_SERVICE=name)
 #
 # The work is done by the server program, rav-email-server; this finds it and
-# gives it the running server's settings. After a stolen device or a hijacked
-# account do more than this, in the right order: docs/privacy-security.md,
-# "When someone else got into an account".
+# gives it the running server's settings.
+#
+# In case of a stolen device or a hijacked account, do more than this, in the
+# right order: docs/privacy-security.md, "When someone else got into an account".
 set -euo pipefail
 
 die() { echo "rave-rescue: $*" >&2; exit 1; }
