@@ -1296,7 +1296,7 @@ refresh token only for the app it was issued to (renewals go to that tenant even
 that started it: another session or another user neither sees it nor ends it, and the account goes
 to the user who started it. Starting is limited to a few in a row per user, then one a minute.
 
-**Which app:** the one that ships with Rave (registered as *Rave*; until its publisher is verified at Microsoft, the sign-in page marks it *unverified*, and work or school accounts whose organisation allows only verified apps need their administrator to approve it), unless you set `MICROSOFT_PUBLIC_CLIENT_ID` to a public
+**Which app:** the one that ships with Rave (registered as *Rave*, published by Sensnology AB as a verified publisher at Microsoft), unless you set `MICROSOFT_PUBLIC_CLIENT_ID` to a public
 client of your own (an app registration with *Allow public client flows* on and no secret); `off`
 turns sign-in with a code off. Your own confidential app (the three variables above) always wins:
 with it set up, Rave redirects to Microsoft and back, as before. Accounts signed in with a code keep
@@ -1313,8 +1313,7 @@ permissions stay as they are), and must be made as the same account.
 
 **Things to know:**
 
-- Until Rave's app has completed Microsoft's publisher verification, Microsoft's page says the app
-  is from an **unverified publisher**. Signing in still works for personal accounts.
+- Microsoft's page shows the app as **Rave** from the verified publisher **Sensnology AB**.
 - **Work and school accounts:** many organisations do not let users approve apps their
   administrator has not approved, or block sign-in with a code altogether (Conditional Access). The
   organisation's administrator then has to approve the app (Entra admin center → Enterprise
