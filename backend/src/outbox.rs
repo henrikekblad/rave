@@ -142,6 +142,7 @@ pub(crate) async fn enqueue(
             scheduled,
             calendar: None,
             agent_token: agent.as_ref().map(|a| (a.token_id.as_str(), a.token_name.as_str())),
+            forwarded: req.forwarded.as_deref(),
         })
         .and_then(|entry| {
             // "Remind me if no reply in N days": starts when the message goes.

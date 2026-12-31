@@ -223,6 +223,7 @@ async fn save_draft(ctx: &ToolCtx, d: NewDraft, target: Target) -> Result<(Strin
         references: d.references,
         from_identity_id: identity,
         pgp: None,
+        forwarded: None,
     };
     let saved = match read_uid {
         None => crate::drafts::save(&ctx.session, &ctx.services, &uuid, req).await,

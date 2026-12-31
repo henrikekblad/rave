@@ -171,6 +171,7 @@ pub fn hold(conn: &Connection, sender: &Sender, messages: &[Message], target: &s
                     scheduled: false,
                     calendar: Some(&m.ics),
                     agent_token: None,
+                    forwarded: None,
                 },
             )?;
             tx.execute("UPDATE outbox SET state = 'held' WHERE id = ?1", [&id])?;

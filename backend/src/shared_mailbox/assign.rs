@@ -20,8 +20,9 @@
 //!   is decided where the list is read, without the server database.
 //! - **Answered by.** A member's reply sent as the mailbox from Rave
 //!   (`crate::send`) is recorded with its member, and the message it
-//!   answered gets `\Answered` in the shared folder, so other mail programs
-//!   show it answered too.
+//!   answered gets `\Answered` in the shared folder (`crate::send::original`,
+//!   as every reply's original does), so other mail programs show it
+//!   answered too.
 //! - Every change goes to the members over the WebSocket
 //!   ([`MailEvent::SharedConversations`]); the member it was assigned to by
 //!   someone else gets a notification (their mail notifications' switch and
@@ -323,8 +324,6 @@ pub fn reply_thread(in_reply_to: Option<&str>, references: Option<&str>) -> Opti
 
 /// A member's reply sent as the mailbox: who sent it, in reply to what.
 pub struct SentReply<'a> {
-    /// The member's user hash (their copy of the mailbox).
-    pub user_hash: &'a str,
     pub mailbox_id: i64,
     /// The member's login.
     pub member: &'a str,
@@ -335,39 +334,19 @@ pub struct SentReply<'a> {
 }
 
 /// A member's reply sent as the mailbox (`crate::send`): recorded as
-/// answered by them, and the message it answered marked `\Answered` in the
-/// mailbox (best effort; with the member's own login, which may change the
-/// folder). Not a reply (no In-Reply-To): nothing.
-pub async fn record_answer(
-    server: &db::server::ServerDb,
-    pools: &db::pool::DbPoolManager,
-    bus: &EventBus,
-    imap: &dyn crate::imap::client::ImapClient,
-    creds: &crate::imap::client::ImapCredentials,
-    reply: SentReply<'_>,
-) {
-    let SentReply { user_hash, mailbox_id, member, in_reply_to, references, agent } = reply;
+/// answered by them. The message it answered is marked `\Answered` in the
+/// mailbox by the send itself (`crate::send::original`), as any reply's.
+/// Not a reply (no In-Reply-To): nothing.
+pub async fn record_answer(server: &db::server::ServerDb, bus: &EventBus, reply: SentReply<'_>) {
+    let SentReply { mailbox_id, member, in_reply_to, references, agent } = reply;
     let Some(thread) = reply_thread(in_reply_to, references) else { return };
     let irt = in_reply_to.unwrap_or_default().trim().to_string();
     let now = chrono::Utc::now().timestamp();
-    let (t, i, m, a) = (thread.clone(), irt.clone(), member.to_lowercase(), agent.map(str::to_string));
+    let (t, i, m, a) = (thread.clone(), irt, member.to_lowercase(), agent.map(str::to_string));
     if let Err(e) = db::server::with_server_db(server, move |c| rows::record_answer(c, mailbox_id, &t, &i, &m, a.as_deref(), now)).await {
         let e: DbError = e;
         tracing::warn!(error = %e, "Shared mailbox: an answer was not recorded");
         return;
-    }
-    // The answered message in the member's copy of the mailbox, by its Message-ID.
-    if let Some(root) = super::names::root_by_id(mailbox_id) {
-        let found = db::pool::with_user_db(pools, user_hash, move |conn| db::messages::find_by_message_id_in(conn, &irt, |f| root.contains(f))).await;
-        match found {
-            Ok(Some((folder, uid))) => {
-                if let Err(e) = imap.add_flags(creds, &folder, uid, &["\\Answered"]).await {
-                    tracing::debug!(error = %e, "Shared mailbox: the answered message was not marked \\Answered");
-                }
-            }
-            Ok(None) => {}
-            Err(e) => tracing::debug!(error = %e, "Shared mailbox: could not look up the answered message"),
-        }
     }
     for hash in member_hashes(server, mailbox_id).await {
         bus.publish(&hash, MailEvent::SharedConversations { mailbox_id, threads: vec![thread.clone()], assigned: None }).await;
@@ -376,14 +355,9 @@ pub async fn record_answer(
 
 /// [`record_answer`] with the services the shared mailboxes were started
 /// with (`crate::send`, which has no server database at hand).
-pub async fn record_answer_now(
-    pools: &db::pool::DbPoolManager,
-    imap: &dyn crate::imap::client::ImapClient,
-    creds: &crate::imap::client::ImapCredentials,
-    reply: SentReply<'_>,
-) {
+pub async fn record_answer_now(reply: SentReply<'_>) {
     if let Some(ctx) = super::global() {
-        record_answer(&ctx.users.server_db, pools, &ctx.users.event_bus, imap, creds, reply).await;
+        record_answer(&ctx.users.server_db, &ctx.users.event_bus, reply).await;
     }
 }
 

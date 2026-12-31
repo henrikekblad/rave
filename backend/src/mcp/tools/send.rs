@@ -113,6 +113,7 @@ the user sends their own drafts from Rave."
         html_body: html.map(str::to_string),
         in_reply_to: extract_header(raw, "In-Reply-To"),
         references: extract_header(raw, "References"),
+        forwarded: extract_header(raw, crate::drafts::DRAFT_FORWARDED_HEADER),
         draft_id: Some(id),
         from_identity_id: identity,
         pgp: None,

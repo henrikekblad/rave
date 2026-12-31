@@ -209,6 +209,7 @@ pub async fn reply(
         html_body: None,
         in_reply_to: message_id,
         references,
+        forwarded: None,
         draft_id: None,
         from_identity_id: identity,
         pgp: None,

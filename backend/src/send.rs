@@ -20,6 +20,8 @@ use crate::smtp::types::{PgpInlineFile, PgpMode, PgpSendParams};
 
 use crate::drafts::paths as draft_paths;
 
+pub(crate) mod original;
+
 /// IMAP/SMTP credentials for a single send, resolved once at enqueue time
 /// (from the live session) and passed down to `perform_send`. The outbox
 /// worker builds this same shape from the credentials it holds in memory
@@ -76,6 +78,9 @@ pub(crate) struct SendJob {
     pub html_body: Option<String>,
     pub in_reply_to: Option<String>,
     pub references: Option<String>,
+    /// A forward: the Message-ID of the message it forwards, marked
+    /// `$Forwarded` once this has gone out ([`original`]).
+    pub forwarded: Option<String>,
     pub draft_id: Option<String>,
     pub from_identity_id: Option<i64>,
     pub pgp: Option<PgpSendParams>,
@@ -296,11 +301,13 @@ impl AgentSender {
     }
 }
 
-/// A message sent: its Message-ID, and where its copy in the Sent folder
-/// went when the server said (APPENDUID).
+/// A message sent: its Message-ID, where its copy in the Sent folder went
+/// when the server said (APPENDUID), and the folders whose messages it
+/// answered or forwarded were marked so ([`original`]), to announce.
 pub(crate) struct Sent {
     pub message_id: String,
     pub copy: Option<db::follow_up::SentCopy>,
+    pub marked: Vec<String>,
 }
 
 /// [`perform_send`], also telling where the Sent copy went.
@@ -403,13 +410,9 @@ pub(crate) async fn send_and_keep(
     if let Some((mailbox_id, _)) = &shared {
         let agent = job.agent.as_ref().map(|a| a.token_name.as_str());
         crate::shared_mailbox::record_send_now(db_pool_manager, *mailbox_id, &creds.email, &message.subject, agent).await;
-        // A reply: answered by this member (and `\Answered` on what it answered).
+        // A reply: answered by this member (`\Answered` on what it answered below).
         crate::shared_mailbox::assign::record_answer_now(
-            db_pool_manager,
-            imap_client.as_ref(),
-            &creds.imap_login(),
             crate::shared_mailbox::assign::SentReply {
-                user_hash: &creds.user_hash,
                 mailbox_id: *mailbox_id,
                 member: &creds.email,
                 in_reply_to: message.in_reply_to.as_deref(),
@@ -419,6 +422,16 @@ pub(crate) async fn send_and_keep(
         )
         .await;
     }
+    // What it answers or forwards is marked so on the server (board #325).
+    let marked = original::mark(
+        imap_client.as_ref(),
+        db_pool_manager,
+        &creds.user_hash,
+        &creds.imap_login(),
+        shared.as_ref().map(|(id, _)| *id),
+        original::originals(message.in_reply_to.as_deref(), job.forwarded.as_deref()),
+    )
+    .await;
 
     // Best-effort: append a copy to the Sent folder via IMAP.
     // Don't fail the send if this fails. Invitations, updates and
@@ -481,7 +494,7 @@ pub(crate) async fn send_and_keep(
         cleanup_draft(config, db_pool_manager, creds, draft_id, imap_client).await;
     }
 
-    Ok(Sent { message_id, copy })
+    Ok(Sent { message_id, copy, marked })
 }
 
 /// A failed SMTP submission, with a code for the client to translate.
@@ -561,6 +574,10 @@ pub struct SendRequest {
     pub html_body: Option<String>,
     pub in_reply_to: Option<String>,
     pub references: Option<String>,
+    /// A forward: the Message-ID of the message forwarded, marked
+    /// `$Forwarded` when this goes out.
+    #[serde(default)]
+    pub forwarded: Option<String>,
     /// If sending from a draft, include the draft ID to load attachments
     /// and clean up after send.
     pub draft_id: Option<String>,

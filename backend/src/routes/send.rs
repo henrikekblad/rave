@@ -10,16 +10,14 @@ use axum::{Extension, Json};
 use serde::Serialize;
 
 use crate::auth::session::SessionState;
-use crate::config::AppConfig;
 use crate::db;
 use crate::error::AppError;
-use crate::imap::client::ImapClient;
-use crate::mail_transport::MailTransport;
+use crate::realtime::events::MailEvent;
 use crate::send::{
     PGP_REQUEST_LIMIT, SendCredentials, SendJob, SendRequest, Sent, body_part, clean_recipients, follow_up_days, load_body_parts, normalize_optional_draft_id,
     refuse_shared_for_agent, resolve_pgp_params, send_and_keep, validate_send_request,
 };
-use crate::smtp::client::{SendableMessage, SmtpClient};
+use crate::smtp::client::SendableMessage;
 
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
@@ -36,13 +34,10 @@ pub struct SendResponse {
 /// `POST /api/outbox` so sends are undoable and retryable.
 pub async fn send_message_handler(
     Extension(session): Extension<SessionState>,
-    Extension(config): Extension<Arc<AppConfig>>,
-    Extension(transport): Extension<Arc<MailTransport>>,
-    Extension(smtp_client): Extension<Arc<dyn SmtpClient>>,
-    Extension(imap_client): Extension<Arc<dyn ImapClient>>,
-    Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
+    services: crate::routes::AppServices,
     Json(mut req): Json<SendRequest>,
 ) -> Result<Response, AppError> {
+    let crate::routes::AppServices { config, transport, smtp_client, imap_client, db_pool_manager, event_bus, .. } = services;
     clean_recipients(&mut req);
     validate_send_request(&req)?;
     refuse_shared_for_agent(&session, &db_pool_manager, req.from_identity_id).await?;
@@ -79,6 +74,7 @@ pub async fn send_message_handler(
         html_body: req.html_body,
         in_reply_to: req.in_reply_to,
         references: req.references,
+        forwarded: req.forwarded,
         draft_id,
         from_identity_id: req.from_identity_id,
         pgp,
@@ -86,7 +82,10 @@ pub async fn send_message_handler(
         agent: None,
     };
 
-    let Sent { message_id, copy } = send_and_keep(&config, &transport, &smtp_client, &imap_client, &db_pool_manager, &creds, job).await?;
+    let Sent { message_id, copy, marked } = send_and_keep(&config, &transport, &smtp_client, &imap_client, &db_pool_manager, &creds, job).await?;
+    for folder in marked {
+        event_bus.publish(&session.user_hash, MailEvent::FlagsChanged { folder }).await;
+    }
 
     if let Some((days, subject, in_reply_to, references)) = follow_up {
         let mid = message_id.clone();

@@ -102,12 +102,29 @@ pub struct SaveDraftRequest {
     /// keeps the choice. Anything else is not kept.
     #[serde(default)]
     pub pgp: Option<String>,
+    /// A forward: the Message-ID of the message it forwards, kept in the
+    /// draft as [`DRAFT_FORWARDED_HEADER`] so a forward sent after reopening
+    /// it still marks the original `$Forwarded` (`send::original`).
+    #[serde(default)]
+    pub forwarded: Option<String>,
 }
 
 /// Header of a draft in Drafts with its OpenPGP choice (see
 /// `SaveDraftRequest::pgp`). Only in the draft's own copy: a send builds the
 /// message anew.
 pub const DRAFT_PGP_HEADER: &str = "X-Rave-Pgp";
+
+/// Header of a forward's draft with the Message-ID of the message it
+/// forwards (see `SaveDraftRequest::forwarded`). Only in the draft's copy.
+pub const DRAFT_FORWARDED_HEADER: &str = "X-Rave-Forwarded";
+
+/// A Message-ID as it may go into a draft's header: `<...>`, printable
+/// ASCII without spaces (nothing else is a Message-ID Rave can look up).
+fn draft_message_id(value: Option<&str>) -> Option<&str> {
+    let v = value?.trim();
+    let ok = v.len() > 2 && v.len() <= 998 && v.starts_with('<') && v.ends_with('>') && v.bytes().all(|b| b.is_ascii_graphic());
+    ok.then_some(v)
+}
 
 /// The draft's OpenPGP choice when it is one compose makes.
 fn draft_pgp(value: Option<&str>) -> Option<&'static str> {
@@ -479,6 +496,11 @@ pub fn build_draft_rfc822(req: &SaveDraftRequest, from_email: &str, message_id: 
         let name = HeaderName::new_from_ascii_str(DRAFT_PGP_HEADER);
         builder = builder.raw_header(HeaderValue::new(name, pgp.to_string()));
     }
+    if let Some(id) = draft_message_id(req.forwarded.as_deref()) {
+        use lettre::message::header::{HeaderName, HeaderValue};
+        let name = HeaderName::new_from_ascii_str(DRAFT_FORWARDED_HEADER);
+        builder = builder.raw_header(HeaderValue::new(name, id.to_string()));
+    }
 
     let email = if let Some(ref html) = req.html_body {
         builder
@@ -542,6 +564,25 @@ mod draft_build_tests {
             match header {
                 Some(h) => assert!(text.contains(&format!("{h}\r\n")), "{pgp:?}: {text}"),
                 None => assert!(!text.contains("X-Rave-Pgp"), "{pgp:?}: {text}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_forward_keeps_what_it_forwards() {
+        for (forwarded, header) in [
+            (Some("<orig@example.com>"), Some("X-Rave-Forwarded: <orig@example.com>")),
+            (Some("<a@example.com>\r\nBcc: eve@example.com"), None),
+            (Some("orig@example.com"), None),
+            (None, None),
+        ] {
+            let mut r = req("bob@example.com");
+            r.forwarded = forwarded.map(str::to_string);
+            let bytes = build_draft_rfc822(&r, "anna@example.com", "<x@draft>").unwrap();
+            let text = String::from_utf8_lossy(&bytes);
+            match header {
+                Some(h) => assert!(text.contains(&format!("{h}\r\n")), "{forwarded:?}: {text}"),
+                None => assert!(!text.contains("X-Rave-Forwarded"), "{forwarded:?}: {text}"),
             }
         }
     }

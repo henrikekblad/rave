@@ -326,6 +326,7 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
                 html_body: entry.html_body.clone(),
                 in_reply_to: entry.in_reply_to.clone(),
                 references: entry.references_hdr.clone(),
+                forwarded: entry.forwarded.clone(),
                 draft_id: entry.draft_id.clone(),
                 from_identity_id: entry.from_identity_id,
                 pgp,
@@ -340,7 +341,7 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
     };
 
     match result {
-        Ok(send::Sent { message_id, copy }) => {
+        Ok(send::Sent { message_id, copy, marked }) => {
             let _ = db::pool::with_user_db(db_pool_manager, user_hash, {
                 let id = entry.id.clone();
                 let thread = db::messages::compute_thread_id(Some(&message_id), entry.in_reply_to.as_deref(), entry.references_hdr.as_deref());
@@ -369,6 +370,10 @@ async fn process_entry(entry: &OutboxEntry, creds: &SendCredentials, deps: &Outb
                     fail_reason: None,
                 })
                 .await;
+            // What it answered or forwarded now shows so (`send::original`).
+            for folder in marked {
+                event_bus.publish(user_hash, MailEvent::FlagsChanged { folder }).await;
+            }
         }
         Err(e) if send::is_retryable(&e) && entry.attempt_count + 1 < MAX_ATTEMPTS => {
             let reason = e.to_string();
@@ -414,6 +419,7 @@ mod identity_transport_tests {
         _tmp: tempfile::TempDir,
         deps: OutboxDeps,
         smtp: Arc<MockSmtpClient>,
+        imap: Arc<crate::imap::client::mock::MockImapClient>,
     }
 
     fn env() -> Env {
@@ -429,9 +435,10 @@ mod identity_transport_tests {
             .extract()
             .unwrap();
         let smtp = Arc::new(MockSmtpClient::new());
+        let imap = Arc::new(crate::imap::client::mock::MockImapClient::new());
         let deps = OutboxDeps {
             config: Arc::new(config),
-            imap_client: Arc::new(crate::imap::client::mock::MockImapClient::new()),
+            imap_client: imap.clone(),
             smtp_client: smtp.clone(),
             transport: Arc::new(MailTransport {
                 imap_connector: async_native_tls::TlsConnector::new(),
@@ -450,7 +457,7 @@ mod identity_transport_tests {
             event_bus: Arc::new(EventBus::new()),
             db_pool_manager: Arc::new(db::pool::DbPoolManager::new(dir, 2, std::time::Duration::from_secs(60), 10)),
         };
-        Env { _tmp: tmp, deps, smtp }
+        Env { _tmp: tmp, deps, smtp, imap }
     }
 
     /// An identity sending through a Mailgun-like relay.
@@ -501,6 +508,7 @@ mod identity_transport_tests {
                     scheduled: true,
                     calendar: None,
                     agent_token: None,
+                    forwarded: None,
                 },
             )
         })
@@ -686,5 +694,103 @@ mod identity_transport_tests {
         let left = db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| db::outbox::get(c, &entry.id)).await.unwrap().unwrap();
         assert_eq!(left.state, "failed");
         assert!(left.fail_reason.as_deref().unwrap_or("").contains("Failed to read attachment file"), "{:?}", left.fail_reason);
+    }
+
+    /// The message a queued reply or forward came from: INBOX UID 3.
+    async fn original(e: &Env) {
+        db::pool::with_user_db(&e.deps.db_pool_manager, USER, |c| {
+            db::folders::upsert_folder(c, db::folders::UpsertFolderParams { name: "INBOX", delimiter: None, parent: None, flags_csv: "", is_subscribed: true, total_count: 0, unread_count: 0, uid_validity: 0, highest_modseq: 0 })?;
+            db::messages::upsert_message(c, "INBOX", 3, db::messages::UpsertMessageParams { message_id: Some("<offer@example.com>"), in_reply_to: None, references_header: None, subject: "Offer", from_address: "kund@example.com", from_name: "", to_json: "[]", cc_json: "[]", date: "2026-12-01", date_epoch: 0, flags_csv: "\\Seen", size: 0, has_attachments: false, snippet: "", reaction: None })
+        })
+        .await
+        .unwrap();
+    }
+
+    async fn queued(e: &Env, in_reply_to: Option<&'static str>, forwarded: Option<&'static str>) -> OutboxEntry {
+        db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| {
+            let to = vec!["kund@example.com".to_string()];
+            db::outbox::enqueue(
+                c,
+                &NewOutboxEntry {
+                    id: &uuid::Uuid::new_v4().to_string(),
+                    draft_id: None,
+                    to_addrs: &to,
+                    cc_addrs: &[],
+                    bcc_addrs: &[],
+                    subject: "Re: Offer",
+                    text_body: "Yes",
+                    html_body: None,
+                    in_reply_to,
+                    references_hdr: in_reply_to,
+                    from_identity_id: None,
+                    pgp_json: None,
+                    send_after: "2026-01-01T00:00:00Z",
+                    scheduled: true,
+                    calendar: None,
+                    agent_token: None,
+                    forwarded,
+                },
+            )
+        })
+        .await
+        .unwrap()
+    }
+
+    async fn flags_of_original(e: &Env) -> String {
+        db::pool::with_user_db(&e.deps.db_pool_manager, USER, |c| Ok::<_, db::DbError>(db::messages::get_single_message(c, "INBOX", 3)?.unwrap().flags)).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_queued_reply_marks_its_original_answered_only_when_it_goes_out() {
+        let e = env();
+        original(&e).await;
+        let mut events = e.deps.event_bus.subscribe(USER).await;
+        let entry = queued(&e, Some("<offer@example.com>"), None).await;
+        assert_eq!(flags_of_original(&e).await, "\\Seen", "waiting in the Outbox: not yet");
+        process_entry(&entry, &creds(), &e.deps).await;
+        assert!(e.smtp.last_sent().is_some());
+        assert_eq!(*e.imap.flag_changes.lock().unwrap(), vec![("INBOX".to_string(), vec![3], vec!["\\Answered".to_string()], true)]);
+        assert_eq!(flags_of_original(&e).await, "\\Seen,\\Answered");
+        let mut flags_changed = Vec::new();
+        while let Ok(ev) = events.try_recv() {
+            if let MailEvent::FlagsChanged { folder } = ev {
+                flags_changed.push(folder);
+            }
+        }
+        assert_eq!(flags_changed, ["INBOX"]);
+    }
+
+    #[tokio::test]
+    async fn a_queued_forward_keeps_its_original_and_marks_it_forwarded() {
+        let e = env();
+        original(&e).await;
+        let entry = queued(&e, None, Some("<offer@example.com>")).await;
+        assert_eq!(entry.forwarded.as_deref(), Some("<offer@example.com>"), "kept in the Outbox");
+        process_entry(&entry, &creds(), &e.deps).await;
+        assert_eq!(flags_of_original(&e).await, "\\Seen,$Forwarded");
+    }
+
+    #[tokio::test]
+    async fn an_undone_or_failed_reply_marks_nothing() {
+        // Undo send: the entry is gone from the Outbox before it is due.
+        let e = env();
+        original(&e).await;
+        let entry = queued(&e, Some("<offer@example.com>"), None).await;
+        let id = entry.id.clone();
+        assert!(db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| db::outbox::delete(c, &id)).await.unwrap());
+        process_entry(&entry, &creds(), &e.deps).await;
+        assert!(e.smtp.last_sent().is_none());
+        assert!(e.imap.flag_changes.lock().unwrap().is_empty());
+
+        // Refused by the SMTP server: failed, the original as it was.
+        let mut e = env();
+        e.deps.smtp_client = Arc::new(MockSmtpClient::new().with_error(crate::smtp::error::SmtpError::Rejected("550 no such user".into())));
+        original(&e).await;
+        let entry = queued(&e, Some("<offer@example.com>"), None).await;
+        process_entry(&entry, &creds(), &e.deps).await;
+        let left = db::pool::with_user_db(&e.deps.db_pool_manager, USER, move |c| db::outbox::get(c, &entry.id)).await.unwrap().unwrap();
+        assert_eq!(left.state, "failed");
+        assert!(e.imap.flag_changes.lock().unwrap().is_empty());
+        assert_eq!(flags_of_original(&e).await, "\\Seen");
     }
 }

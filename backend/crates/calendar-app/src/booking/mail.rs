@@ -117,6 +117,7 @@ pub fn plain(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subj
             scheduled: false,
             calendar: None,
             agent_token: None,
+            forwarded: None,
         },
     )
     .map_err(|e| e.to_string())?;

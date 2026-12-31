@@ -101,6 +101,7 @@ pub async fn unsubscribe(
         html_body: None,
         in_reply_to: None,
         references: None,
+        forwarded: None,
         draft_id: None,
         from_identity_id: default_identity,
         pgp: None,

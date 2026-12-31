@@ -1302,6 +1302,25 @@ pub fn find_by_message_id_in(conn: &Connection, message_id: &str, keep: impl Fn(
     Ok(None)
 }
 
+/// Every cached copy of the message with this Message-ID in the folders
+/// `keep` lets through: (folder, UID, flags as stored, comma-separated).
+pub fn copies_by_message_id(conn: &Connection, message_id: &str, keep: impl Fn(&str) -> bool) -> Result<Vec<(String, u32, String)>, DbError> {
+    let mut stmt = conn
+        .prepare("SELECT folder, uid, flags FROM messages WHERE message_id = ?1 ORDER BY folder, uid")
+        .context("Failed to find copies of a message")?;
+    let rows = stmt
+        .query_map(params![message_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?, row.get::<_, String>(2)?)))
+        .context("Failed to find copies of a message")?;
+    let mut out = Vec::new();
+    for row in rows {
+        let row = row.context("Failed to find copies of a message")?;
+        if keep(&row.0) {
+            out.push(row);
+        }
+    }
+    Ok(out)
+}
+
 /// Return the subset of `uids` that have a cached row in `folder`.
 ///
 /// Used by bulk message operations to tell the caller which requested UIDs

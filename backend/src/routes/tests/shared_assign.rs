@@ -257,17 +257,11 @@ async fn presence_is_told_to_the_members_and_goes_with_the_window() {
 async fn a_reply_from_rave_is_answered_by_its_member_and_a_removed_member_loses_theirs() {
     let e = env("assign-answer@example.com", 926_205).await;
     assert_eq!(assign(&e, &e.bob.0, &[3], Some(ALICE)).await.0, StatusCode::OK);
-    let mock = Arc::new(MockImapClient::new());
-    let creds = crate::imap::client::ImapCredentials { host: "imap.example.com".into(), port: 993, tls: true, email: ALICE.into(), password: "x".into() };
     // Alice answers the order's reply (References: the order).
     crate::shared_mailbox::assign::record_answer(
         &e.t.services.server_db,
-        &e.t.services.db_pool_manager,
         &e.t.services.event_bus,
-        mock.as_ref(),
-        &creds,
         crate::shared_mailbox::assign::SentReply {
-            user_hash: &e.t.hash,
             mailbox_id: e.id,
             member: ALICE,
             in_reply_to: Some("<order-1-re@example.com>"),
@@ -277,7 +271,7 @@ async fn a_reply_from_rave_is_answered_by_its_member_and_a_removed_member_loses_
     )
     .await;
     // Not a reply: nothing.
-    crate::shared_mailbox::assign::record_answer(&e.t.services.server_db, &e.t.services.db_pool_manager, &e.t.services.event_bus, mock.as_ref(), &creds, crate::shared_mailbox::assign::SentReply { user_hash: &e.t.hash, mailbox_id: e.id, member: BOB, in_reply_to: None, references: None, agent: None }).await;
+    crate::shared_mailbox::assign::record_answer(&e.t.services.server_db, &e.t.services.event_bus, crate::shared_mailbox::assign::SentReply { mailbox_id: e.id, member: BOB, in_reply_to: None, references: None, agent: None }).await;
     let (_, json) = e.t.json_as(&e.carol.0, "POST", &format!("/api/shared-mailboxes/{}/conversations", e.id), Some(json!({ "threads": ["<order-1@example.com>", "<invoice-7@example.com>"] }))).await;
     let convs = json["conversations"].as_array().unwrap();
     let order = convs.iter().find(|c| c["thread"] == "<order-1@example.com>").expect("answered");
