@@ -6186,6 +6186,7 @@
     "passkeyNotCompleted": "未使用通行密钥，请重试，或选择下面的其他方式",
     "useAuthenticatorApp": "改用身份验证器应用",
     "usePasskeyInstead": "改用通行密钥",
+    "usePasswordInstead": "改用密码登录",
     "wrongPasswordOrPasskey": "密码错误，或通行密钥未被接受",
     "setup": {
       "title": "创建第一个管理员",

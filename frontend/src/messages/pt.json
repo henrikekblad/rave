@@ -6186,6 +6186,7 @@
     "passkeyNotCompleted": "A chave de acesso não foi usada. Tente novamente ou escolha outra forma abaixo.",
     "useAuthenticatorApp": "Usar o app autenticador",
     "usePasskeyInstead": "Usar uma chave de acesso",
+    "usePasswordInstead": "Usar a palavra-passe em vez disso",
     "wrongPasswordOrPasskey": "Senha incorreta, ou a chave de acesso não foi aceita",
     "setup": {
       "title": "Criar o primeiro administrador",

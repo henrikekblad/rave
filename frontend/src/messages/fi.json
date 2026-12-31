@@ -6186,6 +6186,7 @@
     "passkeyNotCompleted": "Pääsyavainta ei käytetty. Yritä uudelleen tai valitse toinen tapa alta.",
     "useAuthenticatorApp": "Käytä todennussovellusta",
     "usePasskeyInstead": "Käytä pääsyavainta",
+    "usePasswordInstead": "Käytä salasanaa",
     "wrongPasswordOrPasskey": "Väärä salasana, tai pääsyavainta ei hyväksytty",
     "setup": {
       "title": "Luo ensimmäinen ylläpitäjä",

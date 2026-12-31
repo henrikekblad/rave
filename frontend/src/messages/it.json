@@ -6186,6 +6186,7 @@
     "passkeyNotCompleted": "La passkey non è stata usata. Riprova o scegli un altro metodo qui sotto.",
     "useAuthenticatorApp": "Usa invece l’app di autenticazione",
     "usePasskeyInstead": "Usa invece una passkey",
+    "usePasswordInstead": "Usa invece la password",
     "wrongPasswordOrPasskey": "Password errata, o la passkey non è stata accettata",
     "setup": {
       "title": "Crea il primo amministratore",

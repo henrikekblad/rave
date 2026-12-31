@@ -6186,6 +6186,7 @@
     "passkeyNotCompleted": "Der Passkey wurde nicht verwendet. Versuche es erneut oder wähle unten einen anderen Weg.",
     "useAuthenticatorApp": "Stattdessen die Authenticator-App verwenden",
     "usePasskeyInstead": "Stattdessen einen Passkey verwenden",
+    "usePasswordInstead": "Stattdessen Passwort verwenden",
     "wrongPasswordOrPasskey": "Falsches Passwort, oder der Passkey wurde nicht akzeptiert",
     "setup": {
       "title": "Ersten Administrator anlegen",

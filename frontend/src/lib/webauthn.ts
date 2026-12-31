@@ -188,18 +188,61 @@ export function serializeAssertion(cred: PublicKeyCredential): PasskeyAssertionR
 }
 
 /**
+ * Maximum time a passkey prompt may stay unanswered before we give up on it.
+ * On some Android WebViews the OS CredentialManager closes its selector
+ * without ever resolving or rejecting the page's promise (an OEM provider
+ * fails the request internally and other providers get suppressed by policy),
+ * which would otherwise leave the sign-in page spinning forever.
+ */
+export const PASSKEY_PROMPT_TIMEOUT_MS = 45_000;
+
+/**
+ * `navigator.credentials.get` bounded by a timeout (and the caller's signal):
+ * aborts the browser prompt best-effort and rejects immediately even when the
+ * browser never settles its own promise on abort.
+ */
+export function getPasskeyCredential(
+  publicKey: PublicKeyCredentialRequestOptions,
+  signal?: AbortSignal,
+  timeoutMs: number = PASSKEY_PROMPT_TIMEOUT_MS,
+): Promise<PublicKeyCredential | null> {
+  const abort = new AbortController();
+  const cancelled = Promise.withResolvers<never>();
+  abort.signal.addEventListener(
+    "abort",
+    () => cancelled.reject(new DOMException("Passkey prompt cancelled", "AbortError")),
+    { once: true },
+  );
+  const onCallerAbort = () => abort.abort();
+  if (signal) {
+    if (signal.aborted) abort.abort();
+    else signal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+  const timedOut = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    abort.abort();
+    timedOut.reject(new DOMException("Passkey prompt timed out", "TimeoutError"));
+  }, timeoutMs);
+  return Promise.race([
+    navigator.credentials.get({ publicKey, signal: abort.signal }) as Promise<PublicKeyCredential | null>,
+    cancelled.promise,
+    timedOut.promise,
+  ]).finally(() => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onCallerAbort);
+  });
+}
+
+/**
  * Answer a second-factor challenge (from the sign-in's `mfa_required`
  * answer, or `/mfa/second-factor/challenge`) with a passkey. Throws when the
- * browser or the person cancels, or no passkey answers.
+ * browser or the person cancels, the prompt times out, or no passkey answers.
  */
 export async function answerSecondFactor(
   challenge: SecondFactorChallenge,
   signal?: AbortSignal,
 ): Promise<SecondFactorAssertion> {
-  const cred = (await navigator.credentials.get({
-    publicKey: prepareRequestOptions(challenge.options.publicKey),
-    signal,
-  })) as PublicKeyCredential | null;
+  const cred = await getPasskeyCredential(prepareRequestOptions(challenge.options.publicKey), signal);
   if (!cred) throw new Error("No passkey answered");
   return {
     nonce: challenge.nonce,
