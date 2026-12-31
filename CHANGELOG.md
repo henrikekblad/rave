@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.32.0] – 2026-12-31
+
+Outlook.com and Microsoft 365 accounts keep fetching and sending after the first hour, and Rave's Microsoft app now comes from a verified publisher. A locked-out user can get back in from the command line, and on Stalwart and Dovecot, Delete and Junk in a group's or another user's shared folders keep the mail in that folder's own trash and junk.
+
 ### Added
 
 - **Remove a lost passkey or authenticator app on the command line.** `remove-passkeys` and `remove-2fa`, in `rave-admin`, `./rave-stack` and `rave-aio` (and `rave-rescue` in the release package), let a user back in when *Reset two-step* is not available: on a server without a user directory, or when the only administrator is locked out. Rave keeps running. See [Configuration](docs/configuration.md#two-step-verification-from-the-command-line). What to do when someone else got into an account, step by step, is in [Privacy and security](docs/privacy-security.md#when-someone-else-got-into-an-account). ([#201](https://github.com/henrikekblad/rave/pull/201))
@@ -21,6 +25,15 @@ version may change configuration or behaviour. Details of each change are in
 - **A reopened draft no longer shows its signature twice.** Opening a saved draft from Drafts added the identity's signature again below the one saved with it; it now opens as it was left.
 - **No more error in the browser console for each message opened.** The reading pane's check for a saved reply draft answered *not found* for a message without one, which the browser logged as an error; it now answers that there is none.
 - **Delete and Junk keep shared folders' mail where it was shared.** A message deleted or marked as junk in a Stalwart group's folders now goes to the group's own *Deleted Items* or *Junk Mail* instead of yours, so the other members still see it, and the group's Inbox, Drafts, Sent Items, Junk Mail and Deleted Items are listed first, like your own. The same goes for other users' folders shared with you on Dovecot and for public folders; where such folders have no trash, Delete, also by swiping, asks before deleting for good. Rave now asks the mail server which folders are shared with you (IMAP NAMESPACE) instead of guessing from their names, so replies no longer mark mail in public folders as answered. A folder named *Junk Mail* now counts as your spam folder when none is marked as one. See [Stalwart](docs/mail-server.md#stalwart).
+
+### Known issues
+
+- **A missed WhatsApp call gives no notification in Rave.** The bridge can't tell a missed call from an answered one; WhatsApp on the phone still shows it. ([#186](https://github.com/henrikekblad/rave/issues/186))
+- **The umbrelOS app has no document editors yet.** ([#188](https://github.com/henrikekblad/rave/issues/188))
+
+What Rave does not do on purpose is listed in [Limitations](docs/limitations.md), not here.
+
+Thanks to @heraldb for the command line to let a locked-out user back in (#201), @tbraun96 for heic-rs and its faster decoding (#202), @wanzhao-ysy for tracking down the sign-in that hangs on ColorOS (#203), and everyone else who opened issues.
 
 ## [0.31.0] – 2026-12-31
 
