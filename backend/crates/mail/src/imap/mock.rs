@@ -267,12 +267,12 @@ impl MockImapClient {
         *self.uidplus.lock().unwrap() = on;
     }
 
-    /// The server's CAPABILITY list (`X-GM-EXT-1`: Gmail).
     /// What `namespaces` answers from now on.
     pub fn set_namespaces(&self, ns: Option<Namespaces>) {
         *self.namespaces.lock().unwrap() = ns;
     }
 
+    /// The server's CAPABILITY list (`X-GM-EXT-1`: Gmail).
     pub fn set_capabilities(&self, caps: &[&str]) {
         *self.capabilities.lock().unwrap() = caps.iter().map(|c| c.to_string()).collect();
     }

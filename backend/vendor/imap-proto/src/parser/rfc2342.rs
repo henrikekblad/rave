@@ -43,10 +43,12 @@ fn extension(i: &[u8]) -> IResult<&[u8], ()> {
 /// ```ignore
 /// "(" string SP (<"> QUOTED_CHAR <"> / nil) *(Namespace_Response_Extension) ")"
 /// ```
+/// A space before the `)` is taken too, as `parenthesized_nonempty_list`
+/// does for servers that write one.
 fn descriptor(i: &[u8]) -> IResult<&[u8], NamespaceDescriptor<'_>> {
     map(
-        tuple((char('('), string_utf8, space1, nstring_utf8, many0(extension), char(')'))),
-        |(_, prefix, _, delimiter, _, _)| NamespaceDescriptor {
+        tuple((char('('), string_utf8, space1, nstring_utf8, many0(extension), space0, char(')'))),
+        |(_, prefix, _, delimiter, _, _, _)| NamespaceDescriptor {
             prefix: Cow::Borrowed(prefix),
             delimiter: delimiter.map(Cow::Borrowed),
         },
@@ -120,7 +122,7 @@ mod tests {
         assert_eq!(n.personal, vec![ns("INBOX.", Some(".")), ns("", None)]);
         assert!(n.other_users.is_empty());
         assert_eq!(n.shared, vec![ns("Public Folders/", Some("/")), ns("#news.", Some("."))]);
-        let lit = parsed(b"* NAMESPACE NIL (({5}\r\nUsers \"/\")) NIL\r\n");
+        let lit = parsed(b"* NAMESPACE NIL (({5}\r\nUsers \"/\" )) NIL\r\n");
         assert_eq!(lit.other_users, vec![ns("Users", Some("/"))]);
     }
 
