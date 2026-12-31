@@ -215,6 +215,7 @@ fn per_mailbox_targets(
     ns: &Namespaces,
 ) -> Result<(), AppError> {
     let list: Vec<(String, String)> = folders.iter().map(|f| (f.name.clone(), f.flags.clone())).collect();
+    let trees = ns.trees(&list);
     let target = mailbox_of(to, kind, ns);
     for step in steps.iter_mut() {
         let here = mailbox_of(&step.folder, kind, ns);
@@ -224,7 +225,7 @@ fn per_mailbox_targets(
         let root = crate::shared_mailbox::root_of(&step.folder);
         let dest = match (&root, &here) {
             (Some(root), _) => Some(root.special(kind)).filter(|d| folders.iter().any(|f| &f.name == d && !f.flags.contains("\\Noselect"))),
-            (None, Some(_)) => ns.tree_special(&list, &step.folder, kind),
+            (None, Some(_)) => trees.special(&step.folder, kind).map(str::to_string),
             (None, None) => own.map(str::to_string),
         };
         let Some(dest) = dest else {
@@ -747,8 +748,9 @@ pub async fn start_handler(
         let is_trash = |name: &str| crate::folder_kind::emptiable(name, &list) == Some(crate::folder_kind::Emptiable::Trash);
         let has_trash = folders.iter().any(|f| is_trash(&f.name));
         let trash = crate::shared_mailbox::Kind::Trash;
+        let trees = namespaces.trees(&list);
         let outside = steps.iter().any(|s| match mailbox_of(&s.folder, trash, &namespaces) {
-            Some(Mailbox::Tree(_)) => namespaces.tree_special(&list, &s.folder, trash).is_some_and(|t| t != s.folder),
+            Some(Mailbox::Tree(_)) => trees.special(&s.folder, trash).is_some_and(|t| t != s.folder),
             _ => has_trash && !is_trash(&s.folder),
         });
         if !body.confirmed || outside {

@@ -110,8 +110,8 @@ impl Roles {
         let flags: Vec<(String, String)> = own.iter().map(|f| (f.name.clone(), f.flags.clone())).collect();
         Roles {
             archive: crate::tag_jobs::find_archive(&own, all_mail),
-            trash: special_folder_in(&flags, SpecialFolder::Trash),
-            spam: special_folder_in(&flags, SpecialFolder::Spam),
+            trash: special_folder_in(&flags, SpecialFolder::Trash, ns),
+            spam: special_folder_in(&flags, SpecialFolder::Spam, ns),
         }
     }
 
@@ -299,14 +299,12 @@ pub async fn list_folders(
     };
 
     let names_and_flags: Vec<(String, String)> = cached.iter().map(|f| (f.name.clone(), f.flags.clone())).collect();
+    let trees = namespaces.trees(&names_and_flags);
     let server_shared_of = |name: &str| {
         if crate::shared_mailbox::root_of(name).is_some() {
             return None;
         }
-        Some(ServerSharedFolder {
-            root: namespaces.tree_of(name)?,
-            kind: namespaces.tree_kind_of(&names_and_flags, name).map(|k| k.as_str()),
-        })
+        Some(ServerSharedFolder { root: trees.root_of(name)?, kind: trees.kind_of(name).map(|k| k.as_str()) })
     };
 
     let folders: Vec<FolderEntry> = cached

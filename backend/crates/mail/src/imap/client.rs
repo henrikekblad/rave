@@ -592,8 +592,10 @@ pub struct RealImapClient {
     message_ids: MessageIdCache,
     /// Each server and login's namespaces (`host:port/login` → None for a
     /// server without NAMESPACE), asked once: they change only with the
-    /// server's configuration.
-    namespaces: std::sync::Mutex<std::collections::HashMap<String, Option<Namespaces>>>,
+    /// server's configuration. A server that advertises NAMESPACE but
+    /// refuses it or answers what the parser cannot read is taken as one
+    /// without, until the time kept with it ([`NAMESPACE_RETRY`]).
+    namespaces: std::sync::Mutex<std::collections::HashMap<String, KnownNamespaces>>,
     transport: Arc<MailTransport>,
 }
 
@@ -858,9 +860,27 @@ impl RealImapClient {
     }
 }
 
+/// A server and login's namespaces as [`RealImapClient`] keeps them, and
+/// until when (None: for good).
+type KnownNamespaces = (Option<Namespaces>, Option<std::time::Instant>);
+
+/// How long a server whose NAMESPACE failed ([`namespace_unsupported`])
+/// is taken as one without it before it is asked again: not on every send
+/// and folder list, each of which would otherwise open a connection for it.
+const NAMESPACE_RETRY: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// A NAMESPACE failure that will not go away by asking again soon: the
+/// server refused it (NO, BAD), or answered something the parser cannot
+/// read, which the response stream reports as `ErrorKind::Other`
+/// (async-imap's `ImapStream::decode`); a dropped connection comes as
+/// another kind (end of file, reset) and is not remembered.
+fn namespace_unsupported(e: &async_imap::error::Error) -> bool {
+    refused(e) || matches!(e, async_imap::error::Error::Io(io) if io.kind() == std::io::ErrorKind::Other)
+}
+
 /// NAMESPACE on a session, when the server advertises it (Stalwart does so
-/// only after login, which a session is). A refusal is an error, not "no
-/// namespaces", so it is asked again next time.
+/// only after login, which a session is). A refusal is an error here;
+/// the caller decides how long to remember it.
 async fn read_namespaces<S>(session: &mut async_imap::Session<S>) -> async_imap::error::Result<Option<Namespaces>>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
@@ -872,7 +892,7 @@ where
     let mut found = None;
     while let Some(resp) = session.read_response().await? {
         match resp.parsed() {
-            async_imap::imap_proto::Response::Namespace(n) => found = Some(Namespaces::from_response(n)),
+            async_imap::imap_proto::Response::Namespace(n) => found = Some(super::namespace::from_response(n)),
             async_imap::imap_proto::Response::Done { tag, status, information, .. } if tag == &id => {
                 if *status != async_imap::imap_proto::Status::Ok {
                     return Err(async_imap::error::Error::No(information.as_deref().unwrap_or("NAMESPACE refused").to_string()));
@@ -994,13 +1014,27 @@ impl ImapClient for RealImapClient {
 
     async fn namespaces(&self, creds: &ImapCredentials) -> Result<Option<Namespaces>, ImapError> {
         let key = format!("{}:{}/{}", creds.host.to_lowercase(), creds.port, creds.email.to_lowercase());
-        if let Some(known) = self.namespaces.lock().unwrap().get(&key) {
+        if let Some((known, until)) = self.namespaces.lock().unwrap().get(&key)
+            && until.is_none_or(|t| std::time::Instant::now() < t)
+        {
             return Ok(known.clone());
         }
         let mut session = self.session(creds).await?;
-        let result = read_namespaces(&mut session).await;
-        let found = self.finish(creds, session, result)?;
-        self.namespaces.lock().unwrap().insert(key, found.clone());
+        let (found, until) = match read_namespaces(&mut session).await {
+            Ok(found) => {
+                self.cache.release(creds, session);
+                (found, None)
+            }
+            Err(e) if namespace_unsupported(&e) => {
+                tracing::warn!(error = %e, "The mail server advertises NAMESPACE but did not answer it; going by folder names for now");
+                if refused(&e) {
+                    self.cache.release(creds, session);
+                }
+                (None, Some(std::time::Instant::now() + NAMESPACE_RETRY))
+            }
+            Err(e) => return Err(map_imap_error(e)),
+        };
+        self.namespaces.lock().unwrap().insert(key, (found.clone(), until));
         Ok(found)
     }
 
@@ -2605,6 +2639,16 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_namespace_is_remembered_but_not_a_dropped_connection() {
+        use async_imap::error::Error;
+        assert!(namespace_unsupported(&Error::No("not now".into())));
+        assert!(namespace_unsupported(&Error::Bad("unknown command".into())));
+        assert!(namespace_unsupported(&Error::Io(std::io::Error::other("Error during parsing of \"* NAMESPACE x\""))));
+        assert!(!namespace_unsupported(&Error::Io(std::io::ErrorKind::UnexpectedEof.into())));
+        assert!(!namespace_unsupported(&Error::Io(std::io::ErrorKind::ConnectionReset.into())));
+    }
 
     #[test]
     fn keywords_permitted_by_permanentflags() {

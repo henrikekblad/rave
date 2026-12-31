@@ -41,6 +41,7 @@ pub mod identities;
 pub mod inline_parts;
 pub mod messages;
 pub mod mute;
+pub mod namespaces;
 pub mod notification_preferences;
 pub mod outbox;
 pub mod pdf_signatures;

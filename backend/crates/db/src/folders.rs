@@ -462,19 +462,23 @@ impl SpecialFolder {
 /// The account's folder for a role: the inbox is INBOX; any other the
 /// folder carrying its special-use flag (so it is found in any language),
 /// else one with a common name, else the plain English name (which then
-/// holds nothing). A shared mailbox's folders are never it.
+/// holds nothing). A shared mailbox's folders, and any the mail server
+/// shares (its stored namespaces), are never it.
 pub fn special_folder(conn: &Connection, kind: SpecialFolder) -> Result<String, DbError> {
     let folders: Vec<(String, String)> = get_all_folders(conn)?.into_iter().map(|f| (f.name, f.flags)).collect();
-    Ok(special_folder_in(&folders, kind).unwrap_or_else(|| kind.names().1.to_string()))
+    let ns = crate::namespaces::Namespaces::stored(conn);
+    Ok(special_folder_in(&folders, kind, &ns).unwrap_or_else(|| kind.names().1.to_string()))
 }
 
 /// [`special_folder`] in a folder list (name and flags), without the plain
 /// name: None when the account has no folder for the role. The one rule for
 /// the trash and the spam folder: what Delete and Spam move to and what the
-/// web app is told (`role` in `GET /api/folders`).
-pub fn special_folder_in(folders: &[(String, String)], kind: SpecialFolder) -> Option<String> {
+/// web app is told (`role` in `GET /api/folders`). Only the user's own
+/// folders count: not a Rave shared mailbox's, nor one outside the personal
+/// namespace (`ns`; another user's flagged Trash, a Stalwart group's).
+pub fn special_folder_in(folders: &[(String, String)], kind: SpecialFolder, ns: &crate::namespaces::Namespaces) -> Option<String> {
     let names = kind.names().0;
-    let own = || folders.iter().filter(|(n, _)| !crate::shared_mailbox_names::is_shared(n));
+    let own = || folders.iter().filter(|(n, _)| !crate::shared_mailbox_names::is_shared(n) && ns.personal(n));
     let flagged = (kind != SpecialFolder::Inbox)
         .then(|| own().find(|(_, flags)| flags.split([',', ' ']).any(|f| f.eq_ignore_ascii_case(kind.flag()))))
         .flatten();
@@ -697,10 +701,15 @@ mod tests {
 
     #[test]
     fn special_folder_in_has_no_plain_fallback() {
+        let guess = crate::namespaces::Namespaces::guessed();
         let list = |items: &[(&str, &str)]| items.iter().map(|(n, f)| (n.to_string(), f.to_string())).collect::<Vec<_>>();
-        assert_eq!(special_folder_in(&list(&[("INBOX", ""), ("Sent", "")]), SpecialFolder::Trash), None);
+        assert_eq!(special_folder_in(&list(&[("INBOX", ""), ("Sent", "")]), SpecialFolder::Trash, &guess), None);
         let both = list(&[("Deleted Items", ""), ("Trash", "")]);
-        assert_eq!(special_folder_in(&both, SpecialFolder::Trash).as_deref(), Some("Trash"), "in the order of the names");
+        // Not another user's flagged trash (Dovecot ACL share), wherever it sorts.
+        let shared = list(&[("INBOX", ""), ("Bin", "\\Trash"), ("Shared Folders/family@example.com/Deleted Items", ""), ("shared/bob@example.com/Trash", "\\Trash")]);
+        assert_eq!(special_folder_in(&shared[2..], SpecialFolder::Trash, &guess), None);
+        assert_eq!(special_folder_in(&shared, SpecialFolder::Trash, &guess).as_deref(), Some("Bin"));
+        assert_eq!(special_folder_in(&both, SpecialFolder::Trash, &guess).as_deref(), Some("Trash"), "in the order of the names");
     }
 
     #[test]

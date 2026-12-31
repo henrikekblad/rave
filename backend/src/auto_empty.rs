@@ -91,7 +91,8 @@ pub fn resolve(folders: &[(String, String)], kind: Kind) -> Resolved {
         // Several marked: no telling which.
         _ if folders.iter().any(|(_, f)| f.split([',', ' ']).any(|x| x.eq_ignore_ascii_case(flag))) => Resolved::Ambiguous,
         // Several by name: the one Delete and Spam move to.
-        many => match special_folder_in(folders, special) {
+        // (`folders` are the account's own already: nothing more to leave out.)
+        many => match special_folder_in(folders, special, &Default::default()) {
             Some(f) if many.contains(&&f) => Resolved::Found(f),
             _ => Resolved::Ambiguous,
         },
@@ -152,8 +153,10 @@ async fn folder_list(dbm: &db::pool::DbPoolManager, user_hash: &str) -> Result<V
         let mut stmt = conn.prepare("SELECT name, flags FROM folders").map_err(|e| e.to_string())?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())?;
         let all = rows.collect::<Result<Vec<(String, String)>, _>>().map_err(|e| e.to_string())?;
-        // A shared mailbox's Trash and Junk are not the member's to empty.
-        Ok(all.into_iter().filter(|(name, _)| !crate::shared_mailbox::is_shared(name)).collect())
+        // A shared mailbox's Trash and Junk are not the member's to empty,
+        // nor those of folders the mail server shares (a Stalwart group's).
+        let ns = db::namespaces::Namespaces::stored(conn);
+        Ok(all.into_iter().filter(|(name, _)| !crate::shared_mailbox::is_shared(name) && ns.personal(name)).collect())
     })
     .await
 }
