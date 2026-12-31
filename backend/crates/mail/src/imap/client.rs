@@ -7,6 +7,7 @@ use super::connection::map_imap_error;
 use super::parse::{
     envelope_text, flag_to_string, has_attachments, imap_address_to_email, name_attribute_to_string,
 };
+use super::message_id_cache::{Cached, FolderKey, FolderState, MessageIdCache};
 use super::session_cache::{ImapSession, SessionCache};
 use crate::mail_transport::MailTransport;
 
@@ -580,6 +581,8 @@ fn keep_wanted(attachments: Vec<ImapAttachment>, want: &WantPart<'_>) -> Vec<Ima
 /// sequence every time.
 pub struct RealImapClient {
     cache: SessionCache,
+    /// Shared by all of a login's connections, which a run opens and drops.
+    message_ids: MessageIdCache,
     transport: Arc<MailTransport>,
 }
 
@@ -630,9 +633,23 @@ impl RealImapClient {
         }
     }
 
+    /// [`uids_with_message_id`] in `folder`, with what this client remembers.
+    async fn uids_with_message_id(&self, creds: &ImapCredentials, folder: &str, message_id: &str) -> Result<Vec<u32>, ImapError> {
+        let mut session = self.session(creds).await?;
+        let mailbox = session.examine(folder).await.map_err(map_imap_error)?;
+        let key = FolderKey {
+            server: format!("{}:{}", creds.host.to_lowercase(), creds.port),
+            login: creds.email.to_lowercase(),
+            folder: folder.to_string(),
+        };
+        let result = uids_with_message_id(&mut *session, &self.message_ids, &key, folder_state(&mailbox), message_id).await;
+        self.finish(creds, session, result)
+    }
+
     pub fn new(transport: Arc<MailTransport>) -> Self {
         RealImapClient {
             cache: SessionCache::new(),
+            message_ids: MessageIdCache::new(),
             transport,
         }
     }
@@ -1082,10 +1099,7 @@ impl ImapClient for RealImapClient {
         if super::parse::quoted_message_id(message_id).is_none() {
             return Ok(None);
         }
-        let mut session = self.session(creds).await?;
-        let exists = session.examine(folder).await.map_err(map_imap_error)?.exists;
-        let uids = uids_with_message_id(&mut *session, message_id, exists).await.map_err(map_imap_error)?;
-        self.cache.release(creds, session);
+        let uids = self.uids_with_message_id(creds, folder, message_id).await?;
         Ok(uids.into_iter().max())
     }
 
@@ -1161,10 +1175,7 @@ impl ImapClient for RealImapClient {
         if super::parse::quoted_message_id(message_id).is_none() {
             return Ok(Vec::new());
         }
-        let mut session = self.session(creds).await?;
-        let exists = session.examine(folder).await.map_err(map_imap_error)?.exists;
-        let uids = uids_with_message_id(&mut *session, message_id, exists).await.map_err(map_imap_error)?;
-        self.cache.release(creds, session);
+        let uids = self.uids_with_message_id(creds, folder, message_id).await?;
         Ok(uids)
     }
 
@@ -2381,8 +2392,8 @@ where
     Ok(pairs)
 }
 
-/// The UIDs (ascending) of the messages in the selected folder, of `exists`
-/// messages, whose Message-ID is `message_id` (a safe one, see
+/// The UIDs (ascending) of the messages in the selected folder, in `state`
+/// (EXAMINE's answer), whose Message-ID is `message_id` (a safe one, see
 /// [`quoted_message_id`](super::parse::quoted_message_id)).
 ///
 /// `SEARCH HEADER Message-ID` first. Stalwart answers it from its search
@@ -2391,33 +2402,99 @@ where
 /// when it finds nothing, the newest message is asked whether it has a
 /// Message-ID header at all (`HEADER Message-ID ""`, true of nearly all
 /// mail); a server that says no to that cannot search headers, and the
-/// folder's Message-IDs are fetched and compared here instead.
+/// folder's Message-IDs are fetched and compared here instead. `cache`
+/// remembers both (see [`MessageIdCache`]): for an hour the server is not
+/// searched, and an unchanged folder is not fetched again.
 async fn uids_with_message_id<T>(
     session: &mut async_imap::Session<T>,
+    cache: &MessageIdCache,
+    key: &FolderKey,
+    state: Option<FolderState>,
     message_id: &str,
-    exists: u32,
 ) -> Result<Vec<u32>, async_imap::error::Error>
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
     let Some(quoted) = super::parse::quoted_message_id(message_id) else { return Ok(Vec::new()) };
-    let mut uids: Vec<u32> = session.uid_search(format!("HEADER Message-ID {quoted}")).await?.into_iter().collect();
-    if uids.is_empty() && exists > 0 && session.uid_search("UID * HEADER Message-ID \"\"").await?.is_empty() {
-        let wanted = bare_message_id(message_id);
-        let mut stream = session.uid_fetch("1:*", "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])").await?;
-        while let Some(fetch) = stream.next().await {
-            let fetch = fetch?;
-            let id = fetch.header().and_then(|raw| mail_parser::MessageParser::default().parse_headers(raw)).and_then(|m| m.message_id().map(str::to_string));
-            if let (Some(uid), Some(id)) = (fetch.uid, id)
-                && bare_message_id(&id) == wanted
-            {
-                uids.push(uid);
+    let exists = state.map_or(0, |s| s.exists);
+    let wanted = bare_message_id(message_id);
+    if exists == 0 || !cache.cannot_search_headers(&key.server) {
+        let mut uids: Vec<u32> = session.uid_search(format!("HEADER Message-ID {quoted}")).await?.into_iter().collect();
+        if !uids.is_empty() || exists == 0 {
+            uids.sort_unstable();
+            uids.dedup();
+            return Ok(uids);
+        }
+        // Kept Message-IDs of this folder are compared without asking again:
+        // Stalwart with `headers` added to its index after mail came finds
+        // the new mail (so the newest message passes the test below) but
+        // not the mail from before, until it is reindexed.
+        if !cache.has_folder(key) {
+            if !session.uid_search("UID * HEADER Message-ID \"\"").await?.is_empty() {
+                return Ok(Vec::new());
             }
+            cache.mark_cannot_search_headers(&key.server);
         }
     }
+    let Some(state) = state else {
+        // No UIDVALIDITY or UIDNEXT in EXAMINE's answer: a change in the
+        // folder could not be seen, so nothing is kept.
+        return Ok(uids_of(&fetch_message_ids(session, "1:*").await?, wanted));
+    };
+    match cache.find(key, state, wanted) {
+        Cached::Found(mut uids) => {
+            uids.sort_unstable();
+            return Ok(uids);
+        }
+        Cached::NewFrom(from) => {
+            // `N:*` also matches the newest message when its UID is below N.
+            let fetched: Vec<_> = fetch_message_ids(session, &format!("{from}:*")).await?.into_iter().filter(|(uid, _)| *uid >= from).collect();
+            if let Some(mut uids) = cache.add_new(key, state, from, fetched, wanted) {
+                uids.sort_unstable();
+                uids.dedup();
+                return Ok(uids);
+            }
+        }
+        Cached::Unknown => {}
+    }
+    let fetched = fetch_message_ids(session, "1:*").await?;
+    let uids = uids_of(&fetched, wanted);
+    cache.store(key.clone(), state, fetched);
+    Ok(uids)
+}
+
+/// The folder's state from EXAMINE, if it gave UIDVALIDITY and UIDNEXT.
+fn folder_state(mailbox: &async_imap::types::Mailbox) -> Option<FolderState> {
+    Some(FolderState { uid_validity: mailbox.uid_validity?, uid_next: mailbox.uid_next?, exists: mailbox.exists })
+}
+
+/// The UIDs in `uid_set` of the selected folder, each with its bare
+/// Message-ID if it has one.
+async fn fetch_message_ids<T>(session: &mut async_imap::Session<T>, uid_set: &str) -> Result<Vec<(u32, Option<String>)>, async_imap::error::Error>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    let mut out = Vec::new();
+    let mut stream = session.uid_fetch(uid_set, "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])").await?;
+    while let Some(fetch) = stream.next().await {
+        let fetch = fetch?;
+        // Only answers with the header asked for: a flag change the server
+        // reports meanwhile is a FETCH too, and would count a message twice.
+        let (Some(uid), Some(raw)) = (fetch.uid, fetch.header()) else { continue };
+        let id = mail_parser::MessageParser::default().parse_headers(raw).and_then(|m| m.message_id().map(|id| bare_message_id(id).to_string()));
+        out.push((uid, id));
+    }
+    out.sort_unstable_by_key(|(uid, _)| *uid);
+    out.dedup_by_key(|(uid, _)| *uid);
+    Ok(out)
+}
+
+/// The UIDs (ascending) of `fetched` with Message-ID `wanted` (bare).
+fn uids_of(fetched: &[(u32, Option<String>)], wanted: &str) -> Vec<u32> {
+    let mut uids: Vec<u32> = fetched.iter().filter(|(_, id)| id.as_deref() == Some(wanted)).map(|(uid, _)| *uid).collect();
     uids.sort_unstable();
     uids.dedup();
-    Ok(uids)
+    uids
 }
 
 /// A Message-ID without surrounding space and angle brackets.
@@ -3275,14 +3352,18 @@ mod signed_body_tests {
 
 #[cfg(test)]
 mod message_id_lookup_tests {
+    use super::{FolderKey, FolderState, MessageIdCache};
+    use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-    /// The UIDs `uids_with_message_id` finds against a scripted server that
-    /// answers each command with the first reply whose key the command
-    /// contains (`{tag}` replaced), and the commands it got.
-    async fn lookup(replies: &'static [(&'static str, &'static str)], exists: u32) -> (Vec<u32>, Vec<String>) {
+    type Session = async_imap::Session<tokio::io::DuplexStream>;
+
+    /// A session with a scripted server that answers each command with the
+    /// first reply whose key the command contains (`{tag}` replaced), and
+    /// the commands it got.
+    async fn scripted(replies: &'static [(&'static str, &'static str)]) -> (Session, Arc<Mutex<Vec<String>>>) {
         let (client_end, server_end) = tokio::io::duplex(8192);
-        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::new(Mutex::new(Vec::new()));
         let seen2 = seen.clone();
         tokio::spawn(async move {
             let (read, mut write) = tokio::io::split(server_end);
@@ -3301,15 +3382,43 @@ mod message_id_lookup_tests {
         });
         let mut client = async_imap::Client::new(client_end);
         client.read_response().await.unwrap();
-        let mut session = client.login("u", "p").await.map_err(|(e, _)| e).unwrap();
-        let uids = super::uids_with_message_id(&mut session, "<b@example.com>", exists).await.unwrap();
+        let session = client.login("u", "p").await.map_err(|(e, _)| e).unwrap();
+        (session, seen)
+    }
+
+    fn key() -> FolderKey {
+        FolderKey { server: "mail.example.com:993".into(), login: "alice@example.com".into(), folder: "INBOX".into() }
+    }
+
+    fn state(uid_next: u32, exists: u32) -> Option<FolderState> {
+        Some(FolderState { uid_validity: 7, uid_next, exists })
+    }
+
+    async fn find(session: &mut Session, cache: &MessageIdCache, state: Option<FolderState>, id: &str) -> Vec<u32> {
+        super::uids_with_message_id(session, cache, &key(), state, id).await.unwrap()
+    }
+
+    /// The UIDs `uids_with_message_id` finds against a scripted server, with
+    /// nothing remembered, and the commands it sent.
+    async fn lookup(replies: &'static [(&'static str, &'static str)], exists: u32) -> (Vec<u32>, Vec<String>) {
+        let (mut session, seen) = scripted(replies).await;
+        let uids = find(&mut session, &MessageIdCache::new(), state(10, exists), "<b@example.com>").await;
         let lines = seen.lock().unwrap().clone();
         (uids, lines)
+    }
+
+    fn count(seen: &Mutex<Vec<String>>, what: &str) -> usize {
+        seen.lock().unwrap().iter().filter(|l| l.contains(what)).count()
     }
 
     const FETCH: &str = "* 1 FETCH (UID 4 BODY[HEADER.FIELDS (MESSAGE-ID)] {31}\r\nMessage-ID: <a@example.com>\r\n\r\n)\r\n\
                          * 2 FETCH (UID 9 BODY[HEADER.FIELDS (MESSAGE-ID)] {31}\r\nMessage-ID: <b@example.com>\r\n\r\n)\r\n\
                          {tag} OK done\r\n";
+    /// What a server with UIDs 4, 9 and 11 answers to `UID FETCH 10:*`.
+    const FETCH_NEW: &str = "* 3 FETCH (UID 11 BODY[HEADER.FIELDS (MESSAGE-ID)] {31}\r\nMessage-ID: <c@example.com>\r\n\r\n)\r\n\
+                             {tag} OK done\r\n";
+    /// Stalwart's default search index: no headers.
+    const NO_HEADERS: &[(&str, &str)] = &[("HEADER Message-ID", "* SEARCH\r\n{tag} OK done\r\n"), ("FETCH 10:*", FETCH_NEW), ("FETCH 1:*", FETCH)];
 
     #[tokio::test]
     async fn a_server_that_searches_headers_is_only_searched() {
@@ -3317,22 +3426,84 @@ mod message_id_lookup_tests {
         assert_eq!(uids, vec![9]);
         assert_eq!(lines.len(), 1, "{lines:?}");
         // Not there: the newest message has a Message-ID the server finds, so
-        // the answer stands and nothing is fetched.
-        let (uids, lines) = lookup(&[("HEADER Message-ID \"<b", "* SEARCH\r\n{tag} OK done\r\n"), ("UID * HEADER", "* SEARCH 9\r\n{tag} OK done\r\n")], 2).await;
-        assert!(uids.is_empty());
-        assert!(!lines.iter().any(|l| l.contains("FETCH")), "{lines:?}");
+        // the answer stands and nothing is fetched, also when asked again.
+        let replies: &[(&str, &str)] = &[("HEADER Message-ID \"<b", "* SEARCH\r\n{tag} OK done\r\n"), ("UID * HEADER", "* SEARCH 9\r\n{tag} OK done\r\n")];
+        let (mut session, seen) = scripted(replies).await;
+        let cache = MessageIdCache::new();
+        for _ in 0..2 {
+            assert!(find(&mut session, &cache, state(10, 2), "<b@example.com>").await.is_empty());
+        }
+        assert_eq!(count(&seen, "FETCH"), 0, "{seen:?}");
+        assert_eq!(count(&seen, "UID * HEADER"), 2, "{seen:?}");
     }
 
     /// Stalwart's default search index has no headers: it finds no message
     /// by Message-ID, so the Message-IDs are fetched and compared.
     #[tokio::test]
     async fn a_server_that_cannot_search_headers_has_them_compared() {
-        let (uids, lines) = lookup(&[("HEADER Message-ID", "* SEARCH\r\n{tag} OK done\r\n"), ("FETCH", FETCH)], 2).await;
+        let (uids, lines) = lookup(NO_HEADERS, 2).await;
         assert_eq!(uids, vec![9]);
         assert!(lines.iter().any(|l| l.ends_with("UID FETCH 1:* (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")), "{lines:?}");
         // An empty folder is not asked.
-        let (uids, lines) = lookup(&[("HEADER Message-ID", "* SEARCH\r\n{tag} OK done\r\n")], 0).await;
+        let (uids, lines) = lookup(NO_HEADERS, 0).await;
         assert!(uids.is_empty());
         assert_eq!(lines.len(), 1, "{lines:?}");
+    }
+
+    /// Lookups in an unchanged folder fetch it once, and after the first the
+    /// server is neither searched nor probed again.
+    #[tokio::test]
+    async fn an_unchanged_folder_is_fetched_once() {
+        let (mut session, seen) = scripted(NO_HEADERS).await;
+        let cache = MessageIdCache::new();
+        assert_eq!(find(&mut session, &cache, state(10, 2), "<b@example.com>").await, vec![9]);
+        assert_eq!(find(&mut session, &cache, state(10, 2), "<a@example.com>").await, vec![4]);
+        assert!(find(&mut session, &cache, state(10, 2), "<c@example.com>").await.is_empty());
+        assert_eq!(count(&seen, "FETCH"), 1, "{seen:?}");
+        assert_eq!(count(&seen, "UID * HEADER"), 1, "{seen:?}");
+        assert_eq!(count(&seen, "SEARCH HEADER"), 1, "{seen:?}");
+    }
+
+    /// A message added (by Rave too) raises UIDNEXT: only the new UIDs are
+    /// fetched; a removed one lowers EXISTS: the folder is fetched again.
+    #[tokio::test]
+    async fn a_changed_folder_is_fetched_again() {
+        let (mut session, seen) = scripted(NO_HEADERS).await;
+        let cache = MessageIdCache::new();
+        assert_eq!(find(&mut session, &cache, state(10, 2), "<b@example.com>").await, vec![9]);
+        assert_eq!(find(&mut session, &cache, state(12, 3), "<c@example.com>").await, vec![11]);
+        assert_eq!(count(&seen, "FETCH 10:*"), 1, "{seen:?}");
+        assert_eq!(count(&seen, "FETCH 1:*"), 1, "{seen:?}");
+        assert_eq!(find(&mut session, &cache, state(12, 2), "<b@example.com>").await, vec![9]);
+        assert_eq!(count(&seen, "FETCH 1:*"), 2, "{seen:?}");
+    }
+
+    /// Stalwart after `headers` was added to its index: new mail is found by
+    /// the server (so the probe passes), mail from before only in what Rave
+    /// kept of the folder.
+    #[tokio::test]
+    async fn kept_message_ids_answer_what_the_server_misses() {
+        let indexed: &[(&str, &str)] = &[
+            ("UID * HEADER", "* SEARCH 11\r\n{tag} OK done\r\n"),
+            ("HEADER Message-ID \"<c", "* SEARCH 11\r\n{tag} OK done\r\n"),
+            ("HEADER Message-ID", "* SEARCH\r\n{tag} OK done\r\n"),
+            ("FETCH 10:*", FETCH_NEW),
+            ("FETCH 1:*", FETCH),
+        ];
+        let fresh = MessageIdCache::new();
+        let (mut session, seen) = scripted(indexed).await;
+        // Without kept Message-IDs, the probe passes and the miss stands.
+        assert!(find(&mut session, &fresh, state(12, 3), "<b@example.com>").await.is_empty());
+        assert_eq!(count(&seen, "FETCH"), 0, "{seen:?}");
+        // With them (kept from before, when the verdict has run out), the
+        // old message is found without asking the probe.
+        let (mut session, seen) = scripted(indexed).await;
+        let verdict_expired = MessageIdCache::new();
+        verdict_expired.store(key(), FolderState { uid_validity: 7, uid_next: 10, exists: 2 }, vec![(4, Some("a@example.com".into())), (9, Some("b@example.com".into()))]);
+        assert_eq!(find(&mut session, &verdict_expired, state(12, 3), "<c@example.com>").await, vec![11]);
+        assert_eq!(find(&mut session, &verdict_expired, state(12, 3), "<b@example.com>").await, vec![9]);
+        assert_eq!(count(&seen, "UID * HEADER"), 0, "{seen:?}");
+        assert_eq!(count(&seen, "FETCH 10:*"), 1, "{seen:?}");
+        assert_eq!(count(&seen, "FETCH 1:*"), 0, "{seen:?}");
     }
 }

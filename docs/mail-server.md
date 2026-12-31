@@ -204,10 +204,17 @@ Settings that matter:
   your own).
 - **Headers in the search index.** Stalwart answers IMAP searches from its search index, which by
   default holds no headers (1.4 too), so a search for a Message-ID finds nothing. Rave then
-  compares the folder's Message-IDs itself (for drafts, snoozed mail, follow-up reminders and
-  connected accounts), which is slower in large folders. With `headers` added to the index's email
-  fields (`indexEmailFields`, in Stalwart's search settings; a restart applies it) the server finds
-  them in new mail.
+  compares the folder's Message-IDs itself (for drafts, snoozed mail, follow-up reminders, muting
+  and connected accounts): it reads them once per folder and again only when the folder has
+  changed, and for an hour it does not ask the server to search; the first lookup in a large
+  folder is still slow. With `headers` added to the index's email fields (`indexEmailFields`, in
+  Stalwart's search settings; a restart applies it) the server finds them in new mail. Mail that
+  was there before is searchable by header only once Stalwart has reindexed it: create a
+  `StoreMaintenance` task with `maintenanceType` `reindexAccounts` (in Stalwart's web admin under
+  *Management → Tasks*, or with `stalwart-cli create Task/StoreMaintenance`; see Stalwart's
+  [Rebuilding the index](https://stalw.art/docs/storage/indexing#rebuilding-the-index)). Until
+  then Rave still finds older mail in a folder whose Message-IDs it has read in the last half hour;
+  elsewhere a lookup of older mail finds nothing.
 - **An Archive folder.** Stalwart makes none (1.4 neither), so Archive is greyed out and the
   archive swipe deletes. Make a folder named *Archive* (Rave finds it by that name) or one with the
   `\Archive` special use.
