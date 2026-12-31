@@ -32,9 +32,6 @@ import {
 import { toast } from "sonner";
 import {
   useComposeStore,
-  replaceSignatureInBody,
-  removeSignatureFromBody,
-  injectSignature,
   bodyHasContent,
 } from "@/stores/useComposeStore";
 import {
@@ -47,7 +44,6 @@ import {
   fetchPgpBody,
   type SendParams,
 } from "@/hooks/useCompose";
-import { useIdentities } from "@/hooks/useIdentities";
 import { usePgpKeys, useServerCapability } from "@/hooks/usePgp";
 import { signContent, encryptMessage, keyForAddress } from "@/lib/pgp/client";
 import { buildInlinePgp } from "@/lib/pgp/inlineSend";
@@ -66,6 +62,8 @@ import {
   formatFileSize,
   stripHtml,
   generateId,
+  plainToHtml,
+  picturesFrom,
   DiscardAlertDialog,
   AttachmentPreviewDialog,
   AttachmentReminderDialog,
@@ -79,6 +77,7 @@ import { formatSendTime } from "@/lib/sendLater";
 import { RecipientInput } from "./ComposeDialog/RecipientInput";
 import { useComposeKeys } from "./ComposeDialog/useComposeKeys";
 import { useComposeWindow } from "./ComposeDialog/useComposeWindow";
+import { useComposeSignature } from "./ComposeDialog/useComposeSignature";
 import { ComposeReplyPresence } from "./SharedConversation";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
 import dynamic from "next/dynamic";
@@ -149,25 +148,6 @@ function reportCloseSaveFailed(
 }
 
 
-/** Plain text as editor HTML: one paragraph per line, the text escaped. */
-function plainToHtml(text: string): string {
-  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return text
-    .split("\n")
-    .map((line) => `<p>${line ? esc(line) : "<br>"}</p>`)
-    .join("");
-}
-
-/** The pictures on a clipboard or a drop: its files, or its items when those are empty. */
-function picturesFrom(data: DataTransfer | null): File[] {
-  const fromFiles = Array.from(data?.files ?? []);
-  const fromItems = Array.from(data?.items ?? [])
-    .filter((i) => i.kind === "file")
-    .map((i) => i.getAsFile())
-    .filter((f): f is File => !!f);
-  return (fromFiles.length > 0 ? fromFiles : fromItems).filter((f) => f.type.startsWith("image/"));
-}
-
 export function ComposeDialog() {
   const {
     isOpen,
@@ -196,10 +176,7 @@ export function ComposeDialog() {
     setShowCc,
     setShowBcc,
     setDraftId,
-    setFromIdentityId,
     setIsHtml,
-    setSignatureHtml,
-    setSignatureEnabled,
     addAttachments,
     removeAttachment,
     reset,
@@ -230,7 +207,6 @@ export function ComposeDialog() {
   const attachmentsBusy = uploadMutation.isPending || attachmentsLoading > 0;
   const deleteMutation = useDeleteAttachment();
   const deleteDraftMutation = useDeleteDraft();
-  const { data: identities } = useIdentities();
   const { data: displayPrefs } = useDisplayPreferences();
   const [draftSaved, setDraftSaved] = useState(false);
   // Why the last draft save failed ("Not saved" in the header); null once a
@@ -316,38 +292,7 @@ export function ComposeDialog() {
     );
   }, [to, cc, bcc, subject, body, attachments, signatureHtml, isHtml]);
 
-  // Auto-select the default identity when dialog opens and no identity is set,
-  // and inject signature into body
-  useEffect(() => {
-    if (isOpen && fromIdentityId === null && identities && identities.length > 0) {
-      // A reopened draft keeps the identity it was written from (its From).
-      const draftFrom = useComposeStore.getState().draftFrom?.toLowerCase();
-      const defaultIdentity =
-        (draftFrom ? identities.find((i) => i.email.toLowerCase() === draftFrom) : undefined) ??
-        identities.find((i) => i.is_default) ??
-        identities[0];
-      setFromIdentityId(defaultIdentity.id);
-      // Inject signature from the default identity
-      if (defaultIdentity.signature_html && signatureEnabled) {
-        setSignatureHtml(defaultIdentity.signature_html);
-        setField("body", injectSignature(body, defaultIdentity.signature_html, isHtml));
-      }
-    }
-  }, [isOpen, fromIdentityId, identities, setFromIdentityId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // A reply opens with the identity it is answered from (the address the mail
-  // came to), so the effect above does not run: that identity's signature goes in once.
-  const replySignaturePending = useComposeStore((s) => s.replySignaturePending);
-  useEffect(() => {
-    if (!isOpen || !replySignaturePending || fromIdentityId === null || !identities) return;
-    useComposeStore.setState({ replySignaturePending: false });
-    const identity = identities.find((i) => i.id === fromIdentityId);
-    if (identity?.signature_html && signatureEnabled) {
-      setSignatureHtml(identity.signature_html);
-      setField("body", injectSignature(body, identity.signature_html, isHtml));
-    }
-  }, [isOpen, replySignaturePending, fromIdentityId, identities]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  const { identities, changeIdentity, toggleSignature, toggleHtml } = useComposeSignature();
 
   // Auto-focus: body editor for replies/forwards (To is pre-filled), To field for new messages
   useEffect(() => {
@@ -1160,23 +1105,6 @@ export function ComposeDialog() {
     [draftId, setDraftId, uploadMutation, addAttachments]
   );
 
-  const handleToggleHtml = useCallback(() => {
-    // The signature goes along as a signature (a block in HTML, "-- " text in
-    // plain text), so switching identity or the signature button still find it.
-    const withoutSignature = removeSignatureFromBody(body, isHtml);
-    const signature = signatureEnabled && signatureHtml && withoutSignature !== body ? signatureHtml : "";
-    if (isHtml) {
-      // HTML → plain text: strip tags
-      const text = stripHtml(signature ? withoutSignature : body);
-      setField("body", signature ? injectSignature(text, signature, false) : text);
-    } else {
-      // Plain text → HTML: wrap lines in <p> tags
-      const html = plainToHtml(signature ? withoutSignature : body);
-      setField("body", signature ? injectSignature(html, signature) : html);
-    }
-    setIsHtml(!isHtml);
-  }, [isHtml, body, setField, setIsHtml, signatureEnabled, signatureHtml]);
-
   const previewAttachment = previewAttId
     ? attachments.find((a) => a.id === previewAttId)
     : null;
@@ -1391,17 +1319,7 @@ export function ComposeDialog() {
                   </label>
                   <select
                     value={fromIdentityId ?? ""}
-                    onChange={(e) => {
-                      const newId = e.target.value ? Number(e.target.value) : null;
-                      setFromIdentityId(newId);
-                      // Swap signature when identity changes
-                      if (identities && signatureEnabled) {
-                        const newIdentity = identities.find((i) => i.id === newId);
-                        const newSig = newIdentity?.signature_html || "";
-                        setSignatureHtml(newSig);
-                        setField("body", replaceSignatureInBody(body, newSig, isHtml));
-                      }
-                    }}
+                    onChange={(e) => changeIdentity(e.target.value ? Number(e.target.value) : null)}
                     className="flex-1 bg-transparent py-2 text-sm outline-none"
                   >
                     {identities.map((identity) => (
@@ -1744,7 +1662,7 @@ export function ComposeDialog() {
                   )}
                 </button>
                 <button
-                  onClick={handleToggleHtml}
+                  onClick={toggleHtml}
                   className={cn(
                     "rounded-lg p-2 hover:bg-accent hover:text-foreground",
                     isHtml ? "text-muted-foreground" : "text-primary"
@@ -1758,19 +1676,7 @@ export function ComposeDialog() {
                   )}
                 </button>
                 <button
-                  onClick={() => {
-                    const newEnabled = !signatureEnabled;
-                    setSignatureEnabled(newEnabled);
-                    if (newEnabled) {
-                      // Re-inject signature
-                      if (signatureHtml) {
-                        setField("body", injectSignature(removeSignatureFromBody(body, isHtml), signatureHtml, isHtml));
-                      }
-                    } else {
-                      // Remove signature from body
-                      setField("body", removeSignatureFromBody(body, isHtml));
-                    }
-                  }}
+                  onClick={toggleSignature}
                   className={cn(
                     "rounded-lg p-2 hover:bg-accent hover:text-foreground",
                     signatureEnabled ? "text-primary" : "text-muted-foreground"

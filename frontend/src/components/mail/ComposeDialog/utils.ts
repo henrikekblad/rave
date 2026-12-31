@@ -63,3 +63,22 @@ export function stripHtml(html: string): string {
 export function generateId(): string {
   return randomUUID();
 }
+
+/** Plain text as editor HTML: one paragraph per line, the text escaped. */
+export function plainToHtml(text: string): string {
+  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return text
+    .split("\n")
+    .map((line) => `<p>${line ? esc(line) : "<br>"}</p>`)
+    .join("");
+}
+
+/** The pictures on a clipboard or a drop: its files, or its items when those are empty. */
+export function picturesFrom(data: DataTransfer | null): File[] {
+  const fromFiles = Array.from(data?.files ?? []);
+  const fromItems = Array.from(data?.items ?? [])
+    .filter((i) => i.kind === "file")
+    .map((i) => i.getAsFile())
+    .filter((f): f is File => !!f);
+  return (fromFiles.length > 0 ? fromFiles : fromItems).filter((f) => f.type.startsWith("image/"));
+}
