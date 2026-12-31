@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.31.0] – 2026-12-31
+
+Outlook.com and Hotmail accounts can be added without any setup by the administrator: Rave shows a code to enter at Microsoft. An AI agent's changes on your own task lists are marked as on shared boards, replies and forwards are marked on the mail server, and Rave works as a client on top of Stalwart, tested with 1.3 and 1.4.
+
 ### Added
 
 - **See what an AI agent changed on your own lists.** When an agent working with your account adds, edits, moves or comments on tasks in a list that is not shared, the list now counts them in the sidebar, the tasks are marked, and the Tasks icon counts them, as on shared boards. Opening a task or *Mark all as seen* clears them on all your devices; your own changes are never marked. See [Tasks](docs/tasks.md#changes-since-you-last-looked).
@@ -24,6 +28,16 @@ version may change configuration or behaviour. Details of each change are in
 - **Folders below a folder that holds no mail show in their place.** Stalwart lists a group's folders under *Shared Folders* and the group's address, which hold no mail; their *INBOX*, *Drafts* and *Sent Items* showed among your own folders, as if inside yours. They now show under *Shared Folders* → the group. See [Stalwart](docs/mail-server.md#stalwart).
 - **`from:bob` finds bob@example.com.** `from:` matched only the sender's name or the whole address, so a sender without a name was found only by the full address. It now also matches the start of a part of the address, as Gmail does: `from:bob`, `from:example` or `from:example.com`. See [Search](docs/search.md).
 - **Animations set to Off now turns them all off.** Dialogs, menus, popovers and other effects still moved before; now only loading spinners keep turning (Settings → Appearance).
+
+### Known issues
+
+- **A missed WhatsApp call gives no notification in Rave.** The bridge can't tell a missed call from an answered one; WhatsApp on the phone still shows it. ([#186](https://github.com/henrikekblad/rave/issues/186))
+- **The umbrelOS app has no document editors yet.** ([#188](https://github.com/henrikekblad/rave/issues/188))
+- **Microsoft's sign-in page shows Rave's app as unverified** until Microsoft has verified its publisher.
+
+What Rave does not do on purpose is listed in [Limitations](docs/limitations.md), not here.
+
+Thanks to @wanzhao-ysy for the shorter Chinese texts (#197), @kubilayucar for asking for an easier Outlook.com sign-in (#198), and everyone else who opened issues or tried Rave on Stalwart.
 
 ## [0.30.0] – 2026-12-30
 
