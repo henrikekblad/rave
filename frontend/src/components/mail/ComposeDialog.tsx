@@ -3,7 +3,6 @@
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import type { MessagesResponse } from "@/types/message";
 import { forgetDraft, rememberDraft } from "@/lib/recentDrafts";
-import { useAuthStore } from "@/stores/useAuthStore";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
 import { AnimatePresence, motion } from "framer-motion";
@@ -20,7 +19,6 @@ import {
   PanelRight,
   PictureInPicture2,
   Minimize2,
-  Upload,
   FileText,
   Code,
   PenLine,
@@ -38,8 +36,6 @@ import {
   useEnqueueOutbox,
   useCancelOutbox,
   useSaveDraft,
-  useUploadAttachment,
-  useDeleteAttachment,
   useDeleteDraft,
   fetchPgpBody,
   type SendParams,
@@ -59,7 +55,6 @@ import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/v
 import { getMotionTokens } from "@/lib/motion/config";
 import {
   countRecipients,
-  formatFileSize,
   stripHtml,
   generateId,
   plainToHtml,
@@ -78,6 +73,8 @@ import { RecipientInput } from "./ComposeDialog/RecipientInput";
 import { useComposeKeys } from "./ComposeDialog/useComposeKeys";
 import { useComposeWindow } from "./ComposeDialog/useComposeWindow";
 import { useComposeSignature } from "./ComposeDialog/useComposeSignature";
+import { useComposeAttachments } from "./ComposeDialog/useComposeAttachments";
+import { AttachmentChips, DropOverlay } from "./ComposeDialog/ComposeAttachments";
 import { ComposeReplyPresence } from "./SharedConversation";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
 import dynamic from "next/dynamic";
@@ -85,14 +82,7 @@ import { sanitizeHtml } from "@/lib/sanitize";
 import { stripRemoteResources } from "@/lib/remoteResources";
 import { outgoingHtml } from "@/lib/email-utils";
 import { translate, useTranslations } from "@/lib/i18n";
-import { useFilesEnabled } from "@/hooks/useFiles";
-import { createDefaultLinks, linkUrl, usePublicLinksEnabled } from "@/hooks/useFileSharing";
-import { appendLinks, linksBlock } from "@/lib/shareLinks";
-import { formatDate } from "@/lib/i18n/format";
-import { errorMessage } from "@/lib/apiErrors";
-import { AttachFromFilesDialog, fileForAttaching } from "@/components/files/AttachFromFilesDialog";
-import { immichFileForAttaching } from "@/hooks/useImmich";
-import type { FileEntry, ImmichAsset } from "@/types/files";
+import { AttachFromFilesDialog } from "@/components/files/AttachFromFilesDialog";
 
 const RichTextEditor = dynamic(
   () => import("@/components/mail/RichTextEditor").then((mod) => mod.RichTextEditor),
@@ -166,7 +156,6 @@ export function ComposeDialog() {
     showCc,
     showBcc,
     attachments,
-    attachmentsLoading,
     fromIdentityId,
     isHtml,
     signatureHtml,
@@ -177,8 +166,6 @@ export function ComposeDialog() {
     setShowBcc,
     setDraftId,
     setIsHtml,
-    addAttachments,
-    removeAttachment,
     reset,
     pgpMode,
     setPgpMode,
@@ -202,10 +189,29 @@ export function ComposeDialog() {
   const [pgpSending, setPgpSending] = useState(false);
   const saveDraftMutation = useSaveDraft();
   const queryClient = useQueryClient();
-  const uploadMutation = useUploadAttachment();
-  // Files still going on the message: Send waits, the attach button spins.
-  const attachmentsBusy = uploadMutation.isPending || attachmentsLoading > 0;
-  const deleteMutation = useDeleteAttachment();
+  const {
+    uploadPending,
+    attachmentsBusy,
+    pruneRemovedInlineImages,
+    fileInputRef,
+    handleAttachFiles,
+    handleFileSelected,
+    filesOn,
+    linksOn,
+    imageSources,
+    pickingFromFiles,
+    setPickingFromFiles,
+    fetchingFromFiles,
+    attachFromFiles,
+    attachFromImmich,
+    insertLinks,
+    handleImageUpload,
+    handleRemoveAttachment,
+    previewAttachment,
+    setPreviewAttId,
+    isDragging,
+    dropHandlers,
+  } = useComposeAttachments();
   const deleteDraftMutation = useDeleteDraft();
   const { data: displayPrefs } = useDisplayPreferences();
   const [draftSaved, setDraftSaved] = useState(false);
@@ -259,11 +265,7 @@ export function ComposeDialog() {
     toFull,
     toPane,
   } = useComposeWindow(isOpen);
-  const [previewAttId, setPreviewAttId] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const dragCounterRef = useRef(0);
   const toInputRef = useRef<HTMLInputElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const lastSavedHashRef = useRef<string>("");
   const [lastSavedHash, setLastSavedHash] = useState("");
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
@@ -453,30 +455,6 @@ export function ComposeDialog() {
   // shows the undo toast. The server owns the actual send timing - undo
   // deletes the queued entry - so a closed tab or crashed browser can no
   // longer silently drop a send the way the old client setTimeout did.
-  /**
-   * Images placed in the text that are no longer in it: delete them from the
-   * draft, or they would be sent as attachments. Done on save-and-close and
-   * before sending (not while typing, so Undo can still bring an image back).
-   */
-  const pruneRemovedInlineImages = useCallback(async () => {
-    const state = useComposeStore.getState();
-    const id = state.draftId;
-    if (!id) return;
-    const html = state.body;
-    const orphans = state.attachments.filter((a) => a.inline && !html.includes(`/attachments/${a.id}/content`));
-    await Promise.all(
-      orphans.map(
-        (a) =>
-          new Promise<void>((resolve) =>
-            deleteMutation.mutate(
-              { draftId: id, attachmentId: a.id },
-              { onSuccess: () => { useComposeStore.getState().removeAttachment(a.id); resolve(); }, onError: () => resolve() },
-            ),
-          ),
-      ),
-    );
-  }, [deleteMutation]);
-
   // Compose fields aren't cleared until the undo window passes, so
   // clicking Undo reopens the dialog with the original content intact.
   /**
@@ -795,14 +773,14 @@ export function ComposeDialog() {
   const handleSend = useCallback((sendAt: Date | null = null) => {
     if (!to.trim() && !cc.trim() && !bcc.trim()) return;
     // Not without the files still going on it (a forward's, or ones picked).
-    if (useComposeStore.getState().attachmentsLoading > 0 || uploadMutation.isPending) return;
+    if (useComposeStore.getState().attachmentsLoading > 0 || uploadPending) return;
 
     if (needsAttachmentReminder(body, isHtml, attachments.length)) {
       setAttachmentReminder({ sendAt });
       return;
     }
     proceedSend(sendAt);
-  }, [to, cc, bcc, body, isHtml, attachments.length, proceedSend, uploadMutation.isPending]);
+  }, [to, cc, bcc, body, isHtml, attachments.length, proceedSend, uploadPending]);
 
   const handleDiscard = useCallback(() => {
     if (hasContent()) {
@@ -847,267 +825,6 @@ export function ComposeDialog() {
   const sendNow = useCallback(() => handleSend(), [handleSend]);
   const saveNow = useCallback(() => saveDraft(true), [saveDraft]);
   const handleKeyDown = useComposeKeys({ onSend: sendNow, onSave: saveNow });
-
-  const handleAttachFiles = useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
-
-  /** Files onto the draft (the file picker, Attach from Files), one request each. */
-  const attachFiles = useCallback(
-    (files: File[]) => {
-      if (files.length === 0) return;
-
-      // Ensure we have a draft ID for uploads
-      let currentDraftId = draftId;
-      if (!currentDraftId) {
-        currentDraftId = generateId();
-        setDraftId(currentDraftId);
-      }
-
-      uploadMutation.mutate(
-        {
-          draftId: currentDraftId,
-          files,
-          // Each file as it is on the server, also when a later one fails.
-          onUploaded: (atts) =>
-            addAttachments(
-              atts.map((a) => ({
-                id: a.id,
-                filename: a.filename,
-                contentType: a.content_type,
-                size: a.size,
-              }))
-            ),
-        },
-        {
-          onError: (error) => {
-            toast.error(translate("compose.toast")("uploadFailed", { error: error.message }));
-          },
-        }
-      );
-
-    },
-    [draftId, setDraftId, uploadMutation, addAttachments]
-  );
-
-  const handleFileSelected = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      attachFiles(Array.from(e.target.files ?? []));
-      // Reset the input so the same file can be re-selected
-      e.target.value = "";
-    },
-    [attachFiles]
-  );
-
-  // Attach from Files (FILES_ENABLED): the chosen files' bytes go on the draft like any other file.
-  const filesOn = useFilesEnabled();
-  // Insert image may also take a picture from Files or Immich (the menu
-  // offers Immich once it knows an account is connected).
-  const immichOn = useServerCapability("immich", false);
-  const imageSources = useMemo(() => ({ files: filesOn, immich: immichOn }), [filesOn, immichOn]);
-  const [pickingFromFiles, setPickingFromFiles] = useState(false);
-  const [fetchingFromFiles, setFetchingFromFiles] = useState(false);
-  const attachFromFiles = useCallback(
-    async (entries: FileEntry[]) => {
-      setPickingFromFiles(false);
-      setFetchingFromFiles(true);
-      try {
-        // One at a time, each checked against the attachment limit before its bytes are fetched.
-        const files: File[] = [];
-        for (const entry of entries) files.push(await fileForAttaching(entry));
-        attachFiles(files);
-      } catch (error) {
-        toast.error(translate("compose.toast")("uploadFailed", { error: errorMessage(error) }));
-      } finally {
-        setFetchingFromFiles(false);
-      }
-    },
-    [attachFiles]
-  );
-
-  /** Photos picked in Immich: their originals fetched through Rave, then attached like uploads. */
-  const attachFromImmich = useCallback(
-    async (assets: ImmichAsset[]) => {
-      setPickingFromFiles(false);
-      setFetchingFromFiles(true);
-      try {
-        const files: File[] = [];
-        for (const a of assets) files.push(await immichFileForAttaching(a));
-        attachFiles(files);
-      } catch (error) {
-        toast.error(translate("compose.toast")("uploadFailed", { error: errorMessage(error) }));
-      } finally {
-        setFetchingFromFiles(false);
-      }
-    },
-    [attachFiles]
-  );
-
-  // Insert links (#118): a public link (the server's default expiry) for each file, at the end of the body.
-  const linksOn = usePublicLinksEnabled();
-  const insertLinks = useCallback(
-    async (entries: FileEntry[]) => {
-      setPickingFromFiles(false);
-      setFetchingFromFiles(true);
-      try {
-        const made = await createDefaultLinks(entries.map((e) => e.id));
-        const links = [];
-        let until: number | null = null;
-        for (const [i, link] of made.entries()) {
-          if (link.expires_at) until = until === null ? link.expires_at : Math.min(until, link.expires_at);
-          links.push({ name: entries[i].name, size: formatFileSize(entries[i].size), url: linkUrl(link.token) });
-        }
-        const state = useComposeStore.getState();
-        const note = until ? translate("files.share")("linksUntil", { date: formatDate(until * 1000) }) : undefined;
-        setField("body", appendLinks(state.body, linksBlock(links, state.isHtml, note), state.isHtml));
-        toast.success(translate("files.share")("linksInserted", { count: links.length }));
-      } catch (error) {
-        toast.error(errorMessage(error));
-      } finally {
-        setFetchingFromFiles(false);
-      }
-    },
-    [setField]
-  );
-
-  const handleImageUpload = useCallback(
-    async (file: File): Promise<string | null> => {
-      // Ensure we have a draft ID for the upload
-      let currentDraftId = draftId;
-      if (!currentDraftId) {
-        currentDraftId = generateId();
-        setDraftId(currentDraftId);
-      }
-
-      return new Promise((resolve) => {
-        uploadMutation.mutate(
-          { draftId: currentDraftId!, files: [file] },
-          {
-            onSuccess: (data) => {
-              if (data.attachments.length > 0) {
-                const att = data.attachments[0];
-                addAttachments([
-                  {
-                    id: att.id,
-                    filename: att.filename,
-                    contentType: att.content_type,
-                    size: att.size,
-                    inline: true,
-                  },
-                ]);
-                // Return a preview URL that the browser can render.
-                // The send flow converts these back to cid: references.
-                // An <img> cannot send the active-account header, so the account
-                // goes in the query (as for attachment previews); without it the
-                // image request was refused and the picture showed broken.
-                const accountId = useAuthStore.getState().activeAccountId;
-                resolve(
-                  `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/drafts/${currentDraftId}/attachments/${att.id}/content` +
-                    (accountId ? `?account_id=${encodeURIComponent(accountId)}` : "")
-                );
-              } else {
-                resolve(null);
-              }
-            },
-            onError: (error) => {
-              toast.error(translate("compose.toast")("imageUploadFailed", { error: error.message }));
-              resolve(null);
-            },
-          }
-        );
-      });
-    },
-    [draftId, setDraftId, uploadMutation, addAttachments]
-  );
-
-  const handleRemoveAttachment = useCallback(
-    (attachmentId: string) => {
-      if (!draftId) return;
-      deleteMutation.mutate(
-        { draftId, attachmentId },
-        {
-          onSuccess: () => {
-            removeAttachment(attachmentId);
-          },
-          onError: (error) => {
-            toast.error(translate("compose.toast")("removeAttachmentFailed", { error: error.message }));
-          },
-        }
-      );
-    },
-    [draftId, deleteMutation, removeAttachment]
-  );
-
-  const handleDragEnter = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dragCounterRef.current += 1;
-    if (e.dataTransfer.types.includes("Files")) {
-      setIsDragging(true);
-    }
-  }, []);
-
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dragCounterRef.current -= 1;
-    if (dragCounterRef.current === 0) {
-      setIsDragging(false);
-    }
-  }, []);
-
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  }, []);
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setIsDragging(false);
-      dragCounterRef.current = 0;
-
-      const files = Array.from(e.dataTransfer.files);
-      if (files.length === 0) return;
-
-      let currentDraftId = draftId;
-      if (!currentDraftId) {
-        currentDraftId = generateId();
-        setDraftId(currentDraftId);
-      }
-
-      uploadMutation.mutate(
-        {
-          draftId: currentDraftId,
-          files,
-          // Each file as it is on the server, also when a later one fails.
-          onUploaded: (atts) =>
-            addAttachments(
-              atts.map((a) => ({
-                id: a.id,
-                filename: a.filename,
-                contentType: a.content_type,
-                size: a.size,
-              }))
-            ),
-        },
-        {
-          onSuccess: (data) => {
-            toast.success(translate("compose.toast")("filesAttached", { count: data.attachments.length }));
-          },
-          onError: (error) => {
-            toast.error(translate("compose.toast")("uploadFailed", { error: error.message }));
-          },
-        }
-      );
-    },
-    [draftId, setDraftId, uploadMutation, addAttachments]
-  );
-
-  const previewAttachment = previewAttId
-    ? attachments.find((a) => a.id === previewAttId)
-    : null;
 
   return (
     <>
@@ -1194,23 +911,10 @@ export function ComposeDialog() {
                         : undefined
                     }
                     onKeyDown={handleKeyDown}
-                    onDragEnter={handleDragEnter}
-                    onDragLeave={handleDragLeave}
-                    onDragOver={handleDragOver}
-                    onDrop={handleDrop}
+                    {...dropHandlers}
                   >
             {/* Drop overlay */}
-            {isDragging && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center rounded-xl bg-background/90 backdrop-blur-sm">
-                <Upload className="size-10 text-primary" />
-                <p className="mt-3 text-sm font-medium text-foreground">
-                  {t("dropFiles")}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t("dropFilesHint")}
-                </p>
-              </div>
-            )}
+            {isDragging && <DropOverlay />}
 
             {/* Mobile drag handle */}
             {isMobile && !expanded && (
@@ -1410,41 +1114,7 @@ export function ComposeDialog() {
             )}
 
             {/* Attachments */}
-            {/* Images placed in the text are shown there, not as attachments. */}
-            {attachments.some((a) => !a.inline) && (
-              <div className="flex max-h-24 flex-wrap gap-2 overflow-y-auto border-b border-border px-4 py-2">
-                {attachments.filter((a) => !a.inline).map((att) => (
-                  <div
-                    key={att.id}
-                    className="flex items-center gap-1.5 rounded-md border border-border bg-accent/50 px-2 py-1 text-xs"
-                  >
-                    <button
-                      onClick={() => setPreviewAttId(att.id)}
-                      className="flex items-center gap-1.5 hover:text-foreground"
-                      title={t("previewAttachment")}
-                    >
-                      <Paperclip className="size-3 shrink-0 text-muted-foreground" />
-                      <span
-                        className="max-w-[150px] truncate"
-                        title={att.filename}
-                      >
-                        {att.filename}
-                      </span>
-                      <span className="text-muted-foreground">
-                        ({formatFileSize(att.size)})
-                      </span>
-                    </button>
-                    <button
-                      onClick={() => handleRemoveAttachment(att.id)}
-                      className="ml-0.5 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                      title={t("removeAttachment")}
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+            <AttachmentChips attachments={attachments} onPreview={setPreviewAttId} onRemove={handleRemoveAttachment} />
 
             {/* Body */}
             <div data-compose-body className="flex flex-1 flex-col min-h-0">
