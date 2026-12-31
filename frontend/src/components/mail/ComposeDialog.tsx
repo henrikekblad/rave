@@ -57,10 +57,7 @@ import { encryptionRecipients } from "@/lib/pgp/recipients";
 import type { PgpKeyRecord, PgpSendRequest } from "@/types/pgp";
 import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { cn } from "@/lib/utils";
-import { useFloatingWindow } from "@/hooks/useFloatingWindow";
-import { getComposePlacement, useComposeAnchor, useElementRect } from "@/lib/composePlacement";
 import { useUiStore } from "@/stores/useUiStore";
-import { useIsMobile } from "@/hooks/useIsMobile";
 import { isTextEntry } from "@/hooks/useSoftKeyboardOpen";
 import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/variants";
 import { getMotionTokens } from "@/lib/motion/config";
@@ -81,6 +78,7 @@ import { needsAttachmentReminder } from "@/lib/attachmentReminder";
 import { formatSendTime } from "@/lib/sendLater";
 import { RecipientInput } from "./ComposeDialog/RecipientInput";
 import { useComposeKeys } from "./ComposeDialog/useComposeKeys";
+import { useComposeWindow } from "./ComposeDialog/useComposeWindow";
 import { ComposeReplyPresence } from "./SharedConversation";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
 import dynamic from "next/dynamic";
@@ -271,33 +269,20 @@ export function ComposeDialog() {
     passphrase: string;
   } | null>(null);
   const [quoteExpanded, setQuoteExpanded] = useState(false);
-  const isMobile = useIsMobile();
-  const [expanded, setExpanded] = useState(false);
-  // Desktop: a movable, resizable window over the app, not a modal dialog, so
-  // other mail can be read and copied from while writing.
-  const { attachWindow, ...floating } = useFloatingWindow("compose", 640, 620);
-  // "Compose in: Reading pane": the draft covers the mail view's reading
-  // pane. Without one on screen (other views) it is a window as usual.
-  const [inPane, setInPane] = useState(false);
-  const composeAnchor = useComposeAnchor();
-  const paneRect = useElementRect(!isMobile && inPane ? composeAnchor : null);
-  const pane = !isMobile && inPane && paneRect !== null;
-  const canDock = !isMobile && composeAnchor !== null;
-  const windowed = !isMobile && !expanded && !pane;
-  // Each compose opens where Settings → Composing says (desktop only); set
-  // while rendering the open, so it never shows in the wrong place first.
-  const [placedOpen, setPlacedOpen] = useState(false);
-  if (isOpen !== placedOpen) {
-    setPlacedOpen(isOpen);
-    if (isOpen && !isMobile) {
-      const where = getComposePlacement();
-      setInPane(where === "pane");
-      setExpanded(where === "full");
-    }
-  }
-  const toWindow = () => { setInPane(false); setExpanded(false); };
-  const toFull = () => { setInPane(false); setExpanded(true); };
-  const toPane = () => { setInPane(true); setExpanded(false); };
+  const {
+    isMobile,
+    expanded,
+    setExpanded,
+    attachWindow,
+    floating,
+    paneRect,
+    pane,
+    canDock,
+    windowed,
+    toWindow,
+    toFull,
+    toPane,
+  } = useComposeWindow(isOpen);
   const [previewAttId, setPreviewAttId] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const dragCounterRef = useRef(0);
@@ -1263,7 +1248,7 @@ export function ComposeDialog() {
                       isMobile
                         ? { paddingBottom: "env(safe-area-inset-bottom)" }
                         : pane
-                          ? { left: paneRect.left, top: paneRect.top, width: paneRect.width, height: paneRect.height }
+                          ? { left: paneRect!.left, top: paneRect!.top, width: paneRect!.width, height: paneRect!.height }
                           : windowed
                             ? floating.style
                             : undefined
