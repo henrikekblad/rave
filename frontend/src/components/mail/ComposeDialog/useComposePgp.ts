@@ -45,6 +45,7 @@ export function useComposePgp({
     keyRecord: PgpKeyRecord;
     passphrase: string;
   } | null>(null);
+
   // Handle PGP signing/encryption before the actual send.
   const doEncryptAndSend = useCallback(async (
     pubKeys: string[],
