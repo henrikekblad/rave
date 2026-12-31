@@ -114,16 +114,17 @@ pub(crate) async fn mark(
         },
         None => None,
     };
-    // The user's own folders by the server's namespaces (a send as a shared
-    // mailbox marks in that mailbox and needs none). Not known: nothing is
-    // marked, as when a STORE fails (the server is not answering now).
-    let ns = match (&root, imap.namespaces(creds).await) {
-        (Some(_), _) => Namespaces::default(),
-        (None, Ok(ns)) => Namespaces::or_guessed(ns),
-        (None, Err(e)) => {
-            tracing::debug!(error = %e, "Could not read the mail server's namespaces; the answered or forwarded message is not marked");
-            return changed;
-        }
+    // The user's own folders by the server's namespaces, as stored with the
+    // folder list (`routes::folders`; the name guess until then, see
+    // [`Namespaces`]), so a send does not ask the server. A send as a shared
+    // mailbox marks in that mailbox and needs none.
+    let ns = if root.is_some() {
+        Namespaces::default()
+    } else {
+        db::pool::with_user_db(pools, user_hash, |conn| Ok::<_, db::DbError>(db::folders::namespaces_json(conn)))
+            .await
+            .map(|json| Namespaces::from_stored(json.as_deref()))
+            .unwrap_or_else(|_| Namespaces::guessed())
     };
     let ns = Arc::new(ns);
     for (message_id, flag) in originals {
