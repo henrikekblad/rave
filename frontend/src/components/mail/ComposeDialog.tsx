@@ -1,6 +1,5 @@
 "use client";
 
-import { rememberDraft } from "@/lib/recentDrafts";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
 import { AnimatePresence, motion } from "framer-motion";
@@ -29,19 +28,7 @@ import { toast } from "sonner";
 import {
   useComposeStore,
 } from "@/stores/useComposeStore";
-import {
-  useEnqueueOutbox,
-  useCancelOutbox,
-  fetchPgpBody,
-  type SendParams,
-} from "@/hooks/useCompose";
-import { usePgpKeys, useServerCapability } from "@/hooks/usePgp";
-import { signContent, encryptMessage, keyForAddress } from "@/lib/pgp/client";
-import { buildInlinePgp } from "@/lib/pgp/inlineSend";
-import { lookupPublicKey, ownSigningKey } from "@/lib/pgp/lookup";
-import { encryptionRecipients } from "@/lib/pgp/recipients";
-import type { PgpKeyRecord, PgpSendRequest } from "@/types/pgp";
-import { useDisplayPreferences } from "@/hooks/useDisplayPreferences";
+import { useServerCapability } from "@/hooks/usePgp";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/useUiStore";
 import { isTextEntry } from "@/hooks/useSoftKeyboardOpen";
@@ -49,8 +36,6 @@ import { createFadeSlideVariants, createScaleFadeVariants } from "@/lib/motion/v
 import { getMotionTokens } from "@/lib/motion/config";
 import {
   countRecipients,
-  stripHtml,
-  generateId,
   plainToHtml,
   picturesFrom,
   DiscardAlertDialog,
@@ -61,22 +46,21 @@ import {
   SendLaterMenu,
   FollowUpMenu,
 } from "./ComposeDialog/index";
-import { needsAttachmentReminder } from "@/lib/attachmentReminder";
-import { formatSendTime } from "@/lib/sendLater";
 import { RecipientInput } from "./ComposeDialog/RecipientInput";
 import { useComposeKeys } from "./ComposeDialog/useComposeKeys";
 import { useComposeWindow } from "./ComposeDialog/useComposeWindow";
 import { useComposeSignature } from "./ComposeDialog/useComposeSignature";
 import { useComposeAttachments } from "./ComposeDialog/useComposeAttachments";
 import { useComposeDraft } from "./ComposeDialog/useComposeDraft";
+import { useComposeSend } from "./ComposeDialog/useComposeSend";
+import { useComposePgp, usePgpAvailable } from "./ComposeDialog/useComposePgp";
 import { AttachmentChips, DropOverlay } from "./ComposeDialog/ComposeAttachments";
 import { ComposeReplyPresence } from "./SharedConversation";
 import { DemoLocked, LOCKED_CLASS } from "@/components/shared/DemoLocked";
 import dynamic from "next/dynamic";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { stripRemoteResources } from "@/lib/remoteResources";
-import { outgoingHtml } from "@/lib/email-utils";
-import { translate, useTranslations } from "@/lib/i18n";
+import { useTranslations } from "@/lib/i18n";
 import { AttachFromFilesDialog } from "@/components/files/AttachFromFilesDialog";
 
 const RichTextEditor = dynamic(
@@ -96,8 +80,6 @@ export function ComposeDialog() {
     quotedHtml,
     quotedText,
     inReplyTo,
-    references,
-    forwardOf,
     draftId,
     showCc,
     showBcc,
@@ -105,13 +87,10 @@ export function ComposeDialog() {
     fromIdentityId,
     isHtml,
     signatureEnabled,
-    closeCompose,
     setField,
     setShowCc,
     setShowBcc,
-    setDraftId,
     setIsHtml,
-    reset,
     pgpMode,
     setPgpMode,
     pgpInline,
@@ -122,16 +101,10 @@ export function ComposeDialog() {
   const t = useTranslations("compose");
   const tc = useTranslations("common");
 
-  const enqueueMutation = useEnqueueOutbox();
-  const cancelMutation = useCancelOutbox();
-  const pgpCapable = useServerCapability("pgp");
   // The public demo refuses uploads: attach and inline images are shown
   // disabled with why (a drop still reaches the server, which says no).
   const demo = useServerCapability("demo", false);
-  const { data: pgpKeys } = usePgpKeys();
-  const hasPgpKeys = pgpCapable && (pgpKeys?.length ?? 0) > 0;
-  const [showPgpPassphraseModal, setShowPgpPassphraseModal] = useState(false);
-  const [pgpSending, setPgpSending] = useState(false);
+  const { pgpKeys, hasPgpKeys } = usePgpAvailable();
   const {
     uploadPending,
     attachmentsBusy,
@@ -155,18 +128,6 @@ export function ComposeDialog() {
     isDragging,
     dropHandlers,
   } = useComposeAttachments();
-  const { data: displayPrefs } = useDisplayPreferences();
-  // Send / Send later held back by the attachment reminder (sendAt null = now).
-  const [attachmentReminder, setAttachmentReminder] = useState<{ sendAt: Date | null } | null>(null);
-  // "Send later" time of the send in progress, read by doSend (also after
-  // the PGP passphrase prompt in between).
-  const sendAtRef = useRef<Date | null>(null);
-  const [missingKeysPending, setMissingKeysPending] = useState<{
-    recipients: string[];
-    pubKeys: string[];
-    keyRecord: PgpKeyRecord;
-    passphrase: string;
-  } | null>(null);
   const [quoteExpanded, setQuoteExpanded] = useState(false);
   const {
     isMobile,
@@ -232,336 +193,18 @@ export function ComposeDialog() {
     setShowDiscardAlert,
   } = useComposeDraft({ pruneRemovedInlineImages });
 
-  // Enqueues the message on the server-side outbox (POST /api/outbox) and
-  // shows the undo toast. The server owns the actual send timing - undo
-  // deletes the queued entry - so a closed tab or crashed browser can no
-  // longer silently drop a send the way the old client setTimeout did.
-  // Compose fields aren't cleared until the undo window passes, so
-  // clicking Undo reopens the dialog with the original content intact.
-  /**
-   * Send through the Outbox. `pgp` (OpenPGP) signs or encrypts the message's
-   * body once the draft is saved: the server builds it (text, HTML, inline
-   * images, attachments) and the browser signs or encrypts exactly that.
-   */
-  const doSend = useCallback((pgp?: ((params: SendParams) => Promise<PgpSendRequest>) | null) => {
-    const sendAt = sendAtRef.current;
-    sendAtRef.current = null;
-    let plainText: string;
-    let sendHtml: string | null;
-    if (isHtml) {
-      // Only the user's own part as in the editor; the quote keeps its own look.
-      const fullHtml = outgoingHtml(body) + (quotedHtml ?? "");
-      plainText = stripHtml(body) + (quotedText ? "\n" + quotedText : "");
-      // Convert preview URLs back to cid: references for the email MIME body
-      sendHtml = fullHtml.replace(
-        /(?:https?:\/\/[^/"']+)?(?:\/[^"'\s]*)?\/api\/drafts\/[^/]+\/attachments\/([^/?"']+)\/content(?:\?[^"'\s)]*)?/g,
-        (_match, attId) => `cid:${attId}`
-      );
-    } else {
-      plainText = body + (quotedText ? "\n" + quotedText : "");
-      sendHtml = null;
-    }
-    // A message sent later is first saved as a draft, so cancelling it in
-    // the Outbox puts it back in Drafts (it stays there until sent, like an
-    // undoable send).
-    const saveForLater = async (): Promise<string | null> => {
-      if (!sendAt) return draftId;
-      const id = draftId ?? generateId();
-      if (!draftId) setDraftId(id);
-      rememberDraft(id, { to, cc, bcc, subject, body, isHtml, pgp: draftPgp });
-      await saveDraftMutation.mutateAsync({
-        uuid: id,
-        to,
-        cc,
-        bcc,
-        subject,
-        textBody: isHtml ? stripHtml(body) : body,
-        htmlBody: isHtml ? body : null,
-        inReplyTo,
-        references,
-        fromIdentityId,
-        pgp: draftPgp,
-        forwardOf,
-      });
-      return id;
-    };
-    // Removed inline images must not go along as attachments.
-    void pruneRemovedInlineImages().then(saveForLater).then(async (sendDraftId) => {
-      const params: SendParams = {
-        to,
-        cc,
-        bcc,
-        subject,
-        body: plainText,
-        htmlBody: sendHtml,
-        inReplyTo,
-        references,
-        forwardOf,
-        draftId: sendDraftId,
-        fromIdentityId,
-        sendAt,
-        followUpDays,
-      };
-      let pgpParams: PgpSendRequest | null = null;
-      if (pgp) {
-        try {
-          pgpParams = await pgp(params);
-        } catch (e) {
-          // Nothing was queued: back to the message.
-          toast.error(e instanceof Error ? e.message : translate("compose.pgp")("failed"));
-          useComposeStore.setState({ isOpen: true });
-          return;
-        }
-      }
-      enqueueMutation.mutate({ ...params, pgp: pgpParams }, {
-        onSuccess: (data) => {
-          const tt = translate("compose.toast");
-          const undoLabel = translate("common")("undo");
-          if (data.replaced_scheduled) {
-            toast.info(tt("alsoScheduled"));
-          }
-          if (sendAt) {
-            // Undo for a few seconds reopens the message as it was; after
-            // that it is cancelled from the Outbox.
-            const clearTimer = setTimeout(() => {
-              toast.dismiss(`outbox-${data.id}`);
-              reset();
-            }, 6000);
-            toast.success(tt("scheduledFor", { time: formatSendTime(sendAt) }), {
-              id: `outbox-${data.id}`,
-              duration: 6500,
-              action: {
-                label: undoLabel,
-                onClick: () => {
-                  clearTimeout(clearTimer);
-                  cancelMutation.mutate(data.id);
-                  useComposeStore.setState({ isOpen: true });
-                },
-              },
-            });
-            return;
-          }
-          const delayMs = (displayPrefs?.undo_send_delay ?? 5) * 1000;
-          if (delayMs === 0) {
-            toast.success(tt("sent"));
-            reset();
-            return;
-          }
-          const label = tt("sendingMessage", { mode: pgpParams?.mode ?? "none" });
-          const clearTimer = setTimeout(() => {
-            toast.dismiss(`outbox-${data.id}`);
-            reset();
-          }, delayMs);
-          toast(label, {
-            id: `outbox-${data.id}`,
-            duration: delayMs + 500,
-            action: {
-              label: undoLabel,
-              onClick: () => {
-                clearTimeout(clearTimer);
-                cancelMutation.mutate(data.id);
-                useComposeStore.setState({ isOpen: true });
-              },
-            },
-          });
-        },
-        onError: (error) => {
-          toast.error(translate("compose.toast")("queueFailed", { error: error.message }));
-          // Nothing was queued (e.g. an address that is not one): back to the message.
-          useComposeStore.setState({ isOpen: true });
-        },
-      });
-    }).catch((error: unknown) => {
-      // Saving the draft for a later send failed: nothing was queued.
-      toast.error(translate("compose.toast")("saveForLaterFailed", { error: error instanceof Error ? error.message : String(error) }));
-      useComposeStore.setState({ isOpen: true });
-    });
-  }, [
-    pruneRemovedInlineImages,
-    to,
-    cc,
-    bcc,
-    subject,
-    body,
-    quotedHtml,
-    quotedText,
-    isHtml,
-    inReplyTo,
-    references,
-    forwardOf,
-    draftId,
-    setDraftId,
-    saveDraftMutation,
-    fromIdentityId,
-    draftPgp,
-    followUpDays,
-    displayPrefs,
-    enqueueMutation,
-    cancelMutation,
-    reset,
-  ]);
-
-  // Handle PGP signing/encryption before the actual send.
-  const doEncryptAndSend = useCallback(async (
-    pubKeys: string[],
-    keyRecord: PgpKeyRecord,
-    passphrase: string,
-  ) => {
-    closeCompose();
-    doSend(async (params) => {
-      if (pgpInline) {
-        // Inline: the text an armored message, each file encrypted on its own.
-        return buildInlinePgp({
-          mode: "encrypt",
-          text: params.body,
-          draftId: params.draftId,
-          files: useComposeStore.getState().attachments,
-          privateKeyArmored: keyRecord.private_key_enc,
-          passphrase,
-          publicKeyArmoreds: pubKeys,
-        });
-      }
-      // The whole body (text, HTML, attachments) encrypted, signed inside.
-      const { part } = await fetchPgpBody(params);
-      const { ciphertext } = await encryptMessage({
-        publicKeyArmoreds: pubKeys,
-        content: part,
-        privateKeyArmored: keyRecord.private_key_enc,
-        passphrase,
-      });
-      return { mode: "encrypt", signature: null, ciphertext, micalg: "pgp-sha256", signed_part: null, inline: false, files: [] };
-    });
-  }, [closeCompose, doSend, pgpInline]);
-
-  const handleMissingKeysConfirm = useCallback(async () => {
-    if (!missingKeysPending) return;
-    const { pubKeys, keyRecord, passphrase } = missingKeysPending;
-    setMissingKeysPending(null);
-    setPgpSending(true);
-    try {
-      await doEncryptAndSend(pubKeys, keyRecord, passphrase);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : translate("compose.pgp")("failed"));
-    } finally {
-      setPgpSending(false);
-    }
-  }, [missingKeysPending, doEncryptAndSend]);
-
-  const handlePgpSend = useCallback(async (passphrase: string) => {
-    setShowPgpPassphraseModal(false);
-    if (!pgpKeys || pgpKeys.length === 0) return;
-
-    setPgpSending(true);
-    try {
-      // The From address's own key (as Settings → Accounts shows it), else the newest.
-      const fromEmail = identities?.find((i) => i.id === fromIdentityId)?.email;
-      const key = (fromEmail ? await ownSigningKey(fromEmail, pgpKeys, identities ?? []) : null) ?? pgpKeys[0];
-      const keyRecord = await (await import("@/lib/api")).apiGet<PgpKeyRecord>(`/pgp/keys/${key.id}`);
-      if (pgpMode === "sign") {
-        closeCompose();
-        doSend(async (params) => {
-          if (pgpInline) {
-            // Inline: a cleartext signature, each file with its own .sig.
-            return buildInlinePgp({
-              mode: "sign",
-              text: params.body,
-              draftId: params.draftId,
-              files: useComposeStore.getState().attachments,
-              privateKeyArmored: keyRecord.private_key_enc,
-              passphrase,
-            });
-          }
-          // RFC 3156: the signature covers the body exactly as it is sent.
-          const { part } = await fetchPgpBody(params);
-          const { signature, micalg } = await signContent({
-            privateKeyArmored: keyRecord.private_key_enc,
-            passphrase,
-            part,
-          });
-          return { mode: "sign", signature, ciphertext: null, micalg, signed_part: part, inline: false, files: [] };
-        });
-      } else {
-        // Encrypt: look up recipient public keys (your own, WKD, then the server's key servers),
-        // by bare address. Your own addresses this key covers (the sender, the identity it is
-        // assigned to, or one its user IDs carry) need none: it is in already.
-        const lower = (a: string) => a.trim().toLowerCase();
-        const covered = new Set<string>();
-        const senderEmail = identities?.find((i) => i.id === fromIdentityId)?.email;
-        if (senderEmail) covered.add(lower(senderEmail));
-        for (const i of identities ?? []) {
-          if (key.identity_id != null && i.id === key.identity_id) covered.add(lower(i.email));
-        }
-        const listed = encryptionRecipients([to, cc, bcc], covered);
-        const mine = new Set((identities ?? []).map((i) => lower(i.email)));
-        const coversMine = await Promise.all(
-          listed.map((r) =>
-            mine.has(lower(r.address))
-              ? keyForAddress({ armored: key.public_key, email: r.address }).catch(() => null)
-              : null,
-          ),
-        );
-        const recipients = listed.filter((_, i) => !coversMine[i]);
-
-        const results = await Promise.all(
-          recipients.map((r) => lookupPublicKey(r.address).catch(() => null))
-        );
-
-        const pubKeys: string[] = [key.public_key];
-        const missingRecipients: string[] = [];
-        for (let i = 0; i < recipients.length; i++) {
-          const found = results[i];
-          if (found) {
-            pubKeys.push(found.key);
-            // Say where a key not from the address's own domain (or your own keys) came from.
-            if (found.source !== "wkd" && found.source !== "own") {
-              toast.info(translate("compose.pgp")("keyFromServer", { address: recipients[i].address, server: found.source }));
-            }
-          } else {
-            // Shown with the name; looked up by the address.
-            missingRecipients.push(recipients[i].label);
-          }
-        }
-
-        if (missingRecipients.length > 0) {
-          // Pause and show the missing-keys dialog; resume via handleMissingKeysConfirm.
-          setMissingKeysPending({ recipients: missingRecipients, pubKeys, keyRecord, passphrase });
-          return;
-        }
-
-        await doEncryptAndSend(pubKeys, keyRecord, passphrase);
-      }
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : translate("compose.pgp")("failed"));
-    } finally {
-      setPgpSending(false);
-    }
-  }, [pgpMode, pgpInline, pgpKeys, to, cc, bcc, closeCompose, doSend, doEncryptAndSend, fromIdentityId, identities]);
-
-  // Send now (sendAt null) or later, once the attachment reminder is past.
-  const proceedSend = useCallback((sendAt: Date | null) => {
-    sendAtRef.current = sendAt;
-
-    // If PGP mode is active and we have keys, prompt for passphrase first.
-    if (pgpMode !== "off" && hasPgpKeys) {
-      setShowPgpPassphraseModal(true);
-      return;
-    }
-
-    closeCompose();
-    doSend();
-  }, [closeCompose, doSend, pgpMode, hasPgpKeys]);
-
-  const handleSend = useCallback((sendAt: Date | null = null) => {
-    if (!to.trim() && !cc.trim() && !bcc.trim()) return;
-    // Not without the files still going on it (a forward's, or ones picked).
-    if (useComposeStore.getState().attachmentsLoading > 0 || uploadPending) return;
-
-    if (needsAttachmentReminder(body, isHtml, attachments.length)) {
-      setAttachmentReminder({ sendAt });
-      return;
-    }
-    proceedSend(sendAt);
-  }, [to, cc, bcc, body, isHtml, attachments.length, proceedSend, uploadPending]);
+  const {
+    doSend,
+    handleSend,
+    sending,
+    passphraseOpen,
+    setPassphraseOpen,
+    attachmentReminderOpen,
+    cancelAttachmentReminder,
+    confirmAttachmentReminder,
+  } = useComposeSend({ saveDraftMutation, draftPgp, pruneRemovedInlineImages, uploadPending, hasPgpKeys });
+  const { pgpSending, handlePgpSend, missingKeysPending, setMissingKeysPending, handleMissingKeysConfirm } =
+    useComposePgp({ pgpKeys, identities, doSend, setPassphraseOpen });
 
   const sendNow = useCallback(() => handleSend(), [handleSend]);
   const saveNow = useCallback(() => saveDraft(true), [saveDraft]);
@@ -953,7 +596,7 @@ export function ComposeDialog() {
                 <button
                   onClick={() => handleSend()}
                   disabled={
-                    enqueueMutation.isPending ||
+                    sending ||
                     attachmentsBusy ||
                     (!to.trim() && !cc.trim() && !bcc.trim())
                   }
@@ -966,7 +609,7 @@ export function ComposeDialog() {
                   {shouldAnimate ? (
                     <AnimatePresence mode="wait" initial={false}>
                       <motion.span
-                        key={enqueueMutation.isPending ? "pending" : "idle"}
+                        key={sending ? "pending" : "idle"}
                         data-testid="compose-send-feedback-transition"
                         data-motion-props={serializedSendFeedbackMotionProps}
                         initial="initial"
@@ -975,7 +618,7 @@ export function ComposeDialog() {
                         variants={sendFeedbackMotionProps}
                         className="inline-flex items-center gap-2"
                       >
-                        {enqueueMutation.isPending ? (
+                        {sending ? (
                           <>
                             <Loader2 className="size-4 animate-spin" />
                             {t("sending")}
@@ -988,7 +631,7 @@ export function ComposeDialog() {
                         )}
                       </motion.span>
                     </AnimatePresence>
-                  ) : enqueueMutation.isPending ? (
+                  ) : sending ? (
                     <>
                       <Loader2 className="size-4 animate-spin" />
                       {t("sending")}
@@ -1002,7 +645,7 @@ export function ComposeDialog() {
                 </button>
                 <SendLaterMenu
                   disabled={
-                    enqueueMutation.isPending ||
+                    sending ||
                     attachmentsBusy ||
                     (!to.trim() && !cc.trim() && !bcc.trim())
                   }
@@ -1165,25 +808,21 @@ export function ComposeDialog() {
       />
 
       <AttachmentReminderDialog
-        open={attachmentReminder !== null}
+        open={attachmentReminderOpen}
         onOpenChange={(open) => {
-          if (!open) setAttachmentReminder(null);
+          if (!open) cancelAttachmentReminder();
         }}
-        onConfirm={() => {
-          const pending = attachmentReminder;
-          setAttachmentReminder(null);
-          if (pending) proceedSend(pending.sendAt);
-        }}
+        onConfirm={confirmAttachmentReminder}
       />
 
 
       {/* PGP: over compose, as dialogs of their own (Escape closes only them). */}
-      {showPgpPassphraseModal && pgpMode !== "off" && (
+      {passphraseOpen && pgpMode !== "off" && (
         <PgpPassphraseDialog
           mode={pgpMode}
           sending={pgpSending}
           onSend={handlePgpSend}
-          onCancel={() => setShowPgpPassphraseModal(false)}
+          onCancel={() => setPassphraseOpen(false)}
         />
       )}
       {missingKeysPending !== null && (
