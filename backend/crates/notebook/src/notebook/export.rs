@@ -159,8 +159,8 @@ pub fn write_zip<W: Write + std::io::Seek>(
     }
     let mut zip = zip::ZipWriter::new(out);
     let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let ioe = |e: std::io::Error| NotebookError::Db(format!("Export: {e}"));
-    let ze = |e: zip::result::ZipError| NotebookError::Db(format!("Export: {e}"));
+    let ioe = |e: std::io::Error| NotebookError::Internal(format!("Export: {e}"));
+    let ze = |e: zip::result::ZipError| NotebookError::Internal(format!("Export: {e}"));
     let ids: Vec<String> = first_path.keys().cloned().collect();
     let tags = db::tags_of(conn, &ids)?;
     let mut manifest = Vec::new();

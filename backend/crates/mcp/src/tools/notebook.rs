@@ -183,7 +183,7 @@ where
         Ok(ndb::hidden_ids(c).and_then(|hidden| f(c, &hidden)))
     })
     .await
-    .map_err(|e: String| {
+    .map_err(|e: crate::db::DbError| {
         tracing::warn!(error = %e, "MCP notes tool: database error");
         ToolError::from("Rave could not read its database")
     })?
@@ -198,7 +198,7 @@ fn notes_error(e: NotebookError) -> ToolError {
         NotebookError::TooLarge => ToolError::from("The text is too long for a note"),
         NotebookError::OverQuota => ToolError::from("The user's storage is full"),
         NotebookError::Cycle | NotebookError::Exists | NotebookError::NotInTrash => ToolError::from("Refused"),
-        NotebookError::Db(_) => ToolError::from("Rave could not do this (internal error)"),
+        NotebookError::Db(_) | NotebookError::Internal(_) => ToolError::from("Rave could not do this (internal error)"),
     }
 }
 

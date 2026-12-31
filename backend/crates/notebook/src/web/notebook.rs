@@ -1010,7 +1010,7 @@ pub async fn export(Extension(session): Extension<SessionState>, services: Servi
     // dropped while it is written (the result, `tmp` in it, is dropped
     // then). A crash leaves it to the start-up sweep.
     let tmp = run(&services, &session, move |c| {
-        let file = std::fs::File::create(&tmp.0).map_err(|e| NotebookError::Db(e.to_string()))?;
+        let file = std::fs::File::create(&tmp.0).map_err(|e| NotebookError::Internal(e.to_string()))?;
         let blob = |sha: &str| store.as_ref().map(|s| s.blob_path(sha));
         crate::notebook::export::write_zip(c, r.as_deref(), &blob, file)?;
         Ok(tmp)

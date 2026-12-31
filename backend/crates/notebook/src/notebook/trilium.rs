@@ -35,6 +35,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Deserializer};
 
 use super::db::{self, NewNote, NotebookError};
+use crate::db::{DbError, DbResult};
 use super::html_md::{self, Resolve};
 
 /// The import's archive while it runs: `DATA_DIR/<user>/notebook-import/<id>.zip`.
@@ -276,19 +277,18 @@ fn running() -> std::sync::MutexGuard<'static, HashSet<(String, i64)>> {
 /// row are one transaction, and the job counts as running in this process
 /// from the start (while its upload comes in, before [`spawn`]): a look at
 /// the jobs meanwhile does not take it for one a restart cut off.
-pub fn create_job(conn: &Connection, user: &str, name: &str, parent: Option<&str>, now: i64) -> Result<Option<i64>, String> {
+pub fn create_job(conn: &Connection, user: &str, name: &str, parent: Option<&str>, now: i64) -> DbResult<Option<i64>> {
     settle_interrupted(conn, user)?;
     let marked = std::cell::Cell::new(None);
-    let out = crate::db::write_atomic(conn, |c| {
-        let busy: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM notebook_imports WHERE state = 'running')", [], |r| r.get(0)).map_err(sql)?;
+    let out = crate::db::write_atomic(conn, |c| -> DbResult<Option<i64>> {
+        let busy: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM notebook_imports WHERE state = 'running')", [], |r| r.get(0))?;
         if busy {
             return Ok(None);
         }
         c.execute(
             "INSERT INTO notebook_imports (kind, state, archive_name, parent_id, created_at, updated_at) VALUES ('trilium', 'running', ?1, ?2, ?3, ?3)",
             params![name, parent, now],
-        )
-        .map_err(sql)?;
+        )?;
         let id = c.last_insert_rowid();
         // Before the commit: no one sees the row before it counts as running.
         running().insert((user.to_string(), id));
@@ -385,51 +385,50 @@ pub fn sweep_leftovers(data_dir: &str, user: &str, max_age: std::time::Duration)
     gone
 }
 
-pub fn job(conn: &Connection, user: &str, id: i64) -> Result<Option<NotebookImportView>, String> {
+pub fn job(conn: &Connection, user: &str, id: i64) -> DbResult<Option<NotebookImportView>> {
     settle_interrupted(conn, user)?;
-    conn.query_row(&format!("SELECT {JOB_COLS} FROM notebook_imports WHERE id = ?1"), [id], view_row).optional().map_err(sql)
+    conn.query_row(&format!("SELECT {JOB_COLS} FROM notebook_imports WHERE id = ?1"), [id], view_row).optional().map_err(DbError::from)
 }
 
-pub fn jobs(conn: &Connection, user: &str) -> Result<Vec<NotebookImportView>, String> {
+pub fn jobs(conn: &Connection, user: &str) -> DbResult<Vec<NotebookImportView>> {
     settle_interrupted(conn, user)?;
-    let mut stmt = conn.prepare(&format!("SELECT {JOB_COLS} FROM notebook_imports ORDER BY id DESC LIMIT 50")).map_err(sql)?;
-    let rows = stmt.query_map([], view_row).map_err(sql)?.collect::<rusqlite::Result<Vec<_>>>().map_err(sql)?;
+    let mut stmt = conn.prepare(&format!("SELECT {JOB_COLS} FROM notebook_imports ORDER BY id DESC LIMIT 50"))?;
+    let rows = stmt.query_map([], view_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
 
 /// A job left `running` by a process that stopped: an error now (what it
 /// brought stays; import the zip again into another place to retry).
-fn settle_interrupted(conn: &Connection, user: &str) -> Result<(), String> {
-    let mut stmt = conn.prepare("SELECT id FROM notebook_imports WHERE state = 'running'").map_err(sql)?;
-    let ids: Vec<i64> = stmt.query_map([], |r| r.get(0)).map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)?;
+fn settle_interrupted(conn: &Connection, user: &str) -> DbResult<()> {
+    let mut stmt = conn.prepare("SELECT id FROM notebook_imports WHERE state = 'running'")?;
+    let ids: Vec<i64> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let live = running();
     for id in ids {
         if !live.contains(&(user.to_string(), id)) {
             conn.execute(
                 "UPDATE notebook_imports SET state = 'error', error = 'The import stopped when the server restarted', finished_at = ?2 WHERE id = ?1",
                 params![id, super::now()],
-            )
-            .map_err(sql)?;
+            )?;
         }
     }
     Ok(())
 }
 
-pub fn set_size(conn: &Connection, id: i64, size: u64) -> Result<(), String> {
-    conn.execute("UPDATE notebook_imports SET archive_size = ?2 WHERE id = ?1", params![id, size as i64]).map(|_| ()).map_err(sql)
+pub fn set_size(conn: &Connection, id: i64, size: u64) -> DbResult<()> {
+    conn.execute("UPDATE notebook_imports SET archive_size = ?2 WHERE id = ?1", params![id, size as i64]).map(|_| ()).map_err(DbError::from)
 }
 
 /// Forget an import that has ended. Its row says so: the background task
 /// writes `done`/`error` as its last step on the database (a job cut off by a
 /// restart is marked so at start), so a job seen ended can be forgotten at
 /// once, even while the task is still tidying up after it.
-pub fn delete_job(conn: &Connection, _user: &str, id: i64) -> Result<bool, String> {
-    conn.execute("DELETE FROM notebook_imports WHERE id = ?1 AND state <> 'running'", [id]).map(|n| n > 0).map_err(sql)
+pub fn delete_job(conn: &Connection, _user: &str, id: i64) -> DbResult<bool> {
+    conn.execute("DELETE FROM notebook_imports WHERE id = ?1 AND state <> 'running'", [id]).map(|n| n > 0).map_err(DbError::from)
 }
 
 /// Remove a job whose upload never finished (it never ran).
-fn remove_job(conn: &Connection, _user: &str, id: i64) -> Result<bool, String> {
-    conn.execute("DELETE FROM notebook_imports WHERE id = ?1", [id]).map(|n| n > 0).map_err(sql)
+fn remove_job(conn: &Connection, _user: &str, id: i64) -> DbResult<bool> {
+    conn.execute("DELETE FROM notebook_imports WHERE id = ?1", [id]).map(|n| n > 0).map_err(DbError::from)
 }
 
 fn progress(conn: &Connection, id: i64, done: usize, total: usize) {

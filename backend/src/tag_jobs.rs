@@ -204,8 +204,8 @@ async fn run_plan(ctx: &JobCtx, job_id: &str) -> Result<Ended, String> {
 // ---------------------------------------------------------------------------
 
 /// Database work for a job, in the user's database. The closure's error is
-/// a `DbError` (or a `String` where it calls code still on strings, such as
-/// rave-files); the job's own error is the text it stops with.
+/// a `DbError` (or a `String` where it calls code that answers in strings);
+/// the job's own error is the text it stops with.
 pub(crate) async fn db_call<T, E, F>(ctx: &JobCtx, f: F) -> Result<T, String>
 where
     F: FnOnce(&Connection) -> Result<T, E> + Send + 'static,
@@ -570,8 +570,7 @@ async fn merge(ctx: &JobCtx, job_id: &str, source_id: &str, target_id: &str, mut
         if let Some(kw) = db::tags::start_tag_removal(c, &sid)? {
             db::tags::finish_tag_removal(c, &kw)?;
         }
-        // rave-files and the notebook still answer in strings.
-        Ok::<_, String>(())
+        Ok::<_, db::DbError>(())
     })
     .await?;
     Ok(Ended::Done)

@@ -49,6 +49,7 @@ pub fn notebook_error(e: NotebookError) -> AppError {
         NotebookError::TooLarge => status(StatusCode::PAYLOAD_TOO_LARGE, codes::TOO_LARGE, "Too large"),
         NotebookError::Invalid(why) => status(StatusCode::BAD_REQUEST, codes::INVALID, why),
         NotebookError::Db(e) => AppError::InternalError(format!("Notes: {e}")),
+        NotebookError::Internal(e) => AppError::InternalError(format!("Notes: {e}")),
     }
 }
 
@@ -61,9 +62,9 @@ pub async fn run<T: Send + 'static>(
     if services.db_pool_manager.gate().is_deleted(&session.user_hash) {
         return Err(AppError::NotFound("This user's data is being removed".into()));
     }
-    crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| Ok(f(c)))
+    crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| Ok::<_, crate::db::DbError>(f(c)))
         .await
-        .map_err(AppError::InternalError)?
+        .map_err(|e| AppError::InternalError(e.to_string()))?
         .map_err(notebook_error)
 }
 
@@ -415,7 +416,7 @@ pub async fn search_notes(services: &Services, session: &SessionState, q: &str, 
     let title_words = parsed.title_words.clone();
     let (tags, not_tags) = (parsed.tags.clone(), parsed.not_tags.clone());
     let (mut items, total) = run(services, session, move |c| {
-        let all_tags = crate::db::tags::all_tags(c).map_err(|e| NotebookError::Db(e.to_string()))?;
+        let all_tags = crate::db::tags::all_tags(c)?;
         let tag_ids = |names: &[String]| -> Vec<Option<String>> {
             names.iter().map(|n| all_tags.iter().find(|t| t.name.to_lowercase() == *n).map(|t| t.id.clone())).collect()
         };
@@ -441,9 +442,9 @@ pub async fn search_notes(services: &Services, session: &SessionState, q: &str, 
             let mut stmt = c.prepare("SELECT id FROM notes WHERE trashed_at IS NULL AND protected = 0 ORDER BY modified_at DESC")?;
             stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?
         } else {
-            crate::notebook::index::sync_blocking(&engine, c, &user).map_err(NotebookError::Db)?;
-            let ix = engine.open_notebook_index(&user).map_err(NotebookError::Db)?;
-            ix.search(&words, &title_words, 5_000).map_err(NotebookError::Db)?.into_iter().map(|(id, _)| id).collect()
+            crate::notebook::index::sync_blocking(&engine, c, &user).map_err(NotebookError::Internal)?;
+            let ix = engine.open_notebook_index(&user).map_err(NotebookError::Internal)?;
+            ix.search(&words, &title_words, 5_000).map_err(NotebookError::Internal)?.into_iter().map(|(id, _)| id).collect()
         };
         let hits: Vec<String> = ranked.into_iter().filter(|id| !never.contains(id) && must.as_ref().is_none_or(|m| m.contains(id))).collect();
         let total = hits.len() as i64;

@@ -17,6 +17,8 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::db::{DbContext, DbError};
+
 use super::{MAX_BODY, MAX_TITLE, links, new_id, sanitize};
 use crate::db::tags::MessageTag;
 
@@ -38,17 +40,20 @@ pub enum NotebookError {
     TooLarge,
     /// A value that cannot be used (the reason, in English).
     Invalid(&'static str),
-    Db(String),
+    /// The database failed.
+    Db(DbError),
+    /// Something else failed (writing an export, the search index).
+    Internal(String),
 }
 
 impl From<rusqlite::Error> for NotebookError {
     fn from(e: rusqlite::Error) -> Self {
-        NotebookError::Db(e.to_string())
+        NotebookError::Db(e.into())
     }
 }
 
-impl From<String> for NotebookError {
-    fn from(e: String) -> Self {
+impl From<DbError> for NotebookError {
+    fn from(e: DbError) -> Self {
         NotebookError::Db(e)
     }
 }
@@ -60,7 +65,8 @@ impl From<crate::files::db::FilesError> for NotebookError {
             F::OverQuota => NotebookError::OverQuota,
             F::TooLarge => NotebookError::TooLarge,
             F::NotFound => NotebookError::NotFound,
-            other => NotebookError::Db(format!("{other:?}")),
+            F::Db(e) => NotebookError::Db(e),
+            other => NotebookError::Internal(format!("{other:?}")),
         }
     }
 }
@@ -974,10 +980,10 @@ pub fn with_tag(conn: &Connection, tag_id: &str) -> R<HashSet<String>> {
 }
 
 /// A tag merged into another (`tag_jobs`): its notes get the other one.
-pub fn merge_tag(conn: &Connection, from: &str, into: &str) -> Result<(), String> {
+pub fn merge_tag(conn: &Connection, from: &str, into: &str) -> Result<(), DbError> {
     conn.execute("INSERT OR IGNORE INTO note_tags (note_id, tag_id) SELECT note_id, ?2 FROM note_tags WHERE tag_id = ?1", params![from, into])
         .map(|_| ())
-        .map_err(|e| format!("Failed to move note tags: {e}"))
+        .context("Failed to move note tags")
 }
 
 #[derive(Debug, Clone, PartialEq)]
