@@ -82,8 +82,8 @@ Some code is being moved to a new shape a piece at a time. When a change touches
 these places, move what you touch (in its own commit, before the change itself) and leave
 the rest:
 
-- **Frontend:** a component you change that's over ~800 lines (ComposeDialog, NoteEditor,
-  MessageList) gets split along the part you touch; new queries use a query-key factory;
+- **Frontend:** a component you change that's over ~800 lines (NoteEditor, MessageList,
+  RoomView) gets split along the part you touch; new queries use a query-key factory;
   new menus and selects use the shared ones in `components/shared/`.
 
 Remove an item here once that part is done.

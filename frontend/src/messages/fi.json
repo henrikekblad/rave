@@ -2877,7 +2877,7 @@
         "copy": "Kopioi koodi",
         "copied": "Koodi kopioitu",
         "openPage": "Avaa {page}",
-        "note": "Syötä vain koodi, jonka itse aloitit täällä Ravessa, älä koskaan koodia, jonka joku lähetti sinulle. Microsoft saattaa ilmoittaa, että sovellus on vahvistamattomalta julkaisijalta. Työ- tai koulutilillä ylläpitäjän on ehkä ensin hyväksyttävä sovellus.",
+        "note": "Syötä vain koodi, jonka itse aloitit täällä Ravessa, älä koskaan koodia, jonka joku lähetti sinulle. Työ- tai koulutilillä ylläpitäjän on ehkä ensin hyväksyttävä sovellus.",
         "waiting": "Odotetaan, että kirjaudut Microsoftilla…",
         "connected": "Kirjautunut tilillä {email}.",
         "declined": "Kirjautuminen hylättiin Microsoftilla.",

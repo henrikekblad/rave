@@ -2877,7 +2877,7 @@
         "copy": "Copier le code",
         "copied": "Code copié",
         "openPage": "Ouvrir {page}",
-        "note": "Ne saisissez qu'un code que vous avez lancé vous-même ici dans Rave, jamais un code que quelqu'un vous a envoyé. Microsoft peut indiquer que l'application provient d'un éditeur non vérifié. Pour un compte professionnel ou scolaire, l'administrateur devra peut-être d'abord approuver l'application.",
+        "note": "Ne saisissez qu'un code que vous avez lancé vous-même ici dans Rave, jamais un code que quelqu'un vous a envoyé. Pour un compte professionnel ou scolaire, l'administrateur devra peut-être d'abord approuver l'application.",
         "waiting": "En attente de votre connexion chez Microsoft…",
         "connected": "Connecté en tant que {email}.",
         "declined": "La connexion a été refusée chez Microsoft.",

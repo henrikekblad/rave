@@ -2877,7 +2877,7 @@
         "copy": "Copiar código",
         "copied": "Código copiado",
         "openPage": "Abrir {page}",
-        "note": "Introduce solo un código que hayas iniciado tú mismo aquí en Rave, nunca uno que alguien te haya enviado. Microsoft puede indicar que la aplicación es de un editor no verificado. En una cuenta profesional o educativa, puede que el administrador tenga que aprobar la aplicación antes.",
+        "note": "Introduce solo un código que hayas iniciado tú mismo aquí en Rave, nunca uno que alguien te haya enviado. En una cuenta profesional o educativa, puede que el administrador tenga que aprobar la aplicación antes.",
         "waiting": "Esperando a que inicies sesión en Microsoft…",
         "connected": "Sesión iniciada como {email}.",
         "declined": "El inicio de sesión se rechazó en Microsoft.",

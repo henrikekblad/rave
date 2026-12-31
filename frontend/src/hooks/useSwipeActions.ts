@@ -230,6 +230,9 @@ export function useSwipeActions(): {
           return;
         }
         case "delete": {
+          // Before the folder list has loaded there is no telling whether a
+          // trash exists: do nothing, as Delete in the toolbar does.
+          if (foldersData === undefined) return;
           if (targets.trash && folder !== targets.trash) {
             await moveConversation(row, targets.trash, translate("mailList")("movedToTrash"));
             return;

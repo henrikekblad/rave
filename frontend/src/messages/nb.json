@@ -2877,7 +2877,7 @@
         "copy": "Kopier koden",
         "copied": "Koden er kopiert",
         "openPage": "Åpne {page}",
-        "note": "Skriv bare inn en kode du selv startet her i Rave, aldri en som noen har sendt deg. Microsoft kan si at appen er fra en ubekreftet utgiver. En jobb- eller skolekonto kan trenge at administratoren godkjenner appen først.",
+        "note": "Skriv bare inn en kode du selv startet her i Rave, aldri en som noen har sendt deg. En jobb- eller skolekonto kan trenge at administratoren godkjenner appen først.",
         "waiting": "Venter på at du logger inn hos Microsoft…",
         "connected": "Logget inn som {email}.",
         "declined": "Påloggingen ble avvist hos Microsoft.",

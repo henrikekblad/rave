@@ -2877,7 +2877,7 @@
         "copy": "Copiar código",
         "copied": "Código copiado",
         "openPage": "Abrir {page}",
-        "note": "Digite apenas um código que você mesmo iniciou aqui no Rave, nunca um que alguém lhe enviou. A Microsoft pode dizer que o aplicativo é de um editor não verificado. Uma conta corporativa ou de estudante pode precisar que o administrador aprove o aplicativo primeiro.",
+        "note": "Digite apenas um código que você mesmo iniciou aqui no Rave, nunca um que alguém lhe enviou. Uma conta corporativa ou de estudante pode precisar que o administrador aprove o aplicativo primeiro.",
         "waiting": "Aguardando você entrar na Microsoft…",
         "connected": "Conectado como {email}.",
         "declined": "A entrada foi recusada na Microsoft.",

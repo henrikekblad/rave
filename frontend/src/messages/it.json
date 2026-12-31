@@ -2877,7 +2877,7 @@
         "copy": "Copia codice",
         "copied": "Codice copiato",
         "openPage": "Apri {page}",
-        "note": "Inserisci solo un codice che hai avviato tu stesso qui in Rave, mai uno che qualcuno ti ha inviato. Microsoft potrebbe indicare che l'app proviene da un editore non verificato. Per un account di lavoro o dell'istituto, l'amministratore potrebbe dover prima approvare l'app.",
+        "note": "Inserisci solo un codice che hai avviato tu stesso qui in Rave, mai uno che qualcuno ti ha inviato. Per un account di lavoro o dell'istituto, l'amministratore potrebbe dover prima approvare l'app.",
         "waiting": "In attesa del tuo accesso su Microsoft…",
         "connected": "Accesso effettuato come {email}.",
         "declined": "L'accesso è stato rifiutato su Microsoft.",

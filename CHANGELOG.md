@@ -8,10 +8,11 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Added
 
-- **Remove a lost passkey or authenticator app on the command line.** `remove-passkeys` and `remove-2fa`, in `rave-admin`, `./rave-stack` and `rave-aio` (and `rave-rescue` in the release package), let a user back in when *Reset two-step* is not available: on a server without a user directory, or when the only administrator is locked out. Rave keeps running. See [Configuration](docs/configuration.md#two-step-verification-from-the-command-line). What to do when someone else got into an account, step by step, is in [Privacy and security](docs/privacy-security.md#when-someone-else-got-into-an-account).
+- **Remove a lost passkey or authenticator app on the command line.** `remove-passkeys` and `remove-2fa`, in `rave-admin`, `./rave-stack` and `rave-aio` (and `rave-rescue` in the release package), let a user back in when *Reset two-step* is not available: on a server without a user directory, or when the only administrator is locked out. Rave keeps running. See [Configuration](docs/configuration.md#two-step-verification-from-the-command-line). What to do when someone else got into an account, step by step, is in [Privacy and security](docs/privacy-security.md#when-someone-else-got-into-an-account). ([#201](https://github.com/henrikekblad/rave/pull/201))
 
 ### Changed
 
+- **HEIC photos from newer iPhones open faster.** The library that reads 10-bit HEIC pictures for previews, thumbnails and OCR decodes about a fifth faster. ([#202](https://github.com/henrikekblad/rave/pull/202))
 - **Rave's Microsoft app is now from a verified publisher.** Microsoft's sign-in page shows *Rave* by Sensnology AB as verified instead of unverified, for every install and without an update; work and school accounts whose organisation lets users approve apps from verified publishers can now sign in with a code themselves.
 
 ### Fixed

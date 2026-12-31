@@ -228,8 +228,8 @@ it goes to the group's own *Deleted Items* or *Junk Mail* (Not junk back to its 
 member's, so the other members still find it. Rave knows these folders from the server's
 `NAMESPACE` answer (Stalwart's other users' namespace, `Shared Folders`) and, since Stalwart
 gives them no special-use flags, by their names. In a group without a *Deleted Items* folder,
-Delete (the button or a swipe) asks first and deletes for good, as in a mailbox without a trash;
-without *Junk Mail* there is no Junk. Other mail servers' shared folders work the same way: on
+Delete (the button or a swipe) asks first and deletes for good, as in a mailbox without a trash,
+and Delete from a notification is refused there (it cannot ask); without *Junk Mail* there is no Junk. Other mail servers' shared folders work the same way: on
 Dovecot, folders other users share with you (`shared/<user>/…`, when not a Rave shared mailbox)
 and public folders keep their mail in their own tree when it has a Trash or Junk folder. Archive still files the message in your own *Archive*. To send as the group,
 add its address as an identity (Settings → My account); the copy goes to the member's own *Sent

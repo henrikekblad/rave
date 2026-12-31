@@ -2877,7 +2877,7 @@
         "copy": "Code kopieren",
         "copied": "Code kopiert",
         "openPage": "{page} öffnen",
-        "note": "Gib nur einen Code ein, den du selbst hier in Rave gestartet hast, niemals einen, den dir jemand geschickt hat. Microsoft zeigt möglicherweise an, dass die App von einem nicht verifizierten Herausgeber stammt. Bei einem Arbeits- oder Schulkonto muss die Administration die App eventuell zuerst genehmigen.",
+        "note": "Gib nur einen Code ein, den du selbst hier in Rave gestartet hast, niemals einen, den dir jemand geschickt hat. Bei einem Arbeits- oder Schulkonto muss die Administration die App eventuell zuerst genehmigen.",
         "waiting": "Warte auf deine Anmeldung bei Microsoft…",
         "connected": "Angemeldet als {email}.",
         "declined": "Die Anmeldung wurde bei Microsoft abgelehnt.",

@@ -2877,7 +2877,7 @@
         "copy": "Copy code",
         "copied": "Code copied",
         "openPage": "Open {page}",
-        "note": "Only enter a code you started yourself here in Rave, never one someone sent you. Microsoft may say the app is from an unverified publisher. A work or school account may need its administrator to approve the app first.",
+        "note": "Only enter a code you started yourself here in Rave, never one someone sent you. A work or school account may need its administrator to approve the app first.",
         "waiting": "Waiting for you to sign in at Microsoft…",
         "connected": "Signed in as {email}.",
         "declined": "The sign-in was declined at Microsoft.",

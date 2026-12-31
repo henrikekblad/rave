@@ -2877,7 +2877,7 @@
         "copy": "Kopiera koden",
         "copied": "Koden kopierad",
         "openPage": "Öppna {page}",
-        "note": "Skriv bara in en kod som du själv startade här i Rave, aldrig en som någon skickat till dig. Microsoft kan säga att appen kommer från en overifierad utgivare. Ett jobb- eller skolkonto kan behöva att administratören godkänner appen först.",
+        "note": "Skriv bara in en kod som du själv startade här i Rave, aldrig en som någon skickat till dig. Ett jobb- eller skolkonto kan behöva att administratören godkänner appen först.",
         "waiting": "Väntar på att du loggar in hos Microsoft…",
         "connected": "Inloggad som {email}.",
         "declined": "Inloggningen nekades hos Microsoft.",

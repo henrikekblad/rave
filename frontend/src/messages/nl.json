@@ -2877,7 +2877,7 @@
         "copy": "Code kopiëren",
         "copied": "Code gekopieerd",
         "openPage": "{page} openen",
-        "note": "Voer alleen een code in die je zelf hier in Rave hebt gestart, nooit een die iemand je heeft gestuurd. Microsoft meldt mogelijk dat de app van een niet-geverifieerde uitgever is. Voor een werk- of schoolaccount moet de beheerder de app mogelijk eerst goedkeuren.",
+        "note": "Voer alleen een code in die je zelf hier in Rave hebt gestart, nooit een die iemand je heeft gestuurd. Voor een werk- of schoolaccount moet de beheerder de app mogelijk eerst goedkeuren.",
         "waiting": "Wachten tot je je bij Microsoft aanmeldt…",
         "connected": "Aangemeld als {email}.",
         "declined": "De aanmelding is bij Microsoft geweigerd.",
