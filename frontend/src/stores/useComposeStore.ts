@@ -96,6 +96,11 @@ interface ComposeState {
   draftFrom: string | null;
   /** A reply just opened with the identity it is answered from: compose puts that identity's signature in once. */
   replySignaturePending: boolean;
+  /**
+   * The body is a saved message's (a reopened draft or an outbox entry): it
+   * already holds the signature as it was left, so picking the identity adds none.
+   */
+  bodyHasSignature: boolean;
   isHtml: boolean;
   signatureHtml: string;
   signatureEnabled: boolean;
@@ -260,6 +265,7 @@ const initialState = {
   attachments: [] as ComposeAttachment[],
   fromIdentityId: null as number | null,
   replySignaturePending: false,
+  bodyHasSignature: false,
   draftFrom: null as string | null,
   isHtml: true,
   signatureHtml: "",
@@ -330,6 +336,7 @@ export const useComposeStore = create<ComposeState>((set) => ({
       quotedHtml: params.quotedHtml ?? null,
       quotedText: params.quotedText ?? null,
       draftFrom: params.fromAddress ?? null,
+      bodyHasSignature: true,
       forwardOf: params.forwardOf ?? null,
       mode: params.inReplyTo ? "reply" : "new",
       pgpMode: params.pgp?.mode ?? "off",

@@ -42,10 +42,14 @@ export function useComposeSignature() {
         identities.find((i) => i.is_default) ??
         identities[0];
       setFromIdentityId(defaultIdentity.id);
-      // Inject signature from the default identity
+      // Inject signature from the default identity, unless the body is a saved
+      // draft's: the signature went into it when it was written (and was saved
+      // with it), so adding it again showed it twice.
       if (defaultIdentity.signature_html && signatureEnabled) {
         setSignatureHtml(defaultIdentity.signature_html);
-        setField("body", injectSignature(body, defaultIdentity.signature_html, isHtml));
+        if (!useComposeStore.getState().bodyHasSignature) {
+          setField("body", injectSignature(body, defaultIdentity.signature_html, isHtml));
+        }
       }
     }
   }, [isOpen, fromIdentityId, identities, setFromIdentityId]); // eslint-disable-line react-hooks/exhaustive-deps

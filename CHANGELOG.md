@@ -14,6 +14,10 @@ version may change configuration or behaviour. Details of each change are in
 
 - **Rave's Microsoft app is now from a verified publisher.** Microsoft's sign-in page shows *Rave* by Sensnology AB as verified instead of unverified, for every install and without an update; work and school accounts whose organisation lets users approve apps from verified publishers can now sign in with a code themselves.
 
+### Fixed
+
+- **A reopened draft no longer shows its signature twice.** Opening a saved draft from Drafts added the identity's signature again below the one saved with it; it now opens as it was left.
+
 ## [0.31.0] – 2026-12-31
 
 Outlook.com and Hotmail accounts can be added without any setup by the administrator: Rave shows a code to enter at Microsoft. An AI agent's changes on your own task lists are marked as on shared boards, replies and forwards are marked on the mail server, and Rave works as a client on top of Stalwart, tested with 1.3 and 1.4.

@@ -127,4 +127,69 @@ describe("the signature when compose opens", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(signatures(useComposeStore.getState().body)).toBe(1);
   });
+
+  // A draft reopened from Drafts opens without an identity (only its From
+  // address): compose picks the identity, and its body already holds the
+  // signature it was saved with.
+  it("a draft reopened from Drafts keeps its one signature", async () => {
+    renderWithIntl(<ComposeDialog />);
+    const body = '<p>Draft text</p><div class="email-signature" data-signature="true"><p>-- </p><p>Shop signature</p></div>';
+    act(() =>
+      useComposeStore.getState().openDraft({
+        id: "draft-2",
+        to: "anna@example.net",
+        cc: "",
+        bcc: "",
+        subject: "Order",
+        body,
+        inReplyTo: null,
+        references: null,
+        attachments: [],
+        isHtml: true,
+        fromAddress: "shop@example.org",
+      }),
+    );
+    await waitFor(() => expect(useComposeStore.getState().fromIdentityId).toBe(2));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(useComposeStore.getState().body).toBe(body);
+    expect(signatures(useComposeStore.getState().body)).toBe(1);
+    // Its signature stays known, so changing From still swaps it.
+    expect(useComposeStore.getState().signatureHtml).toBe("<p>Shop signature</p>");
+  });
+
+  it("a plain-text draft reopened from Drafts keeps its one signature", async () => {
+    renderWithIntl(<ComposeDialog />);
+    const body = "Draft text\n\n-- \nDefault signature";
+    act(() =>
+      useComposeStore.getState().openDraft({
+        id: "draft-3",
+        to: "anna@example.net",
+        cc: "",
+        bcc: "",
+        subject: "Order",
+        body,
+        inReplyTo: null,
+        references: null,
+        attachments: [],
+        isHtml: false,
+      }),
+    );
+    await waitFor(() => expect(useComposeStore.getState().fromIdentityId).toBe(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(useComposeStore.getState().body).toBe(body);
+  });
+
+  it("new mail after a reopened draft gets its signature again", async () => {
+    renderWithIntl(<ComposeDialog />);
+    act(() =>
+      useComposeStore.getState().openDraft({
+        id: "draft-4", to: "", cc: "", bcc: "", subject: "", body: "<p>x</p>",
+        inReplyTo: null, references: null, attachments: [], isHtml: true,
+      }),
+    );
+    await waitFor(() => expect(useComposeStore.getState().fromIdentityId).toBe(1));
+    act(() => useComposeStore.getState().openCompose());
+    await waitFor(() => expect(useComposeStore.getState().body).toContain("Default signature"));
+    expect(signatures(useComposeStore.getState().body)).toBe(1);
+  });
 });
