@@ -82,13 +82,14 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <MotionContext.Provider value={value}>
-      {motionConfig.isOff ? (
-        <FramerMotionConfig reducedMotion="always" transition={{ duration: 0 }}>
-          {children}
-        </FramerMotionConfig>
-      ) : (
-        children
-      )}
+      {/* Always the same element, so turning Off on or off (or the stored
+          mode arriving after the page loaded) does not remount the app. */}
+      <FramerMotionConfig
+        reducedMotion={motionConfig.isOff ? "always" : "never"}
+        transition={motionConfig.isOff ? { duration: 0 } : undefined}
+      >
+        {children}
+      </FramerMotionConfig>
     </MotionContext.Provider>
   );
 }

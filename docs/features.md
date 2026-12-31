@@ -50,8 +50,8 @@ Conversations as a tree or one row per conversation, a compose window you can mo
 and PDF previews, quick filters, a [split inbox](mail.md#split-inbox) with Gmail's tabs,
 selecting thousands of messages at once, *All Sent* and *All Archive* across shared mailboxes,
 mute and follow-up reminders, tags that other mail programs see, PGP and S/MIME, and filters
-(which can also save attachments to Files or notify a webhook) and a vacation reply that run on
-the server. Shared mailboxes such as `support@` show who is reading or replying and who a
+(which can also save attachments to Files or notify a webhook) and a vacation reply that keep
+working while no Rave window is open. Shared mailboxes such as `support@` show who is reading or replying and who a
 conversation is assigned to ([Shared mailboxes](shared-mailboxes.md)). More in [Mail](mail.md).
 
 ### Search

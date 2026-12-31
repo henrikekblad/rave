@@ -34,13 +34,22 @@ describe("RecipientInput: fixing a chip", () => {
     expect(screen.getByRole("button", { name: /bob@ is not a valid address/ })).toBeTruthy();
   });
 
-  it("Backspace in the empty field brings the last chip back as text instead of deleting it", () => {
+  it("Left in the empty field brings the last chip back as text", () => {
+    const onValue = vi.fn();
+    renderWithIntl(<Field initial="alice@example.com, bob@example.com" onValue={onValue} />);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.keyDown(input, { key: "ArrowLeft" });
+    expect(onValue).toHaveBeenLastCalledWith("alice@example.com");
+    expect(input.value).toBe("bob@example.com");
+  });
+
+  it("Backspace in the empty field still removes the last chip", () => {
     const onValue = vi.fn();
     renderWithIntl(<Field initial="alice@example.com, bob@example.com" onValue={onValue} />);
     const input = screen.getByRole("textbox") as HTMLInputElement;
     fireEvent.keyDown(input, { key: "Backspace" });
     expect(onValue).toHaveBeenLastCalledWith("alice@example.com");
-    expect(input.value).toBe("bob@example.com");
+    expect(input.value).toBe("");
   });
 
   it("keeps text being typed when another chip is clicked", () => {

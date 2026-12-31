@@ -81,8 +81,8 @@ an entry that gathers them, newest first:
   pane, as in Outlook (Settings → Composing → *Compose in*, kept per device; outside the mail
   view the reading pane choice opens a window). The buttons in compose's title bar move a draft
   between the three as you write. Recipients complete from your contacts and the
-  people you write to most recently (or A–Z); click a recipient's chip (or press Backspace or
-  Left in the empty field) to edit it, and an address that cannot be sent to is shown in red. Templates, *Send later*, undo send, a
+  people you write to most recently (or A–Z); click a recipient's chip (or press Left in the
+  empty field) to edit it, and an address that cannot be sent to is shown in red. Templates, *Send later*, undo send, a
   reminder when the text mentions an attachment that is not there, and in-browser
   [PGP](#pgp).
 - PGP (Settings → Security → *PGP keys*, when the server has `PGP_ENABLED`): *Encrypt & sign*

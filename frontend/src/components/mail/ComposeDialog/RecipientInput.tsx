@@ -154,9 +154,13 @@ export function RecipientInput({ value, onChange, placeholder, inputRef }: Recip
         }
         return;
       }
-      // Backspace or Left in the empty field takes the last chip back as text,
-      // as a typo in it is the usual reason (another Backspace then deletes).
-      if ((e.key === "Backspace" || e.key === "ArrowLeft") && inputValue === "" && tokens.length > 0) {
+      // Backspace in the empty field removes the last chip, as in other mail
+      // programs; Left takes it back as text to fix a typo in it.
+      if (e.key === "Backspace" && inputValue === "" && tokens.length > 0) {
+        removeToken(tokens.length - 1);
+        return;
+      }
+      if (e.key === "ArrowLeft" && inputValue === "" && tokens.length > 0) {
         e.preventDefault();
         editToken(tokens.length - 1);
         return;
@@ -165,7 +169,7 @@ export function RecipientInput({ value, onChange, placeholder, inputRef }: Recip
         setDropdownOpen(false);
       }
     },
-    [inputValue, tokens, showDropdown, results, selectedIndex, commitToken, editToken, selectSuggestion],
+    [inputValue, tokens, showDropdown, results, selectedIndex, commitToken, removeToken, editToken, selectSuggestion],
   );
 
   // Commit pending input and close dropdown on outside click
