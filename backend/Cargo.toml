@@ -330,8 +330,8 @@ rave-notebook = { workspace = true, features = ["test-support"] }
 
 # async-imap 0.11.2 with one patch: a per-command limit on how large a single
 # response may make its read buffer (see vendor/async-imap/RAVE-PATCH.md).
-# imap-proto 0.16.7 (async-imap's parser) with one patch: raw 8-bit bytes in quoted strings, as
-# Proton Mail Bridge sends display names (see vendor/imap-proto/RAVE-PATCH.md).
+# imap-proto 0.16.7 (async-imap's parser) with two patches: raw 8-bit bytes in quoted strings, as
+# Proton Mail Bridge sends display names, and the NAMESPACE response (see vendor/imap-proto/RAVE-PATCH.md).
 [patch.crates-io]
 async-imap = { path = "vendor/async-imap" }
 imap-proto = { path = "vendor/imap-proto" }

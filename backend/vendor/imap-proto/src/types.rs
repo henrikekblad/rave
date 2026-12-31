@@ -51,6 +51,8 @@ pub enum Response<'a> {
     Acl(Acl<'a>),
     ListRights(ListRights<'a>),
     MyRights(MyRights<'a>),
+    /// Rave patch: the answer to NAMESPACE (RFC 2342).
+    Namespace(Namespaces<'a>),
 }
 
 impl<'a> Response<'a> {
@@ -107,6 +109,45 @@ impl<'a> Response<'a> {
             Response::Acl(acl_list) => Response::Acl(acl_list.into_owned()),
             Response::ListRights(rights) => Response::ListRights(rights.into_owned()),
             Response::MyRights(rights) => Response::MyRights(rights.into_owned()),
+            Response::Namespace(n) => Response::Namespace(n.into_owned()),
+        }
+    }
+}
+
+/// Rave patch: the three lists of a NAMESPACE response (RFC 2342): the
+/// user's personal namespaces, other users' and shared ones. Empty for NIL.
+#[derive(Debug, Eq, PartialEq)]
+pub struct Namespaces<'a> {
+    pub personal: Vec<NamespaceDescriptor<'a>>,
+    pub other_users: Vec<NamespaceDescriptor<'a>>,
+    pub shared: Vec<NamespaceDescriptor<'a>>,
+}
+
+impl<'a> Namespaces<'a> {
+    pub fn into_owned(self) -> Namespaces<'static> {
+        let owned = |v: Vec<NamespaceDescriptor<'a>>| v.into_iter().map(NamespaceDescriptor::into_owned).collect();
+        Namespaces {
+            personal: owned(self.personal),
+            other_users: owned(self.other_users),
+            shared: owned(self.shared),
+        }
+    }
+}
+
+/// Rave patch: one namespace, its prefix and hierarchy delimiter (None for
+/// NIL, a flat namespace), as the server wrote them (quoted strings keep
+/// their escapes, as mailbox names in LIST do).
+#[derive(Debug, Eq, PartialEq, Clone)]
+pub struct NamespaceDescriptor<'a> {
+    pub prefix: Cow<'a, str>,
+    pub delimiter: Option<Cow<'a, str>>,
+}
+
+impl NamespaceDescriptor<'_> {
+    pub fn into_owned(self) -> NamespaceDescriptor<'static> {
+        NamespaceDescriptor {
+            prefix: to_owned_cow(self.prefix),
+            delimiter: self.delimiter.map(to_owned_cow),
         }
     }
 }

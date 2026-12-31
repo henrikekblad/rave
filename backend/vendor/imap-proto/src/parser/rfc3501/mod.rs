@@ -702,6 +702,8 @@ pub(crate) fn response_data(i: &[u8]) -> IResult<&[u8], Response<'_>> {
             rfc2087::quota,
             rfc2087::quota_root,
             rfc2971::resp_id,
+            // Rave patch: NAMESPACE (RFC 2342).
+            crate::parser::rfc2342::resp_namespace,
             rfc4314::acl,
             rfc4314::list_rights,
             rfc4314::my_rights,

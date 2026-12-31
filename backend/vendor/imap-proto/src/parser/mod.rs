@@ -7,6 +7,8 @@ pub mod bodystructure;
 pub mod gmail;
 pub mod rfc2087;
 pub mod rfc2971;
+// Rave patch: NAMESPACE (RFC 2342).
+pub mod rfc2342;
 pub mod rfc3501;
 pub mod rfc4314;
 pub mod rfc4315;
