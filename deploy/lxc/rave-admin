@@ -27,6 +27,10 @@
 #                                          whose mailbox is on another IMAP server
 #   rave-admin reset-mail <login>          forget Rave's copy of the login's mail and its
 #                                          search index (its mailbox changed); read again
+#   rave-admin remove-passkeys <login>     remove all their passkeys and passkey-only sign-in
+#                                          (lost, or Rave's address changed)
+#   rave-admin remove-2fa <login>          their authenticator app as well: the password
+#                                          alone signs in until they set it up again
 #   rave-admin mail-backup [on|off|status] keep a copy of MAIL_PROXY_LOGIN's mailbox from
 #                                          the other server here, made every hour
 #   rave-admin mail-backup run [--force]   make that copy now
@@ -85,7 +89,7 @@ die() {
 note() { echo "rave-admin: $*" >&2; }
 
 usage() {
-  sed -n '6,61p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '6,65p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -1353,6 +1357,15 @@ cmd_reset_mail() {
     wait_healthy 60 || note "Rave did not answer after the start (journalctl -u rave)"
   fi
   ((rc == 0)) || die "user-reset-mail failed (above)"
+}
+
+# remove-passkeys, remove-2fa: Rave keeps running, sessions stay. For a user
+# whom no administrator can reset in the web (an administrator, or an
+# external mail server: no Administration there).
+cmd_remove_factors() {
+  local login=${2:-}
+  check_login "$login"
+  rave_cli_env "$1" "$login"
 }
 
 # --- rave-admin mail-backup: a copy of MAIL_PROXY_LOGIN's mailbox here -------------
@@ -4437,6 +4450,7 @@ case $cmd in
   mailhomes) cmd_mailhomes ;;
   mail-proxy) cmd_mail_proxy ;;
   reset-mail) cmd_reset_mail "$@" ;;
+  remove-passkeys | remove-2fa) cmd_remove_factors "$cmd" "$@" ;;
   mail-backup) cmd_mail_backup "$@" ;;
   chat) cmd_chat "$@" ;;
   tika) cmd_tika "$@" ;;

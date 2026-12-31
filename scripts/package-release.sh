@@ -3,6 +3,7 @@
 #
 #   rave_<version>_linux_<arch>.tar.gz
 #     rave-<version>/bin/rav-email-server
+#     rave-<version>/bin/rave-rescue           (lets a locked-out user back in)
 #     rave-<version>/bin/rave-office-convert   (Office previews, with --office-convert)
 #     rave-<version>/share/rave/web/...        (Next.js static export, STATIC_DIR)
 #     rave-<version>/share/rave/tessdata/...   (OCR language data, with --tessdata)
@@ -40,7 +41,7 @@ while [[ $# -gt 0 ]]; do
         --arch) arch=$2; shift 2 ;;
         --version) version=$2; shift 2 ;;
         --out) out=$2; shift 2 ;;
-        -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
 done
@@ -80,6 +81,7 @@ root="$stage/$name"
 
 install -d "$root/bin" "$root/share/rave/web"
 install -m 0755 "$bin" "$root/bin/rav-email-server"
+install -m 0755 deploy/rave-rescue "$root/bin/rave-rescue"
 [[ -z "$office_convert" ]] || install -m 0755 "$office_convert" "$root/bin/rave-office-convert"
 cp -R "$web/." "$root/share/rave/web/"
 # The document editors' own files (deploy/office), which deploy/lxc's
@@ -101,6 +103,8 @@ Rave ${version} for Linux (${arch})
 
 Contents
   bin/rav-email-server   the server (HTTP API and web app in one process)
+  bin/rave-rescue        removes a user's lost passkeys or authenticator app
+                         (run it as root; bin/rave-rescue --help)
   bin/rave-office-convert  Word, Excel, PowerPoint, OpenDocument text and
                          spreadsheet, and RTF to PDF for
                          previews (OFFICE_CLI_URL), with ArtCraft's command-line

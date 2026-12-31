@@ -8,6 +8,10 @@
 #   ./rave-stack adduser <login>          add a user (asks for the password)
 #   ./rave-stack adduser --admin <login>  ... and make them an administrator
 #   ./rave-stack passwd <login>           set a new password
+#   ./rave-stack remove-passkeys <login>  remove all their passkeys and passkey-only sign-in
+#                                         (lost, or Rave's address changed)
+#   ./rave-stack remove-2fa <login>       their authenticator app as well: the password
+#                                         alone signs in until they set it up again
 #   ./rave-stack deluser <login>          remove a user, their mail and Rave data
 #   ./rave-stack restore <login>          undo a deletion made in the web (grace period)
 #   ./rave-stack purge [<login>]          remove a user deleted in the web now
@@ -47,7 +51,7 @@ die() {
 }
 
 usage() {
-  sed -n '5,37p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '5,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -259,6 +263,14 @@ cmd_passwd() {
   [[ $hash == '{ARGON2ID}'* ]] || die "hashing the password failed"
   edit_passwd 'BEGIN { OFS = ":" } $1 == u { $2 = h } { print }' "$login" "$hash"
   echo "Password changed for $login. Their Rave sessions ask for the new password when they next need the mailbox."
+}
+
+# remove-passkeys, remove-2fa: Rave keeps running, sessions stay. For a user
+# whom no administrator can reset in the web (an administrator, say).
+cmd_remove_factors() {
+  local login=${2:-}
+  check_login "$login"
+  rave_run /app/rav-email-server "$1" "$login"
 }
 
 cmd_list() {
@@ -1671,6 +1683,7 @@ cmd=${1:-}
 case $cmd in
   adduser) cmd_adduser "$@" ;;
   passwd) cmd_passwd "$@" ;;
+  remove-passkeys | remove-2fa) cmd_remove_factors "$cmd" "$@" ;;
   deluser) cmd_deluser "$@" ;;
   restore) cmd_restore "$@" ;;
   purge) cmd_purge "$@" ;;

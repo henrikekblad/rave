@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Let a user back in who lost a passkey or authenticator app, when nobody can
+# use Administration → Users → Reset two-step. Rave keeps running.
+#
+#   rave-rescue remove-passkeys <login>   all their passkeys; an authenticator app stays
+#   rave-rescue remove-2fa <login>        their passkeys and authenticator app: the
+#                                         password alone signs in until they set it up again
+#
+# For the release package run by a systemd unit of your own: run it as root;
+# RAVE_SERVICE=name for another unit than rave.service. The other installs have
+# the same commands in rave-admin, ./rave-stack and rave-aio.
+#
+# The work is done by the server program, rav-email-server; this finds it and
+# gives it the running server's settings.
+#
+# In case of a stolen device or a hijacked account, do more than this, in the
+# right order: docs/privacy-security.md, "When someone else got into an account".
+set -euo pipefail
+
+die() { echo "rave-rescue: $*" >&2; exit 1; }
+usage() { sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "$0"; }
+
+case ${1:-} in
+  -h | --help | help) usage; exit 0 ;;
+  remove-passkeys | remove-2fa) ;;
+  *) usage >&2; exit 2 ;;
+esac
+[[ $# -eq 2 && -n $2 && $2 != -* ]] || { usage >&2; exit 2; }
+
+service=${RAVE_SERVICE:-rave}
+unit() { systemctl show "$service" -p "$1" --value; }
+
+if command -v systemctl >/dev/null && [[ $(unit LoadState 2>/dev/null) == loaded ]]; then
+  [[ $EUID == 0 ]] || die "run this as root (sudo)"
+  bin=$(unit ExecStart | sed -n 's/^{ path=\([^;]*\) ;.*/\1/p' | head -n 1)
+  [[ -x $bin ]] || die "cannot find the program $service.service runs"
+  [[ ${bin##*/} == rav-email-server ]] || die "$service.service runs $bin, not rav-email-server (a container? then: docker exec)"
+  # The service's own settings and user. One made by DynamicUser= exists only
+  # inside the service: root then, as SQLite keeps its files' owner.
+  run=(systemd-run --wait --pipe --quiet --collect)
+  user=$(unit User)
+  [[ -z $user || $(unit DynamicUser) == yes ]] || run+=(-p "User=$user")
+  # Shown with "!" where the unit has "-" (the directory may be missing).
+  dir=$(unit WorkingDirectory)
+  [[ -z $dir ]] || run+=(-p "WorkingDirectory=${dir/#!/-}")
+  env=$(unit Environment)
+  [[ -z $env ]] || run+=(-p "Environment=$env")
+  while IFS= read -r line; do
+    [[ -n $line ]] || continue
+    file=${line% (ignore_errors=*}
+    [[ $line != *"(ignore_errors=yes)" ]] || file=-$file
+    run+=(-p "EnvironmentFile=$file")
+  done <<<"$(unit EnvironmentFiles)"
+  unset_env=$(unit UnsetEnvironment)
+  [[ -z $unset_env ]] || run+=(-p "UnsetEnvironment=$unset_env")
+  exec "${run[@]}" "$bin" "$@"
+fi
+
+bin=$(dirname "$(readlink -f "$0")")/rav-email-server
+[[ -x $bin ]] || die "no rav-email-server beside this script and no $service.service"
+exec "$bin" "$@"

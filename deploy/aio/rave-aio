@@ -8,6 +8,9 @@
 #   rave-aio health           the image's HEALTHCHECK
 #   rave-aio adduser LOGIN    add a mail login (password on stdin or asked)
 #   rave-aio passwd LOGIN     set a login's password (the same)
+#   rave-aio remove-passkeys LOGIN  remove a login's passkeys and passkey-only sign-in
+#   rave-aio remove-2fa LOGIN       its authenticator app as well (lost; the
+#                             password alone signs in until it is set up again)
 #   rave-aio users            list the logins
 #   rave-aio versions         what is in this image
 #   anything else             run as a command (e.g. /app/rav-email-server user-dir LOGIN)
@@ -266,6 +269,23 @@ rave_builtin_wiring() {
   : "${SERVER_SEARCH:=off}"
   : "${LOGIN_REQUIRE_ADDRESS:=false}"
   export SERVER_SEARCH LOGIN_REQUIRE_ADDRESS
+}
+
+# remove-passkeys, remove-2fa: Rave's own command beside the running Rave, as
+# its user and with the settings this image gives it (docker exec has none of
+# them). For a login no administrator can reset in the web.
+remove_factors() {
+  [[ $# -eq 2 ]] || fail "usage: rave-aio $1 LOGIN (an address such as anna@example.com)"
+  local builtin
+  unset_empty
+  builtin=$(builtin_mode)
+  rave_defaults
+  [[ $builtin != 1 ]] || rave_builtin_wiring
+  if [[ $(id -u) == 0 ]]; then
+    exec setpriv --reuid="$RAVE_USER" --regid="$RAVE_USER" --init-groups --no-new-privs \
+      --inh-caps=-all --bounding-set=-all -- /app/rav-email-server "$@"
+  fi
+  exec /app/rav-email-server "$@"
 }
 
 # hand_over <user> <dir> [find options]: what in <dir> is not <user>'s yet
@@ -1128,6 +1148,7 @@ case ${1:-start} in
   start) start ;;
   health) health ;;
   adduser | passwd) user_command "$@" ;;
+  remove-passkeys | remove-2fa) remove_factors "$@" ;;
   users) echo '{"op":"list"}' | helper ;;
   versions) versions ;;
   *) exec "$@" ;;

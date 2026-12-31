@@ -523,6 +523,15 @@ check "reset-mail: Rave stopped before, started after" bash -c "grep -E '^system
 check "reset-mail: a failure is reported" bash -c "! FAKE_SYSTEMD_RUN_RC=1 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail --yes anna@own.example >/dev/null 2>&1"
 check "reset-mail: without a terminal it asks for --yes" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' reset-mail anna@own.example </dev/null >/dev/null 2>&1"
 
+# remove-passkeys, remove-2fa: as reset-mail, but Rave keeps running.
+: >"$LOG"
+check "remove-2fa: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' remove-2fa anna@own.example >'$TMP/out' 2>&1"
+check "remove-2fa: as rave with rave.env, without the proxy password" grep -q "^systemd-run .*-p User=rave -p EnvironmentFile=$ROOT/etc/rave/rave.env -p UnsetEnvironment=MAIL_PROXY_PASSWORD $ROOT/opt/rave/current/bin/rav-email-server remove-2fa anna@own.example$" "$LOG"
+check "remove-passkeys: runs" bash -c "RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' remove-passkeys anna@own.example >'$TMP/out' 2>&1 && grep -q 'rav-email-server remove-passkeys anna@own.example$' '$LOG'"
+check "remove-2fa: Rave keeps running" bash -c "! grep -qE '^systemctl (stop|start|restart)' '$LOG'"
+check "remove-2fa: a failure is reported" bash -c "! FAKE_SYSTEMD_RUN_RC=1 RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' remove-2fa anna@own.example >/dev/null 2>&1"
+check "remove-2fa: no login is refused" bash -c "! RAVE_ADMIN_ROOT='$ROOT' bash '$ADMIN' remove-2fa >/dev/null 2>&1"
+
 # An own dovecot.conf: the line to add is shown, nothing written.
 new_root proxy-own
 sed -i 's/^# Written by Rave.s install.sh.*$/# mine/' "$CONF"

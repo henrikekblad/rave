@@ -160,6 +160,7 @@ that unit with a drop-in and says so.
 | `rave-admin status` | Services, versions, health, users, disk use. |
 | `rave-admin mailhomes --fix` | Makes existing homes group-readable (after copying mail in by hand). |
 | `rave-admin reset-mail <login>` | Rave forgets its copy of the login's mail and the search index (after its mailbox changed, e.g. with `MAIL_PROXY_*`); read again at the next sign-in. |
+| `rave-admin remove-passkeys <login>` / `remove-2fa <login>` | Lets a user back in who lost their passkeys, or their authenticator app too, when no administrator can reset them in the web ([configuration.md](../../docs/configuration.md#two-step-verification-from-the-command-line)). Rave keeps running. |
 | `rave-admin office status` / `install` / `remove` | The [Office previews](#office-previews). |
 | `rave-admin chat enable [bridges]` / `disable [--purge]` / `status` | Chat with the internal homeserver and bridges ([below](#chat)). |
 | `rave-admin mail-proxy` | Applies `MAIL_PROXY_*` from `rave.env`: one login whose mailbox stays on another IMAP server ([configuration.md](../../docs/configuration.md#keeping-one-logins-mail-on-another-server-mail_proxy_)). |
