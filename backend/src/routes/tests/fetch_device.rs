@@ -398,7 +398,9 @@ async fn cancel_or_replace_while_saving_never_leaves_half_an_account() {
     let s = setup("device-finishing@example.com", Some(&ms));
     let options = r#"{"calendar":true,"login_hint":"anna@outlook.example"}"#;
     let (id, _) = start(&s, s.auth(), options).await;
-    for _ in 0..200 {
+    // Generous waits (they end as soon as the state is reached): under a
+    // loaded full run the poll took longer than a second once.
+    for _ in 0..6000 {
         if state_of(&s, s.auth(), id).await["state"] == "finishing" {
             break;
         }
@@ -414,7 +416,7 @@ async fn cancel_or_replace_while_saving_never_leaves_half_an_account() {
     // Let every held answer go (the newer start's poll may be waiting too).
     ms.gate.add_permits(16);
     let mut list = serde_json::json!([]);
-    for _ in 0..500 {
+    for _ in 0..3000 {
         list = accounts(&s).await;
         if list.as_array().is_some_and(|l| !l.is_empty()) {
             break;
