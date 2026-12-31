@@ -4279,6 +4279,26 @@
     }
 
     #[tokio::test]
+    async fn reply_draft_lookup_answers_null_without_a_draft_and_the_draft_with_one() {
+        let t = TestEnv::builder("alice@example.com").build();
+        let (b, a, tok) = t.auth.clone();
+        let auth = (b.as_str(), a.as_str(), tok.as_str());
+        let body = r#"{"message_id":"<orig@example.com>"}"#.to_string();
+
+        let (status, json) = post_json(t.app(), "/api/drafts/reply-for", body.clone(), auth).await;
+        assert_eq!(status, StatusCode::OK, "no reply draft is an answer, not a 404");
+        assert_eq!(json, serde_json::json!({ "draft": null }));
+
+        let uuid = "0b7c3c1e-1111-4222-8333-444455556666";
+        crate::db::drafts::upsert_staging(&t.db(), uuid, Some(12), Some("<orig@example.com>")).unwrap();
+        let (status, json) = post_json(t.app(), "/api/drafts/reply-for", body, auth).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["draft"]["uuid"], uuid);
+        assert_eq!(json["draft"]["imap_uid"], 12);
+        assert!(json["draft"]["draft_folder_id"].is_string(), "{json}");
+    }
+
+    #[tokio::test]
     async fn a_draft_attachment_over_axums_2_mb_default_is_taken() {
         let t = TestEnv::builder("alice@example.com").build();
         let (browser_id, account_id, token) = t.auth.clone();

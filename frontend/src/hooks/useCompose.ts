@@ -262,7 +262,7 @@ export function useDeleteDraft() {
   });
 }
 
-/** Returned by GET /drafts/reply-for/:message_id when a reply draft exists. */
+/** A message's reply draft, from POST /drafts/reply-for (`draft`, null when there is none). */
 export type ReplyDraftRef = {
   uuid: string;
   imap_uid: number | null;
@@ -273,7 +273,7 @@ export type ReplyDraftRef = {
 /**
  * Eagerly fetch the reply draft for a message as soon as it is opened.
  * Result is cached by React Query so Reply clicks read it synchronously.
- * Returns null when no draft exists (404) or messageId is empty.
+ * Returns null when no draft exists or messageId is empty.
  */
 export function useReplyDraft(messageId: string | null) {
   return useQuery({
@@ -285,7 +285,9 @@ export function useReplyDraft(messageId: string | null) {
 }
 
 function loadReplyDraft(messageId: string): Promise<ReplyDraftRef | null> {
-  return apiPost<ReplyDraftRef>(`/drafts/reply-for`, { message_id: messageId }).catch(() => null);
+  return apiPost<{ draft: ReplyDraftRef | null }>(`/drafts/reply-for`, { message_id: messageId })
+    .then((r) => r.draft)
+    .catch(() => null);
 }
 
 /**

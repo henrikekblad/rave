@@ -17,6 +17,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Fixed
 
 - **A reopened draft no longer shows its signature twice.** Opening a saved draft from Drafts added the identity's signature again below the one saved with it; it now opens as it was left.
+- **No more error in the browser console for each message opened.** The reading pane's check for a saved reply draft answered *not found* for a message without one, which the browser logged as an error; it now answers that there is none.
 
 ## [0.31.0] – 2026-12-31
 

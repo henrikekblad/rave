@@ -39,8 +39,11 @@ pub struct ReplyForRequest {
     pub message_id: String,
 }
 
-/// `POST /api/drafts/reply-for` — Return the staging row for a reply draft
-/// that targets the given Message-ID, if one exists.
+/// `POST /api/drafts/reply-for` — The staging row for a reply draft that
+/// targets the given Message-ID: `{ "draft": { uuid, imap_uid, draft_folder_id } }`,
+/// or `{ "draft": null }` when there is none. The reading pane asks for every
+/// message it opens and most have no reply draft, so none is an answer, not a
+/// 404 (which the browser logs as an error).
 pub async fn get_reply_draft_handler(
     Extension(session): Extension<SessionState>,
     Extension(db_pool_manager): Extension<Arc<db::pool::DbPoolManager>>,
@@ -60,18 +63,15 @@ pub async fn get_reply_draft_handler(
     .await
     .map_err(AppError::InternalError)?;
 
-    match found {
-        None => Ok(axum::http::StatusCode::NOT_FOUND.into_response()),
-        Some((staging, draft_folder_name)) => {
-            let cipher = crate::folder_cipher::FolderCipher::new(&session.folder_key);
-            Ok(Json(serde_json::json!({
-                "uuid": staging.uuid,
-                "imap_uid": staging.imap_uid,
-                "draft_folder_id": cipher.encrypt(&draft_folder_name),
-            }))
-            .into_response())
-        }
-    }
+    let draft = found.map(|(staging, draft_folder_name)| {
+        let cipher = crate::folder_cipher::FolderCipher::new(&session.folder_key);
+        serde_json::json!({
+            "uuid": staging.uuid,
+            "imap_uid": staging.imap_uid,
+            "draft_folder_id": cipher.encrypt(&draft_folder_name),
+        })
+    });
+    Ok(Json(serde_json::json!({ "draft": draft })).into_response())
 }
 
 /// `POST /api/drafts/{uuid}` — Save draft body to IMAP, replacing the previous
