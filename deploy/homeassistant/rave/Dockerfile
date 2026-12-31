@@ -8,11 +8,11 @@
 # by .github/workflows/aio.yml with BUILD_FROM set to that release's
 # rave-aio:<version>-full; scripts/release.sh after X.Y.Z moves the default
 # below with config.yaml's version.
-ARG BUILD_FROM=ghcr.io/henrikekblad/rave-aio:0.31.0-full
+ARG BUILD_FROM=ghcr.io/henrikekblad/rave-aio:0.32.0-full
 FROM ${BUILD_FROM}
 
 ARG BUILD_ARCH=amd64
-ARG BUILD_VERSION=0.31.0
+ARG BUILD_VERSION=0.32.0
 
 COPY rootfs/ /
 
