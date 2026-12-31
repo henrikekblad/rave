@@ -6186,6 +6186,7 @@
     "passkeyNotCompleted": "Adgangsnøglen blev ikke brugt. Prøv igen, eller vælg en anden måde nedenfor.",
     "useAuthenticatorApp": "Brug godkendelsesappen i stedet",
     "usePasskeyInstead": "Brug en adgangsnøgle i stedet",
+    "usePasswordInstead": "Brug adgangskode i stedet",
     "wrongPasswordOrPasskey": "Forkert adgangskode, eller adgangsnøglen blev ikke godkendt",
     "setup": {
       "title": "Opret den første administrator",

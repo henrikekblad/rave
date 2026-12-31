@@ -29,7 +29,7 @@ import type {
   SecondFactorChallenge,
   SecondFactorMethod,
 } from "@/types/mfa";
-import { prepareRequestOptions, serializeAssertion, webauthnAvailable } from "@/lib/webauthn";
+import { getPasskeyCredential, prepareRequestOptions, serializeAssertion, webauthnAvailable } from "@/lib/webauthn";
 import { FirstAdminSetup, type SetupStatus } from "@/components/shared/FirstAdminSetup";
 import {
   fetchPasskeyChallenge,
@@ -137,6 +137,7 @@ function HomeContent() {
 
   const totpInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const passkeyAttemptRef = useRef(0);
   const hiddenPasswordRef = useRef<HTMLInputElement>(null);
   const ssoRedirectedRef = useRef(false);
 
@@ -272,13 +273,15 @@ function HomeContent() {
   }
 
   // Attempt a passkey ceremony for the given email.
-  // Silently transitions to the password step on any failure.
+  // Silently transitions to the password step on any failure or timeout.
+  // passkeyAttemptRef invalidates the run if the person switched away meanwhile.
   async function attemptPasskey(emailValue: string) {
     if (!supportsPasskey) {
       setStep("password");
       return;
     }
 
+    const attempt = ++passkeyAttemptRef.current;
     setLoading(true);
     setError(null);
 
@@ -287,22 +290,22 @@ function HomeContent() {
         "/auth/mfa/passkey/login/begin",
         { email: emailValue },
       );
+      if (passkeyAttemptRef.current !== attempt) return;
 
       const abort = new AbortController();
       abortRef.current = abort;
 
-      let cred: PublicKeyCredential;
+      let cred: PublicKeyCredential | null;
       try {
-        cred = (await navigator.credentials.get({
-          publicKey: prepareRequestOptions(begin.options.publicKey),
-          signal: abort.signal,
-        })) as PublicKeyCredential;
+        cred = await getPasskeyCredential(prepareRequestOptions(begin.options.publicKey), abort.signal);
       } catch {
+        if (passkeyAttemptRef.current !== attempt) return;
         setStep("password");
         setLoading(false);
         return;
       }
 
+      if (passkeyAttemptRef.current !== attempt) return;
       if (!cred) {
         setStep("password");
         setLoading(false);
@@ -320,6 +323,7 @@ function HomeContent() {
         },
       );
 
+      if (passkeyAttemptRef.current !== attempt) return;
       const accountsData = await fetchAccounts();
       setAccounts(accountsData.accounts);
       await dropCache(response.account.id);
@@ -328,14 +332,24 @@ function HomeContent() {
       applyViewFromHash();
       router.push(mailUrlKeepingView());
     } catch (err) {
+      if (passkeyAttemptRef.current !== attempt) return;
       // A passkey tied to an old password says so; other failures (no passkey
       // for this address, ...) just go on to the password.
       if (err instanceof ApiRequestError && err.code === "PASSKEY_CREDENTIAL_STALE") setError(err.message);
       setStep("password");
       setLoading(false);
     } finally {
-      abortRef.current = null;
+      if (passkeyAttemptRef.current === attempt) abortRef.current = null;
     }
+  }
+
+  /** Skip the passkey prompt right away, also while a ceremony is pending. */
+  function usePasswordInstead() {
+    passkeyAttemptRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStep("password");
+    setLoading(false);
   }
 
   async function handleEmailContinue(e: FormEvent) {
@@ -378,12 +392,16 @@ function HomeContent() {
 
   /** Confirm with a passkey: `challenge`, or a fresh one from the server. */
   async function runPasskey(challenge?: SecondFactorChallenge) {
+    const attempt = ++passkeyAttemptRef.current;
     setLoading(true);
     setError(null);
+    const abort = new AbortController();
+    abortRef.current = abort;
     try {
       let current = challenge;
       if (!current) {
         const fetched = await fetchPasskeyChallenge(loginPayload());
+        if (passkeyAttemptRef.current !== attempt) return;
         // Two-step verification was turned off meanwhile: the server signed
         // the account in with the password alone.
         if (fetched.kind === "signedIn") {
@@ -393,10 +411,12 @@ function HomeContent() {
         current = fetched.challenge ?? undefined;
       }
       if (!current) throw new PasskeyNotCompleted();
-      const response = await signInWithPasskey(loginPayload(), current);
+      const response = await signInWithPasskey(loginPayload(), current, abort.signal);
+      if (passkeyAttemptRef.current !== attempt) return;
       if (isMfaRequired(response)) throw new PasskeyNotCompleted();
       await finishSignIn(response as LoginSuccess);
     } catch (err) {
+      if (passkeyAttemptRef.current !== attempt) return;
       setError(
         err instanceof PasskeyNotCompleted
           ? t("passkeyNotCompleted")
@@ -405,6 +425,8 @@ function HomeContent() {
             : errorMessage(err),
       );
       setLoading(false);
+    } finally {
+      if (passkeyAttemptRef.current === attempt) abortRef.current = null;
     }
   }
 
@@ -433,6 +455,10 @@ function HomeContent() {
   }
 
   function backToEmail() {
+    passkeyAttemptRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
     setStep("email");
     setPassword("");
     setTotpCode("");
@@ -640,6 +666,15 @@ function HomeContent() {
                   {loading ? t("checking") : tc("continue")}
                 </Button>
 
+                {supportsPasskey && (
+                  <button
+                    type="button"
+                    onClick={usePasswordInstead}
+                    className="text-sm text-primary hover:underline text-center"
+                  >
+                    {t("usePasswordInstead")}
+                  </button>
+                )}
               </form>
             )}
 
@@ -804,10 +839,13 @@ function HomeContent() {
                   <button
                     type="button"
                     onClick={() => {
+                      passkeyAttemptRef.current++;
+                      abortRef.current?.abort();
+                      abortRef.current = null;
+                      setLoading(false);
                       setStep("totp");
                       setError(null);
                     }}
-                    disabled={loading}
                     className="text-sm text-primary hover:underline text-center"
                   >
                     {t("useAuthenticatorApp")}
@@ -817,7 +855,6 @@ function HomeContent() {
                 <button
                   type="button"
                   onClick={backToEmail}
-                  disabled={loading}
                   className="text-sm text-muted-foreground hover:text-foreground text-center transition-colors"
                 >
                   {t("useDifferentAccount")}

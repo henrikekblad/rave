@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sign-in no longer spins forever when the passkey prompt never answers.** On some phones (for example ColorOS devices using the built-in password book for passkeys) the system passkey dialog never opens and never reports back. The passkey prompt now gives up after a timeout, the first screen offers *Use password instead* at any time, and the passkey second step keeps *Use the authenticator app instead* and *Use a different account* usable while the prompt is open. See [Privacy and security](docs/privacy-security.md). ([#203](https://github.com/henrikekblad/rave/issues/203))
+
 ## [0.31.0] – 2026-12-31
 
 Outlook.com and Hotmail accounts can be added without any setup by the administrator: Rave shows a code to enter at Microsoft. An AI agent's changes on your own task lists are marked as on shared boards, replies and forwards are marked on the mail server, and Rave works as a client on top of Stalwart, tested with 1.3 and 1.4.

@@ -6186,6 +6186,7 @@
     "passkeyNotCompleted": "De toegangssleutel is niet gebruikt. Probeer het opnieuw of kies hieronder een andere manier.",
     "useAuthenticatorApp": "In plaats daarvan de authenticator-app gebruiken",
     "usePasskeyInstead": "In plaats daarvan een toegangssleutel gebruiken",
+    "usePasswordInstead": "In plaats daarvan wachtwoord gebruiken",
     "wrongPasswordOrPasskey": "Onjuist wachtwoord, of de toegangssleutel is niet geaccepteerd",
     "setup": {
       "title": "De eerste beheerder aanmaken",

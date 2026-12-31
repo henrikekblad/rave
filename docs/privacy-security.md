@@ -518,6 +518,11 @@ Rave only: mail apps that connect over IMAP and SMTP are not affected.
   passwordless passkeys (they wrap the old password); passkeys for two-step verification stay.
   *Passkey-only sign-in* turns password sign-in off for the account.
 
+On the first sign-in screen, *Use password instead* skips the passkey prompt and goes straight
+to the password, even while the passkey dialog is still open. An unanswered passkey prompt
+gives up after 45 seconds and falls back to the password (on the second factor, to a choice
+of authenticator app or passkey) instead of waiting forever on a dialog that never reports back.
+
 With both TOTP and passkeys for two-step verification, sign-in asks for the passkey first and
 offers the code instead. A second factor is asked for before the password is checked, so the
 question does not tell whether the password was right. What that question does tell, to anyone

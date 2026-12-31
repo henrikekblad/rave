@@ -6186,6 +6186,7 @@
     "passkeyNotCompleted": "Nyckeln användes inte. Försök igen eller välj ett annat sätt nedan.",
     "useAuthenticatorApp": "Använd autentiseringsappen i stället",
     "usePasskeyInstead": "Använd en nyckel i stället",
+    "usePasswordInstead": "Använd lösenord i stället",
     "wrongPasswordOrPasskey": "Fel lösenord, eller så godkändes inte nyckeln",
     "setup": {
       "title": "Skapa den första administratören",
