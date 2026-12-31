@@ -1261,7 +1261,8 @@ Microsoft 365 tenants must allow IMAP (and authenticated SMTP, for sending) for 
 sign-in works but IMAP refuses, Rave says so.
 
 With Calendar on, the same refresh token serves both: mail renews it for Outlook's IMAP/SMTP
-resource and the calendar for Microsoft Graph (`Calendars.ReadWrite`), one renewal at a time per
+resource and the calendar for Microsoft Graph (`Calendars.ReadWrite`), each renewal naming the
+scopes of its resource (a renewal without them may get a token for the other one), one renewal at a time per
 account; when Microsoft hands out a new refresh token it is stored for the account only if the
 stored one is still the one that was renewed. A refused calendar renewal stops only the calendar.
 

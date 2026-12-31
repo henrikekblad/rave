@@ -322,6 +322,9 @@ async fn a_device_sign_in_adds_the_account_and_renews_without_a_secret() {
     assert!(r.starts_with("POST /common/oauth2/v2.0/token "), "{r}");
     assert!(r.contains("grant_type=refresh_token") && r.contains("refresh_token=refresh-1") && r.contains("client_id=public-id"), "{r}");
     assert!(!r.contains("client_secret"));
+    // Naming the Outlook mail scopes: without them Microsoft may answer with a
+    // token for another resource, which IMAP refuses.
+    assert!(r.contains(OUTLOOK_SCOPE_FORM), "{r}");
 
     // The calendar's Graph token too: the public client, the Graph scope, no secret.
     let before = ms.token_requests().len();
@@ -541,6 +544,57 @@ async fn redirect_sign_in(s: &Setup) {
 async fn kept_client(s: &Setup, id: i64) -> (Option<String>, Option<String>) {
     let a = s.svc.load(&s.user, id).await.unwrap();
     (a.oauth_client_id, a.oauth_tenant)
+}
+
+/// The Outlook mail scopes as a token request names them (form-encoded).
+const OUTLOOK_SCOPE_FORM: &str = "scope=offline_access%20openid%20email%20https%3A%2F%2Foutlook.office.com%2FIMAP.AccessAsUser.All%20https%3A%2F%2Foutlook.office.com%2FSMTP.Send";
+
+/// The refresh-token renewals among the token requests from `before` on.
+fn renewals_since(ms: &FakeMicrosoft, before: usize) -> Vec<String> {
+    ms.token_requests().into_iter().skip(before).filter(|r| r.contains("grant_type=refresh_token")).collect()
+}
+
+/// The mail token renewed an hour after a sign-in names the Outlook scopes:
+/// the refresh token also covers Graph once Calendar is consented, and a
+/// renewal without a scope got a Graph token, which IMAP refused.
+#[tokio::test]
+async fn mail_renewal_names_the_outlook_scope_after_a_calendar_sign_in() {
+    let ms = fake_microsoft(device_code(), vec![tokens("anna@outlook.example")]).await;
+    let s = setup("device-calendar-renew@example.com", Some(&ms));
+    let (id, _) = start(&s, s.auth(), r#"{"calendar":true,"login_hint":"anna@outlook.example"}"#).await;
+    assert_eq!(outcome(&s, s.auth(), id).await["state"], "connected");
+    let account = accounts(&s).await[0]["id"].as_i64().unwrap();
+
+    s.svc.cache_token(&s.user, account, "stale", -1000);
+    let before = ms.token_requests().len();
+    let (status, _) = call(&s.app, "POST", &format!("/api/fetch-accounts/{account}/fetch"), s.auth(), "").await;
+    assert_eq!(status, StatusCode::OK);
+    let renewals = renewals_since(&ms, before);
+    // The calendar's sync may renew its Graph token meanwhile; every renewal names its resource.
+    assert!(renewals.iter().all(|r| r.contains("scope=")), "{renewals:?}");
+    let mail: Vec<&String> = renewals.iter().filter(|r| !r.contains("graph.microsoft.com")).collect();
+    assert_eq!(mail.len(), 1, "{renewals:?}");
+    assert!(mail[0].contains(OUTLOOK_SCOPE_FORM) && mail[0].contains("client_id=public-id"), "{}", mail[0]);
+}
+
+/// The same for an account of the admin's app (redirect sign-in).
+#[tokio::test]
+async fn admin_app_mail_renewal_names_the_outlook_scope() {
+    let ms = fake_microsoft(device_code(), vec![tokens("anna@outlook.example")]).await;
+    let s = setup_with("admin-renew@example.com", Some(&ms), true);
+    redirect_sign_in(&s).await;
+    let account = accounts(&s).await[0]["id"].as_i64().unwrap();
+
+    s.svc.cache_token(&s.user, account, "stale", -1000);
+    let before = ms.token_requests().len();
+    let (status, _) = call(&s.app, "POST", &format!("/api/fetch-accounts/{account}/fetch"), s.auth(), "").await;
+    assert_eq!(status, StatusCode::OK);
+    let renewals = renewals_since(&ms, before);
+    assert_eq!(renewals.len(), 1, "{renewals:?}");
+    let r = &renewals[0];
+    assert!(r.starts_with("POST /organizations/oauth2/v2.0/token "), "{r}");
+    assert!(r.contains("client_id=admin-id") && r.contains("client_secret=admin-secret"), "{r}");
+    assert!(r.contains(OUTLOOK_SCOPE_FORM) && !r.contains("graph.microsoft.com"), "{r}");
 }
 
 /// An account of the admin's app signs in again with a code (it then renews

@@ -457,7 +457,9 @@ async fn graph_tokens_use_the_graph_scope_and_rotation_is_stored_for_the_account
     assert_eq!(fx.fetch.open_secret(USER, &account).unwrap().0, "refresh-2");
     assert_eq!(fx.fetch.access_token(USER, &account).await.unwrap(), "mail-token");
     let forms = fx.fake.lock().unwrap().token_forms.clone();
-    assert!(forms[1].contains("refresh_token=refresh-2") && form_value(&forms[1], "scope").is_none(), "mail renews without the Graph scope");
+    // Mail names Outlook's scopes: renewed without a scope, Microsoft answered with a Graph token, which IMAP refuses.
+    assert!(forms[1].contains("refresh_token=refresh-2"), "{}", forms[1]);
+    assert_eq!(form_value(&forms[1], "scope").as_deref(), Some(crate::fetch::oauth::MICROSOFT_SCOPE), "mail renews with the Outlook scope, not Graph's");
     // Graph calls carry the Graph token and the Prefer headers' effect (UTC, immutable ids).
     assert!(fx.requests().iter().all(|(_, p, _)| p.starts_with("/v1.0/me")));
     // Cached: a second sync asks for no new token.

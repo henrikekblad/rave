@@ -16,6 +16,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Fixed
 
+- **Outlook accounts keep working after the first hour.** An Outlook.com or Microsoft 365 account signed in with a code, or one whose Outlook calendar was turned on, stopped fetching and sending an hour after sign-in with "The other server rejected the login": its renewed sign-in was for the calendar instead of mail. Rave now asks Microsoft for mail access by name every time it renews. See [Other accounts](docs/other-accounts.md#microsoft-without-your-own-app-sign-in-with-a-code).
 - **A reopened draft no longer shows its signature twice.** Opening a saved draft from Drafts added the identity's signature again below the one saved with it; it now opens as it was left.
 - **No more error in the browser console for each message opened.** The reading pane's check for a saved reply draft answered *not found* for a message without one, which the browser logged as an error; it now answers that there is none.
 

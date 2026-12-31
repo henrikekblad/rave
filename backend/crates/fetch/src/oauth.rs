@@ -670,7 +670,19 @@ impl FetchService {
             .renewal_client(&account)
             .ok_or_else(|| FetchError::new(codes::AUTH_FAILED, "Sign-in with this provider is no longer set up on this server"))?;
         let (refresh, legacy) = self.open_secret(user, &account)?;
-        let t = self.token_request(&p, &[("grant_type", "refresh_token"), ("refresh_token", refresh.as_str())]).await?;
+        let mut form = vec![("grant_type", "refresh_token"), ("refresh_token", refresh.as_str())];
+        // Microsoft: a refresh token covers every resource the grant was
+        // consented for (Outlook mail, and Graph once Calendar is turned on),
+        // and a renewal without a scope gets a token for whichever resource
+        // Microsoft picks: after Graph consent, or for the public device
+        // client, that was Graph's, which Outlook's IMAP and SMTP refuse
+        // ("The other server rejected the login") an hour after sign-in.
+        // So the renewal names the mail scopes, as the sign-in did. Google's
+        // renewal keeps the scopes granted and needs none.
+        if p.id == "microsoft" {
+            form.push(("scope", p.scope));
+        }
+        let t = self.token_request(&p, &form).await?;
         self.keep_rotated(user, &account, &refresh, legacy, t.refresh_token.as_deref()).await;
         self.cache_token(user, account.id, &t.access_token, t.expires_in);
         Ok(t.access_token)
