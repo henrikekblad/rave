@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use rave_app::Services;
 use crate::auth::session::SessionState;
+use crate::db::DbResult;
 use crate::db::tag_jobs::{self as jobs, state};
 use crate::error::AppError;
 use crate::files::ops::status;
@@ -28,12 +29,12 @@ fn env() -> Result<sj::Env, AppError> {
 async fn db<T: Send + 'static>(
     services: &Services,
     session: &SessionState,
-    f: impl FnOnce(&rusqlite::Connection) -> Result<T, String> + Send + 'static,
+    f: impl FnOnce(&rusqlite::Connection) -> DbResult<T> + Send + 'static,
 ) -> Result<T, AppError> {
     if services.db_pool_manager.gate().is_deleted(&session.user_hash) {
         return Err(AppError::NotFound("This user's data is being removed".into()));
     }
-    crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, f).await.map_err(AppError::InternalError)
+    crate::db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, f).await.map_err(|e| AppError::InternalError(e.to_string()))
 }
 
 async fn view_of(services: &Services, session: &SessionState, id: String) -> Result<JobView, AppError> {
@@ -124,7 +125,7 @@ pub async fn start(Extension(session): Extension<SessionState>, services: Servic
             },
             _ => String::new(),
         };
-        let files = sj::files_of(c, &scope).map_err(|e| e.to_string())?;
+        let files = sj::files_of(c, &scope)?;
         sj::start(c, scope, &title, files).map(Some)
     })
     .await?
@@ -134,9 +135,9 @@ pub async fn start(Extension(session): Extension<SessionState>, services: Servic
     Ok((StatusCode::CREATED, Json(view)).into_response())
 }
 
-fn name_of(c: &rusqlite::Connection, id: i64) -> Result<String, String> {
+fn name_of(c: &rusqlite::Connection, id: i64) -> DbResult<String> {
     use rusqlite::OptionalExtension;
-    Ok(c.query_row("SELECT name FROM files WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(|e| e.to_string())?.unwrap_or_default())
+    Ok(c.query_row("SELECT name FROM files WHERE id = ?1", [id], |r| r.get(0)).optional()?.unwrap_or_default())
 }
 
 /// `POST /api/files/searchable/jobs/{id}/stop`: stop after the files being
@@ -144,7 +145,7 @@ fn name_of(c: &rusqlite::Connection, id: i64) -> Result<String, String> {
 pub async fn stop(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let job = id.clone();
     let known = db(&services, &session, move |c| match sj::job(c, &job)? {
-        Some(_) => jobs::request_cancel(c, &job).map(|_| true).map_err(String::from),
+        Some(_) => jobs::request_cancel(c, &job).map(|_| true),
         None => Ok(false),
     })
     .await?;
@@ -194,7 +195,7 @@ pub async fn resume(Extension(session): Extension<SessionState>, services: Servi
 /// `DELETE /api/files/searchable/jobs/{id}`: forget a job that has ended.
 pub async fn delete(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<String>) -> Result<Response, AppError> {
     let deleted = db(&services, &session, move |c| match sj::job(c, &id)? {
-        Some(v) if v.state != state::RUNNING => jobs::delete_job(c, &id).map_err(String::from),
+        Some(v) if v.state != state::RUNNING => jobs::delete_job(c, &id),
         _ => Ok(false),
     })
     .await?;

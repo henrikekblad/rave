@@ -201,11 +201,10 @@ impl Indexer {
             return Ok(Reconciled::default());
         }
         let (live, blobs) = crate::db::pool::with_user_db(&self.pools, user, |c| {
-            let live = super::db::live_contents(c).map_err(|e| format!("{e:?}"))?;
-            let blobs = super::db::blob_shas(c).map_err(|e| format!("{e:?}"))?;
-            Ok::<_, String>((live, blobs))
+            Ok::<_, super::db::FilesError>((super::db::live_contents(c)?, super::db::blob_shas(c)?))
         })
-        .await?;
+        .await
+        .map_err(|e| format!("{e:?}"))?;
         let (engine, u) = (self.engine.clone(), user.to_string());
         let done = tokio::task::spawn_blocking(move || engine.open_files_index(&u)?.reconcile(&live, &blobs, prio))
             .await

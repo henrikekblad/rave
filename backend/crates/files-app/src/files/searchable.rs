@@ -41,7 +41,7 @@ use super::db::FilesError;
 use super::ingest::{Ingest, IngestError};
 use super::store::{StageError, Store};
 use crate::config::AppConfig;
-use crate::db;
+use crate::db::{self, DbContext, DbError, DbResult};
 use crate::realtime::events::{EventBus, MailEvent};
 
 // The switch, the looks and the versions' marks (rows only) are in the
@@ -134,22 +134,22 @@ impl Maker {
             return Outcome::Skipped("too little text".into());
         }
         let sha_q = sha.to_string();
-        let todo = db::pool::with_user_db(&self.pools, user, move |c| {
-            if !enabled(c).map_err(|e| e.to_string())? {
+        let todo = db::pool::with_user_db(&self.pools, user, move |c| -> DbResult<_> {
+            if !enabled(c)? {
                 return Ok(Vec::new());
             }
-            candidates(c, &sha_q).map_err(|e| e.to_string())
+            Ok(candidates(c, &sha_q)?)
         })
         .await;
         match todo {
             Ok(t) if t.is_empty() => return Outcome::Skipped("off, or no file to make searchable".into()),
             Ok(_) => {}
-            Err(e) => return Outcome::Failed(e),
+            Err(e) => return Outcome::Failed(e.to_string()),
         }
 
         let limits = match self.limits(user).await {
             Ok(l) => l,
-            Err(e) => return Outcome::Failed(e),
+            Err(e) => return Outcome::Failed(e.to_string()),
         };
         let deadline = std::time::Instant::now() + ocr.timeout;
         let pdf = match ocr.make_searchable(data, content_type, max_pdf(data.len(), limits.max), Some(deadline), Some(text)).await {
@@ -165,11 +165,11 @@ impl Maker {
     }
 
     /// The user's quota and the largest file.
-    pub async fn limits(&self, user: &str) -> Result<Limits, String> {
+    pub async fn limits(&self, user: &str) -> DbResult<Limits> {
         let hash = user.to_string();
         let quota_mb = db::server::with_server_db(&self.server_db, move |c| db::server::files_quota_for_hash(c, &hash))
             .await
-            .map_err(|e| format!("the quota: {e}"))?;
+            .context("the quota")?;
         Ok(Limits { quota: super::quota_bytes(&self.config, quota_mb), max: super::max_upload_bytes(&self.config) })
     }
 
@@ -177,7 +177,7 @@ impl Maker {
     /// only logged: it is looked at again).
     pub async fn remember(&self, user: &str, sha: &str, found: Look) {
         let sha = sha.to_string();
-        if let Err(e) = db::pool::with_user_db(&self.pools, user, move |c| set_look(c, &sha, found).map_err(|e| e.to_string())).await {
+        if let Err(e) = db::pool::with_user_db(&self.pools, user, move |c| Ok::<_, DbError>(set_look(c, &sha, found)?)).await {
             tracing::debug!(error = %e, "Files: could not keep what a look at a file found");
         }
     }

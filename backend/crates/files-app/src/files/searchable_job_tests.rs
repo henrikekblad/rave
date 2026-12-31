@@ -47,8 +47,8 @@ fn fixture(quota_mb: u64, worker: &str) -> Fx {
 }
 
 impl Fx {
-    async fn q<T: Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> T {
-        db_call(&self.env, USER, f).await.unwrap()
+    async fn q<T: Send + 'static, E: From<DbError> + std::fmt::Debug + Send + 'static>(&self, f: impl FnOnce(&Connection) -> Result<T, E> + Send + 'static) -> T {
+        db::pool::with_user_db(&self.env.maker.pools, USER, f).await.unwrap()
     }
 
     /// A file `name` in `parent` with `data`, its blob in the store.
@@ -178,7 +178,7 @@ async fn a_folder_with_or_without_its_subfolders() {
     let b = fx.add(Some(sub), "b.pdf", b"%PDF-1.4 b").await;
     let of = |scope: Scope| {
         let env = fx.env.clone();
-        async move { db_call(&env, USER, move |c| files_of(c, &scope).map_err(|e| e.to_string())).await.unwrap() }
+        async move { db_call(&env, USER, move |c| Ok(files_of(c, &scope)?)).await.unwrap() }
     };
     assert_eq!(of(Scope::Folder { id: Some(dir), subfolders: false }).await, vec![a]);
     assert_eq!(of(Scope::Folder { id: Some(dir), subfolders: true }).await, vec![a, b]);
@@ -251,11 +251,11 @@ async fn a_second_start_adds_to_the_running_job_and_a_round_counts_once() {
     assert_eq!((v.done, v.counts.made, v.current.as_deref()), (1, 1, Some("a.jpg")));
     // Stopped: it ends cancelled where it stood, and resumes from there.
     let id = first.clone();
-    fx.q(move |c| jobs::request_cancel(c, &id).map_err(String::from)).await;
+    fx.q(move |c| jobs::request_cancel(c, &id)).await;
     let v = run_to_end(&fx, &first).await;
     assert_eq!((v.state.as_str(), v.done), ("cancelled", 1));
     let id = first.clone();
-    fx.q(move |c| jobs::set_state(c, &id, state::RUNNING, None).map_err(String::from)).await;
+    fx.q(move |c| jobs::set_state(c, &id, state::RUNNING, None)).await;
     let v = run_to_end(&fx, &first).await;
     assert_eq!((v.state.as_str(), v.done, v.counts.made), ("done", 2, 2));
     assert_eq!(fx.name(b).await, "b.pdf");
@@ -286,7 +286,7 @@ async fn files_added_while_stopping_are_made() {
     let b = fx.add(None, "b.jpg", b"photo b").await;
     let first = fx.q(move |c| start(c, Scope::Files { ids: vec![a] }, "a.jpg", vec![a])).await;
     let id = first.clone();
-    fx.q(move |c| jobs::request_cancel(c, &id).map_err(String::from)).await;
+    fx.q(move |c| jobs::request_cancel(c, &id)).await;
     let second = fx.q(move |c| start(c, Scope::Files { ids: vec![b] }, "b.jpg", vec![b])).await;
     assert_eq!(first, second);
     assert!(!fx.job(&first).await.cancel_requested);
@@ -304,7 +304,7 @@ async fn a_folder_picked_with_files_counts_its_scans_only() {
     let _letter = fx.add(Some(dir), "letter.txt", b"a letter").await;
     let notes = fx.add(None, "notes.txt", b"notes").await;
     let scope = Scope::Files { ids: vec![dir, notes] };
-    let files = fx.q(move |c| files_of(c, &scope).map_err(|e| e.to_string())).await;
+    let files = fx.q(move |c| Ok::<_, DbError>(files_of(c, &scope)?)).await;
     assert_eq!(files, vec![a, notes]);
 }
 
@@ -327,7 +327,7 @@ async fn resume_tries_the_failed_files_again() {
     let i = id.clone();
     assert!(fx.q(move |c| ready_to_resume(c, &i)).await);
     let i = id.clone();
-    fx.q(move |c| jobs::set_state(c, &i, state::RUNNING, None).map_err(String::from)).await;
+    fx.q(move |c| jobs::set_state(c, &i, state::RUNNING, None)).await;
     run(&fixed, USER, &id).await;
     let v = fx.job(&id).await;
     assert_eq!((v.state.as_str(), v.total, v.done), ("done", 3, 3));

@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 use super::searchable::{self, CREATED_BY, Look, Maker};
 use super::store::Store;
-use crate::db;
+use crate::db::{self, DbError, DbResult};
 use crate::db::tag_jobs::{self as jobs, state};
 use crate::ocr::{Ocr, OcrError};
 use crate::search::engine::SearchEngine;
@@ -245,7 +245,7 @@ async fn indexed_text(env: &Env, user: &str, id: i64, sha: &str) -> Option<Strin
     indexed_texts(env, user, vec![(id, sha.to_string())]).await.remove(&id)
 }
 
-async fn db_call<T: Send + 'static>(env: &Env, user: &str, f: impl FnOnce(&Connection) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+async fn db_call<T: Send + 'static>(env: &Env, user: &str, f: impl FnOnce(&Connection) -> DbResult<T> + Send + 'static) -> DbResult<T> {
     db::pool::with_user_db(&env.maker.pools, user, f).await
 }
 
@@ -272,12 +272,12 @@ pub async fn read_again(env: &Env, user: &str, ids: Vec<i64>) -> Result<usize, S
     let shas = db_call(env, user, move |c| {
         let mut shas = Vec::new();
         for id in ids {
-            let Some(it) = item(c, id).map_err(|e| e.to_string())? else { continue };
+            let Some(it) = item(c, id)? else { continue };
             if !rereadable(&it, &ocr) {
                 continue;
             }
             let sha = it.sha.expect("rereadable");
-            searchable::forget_look(c, &sha).map_err(|e| e.to_string())?;
+            searchable::forget_look(c, &sha)?;
             if !shas.contains(&sha) {
                 shas.push(sha);
             }
@@ -310,7 +310,7 @@ pub async fn checked(env: &Env, user: &str, ids: Vec<i64>) -> Result<Checked, St
     let items = db_call(env, user, move |c| {
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
-            if let Some(it) = item(c, id).map_err(|e| e.to_string())? {
+            if let Some(it) = item(c, id)? {
                 out.push(it);
             }
         }
@@ -550,7 +550,7 @@ pub fn view(row: &jobs::JobRow) -> Option<JobView> {
 
 /// The user's jobs, newest first (at most 50; those that ended over a week
 /// ago left out).
-pub fn views(c: &Connection) -> Result<Vec<JobView>, String> {
+pub fn views(c: &Connection) -> DbResult<Vec<JobView>> {
     let week_ago = (chrono::Utc::now() - chrono::Duration::days(7)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
     Ok(jobs::list_of_kind(c, KIND)?
         .iter()
@@ -559,7 +559,7 @@ pub fn views(c: &Connection) -> Result<Vec<JobView>, String> {
         .collect())
 }
 
-pub fn job(c: &Connection, id: &str) -> Result<Option<JobView>, String> {
+pub fn job(c: &Connection, id: &str) -> DbResult<Option<JobView>> {
     Ok(jobs::get_job(c, id)?.filter(|r| r.job.kind == KIND).as_ref().and_then(view))
 }
 
@@ -632,20 +632,20 @@ fn ocr_types(c: &Connection, ids: Vec<i64>) -> rusqlite::Result<Vec<i64>> {
 
 /// Start a job on `files` (`title`: what it was started on), or, while one
 /// runs, add them to it. Returns its id.
-pub fn start(c: &Connection, scope: Scope, title: &str, files: Vec<i64>) -> Result<String, String> {
-    let tx = db::write_tx(c).map_err(|e| e.to_string())?;
+pub fn start(c: &Connection, scope: Scope, title: &str, files: Vec<i64>) -> DbResult<String> {
+    let tx = db::write_tx(c)?;
     let id = match jobs::running_of_kind(&tx, KIND)? {
         Some(id) => {
-            let row = jobs::get_job(&tx, &id)?.ok_or("The job is gone")?;
-            let mut plan: Plan = serde_json::from_str(&row.plan).map_err(|e| format!("Unreadable job plan: {e}"))?;
+            let row = jobs::get_job(&tx, &id)?.ok_or(DbError::no_row("The job is gone"))?;
+            let mut plan = plan_of(&row)?;
             let known: std::collections::HashSet<i64> = plan.files.iter().copied().collect();
             let room = MAX_FILES.saturating_sub(plan.files.len());
             plan.files.extend(files.into_iter().filter(|f| !known.contains(f)).take(room));
             // Several things asked for: the title names none of them.
             if plan.scope != scope && !row.job.title.is_empty() {
-                tx.execute("UPDATE tag_jobs SET title = '' WHERE id = ?1", [&id]).map_err(|e| e.to_string())?;
+                tx.execute("UPDATE tag_jobs SET title = '' WHERE id = ?1", [&id])?;
             }
-            jobs::save_plan(&tx, &id, &serde_json::to_string(&plan).map_err(|e| e.to_string())?)?;
+            jobs::save_plan(&tx, &id, &serde_json::to_string(&plan)?)?;
             // Asked to stop, and now given more: it goes on.
             go_on(&tx, &id)?;
             id
@@ -654,43 +654,43 @@ pub fn start(c: &Connection, scope: Scope, title: &str, files: Vec<i64>) -> Resu
             let id = uuid::Uuid::new_v4().to_string();
             let total = files.len() as u32;
             let plan = Plan { scope, files, next: 0, counts: Counts::default(), failed: Vec::new() };
-            jobs::insert_job(&tx, &id, KIND, title, &serde_json::to_string(&plan).map_err(|e| e.to_string())?, total)?;
+            jobs::insert_job(&tx, &id, KIND, title, &serde_json::to_string(&plan)?, total)?;
             // What looks found of contents no longer here goes.
-            searchable::forget_gone_looks(&tx).map_err(|e| e.to_string())?;
+            searchable::forget_gone_looks(&tx)?;
             id
         }
     };
-    tx.commit().map_err(|e| e.to_string())?;
+    tx.commit()?;
     Ok(id)
 }
 
 /// Ready a job that has ended to go on (*Resume*): its failed files back in
 /// line. False when there is nothing to do (done, none failed). The caller
 /// sets it running.
-pub fn ready_to_resume(c: &Connection, id: &str) -> Result<bool, String> {
+pub fn ready_to_resume(c: &Connection, id: &str) -> DbResult<bool> {
     let Some(row) = jobs::get_job(c, id)? else { return Ok(false) };
-    let mut plan: Plan = serde_json::from_str(&row.plan).map_err(|e| format!("Unreadable job plan: {e}"))?;
+    let mut plan = plan_of(&row)?;
     let again = plan.retry_failed();
     if again > 0 {
-        jobs::save_plan(c, id, &serde_json::to_string(&plan).map_err(|e| e.to_string())?)?;
+        jobs::save_plan(c, id, &serde_json::to_string(&plan)?)?;
     }
     Ok(row.job.state != state::DONE || again > 0)
 }
 
 /// A running job asked to stop goes on after all (*Resume*, or files
 /// added, before it stopped).
-pub fn go_on(c: &Connection, id: &str) -> Result<(), String> {
-    c.execute("UPDATE tag_jobs SET cancel_requested = 0 WHERE id = ?1 AND state = 'running'", [id]).map_err(|e| e.to_string())?;
+pub fn go_on(c: &Connection, id: &str) -> DbResult<()> {
+    c.execute("UPDATE tag_jobs SET cancel_requested = 0 WHERE id = ?1 AND state = 'running'", [id])?;
     Ok(())
 }
 
 /// Record a round: files `from..from + n` done, ending as `counts` say
 /// (`failed`: those that failed). Nothing when the plan moved on meanwhile
 /// (a round run twice).
-fn save_round(c: &Connection, id: &str, from: usize, n: usize, counts: &Counts, current: Option<&str>, failed: &[i64]) -> Result<(), String> {
-    let tx = db::write_tx(c).map_err(|e| e.to_string())?;
+fn save_round(c: &Connection, id: &str, from: usize, n: usize, counts: &Counts, current: Option<&str>, failed: &[i64]) -> DbResult<()> {
+    let tx = db::write_tx(c)?;
     let Some(row) = jobs::get_job(&tx, id)? else { return Ok(()) };
-    let mut plan: Plan = serde_json::from_str(&row.plan).map_err(|e| format!("Unreadable job plan: {e}"))?;
+    let mut plan = plan_of(&row)?;
     if plan.next != from {
         return Ok(());
     }
@@ -701,10 +701,15 @@ fn save_round(c: &Connection, id: &str, from: usize, n: usize, counts: &Counts, 
             plan.failed.push(*f);
         }
     }
-    jobs::save_plan(&tx, id, &serde_json::to_string(&plan).map_err(|e| e.to_string())?)?;
+    jobs::save_plan(&tx, id, &serde_json::to_string(&plan)?)?;
     jobs::add_progress(&tx, id, n as u32, 0, current, &[])?;
-    tx.execute("UPDATE tag_jobs SET total = ?1 WHERE id = ?2", params![plan.files.len() as u32, id]).map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.execute("UPDATE tag_jobs SET total = ?1 WHERE id = ?2", params![plan.files.len() as u32, id])?;
+    Ok(tx.commit()?)
+}
+
+/// The job's plan, as it was saved.
+fn plan_of(row: &jobs::JobRow) -> DbResult<Plan> {
+    serde_json::from_str(&row.plan).map_err(|e| DbError::corrupt(format!("Unreadable job plan: {e}")))
 }
 
 /// Users with a job running in this process → its id.
@@ -744,7 +749,7 @@ pub async fn resume_pending(env: &Env, user: &str) {
     if RUNNING.contains_key(user) {
         return;
     }
-    match db_call(env, user, |c| Ok(jobs::running_of_kind(c, KIND)?)).await {
+    match db_call(env, user, |c| jobs::running_of_kind(c, KIND)).await {
         Ok(Some(id)) => {
             tracing::info!(job = %id, "Files: resuming Make searchable");
             spawn(env.clone(), user, &id);
@@ -785,7 +790,7 @@ pub async fn run(env: &Env, user: &str, job_id: &str) {
                     if new_state == state::CANCELLED && !j.job.cancel_requested {
                         return Ok(());
                     }
-                    jobs::set_state(c, &id, new_state, error.as_deref()).map_err(String::from)
+                    jobs::set_state(c, &id, new_state, error.as_deref())
                 }
                 _ => Ok(()),
             }
@@ -825,11 +830,11 @@ async fn run_plan(env: &Env, user: &str, job_id: &str) -> Result<bool, String> {
     let store = Store::of(&env.maker.config, user).ok_or("No files for this user")?;
     loop {
         let id = job_id.to_string();
-        let row = db_call(env, user, move |c| jobs::get_job(c, &id).map_err(String::from)).await?.ok_or("The job is gone")?;
+        let row = db_call(env, user, move |c| jobs::get_job(c, &id)).await?.ok_or("The job is gone")?;
         if row.job.cancel_requested || row.job.state != state::RUNNING {
             return Ok(false);
         }
-        let plan: Plan = serde_json::from_str(&row.plan).map_err(|e| format!("Unreadable job plan: {e}"))?;
+        let plan = plan_of(&row)?;
         if plan.next >= plan.files.len() {
             return Ok(true);
         }
@@ -850,7 +855,7 @@ async fn run_plan(env: &Env, user: &str, job_id: &str) -> Result<bool, String> {
 /// Make file `id` searchable, if it is one to make. Returns how it ended
 /// and its name.
 pub async fn make_one(env: &Env, user: &str, store: &Store, id: i64) -> (Ended, Option<String>) {
-    let it = match db_call(env, user, move |c| item(c, id).map_err(|e| e.to_string())).await {
+    let it = match db_call(env, user, move |c| Ok(item(c, id)?)).await {
         Ok(Some(it)) => it,
         // Gone since the job started.
         Ok(None) => return (Ended::NotReadable, None),
