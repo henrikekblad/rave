@@ -41,12 +41,6 @@ pub enum FlowError {
     Db(String),
 }
 
-impl From<String> for FlowError {
-    fn from(e: String) -> Self {
-        FlowError::Db(e)
-    }
-}
-
 impl From<crate::db::DbError> for FlowError {
     fn from(e: crate::db::DbError) -> Self {
         FlowError::Db(e.to_string())
@@ -340,11 +334,11 @@ pub async fn view(services: &Services, visit: &Visit, viewer: Option<&Booker>, d
                         "SELECT id FROM bookings WHERE page_id = ?1 AND booker_hash = ?2 AND status IN {} AND end_at > ?3 ORDER BY start_at",
                         store::HOLDING
                     ))
-                    .map_err(|e| e.to_string())?;
+                    .map_err(db::DbError::from)?;
                 let ids: Vec<String> = st
                     .query_map(rusqlite::params![p.id, h, now.timestamp()], |r| r.get(0))
                     .and_then(|rows| rows.collect())
-                    .map_err(|e| e.to_string())?;
+                    .map_err(db::DbError::from)?;
                 let mut out = Vec::new();
                 for id in ids {
                     if let Some(b) = store::booking(c, &id)? {
@@ -441,7 +435,7 @@ fn event_times(rules: &super::Rules, start: DateTime<Utc>, end: DateTime<Utc>) -
 /// The event a pending or confirmed booking is in the page's calendar.
 fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, confirmed: bool) -> R<String> {
     let (start_time, end_time, time_zone) = event_times(&page.rules, b.start(), b.end());
-    let sender = crate::calendar::scheduling::deliver::organizer_for(conn, page.calendar_id, owner_login).map_err(|e| FlowError::Db(format!("{e:?}")))?;
+    let sender = mail::organizer(conn, page.calendar_id, owner_login)?;
     let mut description = format!("Booked by {} <{}> on the booking page \"{}\".", b.name, b.email, page.title);
     if !b.note.is_empty() {
         description.push_str("\n\n");
@@ -704,7 +698,7 @@ fn words(kind: &str, page: &Page, b: &Booking, manage: Option<&str>) -> Words {
 /// Mail the confirmed booking to its booker: the event as an invitation.
 async fn invite(services: &Services, visit: &Visit, sending: &Sending, b: &Booking, event: &str, manage: Option<String>) {
     let (ev, login) = (event.to_string(), visit.owner_login.clone());
-    let obj = owner_db(services, &visit.owner_hash, move |c| Ok(mail::object_of(c, &ev, &login, None)?)).await;
+    let obj = owner_db(services, &visit.owner_hash, move |c| mail::object_of(c, &ev, &login, None)).await;
     let Ok(Some((obj, me, calendar))) = obj else {
         tracing::warn!("Booking: the confirmed booking's event could not be read");
         return;
@@ -766,7 +760,7 @@ pub async fn verify(services: &Services, visit: &Visit, id: &str, token: &str) -
                 "UPDATE bookings SET status = ?2, hold_until = NULL, secret_hash = ?3, updated_at = ?4 WHERE id = ?1",
                 rusqlite::params![b.id, status, super::token_hash(&mt), now],
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(db::DbError::from)?;
             let b = store::booking(c, &b.id)?.ok_or(FlowError::BadToken)?;
             let event = make_event(c, &p, &b, &owner_login, status == "confirmed")?;
             let mut mails = Vec::new();
@@ -913,15 +907,15 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
             let status = if p.rules.approval && !by_owner { "pending" } else { b.status.as_str() };
             let event = b.event_id.clone().filter(|e| store::event_exists(c, e).unwrap_or(false));
             // Out of the way while the new slot is computed (rolled back if refused).
-            c.execute("UPDATE bookings SET status = 'expired' WHERE id = ?1", [&bid]).map_err(|e| e.to_string())?;
+            c.execute("UPDATE bookings SET status = 'expired' WHERE id = ?1", [&bid]).map_err(db::DbError::from)?;
             if let Some(ev) = &event {
-                c.execute("UPDATE calendar_events SET status = 'cancelled' WHERE id = ?1", [ev]).map_err(|e| e.to_string())?;
+                c.execute("UPDATE calendar_events SET status = 'cancelled' WHERE id = ?1", [ev]).map_err(db::DbError::from)?;
             }
             let Some(slot) = slot_at(c, &p, duration, start, now_dt)? else { return Err(FlowError::SlotTaken) };
             if !slots::within_limits(&p.rules, slot.start, now_dt, &store::mine(c, p.id, &who, now)?) {
                 return Err(FlowError::Limit);
             }
-            c.execute("UPDATE bookings SET status = ?2 WHERE id = ?1", rusqlite::params![bid, status]).map_err(|e| e.to_string())?;
+            c.execute("UPDATE bookings SET status = ?2 WHERE id = ?1", rusqlite::params![bid, status]).map_err(db::DbError::from)?;
             store::set_times(c, &bid, slot.start, slot.end, now)?;
             let mut objs = None;
             if let Some(ev) = &event {
@@ -930,7 +924,7 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
                     "UPDATE calendar_events SET status = ?2 WHERE id = ?1",
                     rusqlite::params![ev, if b.status == "confirmed" { "confirmed" } else { "tentative" }],
                 )
-                .map_err(|e| e.to_string())?;
+                .map_err(db::DbError::from)?;
                 let before = mail::object_of(c, ev, &login, None)?;
                 let (start_time, end_time, time_zone) = event_times(&p.rules, slot.start, slot.end);
                 let change = db::calendar::UpdateEvent {
@@ -944,7 +938,7 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
                 db::calendar::update_event(c, ev, &change)?;
                 // A new time asks the guest again: the next SEQUENCE.
                 let seq = before.as_ref().map(|(o, _, _)| o.sequence() + 1).unwrap_or(1);
-                c.execute("UPDATE calendar_events SET sequence = ?2 WHERE id = ?1", rusqlite::params![ev, seq]).map_err(|e| e.to_string())?;
+                c.execute("UPDATE calendar_events SET sequence = ?2 WHERE id = ?1", rusqlite::params![ev, seq]).map_err(db::DbError::from)?;
                 let after = mail::object_of(c, ev, &login, Some(seq))?;
                 objs = Some((before, after, ev.clone()));
             }
@@ -979,7 +973,7 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
         let (m, p, login, to) = (moved.clone(), page.clone(), visit.owner_login.clone(), moved.email.clone());
         let zone = m.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
         let text = pending_text(&p, &m, zone, manage.as_deref());
-        let queued = owner_db(services, &visit.owner_hash, move |c| Ok(mail::plain(c, p.calendar_id, &login, &to, &format!("Booking requested: {}", p.title), &text)?)).await;
+        let queued = owner_db(services, &visit.owner_hash, move |c| mail::plain(c, p.calendar_id, &login, &to, &format!("Booking requested: {}", p.title), &text)).await;
         match queued {
             Ok(id) => mail::kick(services, &sending, &[id]).await,
             Err(e) => tracing::warn!(error = ?e, "Booking: the request mail for a moved booking was not queued"),
@@ -1015,7 +1009,7 @@ pub async fn approve(services: &Services, session: &SessionState, visit: &Visit,
                 "UPDATE bookings SET status = 'confirmed', secret_hash = ?2, updated_at = ?3 WHERE id = ?1",
                 rusqlite::params![bid, super::token_hash(&mt), now],
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(db::DbError::from)?;
             let b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
             let event = match b.event_id.clone().filter(|e| store::event_exists(c, e).unwrap_or(false)) {
                 Some(ev) => {
@@ -1027,7 +1021,7 @@ pub async fn approve(services: &Services, session: &SessionState, visit: &Visit,
                     db::calendar::update_event(c, &ev, &change)?;
                     // The next SEQUENCE: a booking moved back to pending was
                     // cancelled in the booker's calendar at the last one.
-                    c.execute("UPDATE calendar_events SET sequence = sequence + 1 WHERE id = ?1", [&ev]).map_err(|e| e.to_string())?;
+                    c.execute("UPDATE calendar_events SET sequence = sequence + 1 WHERE id = ?1", [&ev]).map_err(db::DbError::from)?;
                     ev
                 }
                 None => make_event(c, &p, &b, &login, true)?,

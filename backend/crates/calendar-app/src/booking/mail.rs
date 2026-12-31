@@ -24,6 +24,7 @@ use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::calendar::scheduling::{self, Message, Object, deliver, own};
 use crate::db;
+use super::flow::FlowError;
 
 /// How the owner's mail goes out for a request.
 pub struct Sending {
@@ -93,8 +94,8 @@ pub fn when(t: DateTime<Utc>, end: DateTime<Utc>, zone: Tz) -> String {
 
 /// One plain mail into the owner's outbox, due now, from the calendar's
 /// organizer identity. Returns the outbox entry's id.
-pub fn plain(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subject: &str, text: &str) -> Result<String, String> {
-    let sender = deliver::organizer_for(conn, calendar, owner_login).map_err(|e| format!("{e:?}"))?;
+pub fn plain(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subject: &str, text: &str) -> Result<String, FlowError> {
+    let sender = organizer(conn, calendar, owner_login)?;
     let id = uuid::Uuid::new_v4().to_string();
     let due = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     let to = [to.to_string()];
@@ -119,9 +120,14 @@ pub fn plain(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subj
             agent_token: None,
             forwarded: None,
         },
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(id)
+}
+
+/// The calendar's organizer identity; a refusal (no identity sends as its
+/// address) is an internal error of the booking, as the owner set it up.
+pub(super) fn organizer(conn: &Connection, calendar: i64, owner_login: &str) -> Result<deliver::Sender, FlowError> {
+    deliver::organizer_for(conn, calendar, owner_login).map_err(|e| FlowError::Db(format!("{e:?}")))
 }
 
 /// Starts the owner's outbox after plain mails were queued (when a login
@@ -144,10 +150,10 @@ pub async fn kick(services: &Services, sending: &Sending, ids: &[String]) {
 
 /// The booking's event as its guests get it: (object, the owner's
 /// addresses as organizer, the guests, calendar).
-pub fn object_of(conn: &Connection, event_id: &str, owner_login: &str, sequence: Option<i64>) -> Result<Option<(Object, Vec<String>, i64)>, String> {
+pub fn object_of(conn: &Connection, event_id: &str, owner_login: &str, sequence: Option<i64>) -> Result<Option<(Object, Vec<String>, i64)>, FlowError> {
     let Some(ev) = own::load_master(conn, event_id)? else { return Ok(None) };
     let calendar = ev.calendar_id();
-    let sender = deliver::organizer_for(conn, calendar, owner_login).map_err(|e| format!("{e:?}"))?;
+    let sender = organizer(conn, calendar, owner_login)?;
     let me = vec![sender.email.clone(), owner_login.to_lowercase()];
     let guests = ev.guests(&me);
     let text = own::render(&ev, &sender, &guests, sequence.unwrap_or(ev.sequence), Utc::now());
