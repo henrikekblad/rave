@@ -8,6 +8,7 @@ use super::parse::{
     envelope_text, flag_to_string, has_attachments, imap_address_to_email, name_attribute_to_string,
 };
 use super::message_id_cache::{Cached, FolderKey, FolderState, MessageIdCache};
+pub use super::namespace::Namespaces;
 use super::session_cache::{ImapSession, SessionCache};
 use crate::mail_transport::MailTransport;
 
@@ -66,6 +67,12 @@ pub trait ImapClient: Send + Sync {
     /// The server's CAPABILITY list (`X-GM-EXT-1` on Gmail).
     async fn capabilities(&self, _creds: &ImapCredentials) -> Result<Vec<String>, ImapError> {
         Ok(Vec::new())
+    }
+
+    /// The server's namespaces (NAMESPACE, RFC 2342; see
+    /// [`super::namespace`]), None for a server without the extension.
+    async fn namespaces(&self, _creds: &ImapCredentials) -> Result<Option<Namespaces>, ImapError> {
+        Ok(None)
     }
 
     /// Perform a lightweight `SELECT` on a folder to get its status
@@ -583,6 +590,10 @@ pub struct RealImapClient {
     cache: SessionCache,
     /// Shared by all of a login's connections, which a run opens and drops.
     message_ids: MessageIdCache,
+    /// Each server and login's namespaces (`host:port/login` → None for a
+    /// server without NAMESPACE), asked once: they change only with the
+    /// server's configuration.
+    namespaces: std::sync::Mutex<std::collections::HashMap<String, Option<Namespaces>>>,
     transport: Arc<MailTransport>,
 }
 
@@ -650,6 +661,7 @@ impl RealImapClient {
         RealImapClient {
             cache: SessionCache::new(),
             message_ids: MessageIdCache::new(),
+            namespaces: Default::default(),
             transport,
         }
     }
@@ -846,6 +858,34 @@ impl RealImapClient {
     }
 }
 
+/// NAMESPACE on a session, when the server advertises it (Stalwart does so
+/// only after login, which a session is). A refusal is an error, not "no
+/// namespaces", so it is asked again next time.
+async fn read_namespaces<S>(session: &mut async_imap::Session<S>) -> async_imap::error::Result<Option<Namespaces>>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
+{
+    if !session.capabilities().await?.has_str("NAMESPACE") {
+        return Ok(None);
+    }
+    let id = session.run_command("NAMESPACE").await?;
+    let mut found = None;
+    while let Some(resp) = session.read_response().await? {
+        match resp.parsed() {
+            async_imap::imap_proto::Response::Namespace(n) => found = Some(Namespaces::from_response(n)),
+            async_imap::imap_proto::Response::Done { tag, status, information, .. } if tag == &id => {
+                if *status != async_imap::imap_proto::Status::Ok {
+                    return Err(async_imap::error::Error::No(information.as_deref().unwrap_or("NAMESPACE refused").to_string()));
+                }
+                break;
+            }
+            _ => {}
+        }
+    }
+    // An OK without the untagged answer: as a server without namespaces.
+    Ok(found)
+}
+
 /// The STATUS items of `folder_status_extended`: HIGHESTMODSEQ only for a
 /// server with CONDSTORE.
 fn status_items(condstore: bool) -> &'static str {
@@ -950,6 +990,18 @@ impl ImapClient for RealImapClient {
                 .collect()
         });
         self.finish(creds, session, result)
+    }
+
+    async fn namespaces(&self, creds: &ImapCredentials) -> Result<Option<Namespaces>, ImapError> {
+        let key = format!("{}:{}/{}", creds.host.to_lowercase(), creds.port, creds.email.to_lowercase());
+        if let Some(known) = self.namespaces.lock().unwrap().get(&key) {
+            return Ok(known.clone());
+        }
+        let mut session = self.session(creds).await?;
+        let result = read_namespaces(&mut session).await;
+        let found = self.finish(creds, session, result)?;
+        self.namespaces.lock().unwrap().insert(key, found.clone());
+        Ok(found)
     }
 
     async fn fetch_headers(

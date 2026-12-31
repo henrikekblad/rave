@@ -120,6 +120,8 @@ pub struct MockImapClient {
     pub header_searches: Mutex<u32>,
     /// What `capabilities` answers (none unless set).
     capabilities: Mutex<Vec<String>>,
+    /// What `namespaces` answers (none: a server without NAMESPACE).
+    namespaces: Mutex<Option<Namespaces>>,
 }
 
 /// A message's INTERNALDATE and the day it was saved in its folder (None:
@@ -189,6 +191,7 @@ impl MockImapClient {
             hanging_bodies: Mutex::new(Vec::new()),
             header_searches: Mutex::new(0),
             capabilities: Mutex::new(Vec::new()),
+            namespaces: Mutex::new(None),
         }
     }
 
@@ -265,6 +268,11 @@ impl MockImapClient {
     }
 
     /// The server's CAPABILITY list (`X-GM-EXT-1`: Gmail).
+    /// What `namespaces` answers from now on.
+    pub fn set_namespaces(&self, ns: Option<Namespaces>) {
+        *self.namespaces.lock().unwrap() = ns;
+    }
+
     pub fn set_capabilities(&self, caps: &[&str]) {
         *self.capabilities.lock().unwrap() = caps.iter().map(|c| c.to_string()).collect();
     }
@@ -479,6 +487,10 @@ impl ImapClient for MockImapClient {
 
     async fn capabilities(&self, _creds: &ImapCredentials) -> Result<Vec<String>, ImapError> {
         Ok(self.capabilities.lock().unwrap().clone())
+    }
+
+    async fn namespaces(&self, _creds: &ImapCredentials) -> Result<Option<Namespaces>, ImapError> {
+        Ok(self.namespaces.lock().unwrap().clone())
     }
 
     async fn list_folders(

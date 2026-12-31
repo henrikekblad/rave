@@ -452,7 +452,8 @@ impl SpecialFolder {
             Self::Inbox => (&["inbox"], "INBOX"),
             Self::Sent => (&["sent", "sent items", "sent messages", "sent mail", "[gmail]/sent mail", "inbox.sent"], "Sent"),
             Self::Drafts => (&["drafts", "draft", "[gmail]/drafts", "inbox.drafts"], "Drafts"),
-            Self::Spam => (&["spam", "junk", "[gmail]/spam", "junk e-mail", "inbox.junk", "inbox.spam"], "Spam"),
+            // "junk mail": Stalwart's, unflagged in its group folders.
+            Self::Spam => (&["spam", "junk", "[gmail]/spam", "junk e-mail", "junk mail", "inbox.junk", "inbox.spam"], "Spam"),
             Self::Trash => (&["trash", "[gmail]/trash", "deleted items", "deleted messages", "inbox.trash"], "Trash"),
         }
     }
@@ -504,6 +505,27 @@ pub fn set_all_mail_takes_moves(conn: &Connection, takes: bool) -> Result<(), Db
         params![META_ALL_MAIL_MOVES, if takes { "1" } else { "0" }],
     )
     .context("Failed to save the mail server's All Mail")?;
+    Ok(())
+}
+
+/// `user_meta`: the mail server's namespaces (NAMESPACE, RFC 2342) as
+/// rave-mail stores them (`imap::namespace::Namespaces::to_stored`), written
+/// when the folder list is read from the server; none for a server without
+/// NAMESPACE.
+const META_NAMESPACES: &str = "imap_namespaces";
+
+/// The namespaces stored by [`set_namespaces_json`], if any.
+pub fn namespaces_json(conn: &Connection) -> Option<String> {
+    conn.query_row("SELECT value FROM user_meta WHERE key = ?1", [META_NAMESPACES], |r| r.get::<_, String>(0)).ok()
+}
+
+/// Store the server's namespaces, or forget them (`None`: the server has no NAMESPACE).
+pub fn set_namespaces_json(conn: &Connection, json: Option<&str>) -> Result<(), DbError> {
+    match json {
+        Some(v) => conn.execute("INSERT OR REPLACE INTO user_meta (key, value) VALUES (?1, ?2)", params![META_NAMESPACES, v]),
+        None => conn.execute("DELETE FROM user_meta WHERE key = ?1", [META_NAMESPACES]),
+    }
+    .context("Failed to save the mail server's namespaces")?;
     Ok(())
 }
 
@@ -679,6 +701,16 @@ mod tests {
         assert_eq!(special_folder_in(&list(&[("INBOX", ""), ("Sent", "")]), SpecialFolder::Trash), None);
         let both = list(&[("Deleted Items", ""), ("Trash", "")]);
         assert_eq!(special_folder_in(&both, SpecialFolder::Trash).as_deref(), Some("Trash"), "in the order of the names");
+    }
+
+    #[test]
+    fn namespaces_are_kept_until_forgotten() {
+        let conn = open_test_db();
+        assert_eq!(namespaces_json(&conn), None);
+        set_namespaces_json(&conn, Some("{}")).unwrap();
+        assert_eq!(namespaces_json(&conn).as_deref(), Some("{}"));
+        set_namespaces_json(&conn, None).unwrap();
+        assert_eq!(namespaces_json(&conn), None);
     }
 
     #[test]
