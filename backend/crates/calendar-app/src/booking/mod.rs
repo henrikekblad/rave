@@ -50,6 +50,7 @@ pub mod links;
 pub mod mail;
 pub mod slots;
 pub mod store;
+pub mod team;
 
 #[cfg(test)]
 mod slots_tests;
@@ -124,6 +125,11 @@ pub mod codes {
     pub const CUSTOM_SERVER: &str = "BOOKING_CUSTOM_SERVER";
     /// Public pages are off on this server (`CALENDAR_PUBLIC_PAGES`).
     pub const PUBLIC_OFF: &str = "BOOKING_PUBLIC_OFF";
+    /// No user of this server to invite as a host by that login (or one
+    /// that cannot host: answered alike, so no one learns who is here).
+    pub const HOST_NOT_FOUND: &str = "BOOKING_HOST_NOT_FOUND";
+    /// Too many logins that could not be invited in a short while.
+    pub const HOST_LOOKUP_LIMIT: &str = "BOOKING_HOST_LOOKUP_LIMIT";
 }
 
 /// The two kinds of page.
@@ -197,6 +203,22 @@ impl Audience {
             Audience::Listed => allowed.iter().any(|a| a.eq_ignore_ascii_case(login.trim())),
         }
     }
+}
+
+/// Who hosts a free-times page (#331, [`team`]): the owner alone, or the
+/// owner and the users of this server who accepted the owner's invitation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Team {
+    /// The owner alone.
+    #[default]
+    None,
+    /// Everyone: a time is offered when every host is free, and the
+    /// booking is in every host's calendar (an interview panel).
+    Collective,
+    /// One at a time: a time is offered when any host is free, and the
+    /// booking goes to one of those, the one with the fewest bookings.
+    RoundRobin,
 }
 
 /// One stretch of a weekday: opening hours (free times) or one slot.
@@ -298,6 +320,9 @@ pub struct Rules {
     /// The owner approves each booking before it counts as confirmed.
     #[serde(default)]
     pub approval: bool,
+    /// Free times: who hosts the page ([`Team`]).
+    #[serde(default)]
+    pub team: Team,
 }
 
 impl Rules {
@@ -325,6 +350,7 @@ impl Rules {
             max_per_month: None,
             max_open: None,
             approval: false,
+            team: Team::None,
         }
     }
 
@@ -378,6 +404,9 @@ impl Rules {
         }
         if !(1..=100).contains(&self.capacity) {
             return Err("capacity");
+        }
+        if mode == Mode::Slots && self.team != Team::None {
+            return Err("team");
         }
         for v in [self.max_per_week, self.max_per_month, self.max_open].into_iter().flatten() {
             if !(1..=100).contains(&v) {
@@ -492,6 +521,15 @@ mod tests {
         assert_eq!(r.validate(Mode::Free), Ok(()));
         r.max_open = Some(0);
         assert_eq!(r.validate(Mode::Free), Err("limits"));
+        r.max_open = None;
+        r.team = Team::RoundRobin;
+        assert_eq!(r.validate(Mode::Free), Ok(()));
+        let mut r = Rules::defaults(Mode::Slots, "UTC");
+        r.team = Team::Collective;
+        assert_eq!(r.validate(Mode::Slots), Err("team"), "a resource has no hosts");
+        // Rules saved before teams read as the owner alone.
+        let old: Rules = serde_json::from_str(r#"{"time_zone":"UTC","weekly":[{"day":0,"start":"09:00","end":"17:00"}]}"#).unwrap();
+        assert_eq!(old.team, Team::None);
     }
 
     #[test]

@@ -20,7 +20,8 @@ use serde::Serialize;
 use super::mail::{self, Sending, Words};
 use super::slots::{self, Ask, Slot};
 use super::store::{self, Booking, Page, Who};
-use super::{Mode, busy, codes, limits};
+use super::team::{self, Host, HostBusy};
+use super::{Mode, Team, busy, codes, limits};
 use rave_app::Services;
 use crate::auth::session::SessionState;
 use crate::db;
@@ -190,11 +191,21 @@ fn admitted(services: &Services, page: &Page, booker: &Booker) -> R<()> {
 // Slots
 // ---------------------------------------------------------------------------
 
+/// `[from, to)` widened by the page's buffers: what busy times are read for.
+fn padded(page: &Page, from: DateTime<Utc>, to: DateTime<Utc>) -> (DateTime<Utc>, DateTime<Utc>) {
+    let pad = Duration::minutes(i64::from(page.rules.buffer_before.max(page.rules.buffer_after)) + 1);
+    (from - pad, to + pad)
+}
+
+/// Who hosts the page (#331): a team only on a free-times page.
+pub fn team_of(page: &Page) -> Team {
+    if page.mode == Mode::Free { page.rules.team } else { Team::None }
+}
+
 /// The busy times and held places that count for the page around
 /// `[from, to)`, in the owner's database.
 fn busy_and_taken(conn: &Connection, page: &Page, from: DateTime<Utc>, to: DateTime<Utc>, now: i64) -> R<(Vec<busy::Interval>, Vec<busy::Interval>)> {
-    let pad = Duration::minutes(i64::from(page.rules.buffer_before.max(page.rules.buffer_after)) + 1);
-    let (f, t) = (from - pad, to + pad);
+    let (f, t) = padded(page, from, to);
     let mut b = busy::for_page(conn, page.mode, page.calendar_id, &page.rules.busy_calendars, f, t)?;
     let held = store::held(conn, page.id, f.timestamp(), t.timestamp(), now)?;
     Ok(match page.mode {
@@ -216,7 +227,25 @@ pub fn duration_of(page: &Page, asked: Option<u32>) -> u32 {
     }
 }
 
-fn slots_in(conn: &Connection, page: &Page, duration: u32, from: DateTime<Utc>, to: DateTime<Utc>, now: DateTime<Utc>) -> R<Vec<Slot>> {
+/// The other hosts' busy times of a team page around `[from, to)`, read in
+/// their databases before the owner's is opened (none for other pages).
+async fn others_around(services: &Services, visit: &Visit, from: DateTime<Utc>, to: DateTime<Utc>, ignore: &std::collections::HashMap<String, Vec<String>>) -> R<Vec<HostBusy>> {
+    if team_of(&visit.page) == Team::None {
+        return Ok(Vec::new());
+    }
+    let (f, t) = padded(&visit.page, from, to);
+    team::others_busy(services, visit, f, t, ignore).await
+}
+
+fn slots_in(conn: &Connection, visit: &Visit, others: &[HostBusy], duration: u32, from: DateTime<Utc>, to: DateTime<Utc>, now: DateTime<Utc>) -> R<Vec<Slot>> {
+    let page = &visit.page;
+    let t = team_of(page);
+    if t != Team::None {
+        let (f, tt) = padded(page, from, to);
+        let hosts = team::with_owner(conn, visit, others, f, tt, now.timestamp())?;
+        let ask = Ask { rules: &page.rules, mode: page.mode, duration, from, to, now, busy: &[], taken: &[] };
+        return Ok(team::offered(t, &ask, &hosts));
+    }
     let (b, taken) = busy_and_taken(conn, page, from, to, now.timestamp())?;
     let ask = Ask { rules: &page.rules, mode: page.mode, duration, from, to, now, busy: &b, taken: &taken };
     Ok(slots::offered(&ask))
@@ -227,6 +256,23 @@ fn slot_at(conn: &Connection, page: &Page, duration: u32, start: DateTime<Utc>, 
     let (b, taken) = busy_and_taken(conn, page, from, to, now.timestamp())?;
     let ask = Ask { rules: &page.rules, mode: page.mode, duration, from, to, now, busy: &b, taken: &taken };
     Ok(slots::slot_at(&ask, start))
+}
+
+/// The slot at `start` and the hosts a booking there goes to (none on a
+/// page without a team), or `None` when it is not free. `prefer`: a round-
+/// robin booking's host, kept when free.
+fn pick(conn: &Connection, visit: &Visit, others: &[HostBusy], duration: u32, start: DateTime<Utc>, now: DateTime<Utc>, prefer: Option<&str>) -> R<Option<(Slot, Vec<Host>)>> {
+    let page = &visit.page;
+    let t = team_of(page);
+    if t == Team::None {
+        return Ok(slot_at(conn, page, duration, start, now)?.map(|s| (s, Vec::new())));
+    }
+    let (from, to) = (start - Duration::days(1), start + Duration::days(1));
+    let (f, tt) = padded(page, from, to);
+    let hosts = team::with_owner(conn, visit, others, f, tt, now.timestamp())?;
+    let counts = team::counts(conn, page.id, now.timestamp() - team::FAIR_DAYS * 86_400, now.timestamp())?;
+    let ask = Ask { rules: &page.rules, mode: page.mode, duration, from, to, now, busy: &[], taken: &[] };
+    Ok(team::choose(t, &ask, &hosts, start, &counts, prefer))
 }
 
 /// A page as a visitor sees it.
@@ -242,6 +288,8 @@ pub struct PageView {
     pub durations: Vec<u32>,
     pub duration: u32,
     pub approval: bool,
+    /// Who hosts it (#331): the owner alone, everyone, or one of a team.
+    pub team: Team,
     /// Someone with the link may book here, now.
     pub anonymous: bool,
     /// The visitor must sign in to this Rave to book.
@@ -323,9 +371,11 @@ pub async fn view(services: &Services, visit: &Visit, viewer: Option<&Booker>, d
     // Visitors who may not book see no times (a page for listed users does
     // not tell others when the resource is free).
     let show = may_book || anonymous;
+    let others = if show { others_around(services, visit, from, to, &Default::default()).await? } else { Vec::new() };
     let p = page.clone();
+    let v = visit.clone();
     let (slots, owner_name, mine) = owner_db(services, &visit.owner_hash, move |c| {
-        let slots = if show { slots_in(c, &p, duration, from, to, now)? } else { Vec::new() };
+        let slots = if show { slots_in(c, &v, &others, duration, from, to, now)? } else { Vec::new() };
         let name = crate::calendar::scheduling::deliver::organizer_for(c, p.calendar_id, &owner_login).map(|s| s.name).unwrap_or_default();
         let mine = match mine_of {
             Some(h) => {
@@ -361,6 +411,7 @@ pub async fn view(services: &Services, visit: &Visit, viewer: Option<&Booker>, d
         durations: if page.mode == Mode::Free { page.rules.durations.clone() } else { Vec::new() },
         duration,
         approval: page.rules.approval,
+        team: team_of(&page),
         anonymous,
         sign_in_required,
         may_book,
@@ -419,7 +470,7 @@ fn clean_name(s: &str) -> String {
 /// zone, or (when a local time does not name the instant alone: the hour
 /// repeated as the clocks go back, where a slot can even end before it
 /// starts by the clock) UTC. Returns (start, end, zone).
-fn event_times(rules: &super::Rules, start: DateTime<Utc>, end: DateTime<Utc>) -> (String, String, String) {
+pub(super) fn event_times(rules: &super::Rules, start: DateTime<Utc>, end: DateTime<Utc>) -> (String, String, String) {
     use chrono::TimeZone;
     let zone = rules.zone();
     let fmt = |t: chrono::NaiveDateTime| t.format("%Y-%m-%dT%H:%M:%S").to_string();
@@ -432,15 +483,27 @@ fn event_times(rules: &super::Rules, start: DateTime<Utc>, end: DateTime<Utc>) -
     }
 }
 
-/// The event a pending or confirmed booking is in the page's calendar.
-fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, confirmed: bool) -> R<String> {
-    let (start_time, end_time, time_zone) = event_times(&page.rules, b.start(), b.end());
-    let sender = mail::organizer(conn, page.calendar_id, owner_login)?;
+/// What the event of a booking says: who booked, their message, and on a
+/// team page the hosts it went to.
+fn event_text(conn: &Connection, page: &Page, b: &Booking) -> R<String> {
     let mut description = format!("Booked by {} <{}> on the booking page \"{}\".", b.name, b.email, page.title);
+    let hosts = team::hosts_of(conn, &b.id)?;
+    if !hosts.is_empty() {
+        let names: Vec<&str> = hosts.iter().map(|h| h.host_login.as_str()).collect();
+        description.push_str(&format!("\nHosts: {}.", names.join(", ")));
+    }
     if !b.note.is_empty() {
         description.push_str("\n\n");
         description.push_str(&b.note);
     }
+    Ok(description)
+}
+
+/// The event a pending or confirmed booking is in the page's calendar.
+fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, confirmed: bool) -> R<String> {
+    let (start_time, end_time, time_zone) = event_times(&page.rules, b.start(), b.end());
+    let sender = mail::organizer(conn, page.calendar_id, owner_login)?;
+    let description = event_text(conn, page, b)?;
     let attendees = if confirmed { serde_json::to_string(&[&b.email]).unwrap_or_else(|_| "[]".into()) } else { "[]".to_string() };
     let ev = db::calendar::CreateEvent {
         title: format!("{}: {}", page.title, b.name),
@@ -519,6 +582,14 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
     let mail_links = Links::new(services, &page.slug);
     let (start, vt, mt, bid) = (req.start, verify_token.clone(), manage_token.clone(), id.clone());
     let p = page.clone();
+    let others = match others_around(services, visit, req.start - Duration::days(1), req.start + Duration::days(1), &Default::default()).await {
+        Ok(o) => o,
+        Err(e) => {
+            held.into_iter().for_each(limits::release);
+            return Err(e);
+        }
+    };
+    let v = visit.clone();
     let written = owner_db(services, &visit.owner_hash, move |conn| {
         db::write_atomic(conn, |c| {
             let now_t = Utc::now();
@@ -541,7 +612,7 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
                     return Err(FlowError::Busy);
                 }
             }
-            let Some(slot) = slot_at(c, &p, duration, start, now_t)? else { return Err(FlowError::SlotTaken) };
+            let Some((slot, hosts)) = pick(c, &v, &others, duration, start, now_t, None)? else { return Err(FlowError::SlotTaken) };
             if !slots::within_limits(&p.rules, slot.start, now_t, &store::mine(c, p.id, &who, now)?) {
                 return Err(FlowError::Limit);
             }
@@ -572,6 +643,9 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
                 },
                 now,
             )?;
+            if !hosts.is_empty() {
+                team::set_hosts(c, &bid, &hosts, now)?;
+            }
             let b = store::booking(c, &bid)?.ok_or_else(|| FlowError::Db("booking not found after insert".into()))?;
             let mut mails = Vec::new();
             let event = match status {
@@ -615,6 +689,9 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
         limits::tie(&booking.id, on_page, std::time::Duration::from_secs(hold.unsigned_abs()));
     }
     after_write(services, visit, &sending, &booking, booker, &mails).await;
+    if event.is_some() {
+        team::sync_copies(services, visit, &booking.id, Vec::new()).await;
+    }
     if let Some(event) = event
         && booking.status == "confirmed"
     {
@@ -734,7 +811,16 @@ pub async fn verify(services: &Services, visit: &Visit, id: &str, token: &str) -
     let sending = mail::sending_for(services, &visit.owner_hash, &visit.owner_login);
     let links = Links::new(services, &page.slug);
     let p = page.clone();
-    let (b, event, mails, changed) = owner_db(services, &visit.owner_hash, move |conn| {
+    // A confirmation after the hold ran out checks the time again, with
+    // the hosts' busy times as they are now.
+    let bid = id.clone();
+    let start_of = owner_db(services, &visit.owner_hash, move |c| Ok(store::booking(c, &bid)?.map(|b| b.start()))).await?;
+    let others = match start_of {
+        Some(s) => others_around(services, visit, s - Duration::days(1), s + Duration::days(1), &Default::default()).await?,
+        None => Vec::new(),
+    };
+    let v = visit.clone();
+    let (b, event, mails, changed, removed) = owner_db(services, &visit.owner_hash, move |conn| {
         db::write_atomic(conn, |c| {
             let now = now();
             let Some(b) = store::booking(c, &id)?.filter(|b| b.page_id == p.id) else { return Err(FlowError::BadToken) };
@@ -743,16 +829,21 @@ pub async fn verify(services: &Services, visit: &Visit, id: &str, token: &str) -
             }
             let lapsed = b.status == "expired" || (b.status == "unverified" && !b.holds(now));
             if b.status != "unverified" && !lapsed {
-                return Ok((b, None, Vec::new(), false));
+                return Ok((b, None, Vec::new(), false, Vec::new()));
             }
+            let mut removed = Vec::new();
             if lapsed {
                 // Its place was given up: the time must be free again now.
                 let now_dt = Utc::now();
                 let duration = duration_of(&p, Some(((b.end_at - b.start_at) / 60) as u32));
-                let free = slot_at(c, &p, duration, b.start(), now_dt)?.filter(|s| s.start == b.start() && s.end == b.end());
-                let Some(slot) = free else { return Err(FlowError::SlotTaken) };
+                let prefer = team::hosts_of(c, &b.id)?.into_iter().map(|h| h.host_hash).find(|h| *h != v.owner_hash);
+                let free = pick(c, &v, &others, duration, b.start(), now_dt, prefer.as_deref())?.filter(|(s, _)| s.start == b.start() && s.end == b.end());
+                let Some((slot, hosts)) = free else { return Err(FlowError::SlotTaken) };
                 if !slots::within_limits(&p.rules, slot.start, now_dt, &store::mine(c, p.id, &Who::Email(b.email.clone()), now)?) {
                     return Err(FlowError::Limit);
+                }
+                if !hosts.is_empty() {
+                    removed = team::set_hosts(c, &b.id, &hosts, now)?;
                 }
             }
             let status = if p.rules.approval { "pending" } else { "confirmed" };
@@ -768,13 +859,14 @@ pub async fn verify(services: &Services, visit: &Visit, id: &str, token: &str) -
                 let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
                 mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_text(&p, &b, zone, Some(&links.manage(&b.id, &mt))))?);
             }
-            Ok((b, Some(event), mails, true))
+            Ok((b, Some(event), mails, true, removed))
         })
     })
     .await?;
     if changed {
         limits::release_tied(&b.id);
         after_write(services, visit, &sending, &b, &Booker::Anonymous, &mails).await;
+        team::sync_copies(services, visit, &b.id, removed).await;
         if let Some(event) = event
             && b.status == "confirmed"
         {
@@ -858,6 +950,7 @@ pub async fn cancel(services: &Services, visit: &Visit, id: &str, actor: Actor, 
     })
     .await?;
     let (before, b) = before;
+    team::sync_copies(services, visit, &b.id, Vec::new()).await;
     if let Some((obj, me, calendar)) = before
         && b.status == "confirmed"
     {
@@ -895,7 +988,15 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
         None => Who::Email(b.email.clone()),
     };
     let by_owner = matches!(actor, Actor::Owner);
-    let (moved, objs, was) = owner_db(services, &visit.owner_hash, move |conn| {
+    // Its copies in the hosts' calendars do not count against the new time.
+    let others = if team_of(&page) == Team::None {
+        Vec::new()
+    } else {
+        let copies = team::copies_of(services, visit, &b.id).await?;
+        others_around(services, visit, start - Duration::days(1), start + Duration::days(1), &copies).await?
+    };
+    let v = visit.clone();
+    let (moved, objs, was, removed) = owner_db(services, &visit.owner_hash, move |conn| {
         db::write_atomic(conn, |c| {
             let now_dt = Utc::now();
             let now = now_dt.timestamp();
@@ -911,12 +1012,14 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
             if let Some(ev) = &event {
                 c.execute("UPDATE calendar_events SET status = 'cancelled' WHERE id = ?1", [ev]).map_err(db::DbError::from)?;
             }
-            let Some(slot) = slot_at(c, &p, duration, start, now_dt)? else { return Err(FlowError::SlotTaken) };
+            let prefer = team::hosts_of(c, &bid)?.into_iter().map(|h| h.host_hash).find(|h| *h != v.owner_hash);
+            let Some((slot, hosts)) = pick(c, &v, &others, duration, start, now_dt, prefer.as_deref())? else { return Err(FlowError::SlotTaken) };
             if !slots::within_limits(&p.rules, slot.start, now_dt, &store::mine(c, p.id, &who, now)?) {
                 return Err(FlowError::Limit);
             }
             c.execute("UPDATE bookings SET status = ?2 WHERE id = ?1", rusqlite::params![bid, status]).map_err(db::DbError::from)?;
             store::set_times(c, &bid, slot.start, slot.end, now)?;
+            let removed = if hosts.is_empty() { Vec::new() } else { team::set_hosts(c, &bid, &hosts, now)? };
             let mut objs = None;
             if let Some(ev) = &event {
                 // The event as the booker had it, for what changes.
@@ -927,12 +1030,15 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
                 .map_err(db::DbError::from)?;
                 let before = mail::object_of(c, ev, &login, None)?;
                 let (start_time, end_time, time_zone) = event_times(&p.rules, slot.start, slot.end);
+                let now_b = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
                 let change = db::calendar::UpdateEvent {
                     start_time: Some(start_time),
                     end_time: Some(end_time),
                     time_zone: Some(time_zone),
                     status: Some(if status == "confirmed" { "confirmed" } else { "tentative" }.to_string()),
                     attendees: (status != "confirmed").then(|| "[]".to_string()),
+                    // A round-robin booking may have gone to another host.
+                    description: (!hosts.is_empty()).then(|| event_text(c, &p, &now_b)).transpose()?,
                     ..Default::default()
                 };
                 db::calendar::update_event(c, ev, &change)?;
@@ -943,10 +1049,11 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
                 objs = Some((before, after, ev.clone()));
             }
             let moved = store::booking(c, &bid)?.ok_or(FlowError::NotFound)?;
-            Ok((moved, objs, b.status))
+            Ok((moved, objs, b.status, removed))
         })
     })
     .await?;
+    team::sync_copies(services, visit, &moved.id, removed).await;
     let manage = match &actor {
         Actor::Token(t) => Some(Links::new(services, &page.slug).manage(&moved.id, t)),
         _ => None,
@@ -1033,6 +1140,7 @@ pub async fn approve(services: &Services, session: &SessionState, visit: &Visit,
     let sending = Sending { session: session.clone(), now: true };
     let links = Links::new(services, &visit.page.slug);
     let manage = b.booker_hash.is_none().then(|| links.manage(&b.id, &manage_token));
+    team::sync_copies(services, visit, &b.id, Vec::new()).await;
     invite(services, visit, &sending, &b, &event, manage).await;
     crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
     Ok(view_of(&b, &visit.page, now()))
@@ -1069,6 +1177,7 @@ pub async fn decline(services: &Services, session: &SessionState, visit: &Visit,
     })
     .await?;
     mail::kick(services, &Sending { session: session.clone(), now: true }, &mails).await;
+    team::sync_copies(services, visit, &b.id, Vec::new()).await;
     crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
     let mut b = b;
     b.status = "declined".into();
@@ -1084,6 +1193,8 @@ pub struct OwnerBooking {
     /// Made by a signed-in user of this server (their login).
     pub booker_login: Option<String>,
     pub event_id: Option<String>,
+    /// On a team page: the hosts it went to (logins).
+    pub hosts: Vec<String>,
 }
 
 /// The page's bookings from a day ago on (bookings whose event the owner
@@ -1096,10 +1207,12 @@ pub async fn owner_bookings(services: &Services, owner_hash: &str, page_id: i64)
             store::expire(c, now)?;
             store::settle_deleted_events(c, page_id, now).map(|_| ())
         })?;
-        Ok(store::bookings_of_page(conn, page_id, now - 86_400, 500)?
-            .into_iter()
-            .map(|b| OwnerBooking { booking: view_of(&b, &page, now), booker_login: b.booker_login.clone(), event_id: b.event_id.clone() })
-            .collect())
+        let mut out = Vec::new();
+        for b in store::bookings_of_page(conn, page_id, now - 86_400, 500)? {
+            let hosts = team::hosts_of(conn, &b.id)?.into_iter().map(|h| h.host_login).collect();
+            out.push(OwnerBooking { booking: view_of(&b, &page, now), booker_login: b.booker_login.clone(), event_id: b.event_id.clone(), hosts });
+        }
+        Ok(out)
     })
     .await
 }

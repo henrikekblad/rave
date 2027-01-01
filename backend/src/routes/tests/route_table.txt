@@ -104,6 +104,9 @@ GET /api/avatars | restore_sessions csrf auth | rate - | demo refused
 GET /api/avatars/img/{key} | restore_sessions csrf auth | rate - | demo refused
 GET /api/badge | restore_sessions | rate - | demo refused
 GET /api/badge/stream | restore_sessions | rate - | demo refused
+GET /api/booking-teams | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/booking-teams/{slug} | restore_sessions csrf auth | rate - | demo refused
+PUT /api/booking-teams/{slug} | restore_sessions csrf auth | rate - | demo refused
 GET /api/bookings/upcoming | restore_sessions csrf auth | rate - | demo read
 POST /api/bookings/{key}/dismiss | restore_sessions csrf auth | rate - | demo write
 POST /api/bulk-jobs | restore_sessions csrf auth | rate - | demo refused
@@ -114,6 +117,9 @@ DELETE /api/calendar/booking-pages/{id} | restore_sessions csrf auth | rate - | 
 PUT /api/calendar/booking-pages/{id} | restore_sessions csrf auth | rate - | demo refused
 GET /api/calendar/booking-pages/{id}/bookings | restore_sessions csrf auth | rate - | demo refused
 POST /api/calendar/booking-pages/{id}/bookings/{booking}/{action} | restore_sessions csrf auth | rate - | demo refused
+GET /api/calendar/booking-pages/{id}/team | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/booking-pages/{id}/team | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/calendar/booking-pages/{id}/team/{login} | restore_sessions csrf auth | rate - | demo refused
 GET /api/calendar/caldav | restore_sessions csrf auth | rate - | demo refused
 POST /api/calendar/caldav | restore_sessions csrf auth | rate - | demo refused
 POST /api/calendar/caldav/probe | restore_sessions csrf auth | rate - | demo refused

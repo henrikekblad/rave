@@ -10,7 +10,11 @@
 //!
 //! A fixed-slots page's own bookings are counted from the bookings, not
 //! from their events ([`for_page`] leaves those out), so one booking never
-//! takes a place twice.
+//! takes a place twice. So are a team page's (#331, [`for_team_owner`]):
+//! its calendar holds the bookings of every host.
+//!
+//! A team page's other hosts' busy times are read in each host's own
+//! database ([`for_host`]); only the intervals leave it.
 
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::Connection;
@@ -49,6 +53,48 @@ pub fn for_page(conn: &Connection, mode: Mode, calendar: i64, keys: &[String], f
     let remote: Vec<&String> = keys.iter().filter(|k| own_id(k).is_none()).collect();
     if !remote.is_empty() {
         out.extend(remote_busy(conn, &remote, from, to)?);
+    }
+    Ok(out)
+}
+
+/// The owner's busy times on a team page: as a fixed-slots page reads them
+/// (the page calendar's events that are not bookings, and the calendars
+/// named), since the page's bookings are counted per host from the bookings.
+pub fn for_team_owner(conn: &Connection, calendar: i64, keys: &[String], from: DateTime<Utc>, to: DateTime<Utc>) -> DbResult<Vec<Interval>> {
+    for_page(conn, Mode::Slots, calendar, keys, from, to)
+}
+
+/// A team page's host's busy times, in the host's database: the timed
+/// events that are not cancelled in the calendar their bookings go into,
+/// or (`all`) in all their own calendars and the calendars kept from
+/// elsewhere. `ignore`: events not counted (the copies of a booking being
+/// moved).
+pub fn for_host(conn: &Connection, calendar: i64, all: bool, ignore: &[String], from: DateTime<Utc>, to: DateTime<Utc>) -> DbResult<Vec<Interval>> {
+    let zone = crate::calendar::freebusy::owner_zone(conn);
+    let (lo, hi) = text_window(from, to);
+    let ids: Option<Vec<i64>> = if all { None } else { Some(vec![calendar]) };
+    let mut out = Vec::new();
+    for e in db::calendar::list_events_in(conn, &lo, &hi, ids.as_deref())? {
+        if e.all_day || e.status.eq_ignore_ascii_case("cancelled") || ignore.contains(&e.id) {
+            continue;
+        }
+        let z = e.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(zone);
+        let (Some(s), Some(x)) = (rave_calendar::free_time::parse_time(&e.start_time, z), rave_calendar::free_time::parse_time(&e.end_time, z)) else { continue };
+        if x > s && s < to && x > from {
+            out.push((s, x));
+        }
+    }
+    if all {
+        for e in crate::calendar::store::events_in_range(conn, &lo, &hi)? {
+            if e.all_day || e.status.eq_ignore_ascii_case("cancelled") || !e.calendars.iter().any(|c| own_id(c).is_none() && key_shape_ok(c)) {
+                continue;
+            }
+            let z = e.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(zone);
+            let (Some(s), Some(x)) = (rave_calendar::free_time::parse_time(&e.start_time, z), rave_calendar::free_time::parse_time(&e.end_time, z)) else { continue };
+            if x > s && s < to && x > from {
+                out.push((s, x));
+            }
+        }
     }
     Ok(out)
 }

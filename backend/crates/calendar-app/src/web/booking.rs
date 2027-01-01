@@ -5,6 +5,9 @@
 //!   bookings (approve, decline, cancel), share links;
 //! - the signed-in booker's under `/api/my-bookings`: a page as they see it,
 //!   booking without the mail step, My bookings (cancel, move);
+//! - a team page's hosts (#331): the owner invites and removes them under
+//!   `/api/calendar/booking-pages/{id}/team`, an invited user accepts,
+//!   changes their calendar or leaves under `/api/booking-teams`;
 //! - the public side, `/api/public/booking/{slug}` and
 //!   `/api/public/calendar/{token}`, with no session: what the pages at
 //!   `/b/<slug>` and `/c/<token>` show, the booking form, the confirmation
@@ -27,6 +30,7 @@ use crate::auth::session::SessionState;
 use crate::booking::flow::{self, Actor, Booker, FlowError, Visit};
 use crate::booking::mail::Sending;
 use crate::booking::store::{self, PageFields};
+use crate::booking::team::{self, Invited, Member};
 use crate::booking::{self as bk, Audience, Mode, Rules, codes, limits};
 use rave_core::client_ip::ClientIp;
 use rave_core::error::status;
@@ -244,6 +248,8 @@ pub async fn update_page(Extension(session): Extension<SessionState>, services: 
     .await
     .map_err(db_err)?
     .map_err(flow_error)?;
+    let (slug, hash, title) = (page.slug.clone(), session.user_hash.clone(), page.title.clone());
+    db::server::with_server_db(&services.server_db, move |c| team::retitle(c, &slug, &hash, &title)).await.map_err(db_err)?;
     Ok(Json(owner_page(page)).into_response())
 }
 
@@ -253,7 +259,12 @@ pub async fn delete_page(Extension(session): Extension<SessionState>, services: 
     let slug = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| store::delete_page(c, id)).await.map_err(db_err)?;
     let Some(slug) = slug else { return Err(not_found()) };
     let hash = session.user_hash.clone();
-    db::server::with_server_db(&services.server_db, move |c| store::remove_address(c, &slug, &hash)).await.map_err(db_err)?;
+    db::server::with_server_db(&services.server_db, move |c| {
+        store::remove_address(c, &slug, &hash)?;
+        team::remove_page(c, &slug, &hash)
+    })
+    .await
+    .map_err(db_err)?;
     Ok(Json(json!({ "status": "deleted" })).into_response())
 }
 
@@ -292,6 +303,170 @@ pub async fn booking_action(
     }
     .map_err(flow_error)?;
     Ok(Json(out).into_response())
+}
+
+// ---------------------------------------------------------------------------
+// Teams (#331)
+// ---------------------------------------------------------------------------
+
+/// A host as the page's owner sees them: their login and whether they
+/// accepted, never the calendar they chose.
+#[derive(serde::Serialize)]
+struct TeamMember {
+    login: String,
+    status: String,
+    invited_at: i64,
+    accepted_at: Option<i64>,
+}
+
+fn team_member(m: &Member) -> TeamMember {
+    TeamMember { login: m.member_login.clone(), status: m.status.clone(), invited_at: m.invited_at, accepted_at: m.accepted_at }
+}
+
+/// `GET /api/calendar/booking-pages/{id}/team`: who was invited to host the page.
+pub async fn page_team(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>) -> Result<Response, AppError> {
+    if off(&services) {
+        return Err(not_found());
+    }
+    let visit = own_visit(&services, &session, id).await?;
+    let (slug, hash) = (visit.page.slug.clone(), session.user_hash.clone());
+    let members = db::server::with_server_db(&services.server_db, move |c| team::members_of_page(c, &slug, &hash)).await.map_err(db_err)?;
+    Ok(Json(json!({ "members": members.iter().map(team_member).collect::<Vec<_>>() })).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteBody {
+    pub login: String,
+}
+
+fn host_not_found() -> AppError {
+    status(StatusCode::NOT_FOUND, codes::HOST_NOT_FOUND, "You cannot invite that address on this server")
+}
+
+/// `POST /api/calendar/booking-pages/{id}/team`: invite a user of this
+/// server to host the page. They are a host once they accept in their own
+/// settings. A login that cannot host (unknown, disabled, an account on a
+/// mail server of its own) answers as one that does not exist, and such
+/// misses are limited, as calendar sharing's are.
+pub async fn invite_host(Extension(session): Extension<SessionState>, services: Services, Path(id): Path<i64>, Json(body): Json<InviteBody>) -> Result<Response, AppError> {
+    use rave_core::lookup_misses;
+    if off(&services) {
+        return Err(not_found());
+    }
+    check_owner(&services, &session).await?;
+    let visit = own_visit(&services, &session, id).await?;
+    if visit.page.mode != Mode::Free {
+        return Err(flow_error(FlowError::Invalid("team")));
+    }
+    if !lookup_misses::allowed(&session.user_hash) {
+        return Err(status(StatusCode::TOO_MANY_REQUESTS, codes::HOST_LOOKUP_LIMIT, "Too many addresses that could not be invited; wait a few minutes"));
+    }
+    let login = body.login.trim().to_string();
+    if login.is_empty() || login.len() > 320 {
+        lookup_misses::note(&session.user_hash);
+        return Err(host_not_found());
+    }
+    let found = db::server::with_server_db(&services.server_db, move |c| {
+        let Some((hash, login)) = crate::calendar::sharing::member_candidate(c, &login)? else { return Ok::<_, db::DbError>(None) };
+        if rave_db::sharing::on_custom_server(c, &hash)? {
+            return Ok(None);
+        }
+        Ok(Some((hash, login)))
+    })
+    .await
+    .map_err(db_err)?;
+    let Some((member_hash, member_login)) = found else {
+        lookup_misses::note(&session.user_hash);
+        return Err(host_not_found());
+    };
+    if member_hash == session.user_hash {
+        return Err(flow_error(FlowError::Invalid("login")));
+    }
+    let m = Member {
+        page_slug: visit.page.slug.clone(),
+        owner_hash: session.user_hash.clone(),
+        owner_login: session.email.to_lowercase(),
+        page_title: visit.page.title.clone(),
+        member_hash,
+        member_login: member_login.to_lowercase(),
+        status: "invited".into(),
+        calendar_id: None,
+        busy_all: true,
+        invited_at: Utc::now().timestamp(),
+        accepted_at: None,
+    };
+    let made = db::server::with_server_db(&services.server_db, move |c| team::invite(c, &m)).await.map_err(db_err)?;
+    let m = match made {
+        Invited::New(m) | Invited::Exists(m) => m,
+        Invited::TooMany => return Err(status(StatusCode::CONFLICT, codes::TOO_MANY, format!("At most {} hosts per page", team::MAX_HOSTS))),
+        Invited::MemberLimit => return Err(status(StatusCode::CONFLICT, codes::TOO_MANY, format!("They are already on {} team pages", team::MAX_TEAMS_PER_MEMBER))),
+    };
+    Ok((StatusCode::CREATED, Json(team_member(&m))).into_response())
+}
+
+/// `DELETE /api/calendar/booking-pages/{id}/team/{login}`: the host (or
+/// the invitation) goes. Their bookings so far stay, in both calendars.
+pub async fn remove_host(Extension(session): Extension<SessionState>, services: Services, Path((id, login)): Path<(i64, String)>) -> Result<Response, AppError> {
+    let visit = own_visit(&services, &session, id).await?;
+    let (slug, hash) = (visit.page.slug.clone(), session.user_hash.clone());
+    let gone = db::server::with_server_db(&services.server_db, move |c| team::remove(c, &slug, &hash, &login)).await.map_err(db_err)?;
+    if !gone {
+        return Err(not_found());
+    }
+    Ok(Json(json!({ "status": "deleted" })).into_response())
+}
+
+/// `GET /api/booking-teams`: the team pages the user was invited to host.
+pub async fn my_teams(Extension(session): Extension<SessionState>, services: Services) -> Result<Response, AppError> {
+    if off(&services) {
+        return Err(not_found());
+    }
+    let hash = session.user_hash.clone();
+    let teams = db::server::with_server_db(&services.server_db, move |c| team::teams_of_member(c, &hash)).await.map_err(db_err)?;
+    Ok(Json(json!({ "teams": teams })).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptBody {
+    pub calendar_id: i64,
+    #[serde(default = "yes")]
+    pub busy_all: bool,
+}
+
+/// `PUT /api/booking-teams/{slug}`: accept an invitation to host, or change
+/// the calendar bookings go into (one of the user's own) and whether their
+/// other calendars block times. Only the invited user, signed in
+/// themselves: never an agent or an outside person's session.
+pub async fn accept_team(Extension(session): Extension<SessionState>, services: Services, Path(slug): Path<String>, Json(body): Json<AcceptBody>) -> Result<Response, AppError> {
+    if off(&services) || !bk::token_shape_ok(&slug, bk::SLUG_LEN) {
+        return Err(not_found());
+    }
+    check_owner(&services, &session).await?;
+    let cal = body.calendar_id;
+    let own = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| store::own_calendar(c, cal)).await.map_err(db_err)?;
+    if !own {
+        return Err(flow_error(FlowError::Invalid("calendar_id")));
+    }
+    let (hash, now) = (session.user_hash.clone(), Utc::now().timestamp());
+    let m = db::server::with_server_db(&services.server_db, move |c| team::accept(c, &slug, &hash, cal, body.busy_all, now)).await.map_err(db_err)?;
+    let m = m.ok_or_else(not_found)?;
+    Ok(Json(m).into_response())
+}
+
+/// `DELETE /api/booking-teams/{slug}`: decline the invitation, or stop
+/// hosting. Bookings so far stay in the user's calendar.
+pub async fn leave_team(Extension(session): Extension<SessionState>, services: Services, Path(slug): Path<String>) -> Result<Response, AppError> {
+    if !bk::token_shape_ok(&slug, bk::SLUG_LEN) {
+        return Err(not_found());
+    }
+    let hash = session.user_hash.clone();
+    let gone = db::server::with_server_db(&services.server_db, move |c| team::leave(c, &slug, &hash)).await.map_err(db_err)?;
+    if !gone {
+        return Err(not_found());
+    }
+    Ok(Json(json!({ "status": "deleted" })).into_response())
 }
 
 #[derive(Debug, Deserialize)]
@@ -583,6 +758,12 @@ pub fn routes(limits: &rave_core::rate_limits::RateLimits) -> crate::routes::Rou
         .route("/calendar/booking-pages/{id}/bookings", get(page_bookings))
         .demo_hidden()
         .route("/calendar/booking-pages/{id}/bookings/{booking}/{action}", post(booking_action))
+        .route("/calendar/booking-pages/{id}/team", get(page_team).post(invite_host))
+        .demo_hidden()
+        .route("/calendar/booking-pages/{id}/team/{login}", delete(remove_host))
+        .route("/booking-teams", get(my_teams))
+        .demo_hidden()
+        .route("/booking-teams/{slug}", put(accept_team).delete(leave_team))
         .route("/calendar/calendars/{id}/links", post(create_link))
         .route("/calendar/links/{id}", delete(delete_link))
         .route("/my-bookings", get(my_bookings))
