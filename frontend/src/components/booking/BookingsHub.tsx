@@ -43,13 +43,13 @@ export type HubView =
 /**
  * Whether the overview is open and on what. `direct`: opened straight on a
  * new poll or page (the new-event menu), so cancelling closes it instead of
- * going to the list.
+ * going to the list (until the list is shown).
  */
 export const useBookingsHub = create<{ view: HubView | null; direct: boolean; open: (view?: HubView) => void; show: (view: HubView) => void; close: () => void }>((set) => ({
   view: null,
   direct: false,
   open: (view = { kind: "list" }) => set({ view, direct: view.kind !== "list" }),
-  show: (view) => set({ view }),
+  show: (view) => set((s) => ({ view, direct: view.kind === "list" ? false : s.direct })),
   close: () => set({ view: null, direct: false }),
 }));
 
