@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } fr
 import { CalendarCheck, ChevronLeft, ChevronRight, Loader2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ApiRequestError, errorMessage, type ApiErrorBody } from "@/lib/apiErrors";
+import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
+import { publicCall as call, signedInAccount } from "@/lib/publicApi";
 import { addDays, browserZone, intentFromHash, publicBookingApi, slotsByDay, slugFromPath, type PageIntent } from "@/lib/booking";
 import { capitalizeFirst, formatCalendarDate, formatClock } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
@@ -14,38 +15,6 @@ import type { Booked, BookingView, PublicPageView, Slot } from "@/types/booking"
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || "";
 const DAYS = 7;
 const noSubscribe = () => () => {};
-
-/** A JSON request of the page: `account` makes it the signed-in user's (the app's session). */
-async function call<T>(method: string, url: string, body?: unknown, account?: string | null): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: {
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-      ...(method !== "GET" ? { "X-Requested-With": "XMLHttpRequest" } : {}),
-      ...(account ? { "X-Active-Account": account } : {}),
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  if (!res.ok) {
-    const b = (await res.json().catch(() => ({}))) as { error?: ApiErrorBody };
-    throw new ApiRequestError(b.error ?? {}, res.status);
-  }
-  return (await res.json()) as T;
-}
-
-/** The signed-in account of this browser on this Rave, if any (its id for `X-Active-Account`). */
-async function signedInAccount(): Promise<string | null> {
-  try {
-    const res = await fetch(`${BASE}/api/auth/accounts`, { credentials: "same-origin", cache: "no-store" });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { accounts?: { id: string; external?: boolean }[] };
-    return data.accounts?.find((a) => !a.external)?.id ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function when(s: { start: string; end: string }): string {
   const a = new Date(s.start);
