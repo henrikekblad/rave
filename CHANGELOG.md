@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Booking pages for teams.** A page for free times can now be hosted by you and other users of this Rave: either everyone together (only times when every host is free, and the booking lands in every host's calendar, as for an interview panel) or one at a time (each booking goes to a host who is free then, the one with the fewest bookings). Someone you invite is a host only after they accept in their own settings and choose the calendar bookings go into; the page sees only when they are busy, never what for. See [Calendar](docs/calendar.md#team-pages).
+
 ## [0.32.0] – 2026-12-31
 
 Outlook.com and Microsoft 365 accounts keep fetching and sending after the first hour, and Rave's Microsoft app now comes from a verified publisher. A locked-out user can get back in from the command line, and on Stalwart and Dovecot, Delete and Junk in a group's or another user's shared folders keep the mail in that folder's own trash and junk.

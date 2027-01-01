@@ -254,6 +254,43 @@ time is no longer free. Mails go out from your account: while Rave keeps no mail
 have not used Rave for a while), they wait for your next sign-in, and a booking waiting for its
 confirmation mail is held for two hours instead of 30 minutes.
 
+### Team pages
+
+A page for free times can have **Hosts**: *Only me* (as above), or a team of you and other users of
+this Rave:
+
+- **A team, all together**: the page offers only the times when you and every host are free, and a
+  booking goes into every host's calendar (an interview panel, a meeting with a whole team).
+- **A team, in turn** (round robin): the page offers a time when at least one of you is free, and
+  each booking goes to one host who is free then: the one with the fewest bookings on the page
+  that hold a place (from 30 days back on), then the one whose last booking is the oldest. A
+  booking that is moved keeps its host while they are free at the new time.
+
+Save the page, then invite hosts by their login under *Hosts*. An invited user is **not a host until
+they accept**: they find the invitation in Settings → Calendars → **Team booking pages**, choose the
+calendar of theirs bookings go into and whether their other calendars (Google, Outlook, CalDAV,
+subscriptions) count as busy too, and press *Accept*. Until then nothing of their calendars is read.
+A host can change that calendar, or *Stop hosting*, at any time there; you can remove a host at the
+page.
+
+What each side sees:
+
+- The page and its visitors see only when hosts are free, never a host's events; you see only who
+  accepted, not which calendar they chose.
+- The booking's event, with the booker as a guest and the invitation mailed from your account, is
+  in the page's calendar, and names the hosts it went to; *Bookings* at the page lists them too.
+  Each other host gets a copy in the calendar they chose, which moves with the booking and goes
+  when it is cancelled or declined.
+- When a host leaves or is removed, their times no longer count and no new bookings go to them.
+  Bookings they already have stay, in both calendars (they may delete theirs); a move of one of
+  them picks hosts among those still on the page.
+
+Give a team page a calendar of its own: on a round-robin page its calendar holds the bookings of
+every host, which would otherwise show as your own busy time elsewhere (your free/busy, your other
+pages). Two different pages can book the
+same host at the very same moment; on one page that never happens. Up to 20 hosts per page, and a
+user can be on 50 team pages.
+
 ### Share links
 
 **Make link** gives a read-only link to the calendar with what it shows:
