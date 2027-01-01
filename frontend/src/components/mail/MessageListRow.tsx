@@ -14,16 +14,22 @@ import type { MessageHeader, ThreadMessage } from "@/types/message";
 import type { OutgoingKind } from "@/lib/outgoingFolders";
 import { MessageListItem } from "./MessageListItem";
 import { ConversationSubRow } from "./ConversationSubRow";
+import { InboxSectionEmpty, InboxSectionHeader, InboxSectionMore } from "./InboxSectionRows";
+import type { SectionState } from "./useMessageListData";
 
 /**
  * A line of the list: a message's (or conversation's) row, a message of an
  * expanded conversation under it, or the line shown while an expanded
- * conversation's messages load.
+ * conversation's messages load; with inbox sections also a section's head,
+ * its "Show more" and the line of a section without mail.
  */
 export type DisplayRow =
   | { kind: "message"; key: MessageSelectionKey; message: MessageHeader; expanded: boolean }
   | { kind: "sub"; key: string; parent: MessageHeader; message: ThreadMessage }
-  | { kind: "loading"; key: string; parent: MessageHeader };
+  | { kind: "loading"; key: string; parent: MessageHeader }
+  | { kind: "section"; key: string; section: SectionState }
+  | { kind: "more"; key: string; section: SectionState }
+  | { kind: "empty"; key: string; section: SectionState };
 
 /** What every row of the list shares (the list's state and handlers). */
 export interface RowContext {
@@ -49,6 +55,8 @@ export interface RowContext {
   showAvatars: boolean;
   accountDots: boolean;
   canExpand: boolean;
+  /** The list counts conversations (a section's head says so too). */
+  countsConversations: boolean;
   holdToSelect: boolean;
   rowClick: (message: MessageHeader) => (e: React.MouseEvent) => void;
   onBulkToggle: (message: MessageHeader, shift: boolean) => void;
@@ -95,6 +103,27 @@ export function MessageListRow({
     width: "100%",
     height: size,
   } as const;
+
+  if (row.kind === "section" || row.kind === "more" || row.kind === "empty") {
+    const section = row.section;
+    return (
+      <div data-testid="inbox-section-row" data-section-row={row.kind} style={position}>
+        {row.kind === "section" ? (
+          <InboxSectionHeader
+            sectionKey={section.key}
+            section={section.section}
+            total={section.total}
+            collapsed={section.collapsed}
+            countsConversations={ctx.countsConversations}
+          />
+        ) : row.kind === "more" ? (
+          <InboxSectionMore loading={section.isFetchingNextPage} onMore={() => section.canFetchNextPage && section.fetchNextPage()} />
+        ) : (
+          <InboxSectionEmpty />
+        )}
+      </div>
+    );
+  }
 
   if (row.kind !== "message") {
     return (

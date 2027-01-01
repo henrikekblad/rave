@@ -249,6 +249,16 @@ describe("settings registry", () => {
     expect(searchSettings("chat accounts").map((e) => e.id)).toContain("setting-chat-networks");
   });
 
+  it("finds the inbox type by Gmail's names for it, next to the split inbox", () => {
+    for (const q of ["inbox type", "unread first", "starred first", "priority inbox", "multiple inboxes", "inbox sections"]) {
+      expect(searchSettings(q).some((e) => e.id === "setting-inbox-type"), q).toBe(true);
+    }
+    expect(top("inbox type")).toBe("Reading › Inbox type");
+    expect(top("unread first")).toBe("Reading › Inbox type");
+    const ids = SETTINGS_INDEX.map((e) => e.id);
+    expect(ids.indexOf("setting-inbox-type")).toBe(ids.indexOf("setting-split-inbox") - 1);
+  });
+
   it("finds the tag settings", () => {
     expect(top("merge tags")).toBe("Tags › Tags");
     expect(top("labels sidebar")).toBe("Tags › Tags in the sidebar");

@@ -193,6 +193,25 @@
       "splitInbox": "Gesplitste inbox",
       "splitInboxDescription": "Verdeel de inbox in tabbladen, zoals Gmail: Primair en de soorten mail die je hieronder kiest. Rave sorteert elk bericht op de server op basis van de headers en of je de afzender kent; er wordt niets ergens naartoe gestuurd. Een soort zonder eigen tabblad blijft in Primair. Verplaats een bericht naar een ander tabblad, dan leert Rave waar de mail van die afzender heen moet.",
       "splitInboxTabs": "Tabbladen",
+      "inboxType": "Type inbox",
+      "inboxTypeDescription": "Hoe de inbox wordt getoond, zoals in Gmail. Ongelezen eerst en Met ster eerst tonen die mail bovenaan en al het andere eronder; Secties toont tot vier opgeslagen zoekopdrachten, labels of accounts en daarna al het andere. Een bericht staat in de eerste sectie waar het bij hoort, en elke sectie kan worden ingeklapt. De snelfilters gelden voor alle secties.",
+      "inboxTypeDefault": "Standaard",
+      "inboxTypeUnread": "Ongelezen eerst",
+      "inboxTypeStarred": "Met ster eerst",
+      "inboxTypeSections": "Secties",
+      "splitInboxDefaultOnly": "De tabbladen zijn er alleen bij het inboxtype Standaard.",
+      "inboxSectionsNone": "Nog geen secties: tot je er een toevoegt, wordt de inbox zoals gewoonlijk getoond.",
+      "inboxSectionsHint": "Tot {max} secties, in deze volgorde, daarna Al het andere. Sla eerst een zoekopdracht op om die hier te gebruiken.",
+      "sectionKind": "Sectie {n}: soort",
+      "sectionTarget": "Sectie {n}: wat ze toont",
+      "sectionName": "Sectie {n}: naam",
+      "sectionNamePlaceholder": "Naam (optioneel)",
+      "sectionUp": "Omhoog",
+      "sectionDown": "Omlaag",
+      "sectionAdd": "Sectie toevoegen",
+      "sectionKindSearch": "Opgeslagen zoekopdracht",
+      "sectionKindTag": "Label",
+      "sectionKindAccount": "Account",
       "accountDots": "Accountkleuren",
       "accountDotsDescription": "Waar het Postvak IN mail van meerdere accounts mengt, toont een gekleurde stip aan het begin van elke rij bij welk account die binnenkwam. De kleur van elk account kies je op de kaart in Instellingen → Accounts; uitgeschakeld worden geen stippen getoond en blijven de kleuren bewaard.",
       "markRead": "Markeren als gelezen",
@@ -1581,6 +1600,11 @@
         "label": "Postvak IN per account tonen",
         "description": "De mail in Postvak IN per gekoppeld account in de mappenlijst",
         "keywords": "postvak in, accounts, bronnen, mappen"
+      },
+      "inboxType": {
+        "label": "Type inbox",
+        "description": "Ongelezen eerst, Met ster eerst of secties in de inbox",
+        "keywords": "prioriteitsinbox, meerdere inboxen, ongelezen eerst, met ster eerst, secties, belangrijk"
       },
       "splitInbox": {
         "label": "Gesplitste inbox",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Herinnering {time} als er geen antwoord is",
     "circleHint": "Tik op de cirkel om te selecteren",
     "circleHintHold": "Tik op de cirkel of houd ingedrukt om te selecteren",
-    "circleHintHide": "Tip verbergen"
+    "circleHintHide": "Tip verbergen",
+    "sectionUnread": "Ongelezen",
+    "sectionStarred": "Met ster",
+    "sectionRest": "Al het andere",
+    "sectionShowMore": "Meer tonen",
+    "sectionEmpty": "Niets hier"
   },
   "inboxTabs": {
     "label": "Inboxtabbladen",

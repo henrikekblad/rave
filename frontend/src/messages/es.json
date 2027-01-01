@@ -193,6 +193,25 @@
       "splitInbox": "Bandeja dividida",
       "splitInboxDescription": "Divide la bandeja de entrada en pestañas, como Gmail: Principal y los tipos de correo que elijas abajo. Rave clasifica cada mensaje en el servidor por sus cabeceras y por si conoces al remitente; no se envía nada a ningún sitio. Un tipo sin pestaña propia se queda en Principal. Mueve un mensaje a otra pestaña para que Rave aprenda adónde va el correo de ese remitente.",
       "splitInboxTabs": "Pestañas",
+      "inboxType": "Tipo de bandeja de entrada",
+      "inboxTypeDescription": "Cómo se muestra la bandeja de entrada, como en Gmail. «No leídos primero» y «Destacados primero» muestran ese correo arriba y todo lo demás debajo; «Secciones» muestra hasta cuatro búsquedas guardadas, etiquetas o cuentas y después todo lo demás. Un mensaje aparece en la primera sección a la que pertenece, y cada sección se puede contraer. Los filtros rápidos se aplican a todas las secciones.",
+      "inboxTypeDefault": "Predeterminado",
+      "inboxTypeUnread": "No leídos primero",
+      "inboxTypeStarred": "Destacados primero",
+      "inboxTypeSections": "Secciones",
+      "splitInboxDefaultOnly": "Las pestañas solo existen con el tipo Predeterminado.",
+      "inboxSectionsNone": "Aún no hay secciones: hasta que añadas una, la bandeja de entrada se muestra como siempre.",
+      "inboxSectionsHint": "Hasta {max} secciones, en este orden, y luego Todo lo demás. Guarda primero una búsqueda para usarla aquí.",
+      "sectionKind": "Sección {n}: tipo",
+      "sectionTarget": "Sección {n}: qué muestra",
+      "sectionName": "Sección {n}: nombre",
+      "sectionNamePlaceholder": "Nombre (opcional)",
+      "sectionUp": "Subir",
+      "sectionDown": "Bajar",
+      "sectionAdd": "Añadir sección",
+      "sectionKindSearch": "Búsqueda guardada",
+      "sectionKindTag": "Etiqueta",
+      "sectionKindAccount": "Cuenta",
       "accountDots": "Colores de cuenta",
       "accountDotsDescription": "Donde la bandeja de entrada mezcla correo de varias cuentas, un punto de color al inicio de cada fila indica a qué cuenta llegó. El color de cada cuenta se elige en su tarjeta en Ajustes → Cuentas; desactivado, no se muestran puntos y los colores se conservan.",
       "markRead": "Marcar como leído",
@@ -1581,6 +1600,11 @@
         "label": "Mostrar la bandeja de entrada por cuenta",
         "description": "El correo de la bandeja de entrada por cuenta conectada en la lista de carpetas",
         "keywords": "bandeja de entrada, cuentas, orígenes, carpetas"
+      },
+      "inboxType": {
+        "label": "Tipo de bandeja de entrada",
+        "description": "No leídos primero, Destacados primero o secciones en la bandeja de entrada",
+        "keywords": "bandeja prioritaria, varias bandejas de entrada, no leídos primero, destacados primero, secciones, importante"
       },
       "splitInbox": {
         "label": "Bandeja dividida",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Recordatorio {time} si no hay respuesta",
     "circleHint": "Toca el círculo para seleccionar",
     "circleHintHold": "Toca el círculo o mantén pulsado para seleccionar",
-    "circleHintHide": "Ocultar el consejo"
+    "circleHintHide": "Ocultar el consejo",
+    "sectionUnread": "No leídos",
+    "sectionStarred": "Destacados",
+    "sectionRest": "Todo lo demás",
+    "sectionShowMore": "Mostrar más",
+    "sectionEmpty": "Nada aquí"
   },
   "inboxTabs": {
     "label": "Pestañas de la bandeja",

@@ -193,6 +193,25 @@
       "splitInbox": "Caixa de entrada dividida",
       "splitInboxDescription": "Dividir a caixa de entrada em separadores, como no Gmail: Principal e os tipos de correio que escolher abaixo. O Rave ordena cada mensagem no servidor pelos cabeçalhos e por conhecer ou não o remetente; nada é enviado para lado nenhum. Um tipo sem separador próprio fica em Principal. Mova uma mensagem para outro separador para o Rave aprender para onde vai o correio desse remetente.",
       "splitInboxTabs": "Separadores",
+      "inboxType": "Tipo de caixa de entrada",
+      "inboxTypeDescription": "Como a caixa de entrada é mostrada, como no Gmail. «Não lidas primeiro» e «Com estrela primeiro» mostram esse correio no topo e todo o resto por baixo; «Secções» mostra até quatro pesquisas guardadas, etiquetas ou contas e depois todo o resto. Uma mensagem aparece na primeira secção a que pertence, e cada secção pode ser recolhida. Os filtros rápidos aplicam-se a todas as secções.",
+      "inboxTypeDefault": "Predefinido",
+      "inboxTypeUnread": "Não lidas primeiro",
+      "inboxTypeStarred": "Com estrela primeiro",
+      "inboxTypeSections": "Secções",
+      "splitInboxDefaultOnly": "Os separadores só existem com o tipo Predefinido.",
+      "inboxSectionsNone": "Ainda sem secções: até adicionar uma, a caixa de entrada é mostrada como habitualmente.",
+      "inboxSectionsHint": "Até {max} secções, por esta ordem, depois Todo o resto. Guarde primeiro uma pesquisa para a usar aqui.",
+      "sectionKind": "Secção {n}: tipo",
+      "sectionTarget": "Secção {n}: o que mostra",
+      "sectionName": "Secção {n}: nome",
+      "sectionNamePlaceholder": "Nome (opcional)",
+      "sectionUp": "Mover para cima",
+      "sectionDown": "Mover para baixo",
+      "sectionAdd": "Adicionar secção",
+      "sectionKindSearch": "Pesquisa guardada",
+      "sectionKindTag": "Etiqueta",
+      "sectionKindAccount": "Conta",
       "accountDots": "Cores das contas",
       "accountDotsDescription": "Onde a caixa de entrada mistura correio de várias contas, um ponto colorido no início de cada linha mostra a que conta chegou. A cor de cada conta escolhe-se no seu cartão em Definições → Contas; desligado, não são mostrados pontos e as cores são mantidas.",
       "markRead": "Marcar como lida",
@@ -1581,6 +1600,11 @@
         "label": "Mostrar a caixa de entrada por conta",
         "description": "Os e-mails da caixa de entrada por conta conectada na lista de pastas",
         "keywords": "caixa de entrada, contas, origens, pastas"
+      },
+      "inboxType": {
+        "label": "Tipo de caixa de entrada",
+        "description": "Não lidas primeiro, Com estrela primeiro ou secções na caixa de entrada",
+        "keywords": "caixa prioritária, várias caixas de entrada, não lidas primeiro, com estrela primeiro, secções, importante"
       },
       "splitInbox": {
         "label": "Caixa de entrada dividida",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Lembrete {time} se não houver resposta",
     "circleHint": "Toque no círculo para selecionar",
     "circleHintHold": "Toque no círculo ou mantenha premido para selecionar",
-    "circleHintHide": "Ocultar a dica"
+    "circleHintHide": "Ocultar a dica",
+    "sectionUnread": "Não lidas",
+    "sectionStarred": "Com estrela",
+    "sectionRest": "Todo o resto",
+    "sectionShowMore": "Mostrar mais",
+    "sectionEmpty": "Nada aqui"
   },
   "inboxTabs": {
     "label": "Separadores da caixa de entrada",

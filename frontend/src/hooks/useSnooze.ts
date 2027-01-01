@@ -2,14 +2,12 @@
 
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { InfiniteData } from "@tanstack/react-query";
 import { apiGet, apiPost } from "@/lib/api";
 import { resolveFolderId } from "@/lib/folders";
 import { refreshSearchResults } from "@/lib/searchCache";
 import { useUiStore } from "@/stores/useUiStore";
-import type { MessagesResponse } from "@/types/message";
 import { DEFAULT_SNOOZED_FOLDER, rememberSnoozedFolder } from "@/lib/snoozedFolder";
-import { patchMessageLists, restoreMessageLists, shownListKey, snapshotMessageLists } from "@/lib/messageLists";
+import { patchMessageLists, restoreMessageLists, shownListMessages, snapshotMessageLists } from "@/lib/messageLists";
 
 export { DEFAULT_SNOOZED_FOLDER };
 
@@ -81,9 +79,8 @@ export function useSnooze() {
       if (folder === snoozed) return { prev: undefined };
       // Like a move: the rows leave the list at once, and the next one opens.
       const { activeFolder, selectedMessageUid, selectMessage } = useUiStore.getState();
-      const shown = queryClient.getQueryData<InfiniteData<MessagesResponse>>(shownListKey(folder));
       if (activeFolder === folder && selectedMessageUid !== null && uids.includes(selectedMessageUid)) {
-        const all = shown?.pages.flatMap((p) => p.messages) ?? [];
+        const all = shownListMessages(queryClient, folder) ?? [];
         const idx = all.findIndex((m) => m.uid === selectedMessageUid);
         const rest = all.filter((m) => !uids.includes(m.uid));
         const next = all.slice(idx + 1).find((m) => !uids.includes(m.uid)) ?? rest[rest.length - 1] ?? null;

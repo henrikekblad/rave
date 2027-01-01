@@ -193,6 +193,25 @@
       "splitInbox": "Delad inkorg",
       "splitInboxDescription": "Dela upp inkorgen i flikar som i Gmail: Primär och de sorters post du väljer nedan. Rave sorterar varje meddelande på servern utifrån dess huvuden och om du känner avsändaren; inget skickas någonstans. En sort utan egen flik stannar i Primär. Flytta ett meddelande till en annan flik så lär sig Rave vart avsändarens post ska.",
       "splitInboxTabs": "Flikar",
+      "inboxType": "Inkorgstyp",
+      "inboxTypeDescription": "Hur inkorgen listas, som i Gmail. Olästa först och Stjärnmärkta först visar den posten överst och allt annat under; Avsnitt visar upp till fyra sparade sökningar, etiketter eller konton och sedan allt annat. Ett meddelande visas i det första avsnitt det hör till, och varje avsnitt kan fällas ihop. Snabbfiltren gäller alla avsnitt.",
+      "inboxTypeDefault": "Standard",
+      "inboxTypeUnread": "Olästa först",
+      "inboxTypeStarred": "Stjärnmärkta först",
+      "inboxTypeSections": "Avsnitt",
+      "splitInboxDefaultOnly": "Flikarna finns bara för inkorgstypen Standard.",
+      "inboxSectionsNone": "Inga avsnitt ännu: tills du lägger till ett listas inkorgen som vanligt.",
+      "inboxSectionsHint": "Upp till {max} avsnitt, i den här ordningen, sedan Allt annat. Spara en sökning först för att använda den här.",
+      "sectionKind": "Avsnitt {n}: typ",
+      "sectionTarget": "Avsnitt {n}: vad det visar",
+      "sectionName": "Avsnitt {n}: namn",
+      "sectionNamePlaceholder": "Namn (valfritt)",
+      "sectionUp": "Flytta upp",
+      "sectionDown": "Flytta ned",
+      "sectionAdd": "Lägg till avsnitt",
+      "sectionKindSearch": "Sparad sökning",
+      "sectionKindTag": "Etikett",
+      "sectionKindAccount": "Konto",
       "accountDots": "Färgprickar per konto",
       "accountDotsDescription": "Där inkorgen blandar post från flera konton visar en färgad prick i början av varje rad vilket konto den kom till. Varje kontos färg väljs på dess kort under Inställningar → Konton; avslaget visas inga prickar och färgerna sparas.",
       "markRead": "Markera som läst",
@@ -1581,6 +1600,11 @@
         "label": "Visa inkorgen per konto",
         "description": "Inkorgens e-post per anslutet konto i mapplistan",
         "keywords": "inkorg, konton, källor, mappar"
+      },
+      "inboxType": {
+        "label": "Inkorgstyp",
+        "description": "Olästa först, Stjärnmärkta först eller avsnitt i inkorgen",
+        "keywords": "prioriterad inkorg, flera inkorgar, olästa först, stjärnmärkta först, avsnitt, viktigt"
       },
       "splitInbox": {
         "label": "Delad inkorg",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Påminnelse {time} om inget svar",
     "circleHint": "Tryck på cirkeln för att markera",
     "circleHintHold": "Tryck på cirkeln eller håll inne för att markera",
-    "circleHintHide": "Dölj tipset"
+    "circleHintHide": "Dölj tipset",
+    "sectionUnread": "Olästa",
+    "sectionStarred": "Stjärnmärkta",
+    "sectionRest": "Allt annat",
+    "sectionShowMore": "Visa fler",
+    "sectionEmpty": "Inget här"
   },
   "inboxTabs": {
     "label": "Inkorgsflikar",

@@ -48,6 +48,7 @@ import { useMessageListData } from "./useMessageListData";
 import { useListSelection } from "./useListSelection";
 import { ListEmptyState, ListErrorState, MessageListHeader, SkeletonRows } from "./MessageListParts";
 import { MessageListRow, type DisplayRow, type RowContext } from "./MessageListRow";
+import { sectionRowHeight } from "./InboxSectionRows";
 
 /** Faster than this (about 50 rows a second) the list looks up no sender images. */
 const FAST_SCROLL_PX_PER_MS = 3;
@@ -112,6 +113,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     isTagView,
     activeTagName,
     messages,
+    sections,
     hasData,
     isLoading,
     isFetching,
@@ -322,16 +324,18 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   }, [canExpand, expandedByHand, autoExpandedKey, messages]);
   const threads = useConversationThreads(expandedRows);
 
-  // The list's lines: the rows, each expanded conversation's messages under it.
+  // The list's lines: the rows, each expanded conversation's messages under
+  // it; with inbox sections each section's head, then its rows (none while
+  // folded), then "Show more" while it has more on the server.
   const rows = useMemo<DisplayRow[]>(() => {
     const expandedKeys = new Set(expandedRows.map((m) => conversationRowKey(m.folder_name, m.uid)));
     const out: DisplayRow[] = [];
-    for (const message of messages) {
+    const push = (message: MessageHeader) => {
       const key = messageSelectionKey(message, isTagView);
       const rowKey = conversationRowKey(message.folder_name, message.uid);
       const expanded = expandedKeys.has(rowKey);
       out.push({ kind: "message", key, message, expanded });
-      if (!expanded) continue;
+      if (!expanded) return;
       // The open message's thread is there at once (the reading pane's);
       // another conversation's is loaded.
       const ownsOpen =
@@ -339,19 +343,33 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
       const thread = threads.get(rowKey) ?? (ownsOpen ? openDetail?.thread : undefined);
       if (!thread) {
         out.push({ kind: "loading", key: `loading:${key}`, parent: message });
-        continue;
+        return;
       }
       for (const m of newestFirst(thread)) {
         out.push({ kind: "sub", key: `sub:${key}:${m.folder_name}:${m.uid}`, parent: message, message: m });
       }
+    };
+    if (!sections) {
+      messages.forEach(push);
+      return out;
+    }
+    for (const section of sections) {
+      out.push({ kind: "section", key: `section:${section.key}`, section });
+      if (section.collapsed) continue;
+      section.messages.forEach(push);
+      if (section.hasNextPage) out.push({ kind: "more", key: `more:${section.key}`, section });
+      else if (section.messages.length === 0 && !section.isPending) out.push({ kind: "empty", key: `empty:${section.key}`, section });
     }
     return out;
-  }, [messages, expandedRows, threads, openDetail, isTagView]);
+  }, [messages, sections, expandedRows, threads, openDetail, isTagView]);
 
   const sizeOf = useCallback(
-    (row: DisplayRow | undefined) => row && row.kind !== "message"
-      ? subRowHeight
-      : messageRowHeight(density, isMobile),
+    (row: DisplayRow | undefined) =>
+      !row || row.kind === "message"
+        ? messageRowHeight(density, isMobile)
+        : row.kind === "section" || row.kind === "more" || row.kind === "empty"
+          ? sectionRowHeight(isMobile)
+          : subRowHeight,
     [density, isMobile, subRowHeight],
   );
   // Where each line starts (conversation sub-rows are shorter than message rows).
@@ -391,7 +409,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     const order: ListRowRef[] = [];
     let at = -1;
     rows.forEach((row, i) => {
-      if (row.kind === "loading") return;
+      if (row.kind !== "message" && row.kind !== "sub") return;
       if (row.kind === "message") {
         const subs = row.expanded
           ? rows.filter(
@@ -576,6 +594,16 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     }
   }, [lastItemIndex, rows.length, canFetchNextPage, fetchNextPage]);
 
+  // Inbox sections: the last section unfolded loads on as it is scrolled to
+  // its end, as the one list does; an earlier one on its "Show more", so the
+  // sections after it stay in reach.
+  const openSections = sections?.filter((s) => !s.collapsed) ?? [];
+  const lastOpenSection = openSections[openSections.length - 1];
+  const lastMoreShown = lastOpenSection?.hasNextPage === true && virtualItems.some((item) => rows[item.index]?.key === `more:${lastOpenSection.key}`);
+  useEffect(() => {
+    if (lastMoreShown && lastOpenSection?.canFetchNextPage) void lastOpenSection.fetchNextPage();
+  }, [lastMoreShown, lastOpenSection]);
+
   const { handleBulkToggle, selectRow, holdRow, rowClick, allSelected, someSelected, toggleSelectAll } = useListSelection({
     messages,
     isTagView,
@@ -611,6 +639,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     showAvatars,
     accountDots,
     canExpand,
+    countsConversations,
     holdToSelect: longPress === "select",
     rowClick,
     onBulkToggle: handleBulkToggle,
@@ -622,6 +651,9 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   };
 
   const filtered = listFilters.length > 0 || listAssigned !== null;
+  // With inbox sections the list shows while any section has mail (a folded
+  // one only its head); with none at all, as an empty folder.
+  const hasRows = sections ? totalCount > 0 || messages.length > 0 : messages.length > 0;
 
   return (
     <SharedRowsProvider folder={activeFolder} rows={isTagView ? NO_ROWS : messages}>
@@ -648,8 +680,9 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
       {/* Warnings from the page above the rows, e.g. a connected account whose sign-in failed (#145) */}
       {banner}
 
-      {/* "Select all N matching" once the loaded rows are all selected (not on a tag's list) */}
-      {!isTagView && !showingPrevious && (
+      {/* "Select all N matching" once the loaded rows are all selected (not on a
+          tag's list, nor across inbox sections: the server acts on one list) */}
+      {!isTagView && !sections && !showingPrevious && (
         <SelectAllMatchingBanner
           loaded={messages.length}
           allLoadedSelected={allSelected}
@@ -707,7 +740,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
       {isError && <ListErrorState onRetry={() => refetch()} />}
 
       {/* Empty state */}
-      {!isLoading && !isError && messages.length === 0 && (
+      {!isLoading && !isError && !hasRows && (
         <ListEmptyState isTagView={isTagView} filtered={filtered} inInbox={activeFolder === "INBOX"} />
       )}
 
@@ -722,7 +755,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
       )}
 
       {/* Scrollable virtualized message list */}
-      {!isLoading && !isError && messages.length > 0 && (
+      {!isLoading && !isError && hasRows && (
         <div
           ref={parentRef}
           className="flex-1 overflow-y-auto overscroll-y-contain"

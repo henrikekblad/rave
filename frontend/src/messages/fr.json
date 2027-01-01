@@ -193,6 +193,25 @@
       "splitInbox": "Boîte de réception divisée",
       "splitInboxDescription": "Répartir la boîte de réception en onglets, comme Gmail : Principale et les types de messages choisis ci-dessous. Rave trie chaque message sur le serveur d'après ses en-têtes et selon que vous connaissez l'expéditeur ; rien n'est envoyé ailleurs. Un type sans onglet à lui reste dans Principale. Déplacez un message vers un autre onglet pour apprendre à Rave où vont les messages de cet expéditeur.",
       "splitInboxTabs": "Onglets",
+      "inboxType": "Type de boîte de réception",
+      "inboxTypeDescription": "Comment la boîte de réception est affichée, comme dans Gmail. « Non lus en premier » et « Suivis en premier » affichent ces messages en haut et tout le reste en dessous ; « Sections » affiche jusqu’à quatre recherches enregistrées, libellés ou comptes, puis tout le reste. Un message apparaît dans la première section à laquelle il appartient, et chaque section peut être repliée. Les filtres rapides s’appliquent à toutes les sections.",
+      "inboxTypeDefault": "Par défaut",
+      "inboxTypeUnread": "Non lus en premier",
+      "inboxTypeStarred": "Suivis en premier",
+      "inboxTypeSections": "Sections",
+      "splitInboxDefaultOnly": "Les onglets ne s’appliquent qu’au type Par défaut.",
+      "inboxSectionsNone": "Aucune section pour l’instant : tant que vous n’en ajoutez pas, la boîte de réception s’affiche comme d’habitude.",
+      "inboxSectionsHint": "Jusqu’à {max} sections, dans cet ordre, puis Tout le reste. Enregistrez d’abord une recherche pour l’utiliser ici.",
+      "sectionKind": "Section {n} : type",
+      "sectionTarget": "Section {n} : ce qu’elle affiche",
+      "sectionName": "Section {n} : nom",
+      "sectionNamePlaceholder": "Nom (facultatif)",
+      "sectionUp": "Monter",
+      "sectionDown": "Descendre",
+      "sectionAdd": "Ajouter une section",
+      "sectionKindSearch": "Recherche enregistrée",
+      "sectionKindTag": "Libellé",
+      "sectionKindAccount": "Compte",
       "accountDots": "Couleurs des comptes",
       "accountDotsDescription": "Là où la boîte de réception mélange le courrier de plusieurs comptes, un point de couleur en début de ligne indique à quel compte il est arrivé. La couleur de chaque compte se choisit sur sa carte dans Paramètres → Comptes ; désactivé, aucun point n'est affiché et les couleurs sont conservées.",
       "markRead": "Marquer comme lu",
@@ -1581,6 +1600,11 @@
         "label": "Afficher la boîte de réception par compte",
         "description": "Les messages de la boîte de réception par compte connecté dans la liste des dossiers",
         "keywords": "boîte de réception, comptes, sources, dossiers"
+      },
+      "inboxType": {
+        "label": "Type de boîte de réception",
+        "description": "Non lus en premier, Suivis en premier ou sections dans la boîte de réception",
+        "keywords": "boîte de réception prioritaire, plusieurs boîtes de réception, non lus en premier, suivis en premier, sections, important"
       },
       "splitInbox": {
         "label": "Boîte de réception divisée",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Rappel {time} sans réponse",
     "circleHint": "Touchez la pastille pour sélectionner",
     "circleHintHold": "Touchez la pastille ou appuyez longuement pour sélectionner",
-    "circleHintHide": "Masquer l’astuce"
+    "circleHintHide": "Masquer l’astuce",
+    "sectionUnread": "Non lus",
+    "sectionStarred": "Suivis",
+    "sectionRest": "Tout le reste",
+    "sectionShowMore": "Afficher plus",
+    "sectionEmpty": "Rien ici"
   },
   "inboxTabs": {
     "label": "Onglets de la boîte",

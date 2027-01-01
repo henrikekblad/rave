@@ -8,9 +8,10 @@ import { useDisplayPreferences, useUpdateDisplayPreferences } from "@/hooks/useD
 import { Switch } from "@/components/ui/switch";
 import { useLayoutPrefs } from "@/hooks/useLayoutPrefs";
 import { useTranslations } from "@/lib/i18n";
-import { ResetButton, SegmentedControl, SettingsLoading, SettingsPage, SettingsRow, SettingsSection } from "./SettingsUi";
+import { ResetButton, SegmentedControl, SettingsLoading, SettingsPage, SettingsRow, SettingsSection, selectClass } from "./SettingsUi";
 import { QUICK_FILTERS, parseQuickFilterSetting, quickFilterSetting } from "@/lib/quickFilters";
 import { DEFAULT_TABS, OPTIONAL_TABS, parseInboxTabs } from "@/lib/inboxTabs";
+import { INBOX_TYPES, isInboxType, type InboxType } from "@/lib/inboxSections";
 import { DEFAULT_SHORTCUT_PRESET, isShortcutPreset } from "@/lib/shortcuts/presets";
 import {
   DEFAULT_SENDER_IMAGES,
@@ -59,6 +60,7 @@ export function ReadingSettings() {
     if (prefs?.archive_by_year === false) updatePrefs.mutate({ archive_by_year: true });
     if (prefs?.inbox_by_account === false) updatePrefs.mutate({ inbox_by_account: true });
     if (prefs?.split_inbox === true) updatePrefs.mutate({ split_inbox: false });
+    if (prefs?.inbox_type && prefs.inbox_type !== "default") updatePrefs.mutate({ inbox_type: "default" });
     if (prefs?.inbox_tabs !== undefined && prefs.inbox_tabs !== DEFAULT_TABS.join(",")) updatePrefs.mutate({ inbox_tabs: DEFAULT_TABS.join(",") });
     if (prefs?.account_dots === false) updatePrefs.mutate({ account_dots: true });
     if (prefs?.light_emails_dark && prefs.light_emails_dark !== "dim") updatePrefs.mutate({ light_emails_dark: "dim" });
@@ -80,6 +82,15 @@ export function ReadingSettings() {
   const quickFilters = parseQuickFilterSetting(prefs.quick_filters);
   const quickFilterLabels = { unread: tm("filterUnread"), flagged: tm("filterStarred"), attachments: tm("filterAttachments") };
   const inboxTabs = parseInboxTabs(prefs.inbox_tabs);
+  const inboxType: InboxType = isInboxType(prefs.inbox_type) ? prefs.inbox_type : "default";
+  const inboxTypeLabels: Record<InboxType, string> = {
+    default: t("inboxTypeDefault"),
+    unread: t("inboxTypeUnread"),
+    starred: t("inboxTypeStarred"),
+    sections: t("inboxTypeSections"),
+  };
+  // The split inbox's tabs are for the Default inbox type only (as in Gmail).
+  const tabsApply = inboxType === "default";
   const senderImages = parseSenderImages(prefs.sender_images);
   const senderImageLabels: Record<SenderImageSource, string> = {
     contacts: t("senderImagesContacts"),
@@ -130,16 +141,38 @@ export function ReadingSettings() {
             onChange={(on) => updatePrefs.mutate({ inbox_by_account: on })}
           />
         </SettingsRow>
+        {/* One child of the section, so the sections sit under the choice's row. */}
+        <div>
+          <SettingsRow id="setting-inbox-type" label={t("inboxType")} description={t("inboxTypeDescription")}>
+            <select
+              aria-label={t("inboxType")}
+              value={inboxType}
+              onChange={(e) => updatePrefs.mutate({ inbox_type: e.target.value as InboxType })}
+              className={selectClass}
+            >
+              {INBOX_TYPES.filter((type) => type !== "sections").map((type) => (
+                <option key={type} value={type}>
+                  {inboxTypeLabels[type]}
+                </option>
+              ))}
+            </select>
+          </SettingsRow>
+        </div>
         {/* One child of the section, so the tab choices sit under the switch's row. */}
         <div>
-          <SettingsRow id="setting-split-inbox" label={t("splitInbox")} description={t("splitInboxDescription")}>
+          <SettingsRow
+            id="setting-split-inbox"
+            label={t("splitInbox")}
+            description={tabsApply ? t("splitInboxDescription") : `${t("splitInboxDescription")} ${t("splitInboxDefaultOnly")}`}
+          >
             <Switch
               aria-label={t("splitInbox")}
               checked={prefs.split_inbox === true}
+              disabled={!tabsApply}
               onChange={(on) => updatePrefs.mutate({ split_inbox: on })}
             />
           </SettingsRow>
-          {prefs.split_inbox === true && (
+          {prefs.split_inbox === true && tabsApply && (
             <fieldset className="-mt-2 px-4 pb-4">
               <legend className="mb-2 text-xs text-muted-foreground">{t("splitInboxTabs")}</legend>
               <div className="flex flex-wrap gap-x-5 gap-y-2">

@@ -2,7 +2,8 @@
 
 import { useEffect, useCallback, useMemo, useRef } from "react";
 import { useUiStore, type OpenedBy } from "@/stores/useUiStore";
-import { useUpdateFlags, useMessages } from "@/hooks/useMessages";
+import { useUpdateFlags } from "@/hooks/useMessages";
+import { useFolderLists } from "@/hooks/useFolderLists";
 import { messageSelectionKey, selectsAcrossFolders, selectsAllMatching, type MessageSelectionKey } from "@/lib/messageSelection";
 import { useRemoveTagFromMessage, useTagMessages } from "@/hooks/useTags";
 import { useSearch } from "@/hooks/useSearch";
@@ -104,7 +105,8 @@ export function useKeyboardShortcuts() {
 
   const updateFlags = useUpdateFlags();
   const removeTag = useRemoveTagFromMessage();
-  const { data, isPlaceholderData } = useMessages(activeFolder, scope);
+  // The list's rows: its one list, or its inbox sections' one after the other.
+  const { rows: listRows, isPlaceholderData } = useFolderLists(activeFolder, scope);
   const reply = useReplyToOpenMessage();
 
   const hasActiveSearch = searchActive && isValidCommittedSearch(normalizeSearchQuery(searchQuery));
@@ -113,8 +115,8 @@ export function useKeyboardShortcuts() {
   const searchResults = useMemo(() => searchData?.pages.flatMap((p) => p.results) ?? [], [searchData?.pages]);
   const folderMessages = useMemo(() => {
     if (activeTagId) return tagData?.messages ?? [];
-    return isPlaceholderData ? [] : (data?.pages.flatMap((page) => page.messages) ?? []);
-  }, [activeTagId, tagData, data?.pages, isPlaceholderData]);
+    return isPlaceholderData ? [] : listRows;
+  }, [activeTagId, tagData, listRows, isPlaceholderData]);
 
   const selectSearchResult = useCallback(
     (result: Target, openedBy: OpenedBy = "open") => {

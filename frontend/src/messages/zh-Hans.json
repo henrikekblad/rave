@@ -193,6 +193,25 @@
       "splitInbox": "拆分收件箱",
       "splitInboxDescription": "像 Gmail 一样把收件箱分成多个标签页：“主要”，以及你在下面选择的邮件类别。Rave 在服务器上根据邮件头和你是否认识发件人来归类每封邮件；不会把任何内容发送到别处。没有专属标签页的类别会留在“主要”里。把邮件移到另一个标签页，可以教会 Rave 这个发件人的邮件该去哪里。",
       "splitInboxTabs": "标签页",
+      "inboxType": "收件箱类型",
+      "inboxTypeDescription": "收件箱的显示方式，与 Gmail 相同。“未读优先”和“星标优先”把这些邮件显示在最上面，其他所有邮件在下面；“分区”显示最多四个已保存的搜索、标签或账户，然后是其他所有邮件。一封邮件只显示在它所属的第一个分区中，每个分区都可以折叠。快速筛选适用于所有分区。",
+      "inboxTypeDefault": "默认",
+      "inboxTypeUnread": "未读优先",
+      "inboxTypeStarred": "星标优先",
+      "inboxTypeSections": "分区",
+      "splitInboxDefaultOnly": "标签页仅适用于“默认”收件箱类型。",
+      "inboxSectionsNone": "还没有分区：在你添加分区之前，收件箱照常显示。",
+      "inboxSectionsHint": "最多 {max} 个分区，按此顺序排列，然后是“其他所有邮件”。要在这里使用搜索，请先保存它。",
+      "sectionKind": "分区 {n}：类型",
+      "sectionTarget": "分区 {n}：显示内容",
+      "sectionName": "分区 {n}：名称",
+      "sectionNamePlaceholder": "名称（可选）",
+      "sectionUp": "上移",
+      "sectionDown": "下移",
+      "sectionAdd": "添加分区",
+      "sectionKindSearch": "已保存的搜索",
+      "sectionKindTag": "标签",
+      "sectionKindAccount": "账户",
       "accountDots": "账户颜色",
       "accountDotsDescription": "收件箱混有多个账户的邮件时，每行开头的彩色圆点表示邮件属于哪个账户。每个账户的颜色可在“设置 → 账户”中它的卡片上选择；关闭后不显示圆点，颜色设置会保留。",
       "markRead": "标为已读",
@@ -1581,6 +1600,11 @@
         "label": "按账户显示收件箱",
         "description": "在文件夹列表中按已连接账户分别显示收件箱邮件",
         "keywords": "收件箱, 账户, 来源, 文件夹"
+      },
+      "inboxType": {
+        "label": "收件箱类型",
+        "description": "收件箱中未读优先、星标优先或分区",
+        "keywords": "优先收件箱, 多个收件箱, 未读优先, 星标优先, 分区, 重要"
       },
       "splitInbox": {
         "label": "拆分收件箱",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "若无回复，{time} 提醒",
     "circleHint": "点按圆圈选择",
     "circleHintHold": "点按圆圈或长按选择",
-    "circleHintHide": "隐藏这条提示"
+    "circleHintHide": "隐藏这条提示",
+    "sectionUnread": "未读",
+    "sectionStarred": "已加星标",
+    "sectionRest": "其他所有邮件",
+    "sectionShowMore": "显示更多",
+    "sectionEmpty": "这里没有邮件"
   },
   "inboxTabs": {
     "label": "收件箱标签页",

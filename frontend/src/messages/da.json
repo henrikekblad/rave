@@ -193,6 +193,25 @@
       "splitInbox": "Opdelt indbakke",
       "splitInboxDescription": "Del indbakken op i faner som i Gmail: Primær og de slags post, du vælger herunder. Rave sorterer hver besked på serveren ud fra dens headere og om du kender afsenderen; intet sendes nogen steder hen. En slags uden egen fane bliver i Primær. Flyt en besked til en anden fane, så lærer Rave, hvor afsenderens post skal hen.",
       "splitInboxTabs": "Faner",
+      "inboxType": "Indbakketype",
+      "inboxTypeDescription": "Hvordan indbakken vises, som i Gmail. Ulæste først og Stjernemarkerede først viser den post øverst og alt andet nedenunder; Sektioner viser op til fire gemte søgninger, etiketter eller konti og derefter alt andet. En besked vises i den første sektion, den hører til, og hver sektion kan foldes sammen. Hurtigfiltrene gælder alle sektioner.",
+      "inboxTypeDefault": "Standard",
+      "inboxTypeUnread": "Ulæste først",
+      "inboxTypeStarred": "Stjernemarkerede først",
+      "inboxTypeSections": "Sektioner",
+      "splitInboxDefaultOnly": "Fanerne findes kun for indbakketypen Standard.",
+      "inboxSectionsNone": "Ingen sektioner endnu: indtil du tilføjer en, vises indbakken som normalt.",
+      "inboxSectionsHint": "Op til {max} sektioner i denne rækkefølge, derefter Alt andet. Gem en søgning først for at bruge den her.",
+      "sectionKind": "Sektion {n}: type",
+      "sectionTarget": "Sektion {n}: hvad den viser",
+      "sectionName": "Sektion {n}: navn",
+      "sectionNamePlaceholder": "Navn (valgfrit)",
+      "sectionUp": "Flyt op",
+      "sectionDown": "Flyt ned",
+      "sectionAdd": "Tilføj sektion",
+      "sectionKindSearch": "Gemt søgning",
+      "sectionKindTag": "Etiket",
+      "sectionKindAccount": "Konto",
       "accountDots": "Kontofarver",
       "accountDotsDescription": "Hvor indbakken blander post fra flere konti, viser en farvet prik i starten af hver række, hvilken konto den kom til. Hver kontos farve vælges på dens kort under Indstillinger → Konti; slået fra vises ingen prikker, og farverne gemmes.",
       "markRead": "Markér som læst",
@@ -1581,6 +1600,11 @@
         "label": "Vis indbakken efter konto",
         "description": "Indbakkens mail pr. forbundet konto i mappelisten",
         "keywords": "indbakke, konti, kilder, mapper"
+      },
+      "inboxType": {
+        "label": "Indbakketype",
+        "description": "Ulæste først, Stjernemarkerede først eller sektioner i indbakken",
+        "keywords": "prioriteret indbakke, flere indbakker, ulæste først, stjernemarkerede først, sektioner, vigtigt"
       },
       "splitInbox": {
         "label": "Opdelt indbakke",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Påmindelse {time}, hvis intet svar",
     "circleHint": "Tryk på cirklen for at vælge",
     "circleHintHold": "Tryk på cirklen eller hold inde for at vælge",
-    "circleHintHide": "Skjul tippet"
+    "circleHintHide": "Skjul tippet",
+    "sectionUnread": "Ulæste",
+    "sectionStarred": "Stjernemarkerede",
+    "sectionRest": "Alt andet",
+    "sectionShowMore": "Vis flere",
+    "sectionEmpty": "Intet her"
   },
   "inboxTabs": {
     "label": "Indbakkefaner",

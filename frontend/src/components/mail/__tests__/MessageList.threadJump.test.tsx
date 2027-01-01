@@ -128,7 +128,8 @@ let fetchNextPage = vi.fn();
 let detail: { uid: number; folder_name: string; date: string; thread: ReturnType<typeof threadMessage>[] } | null = null;
 
 function listQuery(folder: string) {
-  const f = folders[folder];
+  // No folder: a slot of the inbox's sections not in use (hooks/useFolderLists).
+  const f = folders[folder] ?? { uids: [], loaded: 0 };
   const pages = Array.from({ length: f.loaded }, (_, p) => ({
     messages: f.uids.slice(p * PAGE, (p + 1) * PAGE).map((uid) => message(folder, uid)),
     page: p,

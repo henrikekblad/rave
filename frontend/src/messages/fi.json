@@ -193,6 +193,25 @@
       "splitInbox": "Jaettu saapuneet-kansio",
       "splitInboxDescription": "Jaa saapuneet välilehtiin kuten Gmailissa: Ensisijainen ja alla valitsemasi postityypit. Rave lajittelee jokaisen viestin palvelimella sen otsakkeiden perusteella ja sen mukaan, tunnetko lähettäjän; mitään ei lähetetä minnekään. Tyyppi, jolla ei ole omaa välilehteä, jää Ensisijaiseen. Siirrä viesti toiselle välilehdelle, niin Rave oppii, minne lähettäjän posti kuuluu.",
       "splitInboxTabs": "Välilehdet",
+      "inboxType": "Saapuneet-kansion tyyppi",
+      "inboxTypeDescription": "Miten Saapuneet näytetään, kuten Gmailissa. Lukemattomat ensin ja Tähdelliset ensin näyttävät ne viestit ylimpänä ja kaiken muun niiden alla; Osiot näyttää enintään neljä tallennettua hakua, tunnistetta tai tiliä ja sitten kaiken muun. Viesti näkyy ensimmäisessä osiossa, johon se kuuluu, ja jokaisen osion voi taittaa kiinni. Pikasuodattimet koskevat kaikkia osioita.",
+      "inboxTypeDefault": "Oletus",
+      "inboxTypeUnread": "Lukemattomat ensin",
+      "inboxTypeStarred": "Tähdelliset ensin",
+      "inboxTypeSections": "Osiot",
+      "splitInboxDefaultOnly": "Välilehdet ovat käytössä vain Oletus-tyypissä.",
+      "inboxSectionsNone": "Ei vielä osioita: kunnes lisäät sellaisen, Saapuneet näytetään tavalliseen tapaan.",
+      "inboxSectionsHint": "Enintään {max} osiota tässä järjestyksessä, sitten Kaikki muu. Tallenna haku ensin, jotta voit käyttää sitä tässä.",
+      "sectionKind": "Osio {n}: laji",
+      "sectionTarget": "Osio {n}: mitä se näyttää",
+      "sectionName": "Osio {n}: nimi",
+      "sectionNamePlaceholder": "Nimi (valinnainen)",
+      "sectionUp": "Siirrä ylös",
+      "sectionDown": "Siirrä alas",
+      "sectionAdd": "Lisää osio",
+      "sectionKindSearch": "Tallennettu haku",
+      "sectionKindTag": "Tunniste",
+      "sectionKindAccount": "Tili",
       "accountDots": "Tilien värit",
       "accountDotsDescription": "Kun saapuneet-kansio sekoittaa usean tilin postia, värillinen piste rivin alussa näyttää, mille tilille viesti tuli. Kunkin tilin väri valitaan sen kortilla kohdassa Asetukset → Tilit; pois päältä pisteitä ei näytetä ja värit säilyvät.",
       "markRead": "Merkitse luetuksi",
@@ -1581,6 +1600,11 @@
         "label": "Näytä saapuneet tileittäin",
         "description": "Saapuneiden viestit yhdistetyn tilin mukaan kansioluettelossa",
         "keywords": "saapuneet, tilit, lähteet, kansiot"
+      },
+      "inboxType": {
+        "label": "Saapuneet-kansion tyyppi",
+        "description": "Lukemattomat ensin, Tähdelliset ensin tai osiot Saapuneissa",
+        "keywords": "tärkeät ensin, useita saapuneet-kansioita, lukemattomat ensin, tähdelliset ensin, osiot, tärkeä"
       },
       "splitInbox": {
         "label": "Jaettu saapuneet-kansio",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Muistutus {time}, jos ei vastausta",
     "circleHint": "Valitse napauttamalla palloa",
     "circleHintHold": "Valitse napauttamalla palloa tai painamalla pitkään",
-    "circleHintHide": "Piilota vinkki"
+    "circleHintHide": "Piilota vinkki",
+    "sectionUnread": "Lukemattomat",
+    "sectionStarred": "Tähdellä merkityt",
+    "sectionRest": "Kaikki muu",
+    "sectionShowMore": "Näytä lisää",
+    "sectionEmpty": "Ei mitään"
   },
   "inboxTabs": {
     "label": "Saapuneet-välilehdet",

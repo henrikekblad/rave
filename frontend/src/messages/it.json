@@ -193,6 +193,25 @@
       "splitInbox": "Posta in arrivo divisa",
       "splitInboxDescription": "Dividi la posta in arrivo in schede come Gmail: Principale e i tipi di posta che scegli qui sotto. Rave ordina ogni messaggio sul server in base alle sue intestazioni e al fatto che tu conosca il mittente; nulla viene inviato altrove. Un tipo senza una scheda propria resta in Principale. Sposta un messaggio in un'altra scheda per insegnare a Rave dove va la posta di quel mittente.",
       "splitInboxTabs": "Schede",
+      "inboxType": "Tipo di posta in arrivo",
+      "inboxTypeDescription": "Come viene mostrata la posta in arrivo, come in Gmail. «Da leggere per primi» e «Speciali per primi» mostrano quella posta in alto e tutto il resto sotto; «Sezioni» mostra fino a quattro ricerche salvate, etichette o account e poi tutto il resto. Un messaggio compare nella prima sezione a cui appartiene, e ogni sezione si può comprimere. I filtri rapidi valgono per tutte le sezioni.",
+      "inboxTypeDefault": "Predefinito",
+      "inboxTypeUnread": "Da leggere per primi",
+      "inboxTypeStarred": "Speciali per primi",
+      "inboxTypeSections": "Sezioni",
+      "splitInboxDefaultOnly": "Le schede ci sono solo con il tipo Predefinito.",
+      "inboxSectionsNone": "Ancora nessuna sezione: finché non ne aggiungi una, la posta in arrivo è mostrata come al solito.",
+      "inboxSectionsHint": "Fino a {max} sezioni, in quest’ordine, poi Tutto il resto. Salva prima una ricerca per usarla qui.",
+      "sectionKind": "Sezione {n}: tipo",
+      "sectionTarget": "Sezione {n}: cosa mostra",
+      "sectionName": "Sezione {n}: nome",
+      "sectionNamePlaceholder": "Nome (facoltativo)",
+      "sectionUp": "Sposta su",
+      "sectionDown": "Sposta giù",
+      "sectionAdd": "Aggiungi sezione",
+      "sectionKindSearch": "Ricerca salvata",
+      "sectionKindTag": "Etichetta",
+      "sectionKindAccount": "Account",
       "accountDots": "Colori degli account",
       "accountDotsDescription": "Dove la posta in arrivo mescola la posta di più account, un punto colorato all'inizio di ogni riga indica a quale account è arrivata. Il colore di ogni account si sceglie nella sua scheda in Impostazioni → Account; disattivato, i punti non vengono mostrati e i colori restano salvati.",
       "markRead": "Segna come letto",
@@ -1581,6 +1600,11 @@
         "label": "Mostra la posta in arrivo per account",
         "description": "La posta in arrivo per account collegato nell'elenco delle cartelle",
         "keywords": "posta in arrivo, account, origini, cartelle"
+      },
+      "inboxType": {
+        "label": "Tipo di posta in arrivo",
+        "description": "Da leggere per primi, Speciali per primi o sezioni nella posta in arrivo",
+        "keywords": "posta prioritaria, più caselle, da leggere per primi, speciali per primi, sezioni, importante"
       },
       "splitInbox": {
         "label": "Posta in arrivo divisa",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Promemoria {time} se nessuna risposta",
     "circleHint": "Tocca il cerchio per selezionare",
     "circleHintHold": "Tocca il cerchio o tieni premuto per selezionare",
-    "circleHintHide": "Nascondi il suggerimento"
+    "circleHintHide": "Nascondi il suggerimento",
+    "sectionUnread": "Da leggere",
+    "sectionStarred": "Speciali",
+    "sectionRest": "Tutto il resto",
+    "sectionShowMore": "Mostra altri",
+    "sectionEmpty": "Niente qui"
   },
   "inboxTabs": {
     "label": "Schede della posta in arrivo",

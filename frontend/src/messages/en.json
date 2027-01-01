@@ -193,6 +193,25 @@
       "splitInbox": "Split inbox",
       "splitInboxDescription": "Sort the Inbox into tabs, as Gmail does: Primary, and the kinds of mail you pick below. Rave sorts each message on the server by its headers and by whether you know the sender; nothing is sent anywhere. A kind without a tab of its own stays in Primary. Move a message to another tab to teach Rave where that sender's mail goes.",
       "splitInboxTabs": "Tabs",
+      "inboxType": "Inbox type",
+      "inboxTypeDescription": "How the Inbox is listed, as in Gmail. Unread first and Starred first show that mail at the top and everything else below it; Sections shows up to four saved searches, tags or accounts, then everything else. A message shows in the first section it belongs to, and each section can be folded. The quick filters apply to every section.",
+      "inboxTypeDefault": "Default",
+      "inboxTypeUnread": "Unread first",
+      "inboxTypeStarred": "Starred first",
+      "inboxTypeSections": "Sections",
+      "splitInboxDefaultOnly": "The tabs are only for the Default inbox type.",
+      "inboxSectionsNone": "No sections yet: until you add one, the Inbox is listed as usual.",
+      "inboxSectionsHint": "Up to {max} sections, in this order, then Everything else. Save a search first to use it here.",
+      "sectionKind": "Section {n}: kind",
+      "sectionTarget": "Section {n}: what it shows",
+      "sectionName": "Section {n}: name",
+      "sectionNamePlaceholder": "Name (optional)",
+      "sectionUp": "Move up",
+      "sectionDown": "Move down",
+      "sectionAdd": "Add section",
+      "sectionKindSearch": "Saved search",
+      "sectionKindTag": "Tag",
+      "sectionKindAccount": "Account",
       "accountDots": "Account colours",
       "accountDotsDescription": "Where the inbox mixes mail of several accounts, a coloured dot at the start of each row shows which account it came to. Each account's colour is chosen on its card in Settings → Accounts; switched off, no dots are shown and the colours are kept.",
       "markRead": "Mark as read",
@@ -1581,6 +1600,11 @@
         "label": "Show the inbox by account",
         "description": "The Inbox's mail per connected account in the folder list",
         "keywords": "inbox, accounts, sources, folders"
+      },
+      "inboxType": {
+        "label": "Inbox type",
+        "description": "Unread first, Starred first or sections in the Inbox",
+        "keywords": "priority inbox, multiple inboxes, unread first, starred first, sections, important"
       },
       "splitInbox": {
         "label": "Split inbox",
@@ -4310,7 +4334,12 @@
     "followUpWaiting": "Reminder {time} if no reply",
     "circleHint": "Tap the circle to select",
     "circleHintHold": "Tap the circle or press and hold to select",
-    "circleHintHide": "Hide this tip"
+    "circleHintHide": "Hide this tip",
+    "sectionUnread": "Unread",
+    "sectionStarred": "Starred",
+    "sectionRest": "Everything else",
+    "sectionShowMore": "Show more",
+    "sectionEmpty": "Nothing here"
   },
   "inboxTabs": {
     "label": "Inbox tabs",

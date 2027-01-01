@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiGet, apiPost } from "@/lib/api";
 import { resolveFolderId } from "@/lib/folders";
@@ -10,8 +9,7 @@ import { refreshSearchResults } from "@/lib/searchCache";
 import { translate } from "@/lib/i18n";
 import { rememberUndo } from "@/lib/shortcuts/handlers";
 import { useUiStore } from "@/stores/useUiStore";
-import type { MessagesResponse } from "@/types/message";
-import { patchMessageLists, restoreMessageLists, shownListKey, snapshotMessageLists } from "@/lib/messageLists";
+import { patchMessageLists, restoreMessageLists, shownListMessages, snapshotMessageLists } from "@/lib/messageLists";
 
 /** A muted conversation and its cached messages (`GET /api/mute`). */
 export interface MutedThread {
@@ -72,9 +70,8 @@ export function useMute() {
     onMutate: async ({ folder, uids }) => {
       if (folder !== LEAVES) return { prev: undefined };
       const { activeFolder, selectedMessageUid, selectMessage } = useUiStore.getState();
-      const shown = queryClient.getQueryData<InfiniteData<MessagesResponse>>(shownListKey(folder));
       if (activeFolder === folder && selectedMessageUid !== null && uids.includes(selectedMessageUid)) {
-        const all = shown?.pages.flatMap((p) => p.messages) ?? [];
+        const all = shownListMessages(queryClient, folder) ?? [];
         const idx = all.findIndex((m) => m.uid === selectedMessageUid);
         const rest = all.filter((m) => !uids.includes(m.uid));
         const next = all.slice(idx + 1).find((m) => !uids.includes(m.uid)) ?? rest[rest.length - 1] ?? null;

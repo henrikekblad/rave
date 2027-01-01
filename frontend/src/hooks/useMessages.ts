@@ -31,7 +31,7 @@ import {
   patchMessageLists,
   restoreMessageLists,
   shareListRows,
-  shownListKey,
+  shownListMessages,
   snapshotMessageLists,
 } from "@/lib/messageLists";
 
@@ -125,9 +125,8 @@ function fetchMessage(queryClient: QueryClient, folder: string, uid: number): Pr
  * on to it (j / arrow down, or after archiving or deleting) shows it at once.
  */
 export function prefetchNextMessage(queryClient: QueryClient, folder: string, uid: number): void {
-  const list = queryClient.getQueryData<InfiniteData<MessagesResponse>>(shownListKey(folder));
-  if (!list) return;
-  const messages = list.pages.flatMap((p) => p.messages);
+  const messages = shownListMessages(queryClient, folder);
+  if (!messages) return;
   const idx = messages.findIndex((m) => m.uid === uid);
   const next = idx >= 0 ? messages[idx + 1] : undefined;
   if (!next) return;
@@ -319,12 +318,11 @@ export function selectAfterRemoval(queryClient: QueryClient, folder: string, uid
     selectMessage(null);
     return;
   }
-  const prev = queryClient.getQueryData<InfiniteData<MessagesResponse>>(shownListKey(folder));
-  if (!prev) {
+  const allMessages = shownListMessages(queryClient, folder);
+  if (!allMessages) {
     selectMessage(null);
     return;
   }
-  const allMessages = prev.pages.flatMap((p) => p.messages);
   const idx = allMessages.findIndex((m) => m.uid === uid);
   const nextMsg = allMessages[idx + 1] ?? allMessages[idx - 1] ?? null;
   // The next message is reached, not picked: like j/k it waits before it is marked read.
