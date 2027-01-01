@@ -102,7 +102,7 @@ export function useMessageListData(): MessageListData {
       shown?.map((s) => ({
         key: s.key,
         section: s.section,
-        messages: s.query.data?.pages.flatMap((p) => p.messages) ?? [],
+        messages: s.messages,
         total: s.query.data?.pages[0]?.total_count ?? 0,
         collapsed: s.collapsed,
         isPending: s.query.isPending,

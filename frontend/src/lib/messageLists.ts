@@ -14,8 +14,9 @@ import { replaceEqualDeep, type InfiniteData, type QueryClient, type QueryKey } 
 import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
 import { listTab, type InboxTab } from "@/lib/inboxTabs";
 import { listSections, sectionKey, showsSections, type ListSection } from "@/lib/inboxSections";
+import { messageSelectionKey } from "@/lib/messageSelection";
 import { useUiStore } from "@/stores/useUiStore";
-import type { MessagesResponse } from "@/types/message";
+import type { MessageHeader, MessagesResponse } from "@/types/message";
 import type { AssignedFilter } from "@/lib/sharedConversations";
 
 export type MessageListData = InfiniteData<MessagesResponse>;
@@ -152,6 +153,54 @@ export function shownListMessages(queryClient: QueryClient, folder: string): Mes
   const lists = shownListKeys(folder).map((key) => queryClient.getQueryData<MessageListData>(key));
   if (lists.every((l) => !l?.pages)) return undefined;
   return lists.flatMap((l) => l?.pages.flatMap((p) => p.messages) ?? []);
+}
+
+/**
+ * The inbox's sections' rows with each message only in the first section
+ * that has it. Each section's list is its own request, so a message that
+ * moved between two sections (read, starred, tagged) shows in both while
+ * only one of them has been fetched again.
+ */
+export function firstSectionWins(lists: readonly MessageHeader[][]): MessageHeader[][] {
+  const seen = new Set<string | number>();
+  return lists.map((rows) => {
+    const kept = rows.filter((m) => {
+      const key = messageSelectionKey(m, false);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return kept.length === rows.length ? rows : kept;
+  });
+}
+
+/**
+ * After a message's flags or tags changed in `folder`: when the folder shows
+ * as inbox sections that the change can move a message between (Unread
+ * first: read or unread; Starred first: starred; Sections: a tag section on a
+ * tag change, a saved search on any change), their lists are fetched again,
+ * so the message goes to its section. The patched rows alone stay where
+ * they were.
+ */
+export function refreshSectionsAfter(queryClient: QueryClient, folder: string, change: { flags?: readonly string[]; tag?: boolean }): void {
+  const ui = useUiStore.getState();
+  const view = ui.inboxView;
+  if (!showsSections(view, folder, ui.activeYear, ui.activeTagId !== null)) return;
+  const flags = change.flags ?? [];
+  const moves =
+    view.type === "unread"
+      ? flags.includes("\\Seen")
+      : view.type === "starred"
+        ? flags.includes("\\Flagged")
+        : view.sections.some((s) => s.kind === "search" || (s.kind === "tag" && !!change.tag));
+  if (!moves) return;
+  void queryClient.invalidateQueries({
+    queryKey: ["messages", folder, "view"],
+    predicate: (q) => {
+      const view = q.queryKey[3];
+      return typeof view === "string" && view.includes("|section:");
+    },
+  });
 }
 
 /** The message lists of `folder` (whole, per year, filtered), not its counts. */

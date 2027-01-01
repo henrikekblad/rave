@@ -12,7 +12,7 @@ import type { Tag, MessageTag } from "@/types/tag";
 import type { TagMessagesResult } from "@/types/generated/TagMessagesResult";
 import { offerFilterSuggestion } from "@/stores/useFilterSuggestionStore";
 import type { MessageDetail, MessageHeader } from "@/types/message";
-import { patchMessageLists } from "@/lib/messageLists";
+import { patchMessageLists, refreshSectionsAfter } from "@/lib/messageLists";
 
 interface ListTagsResponse {
   tags: Tag[];
@@ -111,10 +111,11 @@ function noteLocalOnly(result: TagMessagesResult | undefined): void {
   }
 }
 
-/** After a tag change: counts and the tag view come from the server. */
-function refreshTagViews(queryClient: QueryClient, tagId: string): void {
+/** After a tag change: counts and the tag view come from the server, and the inbox's sections where the change moves a message. */
+function refreshTagViews(queryClient: QueryClient, tagId: string, messages: { folder: string }[] = []): void {
   void queryClient.invalidateQueries({ queryKey: ["tags"] });
   void queryClient.invalidateQueries({ queryKey: ["tag-messages", tagId] });
+  for (const folder of new Set(messages.map((m) => m.folder))) refreshSectionsAfter(queryClient, folder, { tag: true });
 }
 
 /** Undo optimistic tag patches by reloading what the server has. */
@@ -238,10 +239,10 @@ export function useAddTagToMessage() {
       }),
     onMutate: ({ tagId, messageUid, messageFolder }) =>
       patchTagged(queryClient, tagId, [{ uid: messageUid, folder: messageFolder }], true),
-    onSuccess: (result, { tagId }) => {
+    onSuccess: (result, { tagId, messageFolder }) => {
       offerFilterSuggestion(result.filter_suggestion);
       noteLocalOnly(result);
-      refreshTagViews(queryClient, tagId);
+      refreshTagViews(queryClient, tagId, [{ folder: messageFolder }]);
     },
     onError: (_err, { tagId, messageUid, messageFolder }) =>
       reloadTagged(queryClient, tagId, [{ uid: messageUid, folder: messageFolder }]),
@@ -265,7 +266,7 @@ export function useRemoveTagFromMessage() {
       ),
     onMutate: ({ tagId, messageUid, messageFolder }) =>
       patchTagged(queryClient, tagId, [{ uid: messageUid, folder: messageFolder }], false),
-    onSuccess: (_, { tagId }) => refreshTagViews(queryClient, tagId),
+    onSuccess: (_, { tagId, messageFolder }) => refreshTagViews(queryClient, tagId, [{ folder: messageFolder }]),
     onError: (_err, { tagId, messageUid, messageFolder }) =>
       reloadTagged(queryClient, tagId, [{ uid: messageUid, folder: messageFolder }]),
   });
@@ -288,10 +289,10 @@ export function useBulkAddTag() {
         })),
       }),
     onMutate: ({ tagId, messages }) => patchTagged(queryClient, tagId, messages, true),
-    onSuccess: (result, { tagId }) => {
+    onSuccess: (result, { tagId, messages }) => {
       offerFilterSuggestion(result.filter_suggestion);
       noteLocalOnly(result);
-      refreshTagViews(queryClient, tagId);
+      refreshTagViews(queryClient, tagId, messages);
       refreshSearchResults(queryClient);
     },
     onError: (_err, { tagId, messages }) => reloadTagged(queryClient, tagId, messages),
@@ -308,8 +309,8 @@ export function useBulkRemoveTag() {
         add: false,
       }),
     onMutate: ({ tagId, messages }) => patchTagged(queryClient, tagId, messages, false),
-    onSuccess: (_result, { tagId }) => {
-      refreshTagViews(queryClient, tagId);
+    onSuccess: (_result, { tagId, messages }) => {
+      refreshTagViews(queryClient, tagId, messages);
       refreshSearchResults(queryClient);
     },
     onError: (_err, { tagId, messages }) => reloadTagged(queryClient, tagId, messages),

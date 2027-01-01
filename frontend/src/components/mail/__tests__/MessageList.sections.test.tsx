@@ -226,6 +226,17 @@ describe("Unread first", () => {
     expect(useUiStore.getState().selectedMessageUids).toEqual([10, 8, 9, 7, 6]);
   });
 
+  it("shows a message once while a section still holds it from before a change", () => {
+    // 10 was read: Everything else has been fetched again, Unread not yet.
+    mockUseMessages.mockImplementation((folder: string, scope: ListScope | null) => {
+      if (!folder) return listQuery([]);
+      if (scope?.section === "unread") return listQuery([INBOX[0], INBOX[2]]);
+      return listQuery(INBOX.filter((m) => m.uid !== 8));
+    });
+    render(<Mail />);
+    expect(rowUids()).toEqual([10, 8, 9, 7, 6]);
+  });
+
   it("shows sections only in the inbox, and only with an inbox type other than Default", () => {
     render(<Mail />);
     expect(heads()).toHaveLength(2);

@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { inboxViewOf, listSections, sectionKey, showsSections } from "@/lib/inboxSections";
-import { listScopeParams, messageListKey, sectionScope } from "@/lib/messageLists";
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { inboxViewOf, listSections, sectionKey, showsSections, type InboxView } from "@/lib/inboxSections";
+import { firstSectionWins, listScopeParams, messageListKey, refreshSectionsAfter, sectionScope } from "@/lib/messageLists";
+import { useUiStore } from "@/stores/useUiStore";
+import type { MessageHeader } from "@/types/message";
 
 describe("inbox sections (#200)", () => {
   it("Unread first and Starred first: the mail, then everything else without it", () => {
@@ -56,5 +59,56 @@ describe("inbox sections (#200)", () => {
     expect(messageListKey("INBOX", sectionScope(base, rest))).toEqual(["messages", "INBOX", "view", "|2|attachments|section:|except:tag:t1"]);
     expect(listScopeParams(sectionScope(base, first))).toBe("&source=2&has_attachment=1&section=tag%3At1");
     expect(listScopeParams(sectionScope({}, rest))).toBe("&except=tag%3At1");
+  });
+});
+
+describe("inbox sections' lists after a change", () => {
+  const row = (uid: number, date: string) => ({ uid, folder_name: "INBOX", date }) as unknown as MessageHeader;
+
+  it("shows a message only in the first section that has it", () => {
+    const [a, b] = [row(1, "2027-01-02T00:00:00Z"), row(2, "2027-01-01T00:00:00Z")];
+    // The first section fetched again after 1 was read; Everything else not yet.
+    const out = firstSectionWins([[a], [b, a]]);
+    expect(out.map((l) => l.map((m) => m.uid))).toEqual([[1], [2]]);
+    const same = [[a], [b]];
+    expect(firstSectionWins(same)[1]).toBe(same[1]);
+  });
+
+  function withView(view: InboxView | null) {
+    useUiStore.setState({ activeFolder: "INBOX", activeYear: null, activeTagId: null, inboxView: view });
+    const client = new QueryClient();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    return { client, spy };
+  }
+
+  it("fetches the sections again when a change moves a message between them", () => {
+    let { client, spy } = withView({ type: "unread", sections: [] });
+    refreshSectionsAfter(client, "INBOX", { flags: ["\\Flagged"] });
+    expect(spy).not.toHaveBeenCalled();
+    refreshSectionsAfter(client, "INBOX", { flags: ["\\Seen"] });
+    expect(spy).toHaveBeenCalledTimes(1);
+    const filter = spy.mock.calls[0][0] as unknown as { queryKey: unknown[]; predicate: (q: { queryKey: unknown[] }) => boolean };
+    expect(filter.queryKey).toEqual(["messages", "INBOX", "view"]);
+    expect(filter.predicate({ queryKey: messageListKey("INBOX", sectionScope({}, listSections({ type: "unread", sections: [] })[1])) as unknown[] })).toBe(true);
+    expect(filter.predicate({ queryKey: messageListKey("INBOX", { source: "direct" }) as unknown[] })).toBe(false);
+
+    ({ client, spy } = withView({ type: "starred", sections: [] }));
+    refreshSectionsAfter(client, "INBOX", { flags: ["\\Flagged"] });
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    ({ client, spy } = withView({ type: "sections", sections: [{ kind: "tag", id: "t1", name: "" }, { kind: "account", id: "direct", name: "" }] }));
+    refreshSectionsAfter(client, "INBOX", { flags: ["\\Seen"] });
+    expect(spy).not.toHaveBeenCalled();
+    refreshSectionsAfter(client, "INBOX", { tag: true });
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    ({ client, spy } = withView({ type: "sections", sections: [{ kind: "search", id: "3", name: "" }] }));
+    refreshSectionsAfter(client, "INBOX", { flags: ["\\Seen"] });
+    expect(spy).toHaveBeenCalledTimes(1);
+    // Another folder, or the inbox as one list: nothing.
+    refreshSectionsAfter(client, "Archive", { flags: ["\\Seen"] });
+    ({ client, spy } = withView(null));
+    refreshSectionsAfter(client, "INBOX", { flags: ["\\Seen"] });
+    expect(spy).not.toHaveBeenCalled();
   });
 });
