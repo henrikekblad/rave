@@ -31,7 +31,7 @@ listed again in every release's notes. Problems that can be fixed are under *Kno
   default. See [S/MIME revocation lists](privacy-security.md#smime-revocation-lists).
 - **S/MIME certificates and encrypted S/MIME mail need Rave opened over https:** browsers allow
   the crypto they need only there. See [Mail](mail.md#smime).
-- **The public demo leaves out** booking pages, CardDAV, WebDAV, and the Paperless-ngx and Immich
+- **The public demo leaves out** booking pages, meeting polls, CardDAV, WebDAV, and the Paperless-ngx and Immich
   connections, since anyone can use it.
 
 ## Decided elsewhere

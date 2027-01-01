@@ -5,7 +5,8 @@
 //! by mail first; signed-in users book at once; two people taking the last
 //! place at once get one booking; limits, approval, cancelling and moving
 //! (the booker's calendar told by iTIP); share links show what their level
-//! allows and stop at once when deleted.
+//! allows and stop at once when deleted; team pages (#331) read a host's
+//! busy times only once they accept, and book everyone or one in turn.
 
 use super::*;
 use chrono::{Duration as CDuration, Utc};
@@ -681,4 +682,155 @@ async fn share_links_keep_bookers_to_themselves() {
     let (_, old) = e.call(None, "GET", &format!("/api/public/calendar/{}?from=2001-01-01T00:00:00Z&to=2001-02-01T00:00:00Z", tokens[0]), None).await;
     let from = chrono::DateTime::parse_from_rfc3339(old["from"].as_str().unwrap()).unwrap();
     assert!(from.with_timezone(&Utc) > Utc::now() - CDuration::days(31), "{old}");
+}
+
+/// A page of alice's with a team (`collective` or `round_robin`), hourly
+/// 09–17 every day; its slug and id.
+async fn team_page(e: &Env, team: &str) -> (String, i64) {
+    e.page(json!({
+        "title": "Interview",
+        "rules": { "time_zone": "UTC", "weekly": every_day("09:00", "17:00"), "durations": [60], "step": 60, "min_notice": 0, "horizon_days": 60, "team": team },
+    }))
+    .await
+}
+
+/// Bob's own events that a booking page wrote: (title, status).
+fn bobs_copies(e: &Env) -> Vec<(String, String)> {
+    let conn = test_open_db(&e.t.data, &e.bob_hash);
+    conn.prepare("SELECT title, status FROM calendar_events WHERE source = 'booking' ORDER BY start_time")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+/// Alice invites bob and bob accepts with his default calendar.
+async fn bob_hosts(e: &Env, page: i64, slug: &str) {
+    let (st, v) = e.alice("POST", &format!("/api/calendar/booking-pages/{page}/team"), Some(json!({ "login": BOB }))).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::CREATED, Some("invited")), "{v}");
+    let (st, v) = e.call(Some(&e.bob), "PUT", &format!("/api/booking-teams/{slug}"), Some(json!({ "calendar_id": 1 }))).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::OK, Some("accepted")), "{v}");
+}
+
+#[tokio::test]
+async fn a_collective_page_waits_for_its_hosts_consent_and_books_them_all() {
+    let e = env().await;
+    let (slug, page) = team_page(&e, "collective").await;
+    // Bob is busy 10–11 with something private.
+    let (st, _) = e
+        .call(Some(&e.bob), "POST", "/api/calendar/events", Some(json!({ "title": "Therapy", "location": "Main St 1", "start_time": at(14, 10).trim_end_matches('Z'), "end_time": at(14, 11).trim_end_matches('Z'), "time_zone": "UTC" })))
+        .await;
+    assert!(st.is_success());
+    assert!(e.slots(Some(&e.carol), &slug, 14).await.contains(&at(14, 10)), "bob is no host yet");
+
+    // Invited: still not a host, and nothing of his is read.
+    let (st, v) = e.alice("POST", &format!("/api/calendar/booking-pages/{page}/team"), Some(json!({ "login": BOB }))).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert!(e.slots(Some(&e.carol), &slug, 14).await.contains(&at(14, 10)));
+    // Nobody else answers for him, sees the team, or learns who has an account here.
+    let (st, _) = e.call(Some(&e.carol), "PUT", &format!("/api/booking-teams/{slug}"), Some(json!({ "calendar_id": 1 }))).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = e.call(Some(&e.carol), "GET", &format!("/api/calendar/booking-pages/{page}/team"), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, v) = e.alice("POST", &format!("/api/calendar/booking-pages/{page}/team"), Some(json!({ "login": "nobody@example.com" }))).await;
+    assert_eq!((st, code(&v)), (StatusCode::NOT_FOUND, "BOOKING_HOST_NOT_FOUND"));
+    let (_, v) = e.call(Some(&e.bob), "GET", "/api/booking-teams", None).await;
+    assert_eq!((v["teams"][0]["page_title"].as_str(), v["teams"][0]["status"].as_str()), (Some("Interview"), Some("invited")), "{v}");
+    assert_eq!(v["teams"][0]["owner_login"], ALICE);
+
+    // Accepted with a calendar of his own (not someone else's).
+    let (st, _) = e.call(Some(&e.bob), "PUT", &format!("/api/booking-teams/{slug}"), Some(json!({ "calendar_id": 999 }))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = e.call(Some(&e.bob), "PUT", &format!("/api/booking-teams/{slug}"), Some(json!({ "calendar_id": 1 }))).await;
+    assert_eq!(st, StatusCode::OK);
+    let uri = format!("/api/my-bookings/pages/{slug}?from={}&to={}", at(14, 0), at(15, 0));
+    let (_, view) = e.call(Some(&e.carol), "GET", &uri, None).await;
+    assert_eq!(view["team"], "collective");
+    let shown = view.to_string();
+    let starts = e.slots(Some(&e.carol), &slug, 14).await;
+    assert!(!starts.contains(&at(14, 10)) && starts.contains(&at(14, 11)), "only when everyone is free: {starts:?}");
+    assert!(!shown.contains("Therapy") && !shown.contains("Main St"), "busy, never what for");
+    let (_, v) = e.alice("GET", &format!("/api/calendar/booking-pages/{page}/team"), None).await;
+    assert_eq!((v["members"][0]["login"].as_str(), v["members"][0]["status"].as_str()), (Some(BOB), Some("accepted")), "{v}");
+    assert!(v["members"][0].get("calendar_id").is_none(), "the owner does not see which calendar");
+
+    // A booking goes into both calendars; the owner's event names the hosts.
+    let (st, v) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(14, 9) }))).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::CREATED, Some("confirmed")), "{v}");
+    let id = v["booking"]["id"].as_str().unwrap().to_string();
+    assert_eq!(bobs_copies(&e), [(format!("Interview: {CAROL}"), "confirmed".to_string())]);
+    let (_, v) = e.alice("GET", &format!("/api/calendar/booking-pages/{page}/bookings"), None).await;
+    assert_eq!(v["bookings"][0]["hosts"], json!([ALICE, BOB]), "{v}");
+    let description: String = e.t.db().query_row("SELECT description FROM calendar_events WHERE source = 'booking'", [], |r| r.get(0)).unwrap();
+    assert!(description.contains(BOB), "{description}");
+    assert!(!e.slots(Some(&e.carol), &slug, 14).await.contains(&at(14, 9)));
+
+    // Moved: his copy moves too, and its old time does not block the new one.
+    let (st, v) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/{id}/move"), Some(json!({ "start": at(14, 12) }))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let start: String = test_open_db(&e.t.data, &e.bob_hash).query_row("SELECT start_time FROM calendar_events WHERE source = 'booking'", [], |r| r.get(0)).unwrap();
+    assert_eq!(start, at(14, 12).trim_end_matches('Z'));
+    // Cancelled: gone from his calendar as well.
+    let (st, _) = e.call(Some(&e.carol), "DELETE", &format!("/api/my-bookings/{id}"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(bobs_copies(&e).is_empty());
+
+    // He leaves: his times no longer count, and his calendar is not written to.
+    let (st, _) = e.call(Some(&e.bob), "DELETE", &format!("/api/booking-teams/{slug}"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(e.slots(Some(&e.carol), &slug, 14).await.contains(&at(14, 10)));
+    let (st, _) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(14, 10) }))).await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert!(bobs_copies(&e).is_empty());
+    // A fixed-slots page has no team.
+    let (_, slots_page) = e.page(json!({ "mode": "slots", "title": "Sauna", "rules": { "time_zone": "UTC", "weekly": every_day("09:00", "10:00"), "min_notice": 0 } })).await;
+    let (st, _) = e.alice("POST", &format!("/api/calendar/booking-pages/{slots_page}/team"), Some(json!({ "login": BOB }))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+async fn carol_books(e: &Env, slug: &str, start: String) {
+    let (st, v) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": start }))).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+}
+
+/// The page's bookings as the owner lists them: (start, hosts).
+async fn hosts_per_booking(e: &Env, page: i64) -> Vec<(String, Value)> {
+    let (_, v) = e.alice("GET", &format!("/api/calendar/booking-pages/{page}/bookings"), None).await;
+    v["bookings"].as_array().unwrap().iter().map(|b| (b["start"].as_str().unwrap().to_string(), b["hosts"].clone())).collect()
+}
+
+#[tokio::test]
+async fn a_round_robin_page_shares_bookings_out_among_the_free_hosts() {
+    let e = env().await;
+    let (slug, page) = team_page(&e, "round_robin").await;
+    bob_hosts(&e, page, &slug).await;
+    // Both busy 15–16: not offered. Only bob busy 13–14: offered (alice is free).
+    for (who, hh) in [(None, 15), (Some(&e.bob), 15), (Some(&e.bob), 13)] {
+        let body = json!({ "title": "Busy", "start_time": at(20, hh).trim_end_matches('Z'), "end_time": at(20, hh + 1).trim_end_matches('Z'), "time_zone": "UTC" });
+        let (st, _) = match who {
+            Some(a) => e.call(Some(a), "POST", "/api/calendar/events", Some(body)).await,
+            None => e.alice("POST", "/api/calendar/events", Some(body)).await,
+        };
+        assert!(st.is_success());
+    }
+    let slots = e.slots(Some(&e.carol), &slug, 20).await;
+    assert!(slots.contains(&at(20, 13)) && !slots.contains(&at(20, 15)), "{slots:?}");
+
+    // Nobody has bookings: by login, alice. Then bob, who has fewer.
+    carol_books(&e, &slug, at(20, 9)).await;
+    carol_books(&e, &slug, at(20, 10)).await;
+    // At 13 only alice is free.
+    carol_books(&e, &slug, at(20, 13)).await;
+    assert_eq!(
+        hosts_per_booking(&e, page).await,
+        [(at(20, 9), json!([ALICE])), (at(20, 10), json!([BOB])), (at(20, 13), json!([ALICE]))]
+    );
+    assert_eq!(bobs_copies(&e), [(format!("Interview: {CAROL}"), "confirmed".to_string())]);
+    // Bob's booking holds him, not alice: 10 is still offered (alice is free then).
+    assert!(e.slots(Some(&e.carol), &slug, 20).await.contains(&at(20, 10)));
+    carol_books(&e, &slug, at(20, 10)).await;
+    assert!(hosts_per_booking(&e, page).await.contains(&(at(20, 10), json!([ALICE]))));
+    // Now both are taken at 10.
+    assert!(!e.slots(Some(&e.carol), &slug, 20).await.contains(&at(20, 10)));
 }

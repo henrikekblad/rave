@@ -12,6 +12,9 @@
 //!   ([`calendar::errors`]).
 //! - [`booking`]: booking pages and calendar share links (#263): pages,
 //!   slots, bookings and their mails, the limits per page and address.
+//! - [`polls`]: meeting polls (#328): proposed times, answers, picking the
+//!   time (by the organiser or by itself), and the sweep of reminders,
+//!   deadlines and old polls ([`polls::sweep::spawn`], started by `main`).
 //! - [`caldav_server`]: Rave as a CalDAV server (#15) for phones and
 //!   desktop calendar apps, below `/dav/principals/` and `/dav/calendars/`
 //!   ([`caldav_server::handle`]), and `/.well-known/caldav`
@@ -20,7 +23,7 @@
 //!   the user's kept login (`rave_app::Services::logins`).
 //! - [`web`]: the routes of `/api/calendar` ([`web::calendar`]) and of
 //!   booking pages, share links and My bookings, with their public side
-//!   ([`web::booking`]).
+//!   ([`web::booking`]), and of meeting polls ([`web::polls`]).
 //! - [`host`]: what the calendar needs of the server ([`host::CalendarHost`]:
 //!   an answer mailed to the organizer). Mail queued in the outbox rings the
 //!   user's outbox worker through `rave_app::Services::outbox`; mail sent
@@ -42,6 +45,7 @@ pub mod booking;
 pub mod caldav_server;
 pub mod calendar;
 pub mod host;
+pub mod polls;
 pub mod web;
 
 /// The cargo features this crate has code behind, and whether this build

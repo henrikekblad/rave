@@ -3,6 +3,8 @@
 export type BookingMode = "free" | "slots";
 export type BookingAudience = "public" | "server" | "both" | "listed";
 export type LinkLevel = "busy" | "titles" | "full";
+/** Who hosts a free-times page (#331): the owner alone, everyone, or one of a team in turn. */
+export type BookingTeam = "none" | "collective" | "round_robin";
 
 /** One stretch of a weekday (0 = Monday): opening hours, or one slot. */
 export interface WeeklySpan {
@@ -26,6 +28,7 @@ export interface BookingRules {
   max_per_month: number | null;
   max_open: number | null;
   approval: boolean;
+  team: BookingTeam;
 }
 
 /** A page as its owner sees it. */
@@ -99,6 +102,31 @@ export interface BookingView {
 export interface OwnerBooking extends BookingView {
   booker_login: string | null;
   event_id: string | null;
+  /** On a team page: the hosts it went to (logins). */
+  hosts: string[];
+}
+
+/** Someone the owner invited to host a team page, as the owner sees them. */
+export interface TeamMember {
+  login: string;
+  status: "invited" | "accepted";
+  invited_at: number;
+  accepted_at: number | null;
+}
+
+/** A team page the user was invited to host, as they see it. */
+export interface HostTeam {
+  page_slug: string;
+  owner_login: string;
+  page_title: string;
+  member_login: string;
+  status: "invited" | "accepted";
+  /** The user's own calendar bookings go into (once accepted). */
+  calendar_id: number | null;
+  /** Their other calendars block times too. */
+  busy_all: boolean;
+  invited_at: number;
+  accepted_at: number | null;
 }
 
 /** A page as a visitor sees it. */
@@ -111,6 +139,7 @@ export interface PublicPageView {
   durations: number[];
   duration: number;
   approval: boolean;
+  team: BookingTeam;
   anonymous: boolean;
   sign_in_required: boolean;
   may_book: boolean;

@@ -41,6 +41,8 @@ pub mod avatars;
 pub use rave_boards::web::boards;
 pub mod mfa;
 pub use rave_calendar_app::web::booking;
+// Meeting polls (rave-calendar-app, #328).
+pub use rave_calendar_app::web::polls;
 // The calendar's routes (rave-calendar-app), at their old path.
 pub use rave_calendar_app::web::calendar;
 // Calendar subscriptions, CalDAV accounts and Microsoft calendars (rave-sync), at their old paths.
@@ -170,6 +172,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(files_share::public_routes(&limits))
         // The public headers over the booking routes, as over Files' public links.
         .merge(booking::public_routes(&limits).layer(middleware::from_fn(files_share::public_layer)))
+        .merge(polls::public_routes(&limits).layer(middleware::from_fn(files_share::public_layer)))
         .merge(files_external::public_routes(&limits))
         .merge(files_external_digest::public_routes(&limits))
         .merge(image_proxy::routes())
@@ -238,6 +241,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(google_calendar::routes())
         .merge(calendar_subscriptions::routes())
         .merge(booking::routes(&limits))
+        .merge(polls::routes(&limits))
         .merge(calendar_caldav::routes())
         .merge(tasks::routes())
         .merge(task_marks::routes())
@@ -315,14 +319,18 @@ fn app_routes(config: &AppConfig) -> Routes {
     let share_routes = Routes::new()
         .route_service("/s/{token}", ServeFile::new(&share_page))
         .layer(middleware::from_fn(files_share::public_layer));
-    // A booking page (#263) and a calendar's share link: the web app's pages,
+    // A booking page (#263), a calendar's share link and a meeting poll: the web app's pages,
     // which read the slug or token from the address. no-store, no-referrer,
     // noindex.
     let book_page = Path::new(&config.static_dir).join("book.html");
     let cal_page = Path::new(&config.static_dir).join("cal.html");
+    // A meeting poll (#328): the web app's poll page, which reads the slug
+    // (and a personal link from the fragment).
+    let poll_page = Path::new(&config.static_dir).join("poll.html");
     let booking_routes = Routes::new()
         .route_service("/b/{slug}", ServeFile::new(&book_page))
         .route_service("/c/{token}", ServeFile::new(&cal_page))
+        .route_service("/p/{slug}", ServeFile::new(&poll_page))
         .layer(middleware::from_fn(files_share::public_layer));
     Routes::new()
         .nest("/api", api_router)

@@ -199,9 +199,10 @@ Shared with **Busy times only**, a calendar shows its members when its owner is 
 
 ## Booking pages and share links
 
-A **booking page** lets others book time in one of your own calendars, and a **share link** shows a
-calendar read-only to anyone who has it. Both are under ⋯ at the calendar in **Calendars** →
-**Booking pages and links…**. A calendar for a shared resource (*Sauna*, *Laundry room*) is a
+A **booking page** lets others book time in one of your own calendars, a **meeting poll** finds a
+time that suits a group, and a **share link** shows a calendar read-only to anyone who has it.
+Pages and links are under ⋯ at the calendar in **Calendars** → **Booking pages and links…**, polls
+under **Meeting polls…** next to it. A calendar for a shared resource (*Sauna*, *Laundry room*) is a
 calendar of your own like any other: make one with *New calendar* and give it a page.
 
 ### Booking pages
@@ -254,6 +255,43 @@ time is no longer free. Mails go out from your account: while Rave keeps no mail
 have not used Rave for a while), they wait for your next sign-in, and a booking waiting for its
 confirmation mail is held for two hours instead of 30 minutes.
 
+### Team pages
+
+A page for free times can have **Hosts**: *Only me* (as above), or a team of you and other users of
+this Rave:
+
+- **A team, all together**: the page offers only the times when you and every host are free, and a
+  booking goes into every host's calendar (an interview panel, a meeting with a whole team).
+- **A team, in turn** (round robin): the page offers a time when at least one of you is free, and
+  each booking goes to one host who is free then: the one with the fewest bookings on the page
+  that hold a place (from 30 days back on), then the one whose last booking is the oldest. A
+  booking that is moved keeps its host while they are free at the new time.
+
+Save the page, then invite hosts by their login under *Hosts*. An invited user is **not a host until
+they accept**: they find the invitation in Settings → Calendars → **Team booking pages**, choose the
+calendar of theirs bookings go into and whether their other calendars (Google, Outlook, CalDAV,
+subscriptions) count as busy too, and press *Accept*. Until then nothing of their calendars is read.
+A host can change that calendar, or *Stop hosting*, at any time there; you can remove a host at the
+page.
+
+What each side sees:
+
+- The page and its visitors see only when hosts are free, never a host's events; you see only who
+  accepted, not which calendar they chose.
+- The booking's event, with the booker as a guest and the invitation mailed from your account, is
+  in the page's calendar, and names the hosts it went to; *Bookings* at the page lists them too.
+  Each other host gets a copy in the calendar they chose, which moves with the booking and goes
+  when it is cancelled or declined.
+- When a host leaves or is removed, their times no longer count and no new bookings go to them.
+  Bookings they already have stay, in both calendars (they may delete theirs); a move of one of
+  them picks hosts among those still on the page.
+
+Give a team page a calendar of its own: on a round-robin page its calendar holds the bookings of
+every host, which would otherwise show as your own busy time elsewhere (your free/busy, your other
+pages). Two different pages can book the
+same host at the very same moment; on one page that never happens. Up to 20 hosts per page, and a
+user can be on 50 team pages.
+
 ### Share links
 
 **Make link** gives a read-only link to the calendar with what it shows:
@@ -271,11 +309,58 @@ and has the address of the same calendar as a feed for calendar apps (Google, Ou
 Calendar: "subscribe" or "add calendar from URL"), covering 30 days back and a year ahead. *Revoke*
 ends a link at once, in the browser and in calendar apps.
 
+### Meeting polls
+
+Agreeing on a time by mail takes many messages. A **meeting poll** proposes a few times, and each
+person answers **Yes**, **If need be** or **No** to each; the time you pick becomes an event with
+everyone invited. Open **Meeting polls…** under ⋯ at one of your own calendars in **Calendars**
+and press **New poll**:
+
+- **Times to choose from**: starts in your zone, all of one length (30 minutes, an hour, ...). The
+  people answering see them in their own zone.
+- **Who takes part**: *anyone with the link* (no account needed: they give a name, and may give an
+  address to get the invitation), or *only people I invite*: add them by name and address under
+  *People* once the poll is saved, and each gets a mail with a **personal link**. Anyone who has
+  that link can answer in their name, as the mail says. *Send again* mails a new link (the old one
+  stops working).
+- **People see each other's names and answers**: on by default; off, everyone sees only the counts
+  per time and their own answers. Nobody but you ever sees anyone's address.
+- **Answer by**: a deadline. A day before it, people you invited who have not answered get a
+  reminder (with a new personal link); at the deadline voting ends and, unless the time is picked
+  by itself, you get a mail to pick one.
+- **Pick the time by itself**: once every *required* person has answered, the earliest time they
+  all said Yes to (If need be is not enough) becomes the event, and you get a mail. At the deadline
+  the same rule runs with those who answered (everyone who answered, when nobody is required).
+  People you invite are required unless you untick *Required* at them.
+
+*Copy link* gives the poll's address (`/p/<slug>`, a random one nobody can guess); *Share…* puts
+it in a new mail, a chat room's message box (with [chat](chat.md) on) or a note.
+
+**Answering.** The page lists the times with the answers counted and, when the poll shows them,
+everyone's names and answers. Someone with the link answers without an account; the browser they
+answer in remembers them, so they can change their answers later from there (in another browser
+they would answer as someone new). An address typed there counts only after its owner opens the
+link Rave mails to it, so nobody gets invitations sent to addresses that are not theirs; that mail
+carries only the poll's title. Users signed in to this Rave answer as themselves: the page shows
+which times clash with their own calendars (their own events only, never anyone else's), and they
+can tick **Hold my Yes times as tentative**, which puts those times in their default calendar as
+tentative events until the time is picked. Everyone who takes part can comment; you can remove
+any comment.
+
+**Picking the time.** Under the poll, **Pick** at a time makes it an event in the poll's calendar
+with everyone who has an address as a guest (the people you invited, the addresses confirmed and
+users of this Rave), and Rave mails them the invitation as it does for any event (see
+[Invitations](#invitations)). The tentative holds go. **Reopen** cancels that event (the guests get
+the cancellation) and opens voting again with every answer kept; **End voting** stops answers
+without picking. Deleting a poll ends its link; an event already made from it stays in your
+calendar.
+
 ### Limits and the server
 
-- Not in the public demo. An administrator turns off booking without an account and share links with
-  `CALENDAR_PUBLIC_PAGES=false` (booking pages then work only for users of this Rave); booking
-  without an account also needs `WEBAUTHN_RP_ORIGIN`, the address the mailed links point to (see
+- Not in the public demo. An administrator turns off booking and answering polls without an
+  account, and share links, with `CALENDAR_PUBLIC_PAGES=false` (booking pages and polls then work
+  only for users of this Rave, and only they can be invited to a poll); taking part without an
+  account also needs `WEBAUTHN_RP_ORIGIN`, the address the mailed links point to (see
   [Configuration](configuration.md)). A reverse proxy must let the public pages through
   ([Reverse proxy](reverse-proxy.md#booking-pages-and-share-links)).
 - Per page: 60 bookings an hour (bookings never confirmed do not count), and at once 20 unconfirmed
@@ -285,8 +370,17 @@ ends a link at once, in the browser and in calendar apps.
   minute) and per page (600 views and 20 new bookings a minute); the confirm, cancel and move links
   have no page-wide limit, so a flood of bookings never locks a booker out of their own. Up to 50
   pages per user and 10 share links per calendar.
-- The mails to bookers are in English; their calendar shows the event in their own language.
-- An account that signs in to another mail server cannot have booking pages or share links.
+- Meeting polls: up to 100 times and 100 people per poll (no more than an event can invite), 300
+  comments of at most 1,000 characters, and 50 polls per user. People joining with the link: 5 per
+  client address and 60 in all per poll an hour; 20 addresses waiting for their confirmation per
+  poll (2 per mailbox), within the same 10 confirmation mails an hour per client address as
+  booking pages. Answers and comments count against the per-address request limits above, and a
+  poll takes 20 of them a minute from everyone together. A poll
+  is deleted 90 days after its last time.
+- The mails to bookers and to the people in a poll are in English; their calendar shows the event
+  in their own language.
+- An account that signs in to another mail server cannot have booking pages, polls or share links;
+  it takes part in a poll as someone with the link does.
 
 ## Invitations
 

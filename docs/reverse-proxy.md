@@ -263,9 +263,9 @@ root then, which the proxy must route to Rave if it can.
 
 ## Booking pages and share links
 
-[Booking pages and share links](calendar.md#booking-pages-and-share-links) are opened by people who
-are not signed in: the pages `/b/<slug>` and `/c/<token>`, and their API under
-`/api/public/booking/` and `/api/public/calendar/` (a share link's feed is
+[Booking pages, meeting polls and share links](calendar.md#booking-pages-and-share-links) are opened
+by people who are not signed in: the pages `/b/<slug>`, `/p/<slug>` and `/c/<token>`, and their API
+under `/api/public/booking/`, `/api/public/poll/` and `/api/public/calendar/` (a share link's feed is
 `/api/public/calendar/<token>/calendar.ics`, which calendar apps fetch). The examples above pass
 every path; a proxy that only lets signed-in paths through, or one with its own login in front of
 Rave (an SSO gateway, basic auth), must let these through without it. The links in the mails

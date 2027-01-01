@@ -1329,6 +1329,23 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   inside the approve, decline, cancel and move transactions; a booker's move on an approval page
   goes back to `pending` (event tentative, attendees cleared, CANCEL with the request's words).
   Events whose local times are ambiguous or out of order at a DST change are stored in UTC.
+- **Meeting polls** ([calendar.md](calendar.md#meeting-polls), board #328, `crate::polls`):
+  `polls`, `poll_options`, `poll_participants`, `poll_votes` and `poll_comments` in the organiser's
+  database (V183), `poll_links` (slug → organiser, `due_at` for the sweep) in the server database
+  (V031). Participants are reached by `<id>.<token>` (a mailed personal link `#k=` or the edit
+  token a link voter's browser keeps; only SHA-256 hashes stored, checked against that row only)
+  or by the signed-in user's hash; an address typed with the link counts once its mailed
+  confirmation (`#c=`) is opened. Picking makes the event (`source = 'poll'`) with every
+  participant address as a guest and sends the iTIP REQUEST through `booking::mail::send_itip`;
+  reopening sends the CANCEL and keeps the votes; `polls::auto_choice` picks the earliest option
+  every required participant said Yes to once all answered (at the deadline, everyone who
+  answered when nobody is required). Signed-in voters' busy options come from their own database
+  (`booking::busy::for_host`, ids only); their tentative holds are events `poll-hold:<slug>:<option>`
+  in their default calendar. Public routes `/api/public/poll/{slug}` (booking's pattern:
+  `public_layer`, governor, `booking::limits` per client and poll, CSRF header on POSTs), the
+  signed-in voter's `/api/my-polls/{slug}`, the organiser's `/api/calendar/polls`; page `/p/{slug}`
+  (`poll.html`). `polls::sweep` (every five minutes over `poll_links.due_at`) sends the reminders a
+  day before the deadline, closes at the deadline and deletes polls 90 days after their last time.
 - **Meeting invitations**: an invitation (`text/calendar`, iMIP) shows as a card above the message with
   *Accept / Maybe / Decline*; the answer goes to the organizer as a `METHOD:REPLY` from the invited
   identity, so Google Calendar, Outlook and Apple Calendar record it.
