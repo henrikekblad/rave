@@ -263,12 +263,15 @@ async fn an_unconfirmed_bookings_answers_go_a_week_after_it_ran_out() {
     let v_ref = reference(&outbox_full(&e)[0].2, "v");
     let old = Utc::now().timestamp() - 8 * 86_400;
     e.t.db().execute("UPDATE bookings SET hold_until = ?1", [old]).unwrap();
-    // Any booking runs the expiry; then the week passes.
-    let (st, _) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(10, 12), "answers": { "company": "x" } }))).await;
-    assert_eq!(st, StatusCode::CREATED);
+    // The hourly sweep expires it, with nobody booking or looking at the page;
+    // then the week passes.
+    let services = e.t.services.base();
+    rave_calendar_app::booking::sweep::run_once(&services).await;
+    let status: String = e.t.db().query_row("SELECT status FROM bookings WHERE email = 'dana@example.org'", [], |r| r.get(0)).unwrap();
+    assert_eq!(status, "expired");
+    assert_ne!(kept(&e, "dana@example.org").0, "[]", "kept for a week");
     e.t.db().execute("UPDATE bookings SET updated_at = ?1 WHERE status = 'expired'", [old]).unwrap();
-    let (st, _) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/pages/{slug}"), Some(json!({ "start": at(10, 14), "answers": { "company": "x" } }))).await;
-    assert_eq!(st, StatusCode::CREATED);
+    rave_calendar_app::booking::sweep::run_once(&services).await;
     let (answers, guests, _) = kept(&e, "dana@example.org");
     assert_eq!((answers.as_str(), guests.as_str()), ("[]", "[]"));
     // Its link no longer books it (without the answers it was made with).
