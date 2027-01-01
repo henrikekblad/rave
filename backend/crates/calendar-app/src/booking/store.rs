@@ -491,11 +491,13 @@ pub fn indexed_owner(conn: &Connection, booker_hash: &str, booking: &str) -> DbR
         .map_err(DbError::from)
 }
 
-/// The user's data was deleted: their public addresses go, the index of
-/// bookings on their pages and of their own bookings elsewhere, and the
-/// teams of their pages and their places on others' (#331).
+/// The user's data was deleted: their public addresses go (their meeting
+/// polls' too, #328), the index of bookings on their pages and of their own
+/// bookings elsewhere, and the teams of their pages and their places on
+/// others' (#331).
 pub fn forget_user(conn: &Connection, user_hash: &str) -> DbResult<()> {
     conn.execute("DELETE FROM booking_links WHERE owner_hash = ?1", [user_hash])?;
+    conn.execute("DELETE FROM poll_links WHERE owner_hash = ?1", [user_hash])?;
     conn.execute("DELETE FROM booking_index WHERE owner_hash = ?1 OR booker_hash = ?1", [user_hash])?;
     conn.execute("DELETE FROM booking_team_members WHERE owner_hash = ?1 OR member_hash = ?1", [user_hash])?;
     Ok(())
@@ -509,6 +511,7 @@ pub fn move_user(conn: &Connection, from: &str, to: &str) -> DbResult<()> {
         "UPDATE booking_index SET booker_hash = ?2 WHERE booker_hash = ?1",
         "UPDATE booking_team_members SET owner_hash = ?2 WHERE owner_hash = ?1",
         "UPDATE booking_team_members SET member_hash = ?2 WHERE member_hash = ?1",
+        "UPDATE poll_links SET owner_hash = ?2 WHERE owner_hash = ?1",
     ] {
         conn.execute(q, params![from, to])?;
     }
