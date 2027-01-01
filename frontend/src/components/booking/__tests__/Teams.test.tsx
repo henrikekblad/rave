@@ -195,6 +195,7 @@ describe("a team page as visitors see it", () => {
       durations: [60],
       duration: 60,
       approval: false,
+      book_at_once: false,
       team: "round_robin",
       anonymous: true,
       sign_in_required: false,

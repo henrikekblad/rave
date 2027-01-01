@@ -248,6 +248,7 @@ export function PublicBookingPage() {
               <p className="font-medium">{done.status === "unverified" ? t("checkMail") : done.status === "pending" ? t("requested") : t("booked")}</p>
               <p className="text-muted-foreground">{when(done.booking)}</p>
               {done.status === "unverified" && <p className="text-muted-foreground">{t("checkMailHint", { email: done.booking.email })}</p>}
+              {done.status === "confirmed" && page?.book_at_once && anonymousForm && <p className="text-muted-foreground">{t("bookedHint", { email: done.booking.email })}</p>}
             </div>
           </div>
         )}
@@ -406,7 +407,7 @@ export function PublicBookingPage() {
                         {!moving && page.consent && (
                           <BookingConsentBox consent={page.consent} checked={consented} onChange={setConsented} />
                         )}
-                        {!moving && anonymousForm && <p className="text-xs text-muted-foreground">{t("mailNotice")}</p>}
+                        {!moving && anonymousForm && <p className="text-xs text-muted-foreground">{page.book_at_once ? t("atOnceNotice") : t("mailNotice")}</p>}
                         {page.approval && !moving && <p className="text-xs text-muted-foreground">{t("approvalNotice")}</p>}
                         {formError && (
                           <p role="alert" className="text-sm text-destructive">

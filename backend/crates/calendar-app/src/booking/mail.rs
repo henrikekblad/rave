@@ -152,10 +152,12 @@ pub async fn kick(services: &Services, sending: &Sending, ids: &[String]) {
 /// addresses as organizer, calendar).
 pub fn object_of(conn: &Connection, event_id: &str, owner_login: &str, sequence: Option<i64>) -> Result<Option<(Object, Vec<String>, i64)>, FlowError> {
     let Some(mut ev) = own::load_master(conn, event_id)? else { return Ok(None) };
-    // A booking with guests (#330): the invitation names only the page, so
-    // the guests get none of the booker's own words (their name, answers or
-    // message), and a booking page cannot mail a stranger someone's text.
-    if let Some(page) = super::store::page_of_guests(conn, event_id)? {
+    // A booking with guests (#330), or one booked at once to an address
+    // nobody confirmed: the invitation names only the page, so the guests
+    // (or whoever owns that address) get none of the booker's own words
+    // (their name, answers or message), and a booking page cannot mail a
+    // stranger someone's text.
+    if let Some(page) = super::store::page_only(conn, event_id)? {
         ev.master.description = format!("Booked on the booking page \"{page}\".");
         ev.master.title = page;
     }

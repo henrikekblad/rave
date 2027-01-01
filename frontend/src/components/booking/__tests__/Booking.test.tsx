@@ -64,6 +64,7 @@ function view(p: Partial<PublicPageView> = {}): PublicPageView {
     durations: [30, 60],
     duration: 60,
     approval: false,
+    book_at_once: false,
     team: "none",
     anonymous: true,
     sign_in_required: false,

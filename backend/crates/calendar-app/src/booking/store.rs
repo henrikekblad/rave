@@ -436,11 +436,14 @@ pub fn set_times(conn: &Connection, id: &str, start: DateTime<Utc>, end: DateTim
     .map_err(DbError::from)
 }
 
-/// The page's title when `event` is the event of a booking with guests
-/// (#330), whose invitations carry only that (`mail::object_of`).
-pub fn page_of_guests(conn: &Connection, event: &str) -> DbResult<Option<String>> {
+/// The page's title when `event` is the event of a booking whose
+/// invitations carry only that (`mail::object_of`): one with guests (#330),
+/// or one booked with the link on a page that books at once (no verify
+/// token was stored), whose address nobody confirmed.
+pub fn page_only(conn: &Connection, event: &str) -> DbResult<Option<String>> {
     conn.query_row(
-        "SELECT p.title FROM bookings b JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id = ?1 AND b.guests != '[]'",
+        "SELECT p.title FROM bookings b JOIN booking_pages p ON p.id = b.page_id
+         WHERE b.event_id = ?1 AND (b.guests != '[]' OR (b.booker_hash IS NULL AND b.verify_hash IS NULL))",
         [event],
         |r| r.get(0),
     )

@@ -160,11 +160,19 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
   const service = mode === "free" ? serviceOf(rules.questions) : null;
   const questions = rules.questions.map((q) => ({ ...q, label: q.label.trim(), options: q.options.map((o) => o.trim()), lengths: mode === "free" ? q.lengths : [] }));
   const consent = rules.consent ? { text: rules.consent.text.trim(), url: rules.consent.url.trim() } : null;
+  // Booking at once is a choice only where people with the link book.
+  const anonymous = audience === "both" || audience === "public";
+  const atOnce = anonymous && rules.book_at_once;
+  // Guests are mailed only once someone vouched for the booking: its booker
+  // by the mailed link, or the owner by approving it (the server refuses
+  // guests on a page that books at once without approval).
+  const guestsLocked = atOnce && !rules.approval;
+  const maxGuests = guestsLocked ? 0 : rules.max_guests;
   const valid =
     title.trim() !== "" &&
     spansValid(rules.weekly, mode) &&
     (mode === "slots" || service !== null || parsedDurations.length > 0) &&
-    questionsValid(questions, mode === "free", rules.max_guests, consent);
+    questionsValid(questions, mode === "free", maxGuests, consent);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -182,6 +190,8 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
         durations: mode === "free" && parsedDurations.length > 0 ? parsedDurations.slice(0, 6) : rules.durations,
         questions,
         consent,
+        book_at_once: atOnce,
+        max_guests: maxGuests,
         busy_calendars: rules.busy_calendars.filter((k) => k !== own),
         team: mode === "free" ? rules.team : "none",
       },
@@ -237,6 +247,21 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
           <Input value={allowed} onChange={(e) => setAllowed(e.target.value)} placeholder={t("allowedPlaceholder")} aria-label={t("allowed")} data-testid="booking-allowed" />
         )}
       </fieldset>
+
+      {anonymous && (
+        <fieldset className="space-y-1.5" data-testid="booking-confirm-choice">
+          <legend className="text-sm font-medium">{t("confirm")}</legend>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="radio" name="confirm" className="mt-0.5 size-4" checked={!rules.book_at_once} onChange={() => set({ book_at_once: false })} data-testid="booking-confirm-mail" />
+            <span>{t("confirmMail")}</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="radio" name="confirm" className="mt-0.5 size-4" checked={rules.book_at_once} onChange={() => set({ book_at_once: true })} data-testid="booking-confirm-at-once" />
+            <span>{t("confirmAtOnce")}</span>
+          </label>
+          <p className="text-xs text-muted-foreground">{t("confirmHint")}</p>
+        </fieldset>
+      )}
 
       {mode === "free" && (
         <fieldset className="space-y-1.5" data-testid="booking-team-choice">
@@ -304,8 +329,9 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
         questions={rules.questions}
         onChange={(questions) => set({ questions })}
         free={mode === "free"}
-        maxGuests={rules.max_guests}
+        maxGuests={maxGuests}
         onMaxGuests={(max_guests) => set({ max_guests })}
+        guestsLocked={guestsLocked}
         consent={rules.consent}
         onConsent={(consent) => set({ consent })}
       />

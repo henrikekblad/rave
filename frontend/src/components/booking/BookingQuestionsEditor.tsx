@@ -17,6 +17,8 @@ interface Props {
   free: boolean;
   maxGuests: number;
   onMaxGuests: (n: number) => void;
+  /** No guests: the page books at once without the owner's approval. */
+  guestsLocked?: boolean;
   consent: BookingConsent | null;
   onConsent: (c: BookingConsent | null) => void;
 }
@@ -128,7 +130,7 @@ function QuestionRow({ q, index, count, free, serviceTaken, set, move, remove }:
  * service, with a length per option, on a page for free times), how many
  * guests a booker may add, and a policy to accept.
  */
-export function BookingQuestionsEditor({ questions, onChange, free, maxGuests, onMaxGuests, consent, onConsent }: Props) {
+export function BookingQuestionsEditor({ questions, onChange, free, maxGuests, onMaxGuests, guestsLocked = false, consent, onConsent }: Props) {
   const t = useTranslations("booking.form");
   const serviceAt = questions.findIndex((q) => q.lengths.length > 0);
   const setAt = (i: number, patch: Partial<BookingQuestion>) => onChange(questions.map((q, j) => (j === i ? { ...q, ...patch } : q)));
@@ -175,6 +177,7 @@ export function BookingQuestionsEditor({ questions, onChange, free, maxGuests, o
             min={0}
             max={MAX_GUESTS}
             value={maxGuests}
+            disabled={guestsLocked}
             onChange={(e) => onMaxGuests(Math.max(0, Math.min(MAX_GUESTS, Math.round(Number(e.target.value)) || 0)))}
             className="w-24"
             aria-describedby="booking-guests-hint"
@@ -182,7 +185,7 @@ export function BookingQuestionsEditor({ questions, onChange, free, maxGuests, o
           />
         </label>
         <p id="booking-guests-hint" className="text-xs text-muted-foreground">
-          {t("guestsHint")}
+          {guestsLocked ? t("guestsAtOnce") : t("guestsHint")}
         </p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="size-4" checked={consent !== null} onChange={(e) => onConsent(e.target.checked ? { text: "", url: "https://" } : null)} data-testid="booking-consent-on" />

@@ -7,8 +7,9 @@
 //! there (busy times, places held, the booker's limits), so of two people
 //! taking the last place at once one gets it and the other hears it is taken.
 //! A booking made by someone with the link holds its place, unconfirmed,
-//! until they open the link mailed to them ([`verify`]); a booking by a
-//! signed-in user of this server counts at once. Pending (approval) and
+//! until they open the link mailed to them ([`verify`]), unless its page
+//! books at once; a booking by a signed-in user of this server counts at
+//! once. Pending (approval) and
 //! confirmed bookings have an event in the page's calendar, titled with the
 //! page and the booker's name; a confirmed one has the booker as its guest,
 //! so the calendar's own invitation mail tells them (`booking::mail`).
@@ -290,6 +291,8 @@ pub struct PageView {
     pub durations: Vec<u32>,
     pub duration: u32,
     pub approval: bool,
+    /// Someone with the link books without confirming their address by mail.
+    pub book_at_once: bool,
     /// Who hosts it (#331): the owner alone, everyone, or one of a team.
     pub team: Team,
     /// Someone with the link may book here, now.
@@ -428,6 +431,7 @@ pub async fn view(services: &Services, visit: &Visit, viewer: Option<&Booker>, d
         durations: if page.mode == Mode::Free { page.rules.offered() } else { Vec::new() },
         duration,
         approval: page.rules.approval,
+        book_at_once: page.rules.book_at_once,
         team: team_of(&page),
         anonymous,
         sign_in_required,
@@ -622,12 +626,19 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
         None => duration_of(&page, req.duration),
     };
     let anonymous = matches!(booker, Booker::Anonymous);
+    // Someone with the link confirms their address by mail, unless the page
+    // books at once.
+    let unverified = anonymous && !page.rules.book_at_once;
     let sending = mail::sending_for(services, &visit.owner_hash, &visit.owner_login);
     let hold = if sending.now { super::HOLD_SECS } else { super::HOLD_WAITING_SECS };
     // Someone with the link: a few bookings waiting for their confirmation
     // per client address and page, and a few confirmation mails an hour per
     // client address in all (taken back if the booking is refused). Each
-    // guest takes one of those mails too, whoever books.
+    // guest takes one of those mails too, whoever books. On a page that
+    // books at once the booking's invitation takes the confirmation's mail,
+    // and its place among the client's unconfirmed ones is kept for as long
+    // as an unconfirmed booking would hold it, so booking at once lets one
+    // client mail no more addresses than confirming would.
     let mut held = Vec::new();
     let mails_key = format!("mails\n{}", req.client);
     let hour = std::time::Duration::from_secs(3600);
@@ -655,6 +666,9 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
     let id = super::new_booking_id();
     let links = Links::new(services, &page.slug);
     let mail_links = Links::new(services, &page.slug);
+    // The request mail of a booking with the link that waits for approval
+    // at once carries its manage link, as after a confirmation (`verify`).
+    let pending_manage = booker_link(&links, booker, &id, &manage_token);
     let (start, vt, mt, bid) = (req.start, verify_token.clone(), manage_token.clone(), id.clone());
     let p = page.clone();
     let others = match others_around(services, visit, req.start - Duration::days(1), req.start + Duration::days(1), &Default::default()).await {
@@ -674,7 +688,10 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
                 return Err(FlowError::Busy);
             }
             if anonymous {
-                let waiting = store::unverified_addresses(c, p.id, now)?;
+                let mut waiting = store::unverified_addresses(c, p.id, now)?;
+                if !unverified {
+                    waiting.extend(booked_at_once_since(c, p.id, now - hold)?);
+                }
                 let (mailbox, domain) = super::address_key(&email);
                 let site = super::domain_key(&domain);
                 let keys: Vec<(String, String)> = waiting.iter().map(|e| super::address_key(e)).collect();
@@ -694,14 +711,14 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
             if !slots::within_limits(&p.rules, slot.start, now_t, &store::mine(c, p.id, &who, now)?) {
                 return Err(FlowError::Limit);
             }
-            let status = if anonymous {
+            let status = if unverified {
                 "unverified"
             } else if p.rules.approval {
                 "pending"
             } else {
                 "confirmed"
             };
-            let verify_hash = anonymous.then(|| super::token_hash(&vt));
+            let verify_hash = unverified.then(|| super::token_hash(&vt));
             store::insert_booking(
                 c,
                 &store::NewBooking {
@@ -717,7 +734,7 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
                     note: &note,
                     secret_hash: &super::token_hash(&mt),
                     verify_hash: verify_hash.as_deref(),
-                    hold_until: anonymous.then_some(now + hold),
+                    hold_until: unverified.then_some(now + hold),
                     answers: &answers,
                     guests: &guests,
                     consent: consent.as_ref().map(|(t, u)| (t.as_str(), u.as_str())),
@@ -749,7 +766,7 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
             };
             if status == "pending" {
                 let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
-                mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_text(&p, &b, zone, None))?);
+                mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_text(&p, &b, zone, pending_manage.as_deref()))?);
             }
             Ok((b, event, mails))
         })
@@ -781,10 +798,39 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
     Ok(Booked { status: booking.status.clone(), booking: view_of(&booking, &page, now()) })
 }
 
+/// Addresses of the bookings with the link made on the page since `since`
+/// without a confirmation by mail (its page books at once: no verify token
+/// was ever stored), whatever became of them. They count for the page's
+/// per-page, per-mailbox and per-domain limits for as long as an
+/// unconfirmed booking would have held its place, so booking at once lets
+/// no more bookings in someone's name through than confirming would.
+fn booked_at_once_since(c: &Connection, page: i64, since: i64) -> R<Vec<String>> {
+    let mut st = c
+        .prepare("SELECT email FROM bookings WHERE page_id = ?1 AND booker_hash IS NULL AND verify_hash IS NULL AND created_at >= ?2")
+        .map_err(db::DbError::from)?;
+    let rows = st.query_map(rusqlite::params![page, since], |r| r.get(0)).and_then(|rows| rows.collect::<Result<Vec<String>, _>>());
+    Ok(rows.map_err(db::DbError::from)?)
+}
+
+/// Whether the booker's address is known to be theirs: a signed-in user's
+/// login, or an address confirmed by the mailed link (only such a booking
+/// has a verify token). A booking with the link on a page that books at
+/// once has neither, so its mails carry none of the booker's own words, as
+/// the confirmation mail does not: anyone could have typed that address.
+pub(super) fn address_confirmed(b: &Booking) -> bool {
+    b.booker_hash.is_some() || b.verify_hash.is_some()
+}
+
+/// A mail's first line to the booker: by the name they gave, once their
+/// address is confirmed ([`address_confirmed`]).
+fn greeting(b: &Booking) -> String {
+    if address_confirmed(b) { format!("Hello {},", b.name) } else { "Hello,".to_string() }
+}
+
 fn pending_text(p: &Page, b: &Booking, zone: chrono_tz::Tz, manage: Option<&str>) -> String {
     let mut t = format!(
-        "Hello {},\r\n\r\nYour request to book \"{}\" on {} was received. You will get another mail once it is confirmed.\r\n",
-        b.name,
+        "{}\r\n\r\nYour request to book \"{}\" on {} was received. You will get another mail once it is confirmed.\r\n",
+        greeting(b),
         p.title,
         mail::when(b.start(), b.end(), zone)
     );
@@ -844,7 +890,7 @@ fn words(kind: &str, page: &Page, b: &Booking, manage: Option<&str>) -> Words {
         "move" => (format!("Booking moved: {}", page.title), format!("Your booking of \"{}\" is now on {when}.", page.title)),
         _ => (format!("Booking confirmed: {}", page.title), format!("Your booking of \"{}\" on {when} is confirmed.", page.title)),
     };
-    let mut text = format!("Hello {},\r\n\r\n{first}\r\n", b.name);
+    let mut text = format!("{}\r\n\r\n{first}\r\n", greeting(b));
     match (kind, manage) {
         ("cancel", _) => {}
         (_, Some(m)) => text.push_str(&format!("\r\nTo cancel or change it: {m}\r\n")),
@@ -1280,8 +1326,8 @@ pub async fn decline(services: &Services, session: &SessionState, visit: &Visit,
             store::set_event(c, &bid, None)?;
             let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
             let text = format!(
-                "Hello {},\r\n\r\nYour request to book \"{}\" on {} was declined.\r\n",
-                b.name,
+                "{}\r\n\r\nYour request to book \"{}\" on {} was declined.\r\n",
+                greeting(&b),
                 p.title,
                 mail::when(b.start(), b.end(), zone)
             );

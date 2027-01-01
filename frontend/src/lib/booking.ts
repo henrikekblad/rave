@@ -169,6 +169,7 @@ export function defaultRules(mode: BookingMode, timeZone: string): BookingRules 
     max_per_month: null,
     max_open: null,
     approval: false,
+    book_at_once: false,
     team: "none",
     questions: [],
     max_guests: 0,

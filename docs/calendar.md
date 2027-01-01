@@ -243,6 +243,15 @@ other: make one with *New calendar* and give it a page.
   others no times at all. An account that signs in through a mail server of its own (allowed with
   `ALLOW_CUSTOM_MAIL_SERVERS`) is not a user of this Rave here: anyone can sign in as any address
   that way, so it sees and books a page as someone with the link does.
+- **People with the link**: *Confirm by mail* (as above; pages made before this choice keep it) or
+  **Book at once, without the mail**, as most booking services do: the booking counts straight
+  away (or, with *I approve each booking*, waits for you) and the invitation, with the link to
+  cancel or move it, goes to the address given at once. The trade-off: anyone can book in someone
+  else's name, and the invitation then goes to that address. The
+  [limits](#limits-and-the-server) count these bookings as they count unconfirmed ones, so a page
+  that books at once lets no more mail through than one that confirms. Guests (below) need *I
+  approve each booking* on such a page: nobody else vouches for the booking before they are
+  mailed.
 - The page's times are on its time zone (yours unless you choose another); visitors see them in
   their own zone.
 
@@ -296,7 +305,8 @@ an optional message. Under **Questions**, **Guests and consent** a page can ask 
 - **Guests a booker may add** (0 to 5, none by default): addresses the booker adds, invited to
   the booked event with them, so they can answer and their calendar adds it. Guests are invited
   only once the booking counts: never while the booker's own address waits for its confirmation
-  link, nor while a booking waits for your approval (they are invited when you approve it). A
+  link, nor while a booking waits for your approval (they are invited when you approve it). On a
+  page that books at once, guests are allowed only with *I approve each booking*. A
   move or a cancellation reaches them too. What guests get names only the page and the time: not
   the booker's name, answers or message, nor the booker's link to cancel or move it, and the
   invitation's notes say only that it was booked on the page. So a page cannot be used to mail
@@ -428,7 +438,10 @@ calendar.
   ([Reverse proxy](reverse-proxy.md#booking-pages-and-share-links)).
 - Per page: 60 bookings an hour (bookings never confirmed do not count), and at once 20 unconfirmed
   ones, 2 per mailbox (`a.lice+x@` is `alice@`) and 5 per mail domain. Per client address: 3
-  unconfirmed bookings per page and 10 confirmation mails an hour on the whole server. Requests
+  unconfirmed bookings per page and 10 confirmation mails an hour on the whole server. On a page
+  that books at once, a booking with the link counts as unconfirmed for as long as it would have
+  been held (30 minutes, or two hours), even once cancelled, and its invitation takes the
+  confirmation mail's place. Requests
   are limited per client address and page (60 views and 10 bookings or mailed-link requests a
   minute) and per page (600 views and 20 new bookings a minute); the confirm, cancel and move links
   have no page-wide limit, so a flood of bookings never locks a booker out of their own. Up to 50

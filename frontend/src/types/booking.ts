@@ -59,6 +59,8 @@ export interface BookingRules {
   max_per_month: number | null;
   max_open: number | null;
   approval: boolean;
+  /** Someone with the link books without confirming their address by mail. */
+  book_at_once: boolean;
   team: BookingTeam;
   /** The page's own questions, in their order. */
   questions: BookingQuestion[];
@@ -188,6 +190,7 @@ export interface PublicPageView {
   durations: number[];
   duration: number;
   approval: boolean;
+  book_at_once: boolean;
   team: BookingTeam;
   anonymous: boolean;
   sign_in_required: boolean;
