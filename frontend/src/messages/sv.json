@@ -9754,7 +9754,7 @@
       "openLink": "Öppna sidan",
       "publicOff": "På den här servern kan bara användare av denna Rave boka, delta i omröstningar och öppna delningslänkar.",
       "empty": "Inga bokningssidor, delningslänkar eller mötesomröstningar ännu. En bokningssida låter andra boka tid i en av dina kalendrar; en mötesomröstning hittar en tid som passar en grupp.",
-      "hint": "Delningslänkar skapas vid en kalender: ⋯ i Kalendrar → Bokningssidor och länkar….",
+      "hint": "Delningslänkar skapas vid en kalender: ⋯ i Kalendrar → Bokningssidor och länkar…",
       "pointerLabel": "Bokningssidor, delningslänkar och mötesomröstningar",
       "pointerDescription": "Alla, från varje kalender, finns i kalenderns sidopanel under Bokningar och omröstningar (eller i menyn bredvid + Händelse)."
     }

@@ -9754,7 +9754,7 @@
       "openLink": "Åpne siden",
       "publicOff": "På denne serveren kan bare brukere av denne Rave booke, delta i avstemninger og åpne delingslenker.",
       "empty": "Ingen bookingsider, delingslenker eller møteavstemninger ennå. En bookingside lar andre booke tid i en av kalenderne dine; en møteavstemning finner et tidspunkt som passer en gruppe.",
-      "hint": "Delingslenker lages ved en kalender: ⋯ i Kalendere → Bookingsider og lenker….",
+      "hint": "Delingslenker lages ved en kalender: ⋯ i Kalendere → Bookingsider og lenker…",
       "pointerLabel": "Bookingsider, delingslenker og møteavstemninger",
       "pointerDescription": "Alle, fra hver kalender, ligger i kalenderens sidepanel under Bookinger og avstemninger (eller i menyen ved siden av + Hendelse)."
     }

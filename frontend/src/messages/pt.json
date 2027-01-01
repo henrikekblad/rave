@@ -9754,7 +9754,7 @@
       "openLink": "Abrir a página",
       "publicOff": "Neste servidor só os utilizadores deste Rave podem marcar, participar em sondagens e abrir links de partilha.",
       "empty": "Ainda não há páginas de marcações, links de partilha nem sondagens de reunião. Uma página de marcações deixa outros marcar tempo num dos seus calendários; uma sondagem encontra uma hora que sirva a um grupo.",
-      "hint": "Os links de partilha criam-se num calendário: ⋯ em Calendários → Páginas de marcações e links….",
+      "hint": "Os links de partilha criam-se num calendário: ⋯ em Calendários → Páginas de marcações e links…",
       "pointerLabel": "Páginas de marcações, links de partilha e sondagens de reunião",
       "pointerDescription": "Todos, de cada calendário, estão no painel lateral do calendário em Marcações e sondagens (ou no menu ao lado de + Evento)."
     }

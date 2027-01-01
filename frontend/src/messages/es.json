@@ -9754,7 +9754,7 @@
       "openLink": "Abrir la página",
       "publicOff": "En este servidor solo los usuarios de este Rave pueden reservar, participar en encuestas y abrir enlaces para compartir.",
       "empty": "Aún no hay páginas de reservas, enlaces para compartir ni encuestas de reunión. Una página de reservas permite a otros reservar tiempo en uno de tus calendarios; una encuesta encuentra una hora que convenga a un grupo.",
-      "hint": "Los enlaces para compartir se crean en un calendario: ⋯ en Calendarios → Páginas de reservas y enlaces….",
+      "hint": "Los enlaces para compartir se crean en un calendario: ⋯ en Calendarios → Páginas de reservas y enlaces…",
       "pointerLabel": "Páginas de reservas, enlaces para compartir y encuestas de reunión",
       "pointerDescription": "Todos, de cada calendario, están en el panel lateral del calendario en Reservas y encuestas (o en el menú junto a + Evento)."
     }

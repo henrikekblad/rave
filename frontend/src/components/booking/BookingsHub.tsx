@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
-import { CalendarClock, Copy, ExternalLink, Rss, Share2 } from "lucide-react";
+import { CalendarClock, Copy, ExternalLink, Plus, Rss, Share2 } from "lucide-react";
 import { useConfirm } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -345,10 +345,12 @@ function HubList() {
   return (
     <div className="space-y-4" data-testid="hub-list">
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => show({ kind: "newPoll" })} data-testid="hub-new-poll">
+        <Button size="sm" variant="outline" onClick={() => show({ kind: "newPoll" })} data-testid="hub-new-poll">
+          <Plus className="size-4" aria-hidden />
           {t("newPoll")}
         </Button>
         <Button size="sm" variant="outline" onClick={() => show({ kind: "newPage" })} data-testid="hub-new-page">
+          <Plus className="size-4" aria-hidden />
           {t("newPage")}
         </Button>
       </div>

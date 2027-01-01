@@ -9754,7 +9754,7 @@
       "openLink": "Seite öffnen",
       "publicOff": "Auf diesem Server können nur Nutzer dieses Rave buchen, an Umfragen teilnehmen und Freigabelinks öffnen.",
       "empty": "Noch keine Buchungsseiten, Freigabelinks oder Terminumfragen. Über eine Buchungsseite buchen andere Zeit in einem deiner Kalender; eine Terminumfrage findet eine Zeit, die einer Gruppe passt.",
-      "hint": "Freigabelinks entstehen an einem Kalender: ⋯ in Kalender → Buchungsseiten und Links….",
+      "hint": "Freigabelinks entstehen an einem Kalender: ⋯ in Kalender → Buchungsseiten und Links…",
       "pointerLabel": "Buchungsseiten, Freigabelinks und Terminumfragen",
       "pointerDescription": "Alle, aus jedem Kalender, findest du in der Seitenleiste des Kalenders unter Buchungen und Umfragen (oder im Menü neben + Termin)."
     }

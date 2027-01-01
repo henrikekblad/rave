@@ -9754,7 +9754,7 @@
       "openLink": "Apri la pagina",
       "publicOff": "Su questo server solo gli utenti di questo Rave possono prenotare, partecipare ai sondaggi e aprire i link di condivisione.",
       "empty": "Ancora nessuna pagina di prenotazione, link di condivisione o sondaggio. Una pagina di prenotazione permette ad altri di prenotare tempo in uno dei tuoi calendari; un sondaggio trova un orario che va bene a un gruppo.",
-      "hint": "I link di condivisione si creano da un calendario: ⋯ in Calendari → Pagine di prenotazione e link….",
+      "hint": "I link di condivisione si creano da un calendario: ⋯ in Calendari → Pagine di prenotazione e link…",
       "pointerLabel": "Pagine di prenotazione, link di condivisione e sondaggi per riunioni",
       "pointerDescription": "Tutti, da ogni calendario, sono nel pannello laterale del calendario sotto Prenotazioni e sondaggi (o nel menu accanto a + Evento)."
     }

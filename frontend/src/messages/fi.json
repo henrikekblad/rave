@@ -9754,7 +9754,7 @@
       "openLink": "Avaa sivu",
       "publicOff": "Tällä palvelimella vain tämän Raven käyttäjät voivat varata, vastata kyselyihin ja avata jakolinkkejä.",
       "empty": "Ei vielä varaussivuja, jakolinkkejä eikä tapaamiskyselyjä. Varaussivulla muut voivat varata aikaa johonkin kalenteriisi; tapaamiskysely löytää ajan, joka sopii ryhmälle.",
-      "hint": "Jakolinkit tehdään kalenterin kohdalla: ⋯ kohdassa Kalenterit → Varaussivut ja linkit….",
+      "hint": "Jakolinkit tehdään kalenterin kohdalla: ⋯ kohdassa Kalenterit → Varaussivut ja linkit…",
       "pointerLabel": "Varaussivut, jakolinkit ja tapaamiskyselyt",
       "pointerDescription": "Kaikki, jokaisesta kalenterista, löytyvät kalenterin sivupaneelista kohdasta Varaukset ja kyselyt (tai + Tapahtuma -painikkeen vieressä olevasta valikosta)."
     }

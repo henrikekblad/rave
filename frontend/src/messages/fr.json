@@ -9754,7 +9754,7 @@
       "openLink": "Ouvrir la page",
       "publicOff": "Sur ce serveur, seuls les utilisateurs de ce Rave peuvent réserver, répondre aux sondages et ouvrir les liens de partage.",
       "empty": "Pas encore de pages de réservation, de liens de partage ni de sondages. Une page de réservation permet à d’autres de réserver du temps dans l’un de vos calendriers ; un sondage trouve une date qui convient à un groupe.",
-      "hint": "Les liens de partage se créent depuis un calendrier : ⋯ dans Calendriers → Pages de réservation et liens….",
+      "hint": "Les liens de partage se créent depuis un calendrier : ⋯ dans Calendriers → Pages de réservation et liens…",
       "pointerLabel": "Pages de réservation, liens de partage et sondages de date",
       "pointerDescription": "Tous, de chaque calendrier, sont dans le panneau latéral du calendrier sous Réservations et sondages (ou dans le menu à côté de + Événement)."
     }
