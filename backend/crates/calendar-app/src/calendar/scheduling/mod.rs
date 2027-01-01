@@ -339,9 +339,11 @@ pub struct Message {
     pub recurrence_id: String,
     pub sequence: i64,
     pub summary: String,
-    /// What the guests' mail says (subject, text).
+    /// What the guests' mail says (subject, text, and an HTML alternative
+    /// when the sender wrote one: a booking page's mail to its booker).
     pub subject: String,
     pub text: String,
+    pub html: Option<String>,
 }
 
 /// What the user is in a meeting, given its organizer.
@@ -472,6 +474,7 @@ fn reply_plan(before: Option<&Object>, after: Option<&Object>, me: &str, now: Da
         sequence: after.sequence(),
         subject: format!("{}: {summary}", ps.subject_prefix()),
         text: format!("{me} has {} the invitation: {summary}\r\n", ps.verb()),
+        html: None,
         summary,
     })
 }
@@ -534,6 +537,7 @@ fn message(o: &Object, method: Method, to: Vec<String>, only: Option<&[String]>,
         summary,
         subject,
         text,
+        html: None,
     })
 }
 
@@ -579,6 +583,7 @@ fn occurrence_cancel(o: &Object, rid_line: &str, to: Vec<String>, now: DateTime<
         sequence: o.sequence(),
         subject: format!("Cancelled: {summary} ({})", when_of(rid.value())),
         text: format!("One occurrence of this meeting is cancelled: {summary}, {}.\r\n", when_of(rid.value())),
+        html: None,
         summary,
     })
 }

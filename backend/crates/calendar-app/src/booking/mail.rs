@@ -1,13 +1,17 @@
 //! The mails of a booking, from the calendar's organizer identity through
 //! the owner's outbox (`calendar::scheduling::deliver`):
 //!
-//! - the address confirmation (someone with the link): a plain mail with the
+//! - the address confirmation (someone with the link): a mail with the
 //!   link that makes the booking count;
 //! - the booking itself as an iTIP REQUEST (the booker's calendar adds it),
 //!   with the cancel and move link for someone with the link; a move as the
 //!   updated REQUEST; a cancellation as its CANCEL (iTIP's own planning,
 //!   `scheduling::plan`, so the booker's calendar follows);
-//! - a declined request: a plain mail.
+//! - a declined request: a mail of its own.
+//!
+//! What the booker gets is a [`Letter`]: plain text with an HTML part that
+//! says the same (`multipart/alternative`; the iTIP mails add the calendar
+//! part). What a booking's guests get stays plain text.
 //!
 //! Sending needs the owner's mail login: a session of theirs signed in now,
 //! else the login Rave keeps for their background work. Without either,
@@ -25,6 +29,7 @@ use crate::auth::session::SessionState;
 use crate::calendar::scheduling::{self, Message, Object, deliver, own};
 use crate::db;
 use super::flow::FlowError;
+use crate::letter::Letter;
 
 /// How the owner's mail goes out for a request.
 pub struct Sending {
@@ -92,9 +97,18 @@ pub fn when(t: DateTime<Utc>, end: DateTime<Utc>, zone: Tz) -> String {
     format!("{}–{end} ({})", s.format("%A %-d %B %Y, %H:%M"), zone.name())
 }
 
-/// One plain mail into the owner's outbox, due now, from the calendar's
-/// organizer identity. Returns the outbox entry's id.
+/// One plain-text mail into the owner's outbox, due now, from the
+/// calendar's organizer identity. Returns the outbox entry's id.
 pub fn plain(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subject: &str, text: &str) -> Result<String, FlowError> {
+    queue(conn, calendar, owner_login, to, subject, text, None)
+}
+
+/// [`plain`] for a [`Letter`]: its text with its HTML as the alternative.
+pub fn letter(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subject: &str, letter: &Letter) -> Result<String, FlowError> {
+    queue(conn, calendar, owner_login, to, subject, &letter.text(), Some(&letter.html()))
+}
+
+fn queue(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subject: &str, text: &str, html: Option<&str>) -> Result<String, FlowError> {
     let sender = organizer(conn, calendar, owner_login)?;
     let id = uuid::Uuid::new_v4().to_string();
     let due = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
@@ -109,7 +123,7 @@ pub fn plain(conn: &Connection, calendar: i64, owner_login: &str, to: &str, subj
             bcc_addrs: &[],
             subject,
             text_body: text,
-            html_body: None,
+            html_body: html,
             in_reply_to: None,
             references_hdr: None,
             from_identity_id: sender.identity_id,
@@ -169,10 +183,12 @@ pub fn object_of(conn: &Connection, event_id: &str, owner_login: &str, sequence:
     Ok(Object::parse(&text, None).map(|o| (o, me, calendar)))
 }
 
-/// The text a booking's invitation carries: what, when, and the links.
+/// The text a booking's invitation carries: what, when, and the links;
+/// with an HTML part that says the same, for the booker ([`Letter`]).
 pub struct Words {
     pub subject: String,
     pub text: String,
+    pub html: Option<String>,
 }
 
 /// What a booking's iTIP mail says: its words, and on a booking with guests
@@ -193,7 +209,7 @@ impl From<Words> for Wording<'_> {
 /// own words ([`Wording`]), as the calendar's organizer.
 pub async fn send_itip(services: &Services, sending: &Sending, calendar: i64, messages: Vec<Message>, current: Option<Message>, target: &str, wording: Wording<'_>) -> deliver::Outcome {
     let Wording { words, guests } = wording;
-    let worded = |m: &Message, to: Vec<String>, w: &Words| Message { to, subject: w.subject.clone(), text: w.text.clone(), ..m.clone() };
+    let worded = |m: &Message, to: Vec<String>, w: &Words| Message { to, subject: w.subject.clone(), text: w.text.clone(), html: w.html.clone(), ..m.clone() };
     let mut out = Vec::new();
     for m in &messages {
         match &guests {

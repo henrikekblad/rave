@@ -464,7 +464,9 @@ calendar.
   poll takes 20 of them a minute from everyone together. A poll
   is deleted 90 days after its last time.
 - The mails to bookers and to the people in a poll are in English; their calendar shows the event
-  in their own language.
+  in their own language. A booker's mails come as plain text and as a simple formatted page (the
+  page's title, the time, what they picked and the links as buttons, with no images or anything
+  loaded from elsewhere); the guests' stay plain text.
 - An account that signs in to another mail server cannot have booking pages, polls or share links;
   it takes part in a poll as someone with the link does.
 

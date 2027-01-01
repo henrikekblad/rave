@@ -137,5 +137,9 @@ async fn a_booking_made_at_once_is_mailed_with_the_choices_only() {
     assert_eq!((st, v["status"].as_str()), (StatusCode::CREATED, Some("confirmed")), "{v}");
     let text = e.outbox().last().unwrap().2.clone();
     assert!(text.contains("\r\nService: Colouring\r\n"), "{text}");
-    assert!(!text.contains("Spam Inc") && !text.contains("spam.example"), "{text}");
+    let html: String = e.t.db().query_row("SELECT html_body FROM outbox WHERE calendar IS NOT NULL", [], |r| r.get(0)).unwrap();
+    assert!(html.contains("Colouring"), "{html}");
+    for part in [&text, &html] {
+        assert!(!part.contains("Spam Inc") && !part.contains("spam.example") && !part.contains("Dana"), "{part}");
+    }
 }

@@ -19,6 +19,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 use super::mail::{self, Sending, Words};
+use crate::letter::Letter;
 use super::slots::{self, Ask, Slot};
 use super::store::{self, Booking, Page, Who};
 use super::team::{self, Host, HostBusy};
@@ -751,23 +752,24 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
                     // Without the name the booker typed: this mail goes to an
                     // address nobody has confirmed yet, so nothing in it is
                     // the sender's own words.
-                    let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
-                    let text = format!(
-                        "Hello,\r\n\r\nPlease confirm your booking of \"{}\" on {} by opening this link:\r\n\r\n{}\r\n\r\nThe time is held for you until then{}. If you did not ask for this booking, ignore this mail.\r\n{}",
-                        p.title,
-                        mail::when(b.start(), b.end(), zone),
-                        mail_links.verify(&b.id, &vt),
-                        if hold <= super::HOLD_SECS { " (30 minutes)" } else { "" },
-                        details_text(&booker_details(&b, false)),
-                    );
-                    mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Confirm your booking: {}", p.title), &text)?);
+                    let letter = Letter {
+                        greeting: "Hello,".into(),
+                        lead: vec!["Please confirm your booking by opening the link below.".into()],
+                        rows: booker_details(&b, false),
+                        links: vec![("Confirm the booking".into(), mail_links.verify(&b.id, &vt))],
+                        after: vec![format!(
+                            "The time is held for you until then{}. If you did not ask for this booking, ignore this mail.",
+                            if hold <= super::HOLD_SECS { " (30 minutes)" } else { "" }
+                        )],
+                        ..letter_of(&p, &b)
+                    };
+                    mails.push(mail::letter(c, p.calendar_id, &owner_login, &b.email, &format!("Confirm your booking: {}", p.title), &letter)?);
                     None
                 }
                 s => Some(make_event(c, &p, &b, &owner_login, s == "confirmed")?),
             };
             if status == "pending" {
-                let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
-                mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_text(&p, &b, zone, pending_manage.as_deref()))?);
+                mails.push(mail::letter(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_letter(&p, &b, pending_manage.as_deref()))?);
             }
             Ok((b, event, mails))
         })
@@ -842,33 +844,26 @@ pub(super) fn booker_details(b: &Booking, confirmed: bool) -> Vec<(String, Strin
     rows
 }
 
-/// [`booker_details`] as a mail's plain text: `Label: value` a line each, a
-/// value of several lines on the lines below its label; '' without any.
-pub(super) fn details_text(rows: &[(String, String)]) -> String {
-    let mut t = String::new();
-    for (label, value) in rows {
-        let value = value.replace('\n', "\r\n");
-        if value.contains('\n') {
-            t.push_str(&format!("\r\n{label}:\r\n{value}\r\n"));
-        } else {
-            t.push_str(&format!("{label}: {value}\r\n"));
-        }
-    }
-    if t.is_empty() { t } else { format!("\r\n{}", t.trim_start_matches("\r\n")) }
+/// A letter to the booker about the booking: the page and the time on the
+/// booker's zone (else the page's), greeted as [`greeting`] allows.
+fn letter_of(p: &Page, b: &Booking) -> Letter {
+    let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
+    Letter { heading: p.title.clone(), when: Some(mail::when(b.start(), b.end(), zone)), greeting: greeting(b), ..Default::default() }
 }
 
-fn pending_text(p: &Page, b: &Booking, zone: chrono_tz::Tz, manage: Option<&str>) -> String {
-    let mut t = format!(
-        "{}\r\n\r\nYour request to book \"{}\" on {} was received. You will get another mail once it is confirmed.\r\n",
-        greeting(b),
-        p.title,
-        mail::when(b.start(), b.end(), zone)
-    );
-    t.push_str(&details_text(&booker_details(b, address_confirmed(b))));
-    if let Some(m) = manage {
-        t.push_str(&format!("\r\nTo cancel it: {m}\r\n"));
+/// The mail that a booking waits for the owner's approval.
+fn pending_letter(p: &Page, b: &Booking, manage: Option<&str>) -> Letter {
+    Letter {
+        lead: vec!["Your request to book was received. You will get another mail once it is confirmed.".into()],
+        rows: booker_details(b, address_confirmed(b)),
+        links: manage.map(|m| ("Cancel the request".to_string(), m.to_string())).into_iter().collect(),
+        ..letter_of(p, b)
     }
-    t
+}
+
+/// A letter as the words of a mail: its text and its HTML.
+fn words_of(subject: String, letter: &Letter) -> Words {
+    Words { subject, text: letter.text(), html: Some(letter.html()) }
 }
 
 /// The links in a booking's mails.
@@ -914,23 +909,20 @@ async fn after_write(services: &Services, visit: &Visit, sending: &Sending, b: &
 
 /// The words of a booking's mails.
 fn words(kind: &str, page: &Page, b: &Booking, manage: Option<&str>) -> Words {
-    let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(page.rules.zone());
-    let when = mail::when(b.start(), b.end(), zone);
     let (subject, first) = match kind {
-        "cancel" => (format!("Booking cancelled: {}", page.title), format!("Your booking of \"{}\" on {when} is cancelled.", page.title)),
-        "move" => (format!("Booking moved: {}", page.title), format!("Your booking of \"{}\" is now on {when}.", page.title)),
-        _ => (format!("Booking confirmed: {}", page.title), format!("Your booking of \"{}\" on {when} is confirmed.", page.title)),
+        "cancel" => (format!("Booking cancelled: {}", page.title), "Your booking is cancelled."),
+        "move" => (format!("Booking moved: {}", page.title), "Your booking is moved to a new time."),
+        _ => (format!("Booking confirmed: {}", page.title), "Your booking is confirmed."),
     };
-    let mut text = format!("{}\r\n\r\n{first}\r\n", greeting(b));
+    let mut letter = Letter { lead: vec![first.to_string()], ..letter_of(page, b) };
     if kind != "cancel" {
-        text.push_str(&details_text(&booker_details(b, address_confirmed(b))));
+        letter.rows = booker_details(b, address_confirmed(b));
+        match manage {
+            Some(m) => letter.links.push(("Cancel or move it".into(), m.to_string())),
+            None => letter.after.push("You can cancel or move it under My bookings in Rave (Settings → Calendars).".into()),
+        }
     }
-    match (kind, manage) {
-        ("cancel", _) => {}
-        (_, Some(m)) => text.push_str(&format!("\r\nTo cancel or change it: {m}\r\n")),
-        (_, None) => text.push_str("\r\nYou can cancel or move it under My bookings in Rave (Settings → Calendars).\r\n"),
-    }
-    Words { subject, text }
+    words_of(subject, &letter)
 }
 
 /// What a booking's guests (#330) read in its mails: the page and the time
@@ -945,7 +937,7 @@ fn guest_words(kind: &str, page: &Page, b: &Booking) -> Words {
         "move" => (format!("Moved: {}", page.title), format!("\"{}\" is now on {when}.", page.title)),
         _ => (format!("Invitation: {}", page.title), format!("You are invited to \"{}\" on {when}.", page.title)),
     };
-    Words { subject, text: format!("Hello,\r\n\r\n{first}\r\n") }
+    Words { subject, text: format!("Hello,\r\n\r\n{first}\r\n"), html: None }
 }
 
 /// A booking's iTIP mail: `words` for its booker and, when it has guests,
@@ -1038,8 +1030,7 @@ pub async fn verify(services: &Services, visit: &Visit, id: &str, token: &str) -
             let event = make_event(c, &p, &b, &owner_login, status == "confirmed")?;
             let mut mails = Vec::new();
             if status == "pending" {
-                let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
-                mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_text(&p, &b, zone, Some(&links.manage(&b.id, &mt))))?);
+                mails.push(mail::letter(c, p.calendar_id, &owner_login, &b.email, &format!("Booking requested: {}", p.title), &pending_letter(&p, &b, Some(&links.manage(&b.id, &mt))))?);
             }
             Ok((b, Some(event), mails, true, removed))
         })
@@ -1258,8 +1249,7 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
         let messages = mail::planned(Some(&before), Some(&after), &me);
         if !messages.is_empty() {
             let (w, current) = if requested {
-                let zone = moved.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(page.rules.zone());
-                (Words { subject: format!("Booking requested: {}", page.title), text: pending_text(&page, &moved, zone, manage.as_deref()) }, None)
+                (words_of(format!("Booking requested: {}", page.title), &pending_letter(&page, &moved, manage.as_deref())), None)
             } else {
                 (words("move", &page, &moved, None), mail::request_now(&after, &me))
             };
@@ -1271,9 +1261,8 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
     if requested && !told {
         // No invitation to take back: the request in a plain mail.
         let (m, p, login, to) = (moved.clone(), page.clone(), visit.owner_login.clone(), moved.email.clone());
-        let zone = m.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
-        let text = pending_text(&p, &m, zone, manage.as_deref());
-        let queued = owner_db(services, &visit.owner_hash, move |c| mail::plain(c, p.calendar_id, &login, &to, &format!("Booking requested: {}", p.title), &text)).await;
+        let letter = pending_letter(&p, &m, manage.as_deref());
+        let queued = owner_db(services, &visit.owner_hash, move |c| mail::letter(c, p.calendar_id, &login, &to, &format!("Booking requested: {}", p.title), &letter)).await;
         match queued {
             Ok(id) => mail::kick(services, &sending, &[id]).await,
             Err(e) => tracing::warn!(error = ?e, "Booking: the request mail for a moved booking was not queued"),
@@ -1358,14 +1347,8 @@ pub async fn decline(services: &Services, session: &SessionState, visit: &Visit,
             }
             store::set_status(c, &bid, "declined", Some("owner"), now())?;
             store::set_event(c, &bid, None)?;
-            let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
-            let text = format!(
-                "{}\r\n\r\nYour request to book \"{}\" on {} was declined.\r\n",
-                greeting(&b),
-                p.title,
-                mail::when(b.start(), b.end(), zone)
-            );
-            Ok(vec![mail::plain(c, p.calendar_id, &login, &b.email, &format!("Booking declined: {}", p.title), &text)?])
+            let letter = Letter { lead: vec!["Your request to book was declined.".into()], ..letter_of(&p, &b) };
+            Ok(vec![mail::letter(c, p.calendar_id, &login, &b.email, &format!("Booking declined: {}", p.title), &letter)?])
         })
     })
     .await?;

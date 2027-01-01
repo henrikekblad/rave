@@ -304,3 +304,78 @@ async fn the_bookers_mails_repeat_the_choices_and_their_own_words_only_once_conf
         assert!(!guest.contains(words), "the guest's mail carries {words}: {guest}");
     }
 }
+
+/// The owner's outbox with both parts: (to, text, html, calendar).
+fn outbox_parts(e: &Env) -> Vec<(String, String, Option<String>, Option<String>)> {
+    let conn = e.t.db();
+    conn.prepare("SELECT to_addrs, text_body, html_body, calendar FROM outbox ORDER BY created_at, rowid")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+/// The body an outbox entry goes out with, as the outbox worker builds it.
+fn mime(text: &str, html: Option<&str>, calendar: Option<&str>) -> String {
+    let m = crate::smtp::types::SendableMessage {
+        from: ALICE.into(),
+        to: vec![],
+        cc: vec![],
+        bcc: vec![],
+        subject: String::new(),
+        text_body: text.into(),
+        html_body: html.map(String::from),
+        in_reply_to: None,
+        reply_to: None,
+        references: None,
+        attachments: vec![],
+        auto_submitted: false,
+        filter_forward: false,
+        pgp: None,
+        calendar: calendar.map(String::from),
+    };
+    String::from_utf8(crate::send::body_part(&m, false).formatted()).unwrap()
+}
+
+#[tokio::test]
+async fn the_bookers_mails_have_an_html_part_that_escapes_everything_and_keeps_the_rules() {
+    let e = env().await;
+    let qs = json!([
+        { "id": "service", "label": "Service", "kind": "choice", "required": true, "options": ["Cut & <i>dry</i>", "Colouring"], "lengths": [60, 60] },
+        { "id": "company", "label": "Company", "kind": "short" },
+    ]);
+    let (slug, _) = e.page(json!({ "title": "Tea & <script>x()</script>", "rules": rules(json!({ "questions": qs, "max_guests": 1 })) })).await;
+    let body = json!({ "start": at(10, 9), "name": "Dana", "email": "dana@example.org", "note": "Hi & bye", "answers": { "service": "Cut & <i>dry</i>", "company": "<script>alert(1)</script> & co" }, "guests": ["finn@example.net"] });
+    let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/book"), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    // The confirmation: text and HTML alternatives, the choice in both, the typed answer in neither.
+    let (_, text, html, _) = outbox_parts(&e).remove(0);
+    let html = html.expect("an HTML part");
+    let body = mime(&text, Some(&html), None);
+    for part in ["multipart/alternative", "text/plain", "text/html"] {
+        assert!(body.contains(part), "{part}: {body}");
+    }
+    assert!(!html.contains("<script") && !html.contains("<i>"), "{html}");
+    assert!(html.contains("Tea &amp; &lt;script&gt;x()&lt;/script&gt;") && html.contains("Cut &amp; &lt;i&gt;dry&lt;/i&gt;"), "{html}");
+    assert!(text.contains("Service: Cut & <i>dry</i>"), "{text}");
+    for part in [&text, &html] {
+        assert!(!part.contains("alert(1)") && !part.contains("Hi &") && !part.contains("Dana"), "{part}");
+    }
+    assert!(html.contains("#v=") && text.contains("#v="), "the link in both");
+    // Confirmed: the typed answer and the message too, escaped; the guest's mail stays plain.
+    let (st, _) = e.call(None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": reference(&text, "v") }))).await;
+    assert_eq!(st, StatusCode::OK);
+    let mails = outbox_parts(&e);
+    let (_, text, html, calendar) = mails.iter().find(|m| m.0.contains("dana@example.org") && m.3.is_some()).unwrap().clone();
+    let html = html.expect("an HTML part");
+    let body = mime(&text, Some(&html), calendar.as_deref());
+    for part in ["multipart/alternative", "text/plain", "text/html", "text/calendar"] {
+        assert!(body.contains(part), "{part}: {body}");
+    }
+    assert!(!html.contains("<script") && html.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; co") && html.contains("Hi &amp; bye"), "{html}");
+    assert!(text.contains("Company: <script>alert(1)</script> & co") && text.contains("Message: Hi & bye"), "{text}");
+    assert!(html.contains("#m=") && text.contains("#m="), "the manage link in both");
+    let guest = mails.iter().find(|m| m.0.contains("finn@example.net")).unwrap();
+    assert!(guest.2.is_none(), "the guest's mail is as before");
+}
