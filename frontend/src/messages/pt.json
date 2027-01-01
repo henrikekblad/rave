@@ -2455,6 +2455,11 @@
         "label": "Pessoas fora do Rave (todas)",
         "description": "Todas as contas só de Arquivos que os usuários criaram; bloquear ou excluir",
         "keywords": "externo, fora, convidado, contador, compartilhar com alguém de fora, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Marcações e sondagens",
+        "description": "Páginas de marcações, links de partilha e sondagens de reunião de todos os seus calendários, no painel lateral do calendário",
+        "keywords": "página de marcações, marcação, agendamento, calendly, sondagem de reunião, doodle, encontrar uma hora, link de calendário, feed ics"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Deixar de ser anfitrião de {title}?",
       "leaveMessage": "Os seus horários deixam de contar e não recebe novas marcações. As marcações que já tem ficam no seu calendário.",
       "failed": "Não funcionou: {error}"
+    },
+    "hub": {
+      "title": "Marcações e sondagens",
+      "entry": "Marcações e sondagens",
+      "entryWaiting": "{count, plural, one {Marcações e sondagens: # aguarda por si} other {Marcações e sondagens: # aguardam por si}}",
+      "newMenu": "Mais para criar",
+      "menuEvent": "Evento",
+      "menuPoll": "Sondagem de reunião",
+      "menuPage": "Página de marcações",
+      "menuHub": "Marcações e sondagens…",
+      "menuHubWaiting": "{count, plural, one {Marcações e sondagens (# aguarda por si)…} other {Marcações e sondagens (# aguardam por si)…}}",
+      "newPoll": "Nova sondagem de reunião",
+      "newPage": "Nova página de marcações",
+      "newPollTitle": "Nova sondagem de reunião",
+      "newPageTitle": "Nova página de marcações",
+      "calendar": "Calendário",
+      "kind": "Tipo de página",
+      "polls": "Sondagens de reunião",
+      "pages": "Páginas de marcações",
+      "links": "Links de partilha",
+      "pollWaiting": "À espera que escolha uma hora",
+      "pollPicked": "Escolhida: {when}",
+      "open": "Abrir",
+      "teamAll": "Equipa, todos juntos",
+      "teamTurn": "Equipa, à vez",
+      "onlyMe": "Só eu",
+      "coming": "{count, plural, one {# marcação por vir} other {# marcações por vir}}",
+      "noneComing": "Sem marcações por vir",
+      "pending": "{count, plural, one {# por aprovar} other {# por aprovar}}",
+      "link": "Link de partilha",
+      "openLink": "Abrir a página",
+      "publicOff": "Neste servidor só os utilizadores deste Rave podem marcar, participar em sondagens e abrir links de partilha.",
+      "empty": "Ainda não há páginas de marcações, links de partilha nem sondagens de reunião. Uma página de marcações deixa outros marcar tempo num dos seus calendários; uma sondagem encontra uma hora que sirva a um grupo.",
+      "hint": "Os links de partilha criam-se num calendário: ⋯ em Calendários → Páginas de marcações e links….",
+      "pointerLabel": "Páginas de marcações, links de partilha e sondagens de reunião",
+      "pointerDescription": "Todos, de cada calendário, estão no painel lateral do calendário em Marcações e sondagens (ou no menu ao lado de + Evento)."
     }
   },
   "polls": {

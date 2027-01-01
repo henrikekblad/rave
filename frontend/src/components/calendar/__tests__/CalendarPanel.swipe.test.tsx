@@ -53,6 +53,7 @@ vi.mock("@/components/shared/SyncWarnings", () => ({ SyncWarnings: () => null })
 vi.mock("../CalendarQuickList", () => ({ CalendarQuickList: () => null, CalendarQuickListButton: () => null }));
 vi.mock("../CalendarSidePanel", () => ({ CalendarSidePanel: () => null, CalendarSidePanelButton: () => null, useCalendarSidePanel: () => [false, () => {}] }));
 vi.mock("../HappeningSoon", () => ({ HappeningSoon: () => null, HappeningSoonButton: () => null }));
+vi.mock("../NewEventButton", () => ({ NewEventButton: () => null }));
 const held = vi.hoisted(() => ({ send: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/calendarInvitations", () => ({ sendHeldInvitations: held.send }));
 

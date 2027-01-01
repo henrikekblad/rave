@@ -201,9 +201,21 @@ Shared with **Busy times only**, a calendar shows its members when its owner is 
 
 A **booking page** lets others book time in one of your own calendars, a **meeting poll** finds a
 time that suits a group, and a **share link** shows a calendar read-only to anyone who has it.
-Pages and links are under ⋯ at the calendar in **Calendars** → **Booking pages and links…**, polls
-under **Meeting polls…** next to it. A calendar for a shared resource (*Sauna*, *Laundry room*) is a
-calendar of your own like any other: make one with *New calendar* and give it a page.
+**Bookings and polls**, in the calendar's side panel under the calendars (in the menu at the top
+left on a phone, and in the menu of the arrow beside **+ Event**), lists all of them, from every
+calendar: each with its calendar and how it stands (a poll's answers, *Waiting for you to pick a
+time*, the time picked; a page's bookings coming, those waiting for your approval, and whether it
+is yours alone or a team's; a link's level), with *Copy link*, the public page, and *Open* or
+*Edit*. A count on the entry (and a dot on the arrow) says how many things wait for you there: polls
+whose voting ended without a time while one is still ahead, and bookings to approve. Settings →
+Calendars → *Bookings and polls* leads there too.
+
+To make one, choose **Meeting poll** or **Booking page** in the arrow's menu beside **+ Event** (or
+the buttons at the top of *Bookings and polls*) and pick the calendar it goes into: your default
+calendar is chosen, and only your own calendars are offered. Each calendar also has them under ⋯
+in **Calendars**: **Booking pages and links…** (where share links are made) and **Meeting polls…**.
+A calendar for a shared resource (*Sauna*, *Laundry room*) is a calendar of your own like any
+other: make one with *New calendar* and give it a page.
 
 ### Booking pages
 
@@ -313,8 +325,8 @@ ends a link at once, in the browser and in calendar apps.
 
 Agreeing on a time by mail takes many messages. A **meeting poll** proposes a few times, and each
 person answers **Yes**, **If need be** or **No** to each; the time you pick becomes an event with
-everyone invited. Open **Meeting polls…** under ⋯ at one of your own calendars in **Calendars**
-and press **New poll**:
+everyone invited. Choose **Meeting poll** in the menu of the arrow beside **+ Event** (or **New
+poll** under **Meeting polls…** at one of your own calendars in **Calendars**):
 
 - **Times to choose from**: starts in your zone, all of one length (30 minutes, an hour, ...). The
   people answering see them in their own zone.

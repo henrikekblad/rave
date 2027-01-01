@@ -2455,6 +2455,11 @@
         "label": "Personer utanför Rave (alla)",
         "description": "Alla konton för bara Filer som användare skapat; spärra eller radera",
         "keywords": "extern, utanför, gäst, bokförare, dela med någon utanför, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Bokningar och omröstningar",
+        "description": "Bokningssidor, delningslänkar och mötesomröstningar för alla dina kalendrar, i kalenderns sidopanel",
+        "keywords": "bokningssida, tidsbokning, boka tid, calendly, mötesomröstning, doodle, hitta en tid, rösta om tid, kalenderlänk, ics-flöde"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Sluta vara värd för {title}?",
       "leaveMessage": "Dina tider räknas inte längre och inga nya bokningar går till dig. Bokningar du redan har finns kvar i din kalender.",
       "failed": "Det gick inte: {error}"
+    },
+    "hub": {
+      "title": "Bokningar och omröstningar",
+      "entry": "Bokningar och omröstningar",
+      "entryWaiting": "{count, plural, one {Bokningar och omröstningar: # väntar på dig} other {Bokningar och omröstningar: # väntar på dig}}",
+      "newMenu": "Mer att skapa",
+      "menuEvent": "Händelse",
+      "menuPoll": "Mötesomröstning",
+      "menuPage": "Bokningssida",
+      "menuHub": "Bokningar och omröstningar…",
+      "menuHubWaiting": "{count, plural, one {Bokningar och omröstningar (# väntar på dig)…} other {Bokningar och omröstningar (# väntar på dig)…}}",
+      "newPoll": "Ny mötesomröstning",
+      "newPage": "Ny bokningssida",
+      "newPollTitle": "Ny mötesomröstning",
+      "newPageTitle": "Ny bokningssida",
+      "calendar": "Kalender",
+      "kind": "Typ av sida",
+      "polls": "Mötesomröstningar",
+      "pages": "Bokningssidor",
+      "links": "Delningslänkar",
+      "pollWaiting": "Väntar på att du väljer en tid",
+      "pollPicked": "Vald: {when}",
+      "open": "Öppna",
+      "teamAll": "Team, alla tillsammans",
+      "teamTurn": "Team, i tur och ordning",
+      "onlyMe": "Bara jag",
+      "coming": "{count, plural, one {# kommande bokning} other {# kommande bokningar}}",
+      "noneComing": "Inga kommande bokningar",
+      "pending": "{count, plural, one {# att godkänna} other {# att godkänna}}",
+      "link": "Delningslänk",
+      "openLink": "Öppna sidan",
+      "publicOff": "På den här servern kan bara användare av denna Rave boka, delta i omröstningar och öppna delningslänkar.",
+      "empty": "Inga bokningssidor, delningslänkar eller mötesomröstningar ännu. En bokningssida låter andra boka tid i en av dina kalendrar; en mötesomröstning hittar en tid som passar en grupp.",
+      "hint": "Delningslänkar skapas vid en kalender: ⋯ i Kalendrar → Bokningssidor och länkar….",
+      "pointerLabel": "Bokningssidor, delningslänkar och mötesomröstningar",
+      "pointerDescription": "Alla, från varje kalender, finns i kalenderns sidopanel under Bokningar och omröstningar (eller i menyn bredvid + Händelse)."
     }
   },
   "polls": {

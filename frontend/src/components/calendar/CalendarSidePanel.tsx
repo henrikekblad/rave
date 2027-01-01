@@ -9,6 +9,7 @@ import { useQuickCalendarGroups, useQuickHiddenCalendars, useShownEvents } from 
 import { useDisplayPreferences, useUpdateDisplayPreferences } from "@/hooks/useDisplayPreferences";
 import { useTranslations } from "@/lib/i18n";
 import { CalendarQuickList } from "./CalendarQuickList";
+import { BookingsHubEntry } from "@/components/booking/BookingsHub";
 import { HappeningSoon, useUpcomingBookings } from "./HappeningSoon";
 import { cn } from "@/lib/utils";
 import { MiniMonth } from "./MiniMonth";
@@ -178,6 +179,8 @@ export function CalendarSidePanel({ weekStartsOn, showWeekNumbers }: { weekStart
       <CalendarQuickList />
     </PanelSection>
   );
+  // Booking pages, share links and polls of every calendar, under the calendars.
+  const hub = <BookingsHubEntry key="hub" className="-mt-2" />;
   const soon = (
     <PanelSection
       key="soon"
@@ -224,7 +227,7 @@ export function CalendarSidePanel({ weekStartsOn, showWeekNumbers }: { weekStart
         ))}
       </div>
       {/* Bookings coming go above the calendars, where they are seen; none, they wait below. */}
-      {coming > 0 ? [soon, calendars] : [calendars, soon]}
+      {coming > 0 ? [soon, calendars, hub] : [calendars, hub, soon]}
     </aside>
   );
 }

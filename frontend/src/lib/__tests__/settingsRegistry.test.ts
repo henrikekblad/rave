@@ -249,6 +249,16 @@ describe("settings registry", () => {
     expect(searchSettings("chat accounts").map((e) => e.id)).toContain("setting-chat-networks");
   });
 
+  it("finds booking pages, share links and polls, where the server has them", () => {
+    const first = (q: string, has: (r: SettingsRequirement) => boolean = all) => searchSettings(q, has)[0]?.id;
+    for (const q of ["bookings and polls", "booking page", "meeting poll", "calendly", "doodle", "find a time"]) {
+      expect(first(q), q).toBe("setting-calendar-bookings");
+    }
+    expect(settingsEntry(SETTINGS_INDEX.find((e) => e.id === "setting-calendar-bookings")!).label).toBe("Bookings and polls");
+    // Not in the demo (no booking pages there).
+    expect(searchSettings("doodle", (r) => r !== "calendar_booking").map((e) => e.id)).not.toContain("setting-calendar-bookings");
+  });
+
   it("finds the inbox type by Gmail's names for it, next to the split inbox", () => {
     for (const q of ["inbox type", "unread first", "starred first", "priority inbox", "multiple inboxes", "inbox sections"]) {
       expect(searchSettings(q).some((e) => e.id === "setting-inbox-type"), q).toBe(true);

@@ -16,6 +16,7 @@ import { SharingPointer } from "./sharing/SharingPointer";
 import { NotificationPointer } from "./notifications/NotificationPointer";
 import { MyBookings } from "@/components/booking/MyBookings";
 import { MyTeams } from "@/components/booking/MyTeams";
+import { BookingsHubPointer } from "@/components/booking/BookingsHubPointer";
 
 /**
  * Which task lists' due tasks the calendar shows (all by default, so a new
@@ -107,6 +108,8 @@ export function CalendarSettings() {
           {t("ownCalendarsHint")}
         </p>
       </SettingsSection>
+
+      <BookingsHubPointer />
 
       <MyBookings />
 

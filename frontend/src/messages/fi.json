@@ -2455,6 +2455,11 @@
         "label": "Raven ulkopuoliset henkilöt (kaikki)",
         "description": "Kaikki käyttäjien luomat vain Tiedostoja varten olevat tilit; estä tai poista",
         "keywords": "ulkoinen, ulkopuolinen, vieras, kirjanpitäjä, jaa ulkopuoliselle, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Varaukset ja kyselyt",
+        "description": "Kaikkien kalenteriesi varaussivut, jakolinkit ja tapaamiskyselyt kalenterin sivupaneelissa",
+        "keywords": "varaussivu, ajanvaraus, varaa aika, calendly, tapaamiskysely, doodle, löydä aika, kalenterilinkki, ics-syöte"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Lopetetaanko sivun {title} isännöinti?",
       "leaveMessage": "Aikojasi ei enää huomioida eikä uusia varauksia ohjata sinulle. Jo tehdyt varaukset jäävät kalenteriisi.",
       "failed": "Se ei onnistunut: {error}"
+    },
+    "hub": {
+      "title": "Varaukset ja kyselyt",
+      "entry": "Varaukset ja kyselyt",
+      "entryWaiting": "{count, plural, one {Varaukset ja kyselyt: # odottaa sinua} other {Varaukset ja kyselyt: # odottaa sinua}}",
+      "newMenu": "Lisää luotavaa",
+      "menuEvent": "Tapahtuma",
+      "menuPoll": "Tapaamiskysely",
+      "menuPage": "Varaussivu",
+      "menuHub": "Varaukset ja kyselyt…",
+      "menuHubWaiting": "{count, plural, one {Varaukset ja kyselyt (# odottaa sinua)…} other {Varaukset ja kyselyt (# odottaa sinua)…}}",
+      "newPoll": "Uusi tapaamiskysely",
+      "newPage": "Uusi varaussivu",
+      "newPollTitle": "Uusi tapaamiskysely",
+      "newPageTitle": "Uusi varaussivu",
+      "calendar": "Kalenteri",
+      "kind": "Sivun tyyppi",
+      "polls": "Tapaamiskyselyt",
+      "pages": "Varaussivut",
+      "links": "Jakolinkit",
+      "pollWaiting": "Odottaa, että valitset ajan",
+      "pollPicked": "Valittu: {when}",
+      "open": "Avaa",
+      "teamAll": "Tiimi, kaikki yhdessä",
+      "teamTurn": "Tiimi, vuorotellen",
+      "onlyMe": "Vain minä",
+      "coming": "{count, plural, one {# tuleva varaus} other {# tulevaa varausta}}",
+      "noneComing": "Ei tulevia varauksia",
+      "pending": "{count, plural, one {# hyväksyttävänä} other {# hyväksyttävänä}}",
+      "link": "Jakolinkki",
+      "openLink": "Avaa sivu",
+      "publicOff": "Tällä palvelimella vain tämän Raven käyttäjät voivat varata, vastata kyselyihin ja avata jakolinkkejä.",
+      "empty": "Ei vielä varaussivuja, jakolinkkejä eikä tapaamiskyselyjä. Varaussivulla muut voivat varata aikaa johonkin kalenteriisi; tapaamiskysely löytää ajan, joka sopii ryhmälle.",
+      "hint": "Jakolinkit tehdään kalenterin kohdalla: ⋯ kohdassa Kalenterit → Varaussivut ja linkit….",
+      "pointerLabel": "Varaussivut, jakolinkit ja tapaamiskyselyt",
+      "pointerDescription": "Kaikki, jokaisesta kalenterista, löytyvät kalenterin sivupaneelista kohdasta Varaukset ja kyselyt (tai + Tapahtuma -painikkeen vieressä olevasta valikosta)."
     }
   },
   "polls": {

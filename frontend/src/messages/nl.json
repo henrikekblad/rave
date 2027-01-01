@@ -2455,6 +2455,11 @@
         "label": "Mensen buiten Rave (alle)",
         "description": "Alle accounts alleen voor Bestanden die gebruikers hebben gemaakt; blokkeren of verwijderen",
         "keywords": "extern, buiten, gast, boekhouder, delen met iemand buiten, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Boekingen en peilingen",
+        "description": "Boekingspagina's, deellinks en afspraakpeilingen van al je agenda's, in het zijpaneel van de agenda",
+        "keywords": "boekingspagina, afspraak boeken, calendly, afspraakpeiling, doodle, datumprikker, tijd vinden, agendalink, ics-feed"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Stoppen als gastheer van {title}?",
       "leaveMessage": "Je tijden tellen niet meer mee en nieuwe boekingen gaan niet meer naar jou. Bestaande boekingen blijven in je agenda.",
       "failed": "Dat lukte niet: {error}"
+    },
+    "hub": {
+      "title": "Boekingen en peilingen",
+      "entry": "Boekingen en peilingen",
+      "entryWaiting": "{count, plural, one {Boekingen en peilingen: # wacht op je} other {Boekingen en peilingen: # wachten op je}}",
+      "newMenu": "Meer maken",
+      "menuEvent": "Afspraak",
+      "menuPoll": "Afspraakpeiling",
+      "menuPage": "Boekingspagina",
+      "menuHub": "Boekingen en peilingen…",
+      "menuHubWaiting": "{count, plural, one {Boekingen en peilingen (# wacht op je)…} other {Boekingen en peilingen (# wachten op je)…}}",
+      "newPoll": "Nieuwe afspraakpeiling",
+      "newPage": "Nieuwe boekingspagina",
+      "newPollTitle": "Nieuwe afspraakpeiling",
+      "newPageTitle": "Nieuwe boekingspagina",
+      "calendar": "Agenda",
+      "kind": "Soort pagina",
+      "polls": "Afspraakpeilingen",
+      "pages": "Boekingspagina's",
+      "links": "Deellinks",
+      "pollWaiting": "Wacht tot je een tijd kiest",
+      "pollPicked": "Gekozen: {when}",
+      "open": "Openen",
+      "teamAll": "Team, allemaal samen",
+      "teamTurn": "Team, om de beurt",
+      "onlyMe": "Alleen ik",
+      "coming": "{count, plural, one {# komende boeking} other {# komende boekingen}}",
+      "noneComing": "Geen komende boekingen",
+      "pending": "{count, plural, one {# goed te keuren} other {# goed te keuren}}",
+      "link": "Deellink",
+      "openLink": "Pagina openen",
+      "publicOff": "Op deze server kunnen alleen gebruikers van deze Rave boeken, aan peilingen meedoen en deellinks openen.",
+      "empty": "Nog geen boekingspagina's, deellinks of afspraakpeilingen. Met een boekingspagina boeken anderen tijd in een van je agenda's; een afspraakpeiling vindt een tijd die een groep past.",
+      "hint": "Deellinks maak je bij een agenda: ⋯ in Agenda's → Boekingspagina's en links….",
+      "pointerLabel": "Boekingspagina's, deellinks en afspraakpeilingen",
+      "pointerDescription": "Allemaal, uit elke agenda, staan in het zijpaneel van de agenda onder Boekingen en peilingen (of in het menu naast + Afspraak)."
     }
   },
   "polls": {

@@ -46,6 +46,8 @@ vi.mock("@/hooks/useCalDavAccounts", () => ({ useCalDavAccounts: () => ({ data: 
 vi.mock("../CalendarQuickList", () => ({ CalendarQuickList: () => null, CalendarQuickListButton: () => null }));
 vi.mock("../CalendarSidePanel", () => ({ CalendarSidePanel: () => null, CalendarSidePanelButton: () => null, useCalendarSidePanel: () => [false, () => {}] }));
 vi.mock("../HappeningSoon", () => ({ HappeningSoon: () => null, HappeningSoonButton: () => null }));
+// A server without booking pages: + Event is a plain button (no menu, nothing loaded).
+vi.mock("@/hooks/usePgp", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/hooks/usePgp")>()), useServerCapability: () => false }));
 vi.mock("@/hooks/useCalendarQuickList", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/hooks/useCalendarQuickList")>();
   return {
@@ -132,9 +134,10 @@ describe("calendar header in Swedish", () => {
     expect(leaf.className).toContain("md:hidden");
     fireEvent.click(leaf);
     expect(onToday).toHaveBeenCalledOnce();
-    const add = screen.getByLabelText("Ny händelse").className.split(" ");
+    // The button and its menu's arrow (NewEventButton) are hidden together.
+    const add = screen.getByLabelText("Ny händelse").parentElement!.className.split(" ");
     expect(add).toContain("hidden");
-    expect(add).toContain("md:inline-flex");
+    expect(add).toContain("md:flex");
   });
 
   it("is still English in English", () => {

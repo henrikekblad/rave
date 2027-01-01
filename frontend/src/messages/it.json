@@ -2455,6 +2455,11 @@
         "label": "Persone fuori da Rave (tutte)",
         "description": "Tutti gli account solo per File creati dagli utenti; blocca o elimina",
         "keywords": "esterno, fuori, ospite, contabile, condividi con qualcuno fuori, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Prenotazioni e sondaggi",
+        "description": "Pagine di prenotazione, link di condivisione e sondaggi di tutti i tuoi calendari, nel pannello laterale del calendario",
+        "keywords": "pagina di prenotazione, appuntamenti, prenotare, calendly, sondaggio per riunione, doodle, trovare un orario, link del calendario, feed ics"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Smettere di essere organizzatore di {title}?",
       "leaveMessage": "I tuoi orari non contano più e non ricevi nuove prenotazioni. Le prenotazioni esistenti restano nel tuo calendario.",
       "failed": "Non ha funzionato: {error}"
+    },
+    "hub": {
+      "title": "Prenotazioni e sondaggi",
+      "entry": "Prenotazioni e sondaggi",
+      "entryWaiting": "{count, plural, one {Prenotazioni e sondaggi: # ti aspetta} other {Prenotazioni e sondaggi: # ti aspettano}}",
+      "newMenu": "Altro da creare",
+      "menuEvent": "Evento",
+      "menuPoll": "Sondaggio per riunione",
+      "menuPage": "Pagina di prenotazione",
+      "menuHub": "Prenotazioni e sondaggi…",
+      "menuHubWaiting": "{count, plural, one {Prenotazioni e sondaggi (# ti aspetta)…} other {Prenotazioni e sondaggi (# ti aspettano)…}}",
+      "newPoll": "Nuovo sondaggio per riunione",
+      "newPage": "Nuova pagina di prenotazione",
+      "newPollTitle": "Nuovo sondaggio per riunione",
+      "newPageTitle": "Nuova pagina di prenotazione",
+      "calendar": "Calendario",
+      "kind": "Tipo di pagina",
+      "polls": "Sondaggi per riunioni",
+      "pages": "Pagine di prenotazione",
+      "links": "Link di condivisione",
+      "pollWaiting": "In attesa che tu scelga un orario",
+      "pollPicked": "Scelto: {when}",
+      "open": "Apri",
+      "teamAll": "Team, tutti insieme",
+      "teamTurn": "Team, a turno",
+      "onlyMe": "Solo io",
+      "coming": "{count, plural, one {# prenotazione in arrivo} other {# prenotazioni in arrivo}}",
+      "noneComing": "Nessuna prenotazione in arrivo",
+      "pending": "{count, plural, one {# da approvare} other {# da approvare}}",
+      "link": "Link di condivisione",
+      "openLink": "Apri la pagina",
+      "publicOff": "Su questo server solo gli utenti di questo Rave possono prenotare, partecipare ai sondaggi e aprire i link di condivisione.",
+      "empty": "Ancora nessuna pagina di prenotazione, link di condivisione o sondaggio. Una pagina di prenotazione permette ad altri di prenotare tempo in uno dei tuoi calendari; un sondaggio trova un orario che va bene a un gruppo.",
+      "hint": "I link di condivisione si creano da un calendario: ⋯ in Calendari → Pagine di prenotazione e link….",
+      "pointerLabel": "Pagine di prenotazione, link di condivisione e sondaggi per riunioni",
+      "pointerDescription": "Tutti, da ogni calendario, sono nel pannello laterale del calendario sotto Prenotazioni e sondaggi (o nel menu accanto a + Evento)."
     }
   },
   "polls": {

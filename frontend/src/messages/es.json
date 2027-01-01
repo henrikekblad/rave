@@ -2455,6 +2455,11 @@
         "label": "Personas fuera de Rave (todas)",
         "description": "Todas las cuentas solo de Archivos que crearon los usuarios; bloquear o eliminar",
         "keywords": "externo, fuera, invitado, contable, compartir con alguien de fuera, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Reservas y encuestas",
+        "description": "Páginas de reservas, enlaces para compartir y encuestas de reunión de todos tus calendarios, en el panel lateral del calendario",
+        "keywords": "página de reservas, citas, reservar hora, calendly, encuesta de reunión, doodle, encontrar una hora, enlace de calendario, feed ics"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "¿Dejar de ser anfitrión de {title}?",
       "leaveMessage": "Tus horas dejan de contar y no recibirás nuevas reservas. Las reservas que ya tienes se quedan en tu calendario.",
       "failed": "No funcionó: {error}"
+    },
+    "hub": {
+      "title": "Reservas y encuestas",
+      "entry": "Reservas y encuestas",
+      "entryWaiting": "{count, plural, one {Reservas y encuestas: # te espera} other {Reservas y encuestas: # te esperan}}",
+      "newMenu": "Más para crear",
+      "menuEvent": "Evento",
+      "menuPoll": "Encuesta de reunión",
+      "menuPage": "Página de reservas",
+      "menuHub": "Reservas y encuestas…",
+      "menuHubWaiting": "{count, plural, one {Reservas y encuestas (# te espera)…} other {Reservas y encuestas (# te esperan)…}}",
+      "newPoll": "Nueva encuesta de reunión",
+      "newPage": "Nueva página de reservas",
+      "newPollTitle": "Nueva encuesta de reunión",
+      "newPageTitle": "Nueva página de reservas",
+      "calendar": "Calendario",
+      "kind": "Tipo de página",
+      "polls": "Encuestas de reunión",
+      "pages": "Páginas de reservas",
+      "links": "Enlaces para compartir",
+      "pollWaiting": "Esperando a que elijas una hora",
+      "pollPicked": "Elegida: {when}",
+      "open": "Abrir",
+      "teamAll": "Equipo, todos juntos",
+      "teamTurn": "Equipo, por turnos",
+      "onlyMe": "Solo yo",
+      "coming": "{count, plural, one {# reserva próxima} other {# reservas próximas}}",
+      "noneComing": "Sin reservas próximas",
+      "pending": "{count, plural, one {# por aprobar} other {# por aprobar}}",
+      "link": "Enlace para compartir",
+      "openLink": "Abrir la página",
+      "publicOff": "En este servidor solo los usuarios de este Rave pueden reservar, participar en encuestas y abrir enlaces para compartir.",
+      "empty": "Aún no hay páginas de reservas, enlaces para compartir ni encuestas de reunión. Una página de reservas permite a otros reservar tiempo en uno de tus calendarios; una encuesta encuentra una hora que convenga a un grupo.",
+      "hint": "Los enlaces para compartir se crean en un calendario: ⋯ en Calendarios → Páginas de reservas y enlaces….",
+      "pointerLabel": "Páginas de reservas, enlaces para compartir y encuestas de reunión",
+      "pointerDescription": "Todos, de cada calendario, están en el panel lateral del calendario en Reservas y encuestas (o en el menú junto a + Evento)."
     }
   },
   "polls": {

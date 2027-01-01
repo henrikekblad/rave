@@ -2455,6 +2455,11 @@
         "label": "Rave 之外的用户（全部）",
         "description": "用户创建的所有仅文件账户；可封禁或删除",
         "keywords": "外部, 访客, 记账员, 共享给外部人员, 仅文件"
+      },
+      "calendarBookings": {
+        "label": "预约和投票",
+        "description": "所有日历的预约页面、共享链接和会议时间投票，在日历侧边栏中",
+        "keywords": "预约页面, 预约, 日程安排, calendly, 会议时间投票, doodle, 找时间, 日历链接, ics 订阅"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "不再担任 {title} 的主持人？",
       "leaveMessage": "您的时间不再计入，也不会再分配新的预约给您。已有的预约仍保留在您的日历中。",
       "failed": "操作失败：{error}"
+    },
+    "hub": {
+      "title": "预约和投票",
+      "entry": "预约和投票",
+      "entryWaiting": "{count, plural, other {预约和投票：# 项等你处理}}",
+      "newMenu": "更多新建项",
+      "menuEvent": "事件",
+      "menuPoll": "会议时间投票",
+      "menuPage": "预约页面",
+      "menuHub": "预约和投票…",
+      "menuHubWaiting": "{count, plural, other {预约和投票（# 项等你处理）…}}",
+      "newPoll": "新建会议时间投票",
+      "newPage": "新建预约页面",
+      "newPollTitle": "新建会议时间投票",
+      "newPageTitle": "新建预约页面",
+      "calendar": "日历",
+      "kind": "页面类型",
+      "polls": "会议时间投票",
+      "pages": "预约页面",
+      "links": "共享链接",
+      "pollWaiting": "等你选定时间",
+      "pollPicked": "已选定：{when}",
+      "open": "打开",
+      "teamAll": "团队，全员一起",
+      "teamTurn": "团队，轮流",
+      "onlyMe": "仅我",
+      "coming": "{count, plural, other {# 个即将到来的预约}}",
+      "noneComing": "没有即将到来的预约",
+      "pending": "{count, plural, other {# 个待批准}}",
+      "link": "共享链接",
+      "openLink": "打开页面",
+      "publicOff": "在此服务器上，只有本 Rave 的用户才能预约、参与投票和打开共享链接。",
+      "empty": "还没有预约页面、共享链接或会议时间投票。预约页面让别人在你的某个日历中预约时间；会议时间投票帮一组人找到合适的时间。",
+      "hint": "共享链接在日历处创建：在“日历”中点 ⋯ → 预约页面和链接…。",
+      "pointerLabel": "预约页面、共享链接和会议时间投票",
+      "pointerDescription": "所有日历的这些内容都在日历侧边栏的“预约和投票”下（或 + 事件 旁边的菜单里）。"
     }
   },
   "polls": {

@@ -57,6 +57,7 @@ export type SettingsTabId =
 /** "files": Files (FILES_ENABLED). */
 /** "mail_files": mail imported from a file (mbox, .eml, .pst; needs other accounts, not in the demo). */
 /** "takeout": a Google Takeout archive can be imported (its mail, or its Drive into Files). */
+/** "calendar_booking": booking pages, share links and meeting polls (not in the demo). */
 export type SettingsRequirement =
   | "pgp"
   | "password_change"
@@ -75,7 +76,8 @@ export type SettingsRequirement =
   | "public_links"
   | "files"
   | "mail_files"
-  | "takeout";
+  | "takeout"
+  | "calendar_booking";
 
 export type SettingsGroupId =
   | "myAccount"
@@ -417,6 +419,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "calendars", id: "setting-month-density", key: "monthDensity" },
   { tab: "calendars", id: "setting-calendar-tasks", key: "calendarTasks" },
   { tab: "calendars", id: "setting-calendar-sharing", key: "calendarSharing" },
+  { tab: "calendars", id: "setting-calendar-bookings", key: "calendarBookings", requires: "calendar_booking" },
   { tab: "calendars", id: "setting-calendar-accounts", key: "calendarAccounts" },
   // Contacts
   { tab: "contacts", id: "setting-phone-country", key: "phoneCountry" },

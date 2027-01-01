@@ -2455,6 +2455,11 @@
         "label": "Personnes hors de Rave (toutes)",
         "description": "Tous les comptes limités aux Fichiers créés par les utilisateurs ; bloquer ou supprimer",
         "keywords": "externe, extérieur, invité, comptable, partager avec quelqu'un d'extérieur, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Réservations et sondages",
+        "description": "Pages de réservation, liens de partage et sondages de date de tous vos calendriers, dans le panneau latéral du calendrier",
+        "keywords": "page de réservation, prise de rendez-vous, calendly, sondage de date, doodle, trouver une date, lien de calendrier, flux ics"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Ne plus être hôte de {title} ?",
       "leaveMessage": "Vos disponibilités ne comptent plus et aucune nouvelle réservation ne vous est attribuée. Les réservations existantes restent dans votre agenda.",
       "failed": "Cela n'a pas fonctionné : {error}"
+    },
+    "hub": {
+      "title": "Réservations et sondages",
+      "entry": "Réservations et sondages",
+      "entryWaiting": "{count, plural, one {Réservations et sondages : # vous attend} other {Réservations et sondages : # vous attendent}}",
+      "newMenu": "Autres créations",
+      "menuEvent": "Événement",
+      "menuPoll": "Sondage de date",
+      "menuPage": "Page de réservation",
+      "menuHub": "Réservations et sondages…",
+      "menuHubWaiting": "{count, plural, one {Réservations et sondages (# vous attend)…} other {Réservations et sondages (# vous attendent)…}}",
+      "newPoll": "Nouveau sondage de date",
+      "newPage": "Nouvelle page de réservation",
+      "newPollTitle": "Nouveau sondage de date",
+      "newPageTitle": "Nouvelle page de réservation",
+      "calendar": "Calendrier",
+      "kind": "Type de page",
+      "polls": "Sondages de date",
+      "pages": "Pages de réservation",
+      "links": "Liens de partage",
+      "pollWaiting": "Attend que vous choisissiez une date",
+      "pollPicked": "Choisi : {when}",
+      "open": "Ouvrir",
+      "teamAll": "Équipe, tous ensemble",
+      "teamTurn": "Équipe, à tour de rôle",
+      "onlyMe": "Moi seul",
+      "coming": "{count, plural, one {# réservation à venir} other {# réservations à venir}}",
+      "noneComing": "Aucune réservation à venir",
+      "pending": "{count, plural, one {# à approuver} other {# à approuver}}",
+      "link": "Lien de partage",
+      "openLink": "Ouvrir la page",
+      "publicOff": "Sur ce serveur, seuls les utilisateurs de ce Rave peuvent réserver, répondre aux sondages et ouvrir les liens de partage.",
+      "empty": "Pas encore de pages de réservation, de liens de partage ni de sondages. Une page de réservation permet à d’autres de réserver du temps dans l’un de vos calendriers ; un sondage trouve une date qui convient à un groupe.",
+      "hint": "Les liens de partage se créent depuis un calendrier : ⋯ dans Calendriers → Pages de réservation et liens….",
+      "pointerLabel": "Pages de réservation, liens de partage et sondages de date",
+      "pointerDescription": "Tous, de chaque calendrier, sont dans le panneau latéral du calendrier sous Réservations et sondages (ou dans le menu à côté de + Événement)."
     }
   },
   "polls": {

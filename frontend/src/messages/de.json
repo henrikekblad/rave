@@ -2455,6 +2455,11 @@
         "label": "Personen außerhalb von Rave (alle)",
         "description": "Alle Konten nur für Dateien, die Benutzer angelegt haben; sperren oder löschen",
         "keywords": "extern, außerhalb, Gast, Buchhalter, mit jemandem außerhalb teilen, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Buchungen und Umfragen",
+        "description": "Buchungsseiten, Freigabelinks und Terminumfragen aller deiner Kalender, in der Seitenleiste des Kalenders",
+        "keywords": "buchungsseite, terminbuchung, termin buchen, calendly, terminumfrage, doodle, termin finden, kalenderlink, ics-feed"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Nicht mehr Gastgeber für {title} sein?",
       "leaveMessage": "Deine Zeiten zählen nicht mehr und neue Buchungen gehen nicht mehr an dich. Bestehende Buchungen bleiben in deinem Kalender.",
       "failed": "Das hat nicht geklappt: {error}"
+    },
+    "hub": {
+      "title": "Buchungen und Umfragen",
+      "entry": "Buchungen und Umfragen",
+      "entryWaiting": "{count, plural, one {Buchungen und Umfragen: # wartet auf dich} other {Buchungen und Umfragen: # warten auf dich}}",
+      "newMenu": "Mehr erstellen",
+      "menuEvent": "Termin",
+      "menuPoll": "Terminumfrage",
+      "menuPage": "Buchungsseite",
+      "menuHub": "Buchungen und Umfragen…",
+      "menuHubWaiting": "{count, plural, one {Buchungen und Umfragen (# wartet auf dich)…} other {Buchungen und Umfragen (# warten auf dich)…}}",
+      "newPoll": "Neue Terminumfrage",
+      "newPage": "Neue Buchungsseite",
+      "newPollTitle": "Neue Terminumfrage",
+      "newPageTitle": "Neue Buchungsseite",
+      "calendar": "Kalender",
+      "kind": "Art der Seite",
+      "polls": "Terminumfragen",
+      "pages": "Buchungsseiten",
+      "links": "Freigabelinks",
+      "pollWaiting": "Wartet darauf, dass du eine Zeit wählst",
+      "pollPicked": "Gewählt: {when}",
+      "open": "Öffnen",
+      "teamAll": "Team, alle gemeinsam",
+      "teamTurn": "Team, abwechselnd",
+      "onlyMe": "Nur ich",
+      "coming": "{count, plural, one {# anstehende Buchung} other {# anstehende Buchungen}}",
+      "noneComing": "Keine anstehenden Buchungen",
+      "pending": "{count, plural, one {# zu bestätigen} other {# zu bestätigen}}",
+      "link": "Freigabelink",
+      "openLink": "Seite öffnen",
+      "publicOff": "Auf diesem Server können nur Nutzer dieses Rave buchen, an Umfragen teilnehmen und Freigabelinks öffnen.",
+      "empty": "Noch keine Buchungsseiten, Freigabelinks oder Terminumfragen. Über eine Buchungsseite buchen andere Zeit in einem deiner Kalender; eine Terminumfrage findet eine Zeit, die einer Gruppe passt.",
+      "hint": "Freigabelinks entstehen an einem Kalender: ⋯ in Kalender → Buchungsseiten und Links….",
+      "pointerLabel": "Buchungsseiten, Freigabelinks und Terminumfragen",
+      "pointerDescription": "Alle, aus jedem Kalender, findest du in der Seitenleiste des Kalenders unter Buchungen und Umfragen (oder im Menü neben + Termin)."
     }
   },
   "polls": {

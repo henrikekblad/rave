@@ -2455,6 +2455,11 @@
         "label": "Personer uden for Rave (alle)",
         "description": "Alle konti kun til Filer, som brugere har oprettet; spær eller slet",
         "keywords": "ekstern, udenfor, gæst, bogholder, del med en uden for, external, outside, guest"
+      },
+      "calendarBookings": {
+        "label": "Bookinger og afstemninger",
+        "description": "Bookingsider, delingslinks og mødeafstemninger for alle dine kalendere, i kalenderens sidepanel",
+        "keywords": "bookingside, tidsbestilling, booke tid, calendly, mødeafstemning, doodle, find et tidspunkt, kalenderlink, ics-feed"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Stop med at være vært for {title}?",
       "leaveMessage": "Dine tider tæller ikke længere, og nye bookinger går ikke til dig. Bookinger, du allerede har, bliver i din kalender.",
       "failed": "Det lykkedes ikke: {error}"
+    },
+    "hub": {
+      "title": "Bookinger og afstemninger",
+      "entry": "Bookinger og afstemninger",
+      "entryWaiting": "{count, plural, one {Bookinger og afstemninger: # venter på dig} other {Bookinger og afstemninger: # venter på dig}}",
+      "newMenu": "Mere at oprette",
+      "menuEvent": "Begivenhed",
+      "menuPoll": "Mødeafstemning",
+      "menuPage": "Bookingside",
+      "menuHub": "Bookinger og afstemninger…",
+      "menuHubWaiting": "{count, plural, one {Bookinger og afstemninger (# venter på dig)…} other {Bookinger og afstemninger (# venter på dig)…}}",
+      "newPoll": "Ny mødeafstemning",
+      "newPage": "Ny bookingside",
+      "newPollTitle": "Ny mødeafstemning",
+      "newPageTitle": "Ny bookingside",
+      "calendar": "Kalender",
+      "kind": "Slags side",
+      "polls": "Mødeafstemninger",
+      "pages": "Bookingsider",
+      "links": "Delingslinks",
+      "pollWaiting": "Venter på, at du vælger et tidspunkt",
+      "pollPicked": "Valgt: {when}",
+      "open": "Åbn",
+      "teamAll": "Team, alle sammen",
+      "teamTurn": "Team, på skift",
+      "onlyMe": "Kun mig",
+      "coming": "{count, plural, one {# kommende booking} other {# kommende bookinger}}",
+      "noneComing": "Ingen kommende bookinger",
+      "pending": "{count, plural, one {# at godkende} other {# at godkende}}",
+      "link": "Delingslink",
+      "openLink": "Åbn siden",
+      "publicOff": "På denne server kan kun brugere af denne Rave booke, deltage i afstemninger og åbne delingslinks.",
+      "empty": "Ingen bookingsider, delingslinks eller mødeafstemninger endnu. En bookingside lader andre booke tid i en af dine kalendere; en mødeafstemning finder et tidspunkt, der passer en gruppe.",
+      "hint": "Delingslinks oprettes ved en kalender: ⋯ i Kalendere → Bookingsider og links….",
+      "pointerLabel": "Bookingsider, delingslinks og mødeafstemninger",
+      "pointerDescription": "Alle, fra hver kalender, findes i kalenderens sidepanel under Bookinger og afstemninger (eller i menuen ved siden af + Begivenhed)."
     }
   },
   "polls": {

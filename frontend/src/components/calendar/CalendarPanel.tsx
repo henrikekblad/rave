@@ -20,6 +20,7 @@ import { OwnCalendarEditorHost } from "./OwnCalendarDialog";
 import { CalendarShareHost } from "./CalendarShareDialog";
 import { BookingPagesHost } from "@/components/booking/BookingPagesDialog";
 import { PollsHost } from "@/components/polls/PollsDialog";
+import { BookingsHubHost } from "@/components/booking/BookingsHub";
 import { EventDetail } from "./EventDetail";
 import { createFadeSlideVariants } from "@/lib/motion/variants";
 import { getMotionTokens } from "@/lib/motion/config";
@@ -378,6 +379,7 @@ export function CalendarPanel() {
       <CalendarShareHost />
       <BookingPagesHost />
       <PollsHost />
+      <BookingsHubHost />
       <EventDetail timeFormat={timeFormat} />
     </AnimatedDiv>
   );

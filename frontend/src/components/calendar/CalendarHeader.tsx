@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Plus, Calendar, CalendarPlus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar, CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCalendarStore } from "@/stores/useCalendarStore";
 import { useSubscriptionDialog } from "@/hooks/useCalendarSubscriptions";
@@ -8,6 +8,8 @@ import { DrawerItem, TabDrawer } from "@/components/shared/TabDrawer";
 import { CalendarQuickList, CalendarQuickListButton } from "./CalendarQuickList";
 import { HappeningSoon, HappeningSoonButton } from "./HappeningSoon";
 import { CalendarSidePanelButton, useCalendarSidePanel } from "./CalendarSidePanel";
+import { NewEventButton } from "./NewEventButton";
+import { BookingsHubDrawerItem } from "@/components/booking/BookingsHub";
 import {
   formatMonthYear,
   formatDayHeader,
@@ -27,7 +29,6 @@ export function CalendarHeader({ onPrev, onNext, onToday }: CalendarHeaderProps)
   const selectedDate = useCalendarStore((s) => s.selectedDate);
   const viewMode = useCalendarStore((s) => s.viewMode);
   const setViewMode = useCalendarStore((s) => s.setViewMode);
-  const openEventForm = useCalendarStore((s) => s.openEventForm);
   const isMobile = useIsMobile();
   const [sidePanel] = useCalendarSidePanel();
   const t = useTranslations("calendar");
@@ -56,6 +57,7 @@ export function CalendarHeader({ onPrev, onNext, onToday }: CalendarHeaderProps)
           <>
             <CalendarQuickList className="mb-1 border-b border-sidebar-border pb-1" />
             <HappeningSoon className="mb-1 border-b border-sidebar-border pb-1" onOpen={close} />
+            <BookingsHubDrawerItem onDone={close} />
             <DrawerItem
               icon={<CalendarPlus className="size-4" />}
               label={t("subscriptions.dialogAdd")}
@@ -136,11 +138,8 @@ export function CalendarHeader({ onPrev, onNext, onToday }: CalendarHeaderProps)
 
       <CalendarQuickListButton className={cn("hidden", !sidePanel && "lg:inline-flex")} />
 
-      {/* Add event */}
-      <Button size="sm" onClick={() => openEventForm()} className="hidden gap-1.5 md:inline-flex" aria-label={t("newEvent")}>
-        <Plus className="size-4" />
-        <span>{t("eventButton")}</span>
-      </Button>
+      {/* Add event (and its menu: a meeting poll, a booking page, the overview of them) */}
+      <NewEventButton className="hidden md:flex" />
     </div>
   );
 }

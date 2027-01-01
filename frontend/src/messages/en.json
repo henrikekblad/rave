@@ -2455,6 +2455,11 @@
         "label": "People outside Rave (all)",
         "description": "Every Files-only account users made; block or delete",
         "keywords": "external, outside, guest, bookkeeper, share with someone outside, files-only"
+      },
+      "calendarBookings": {
+        "label": "Bookings and polls",
+        "description": "Booking pages, share links and meeting polls of all your calendars, in the calendar's side panel",
+        "keywords": "booking page, appointment, scheduling, calendly, meeting poll, doodle, find a time, vote on a time, calendar link, ics feed"
       }
     },
     "mailbox": {
@@ -9711,6 +9716,42 @@
       "leaveTitle": "Stop hosting {title}?",
       "leaveMessage": "Your times no longer count and no new bookings go to you. Bookings you already have stay in your calendar.",
       "failed": "That did not work: {error}"
+    },
+    "hub": {
+      "title": "Bookings and polls",
+      "entry": "Bookings and polls",
+      "entryWaiting": "{count, plural, one {Bookings and polls: # waits for you} other {Bookings and polls: # wait for you}}",
+      "newMenu": "More to make",
+      "menuEvent": "Event",
+      "menuPoll": "Meeting poll",
+      "menuPage": "Booking page",
+      "menuHub": "Bookings and polls…",
+      "menuHubWaiting": "{count, plural, one {Bookings and polls (# waits for you)…} other {Bookings and polls (# wait for you)…}}",
+      "newPoll": "New meeting poll",
+      "newPage": "New booking page",
+      "newPollTitle": "New meeting poll",
+      "newPageTitle": "New booking page",
+      "calendar": "Calendar",
+      "kind": "Kind of page",
+      "polls": "Meeting polls",
+      "pages": "Booking pages",
+      "links": "Share links",
+      "pollWaiting": "Waiting for you to pick a time",
+      "pollPicked": "Picked: {when}",
+      "open": "Open",
+      "teamAll": "Team, all together",
+      "teamTurn": "Team, in turn",
+      "onlyMe": "Only me",
+      "coming": "{count, plural, one {# booking coming} other {# bookings coming}}",
+      "noneComing": "No bookings coming",
+      "pending": "{count, plural, one {# to approve} other {# to approve}}",
+      "link": "Share link",
+      "openLink": "Open the page",
+      "publicOff": "On this server only users of this Rave can book, take part in polls and open share links.",
+      "empty": "No booking pages, share links or meeting polls yet. A booking page lets others book time in one of your calendars; a meeting poll finds a time that suits a group.",
+      "hint": "Share links are made at a calendar: ⋯ in Calendars → Booking pages and links….",
+      "pointerLabel": "Booking pages, share links and meeting polls",
+      "pointerDescription": "All of them, from every calendar, are in the calendar's side panel under Bookings and polls (or in the menu beside + Event)."
     }
   },
   "polls": {
