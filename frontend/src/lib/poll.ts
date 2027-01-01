@@ -68,6 +68,17 @@ export function bestOptions(options: PollOptionView[]): number[] {
   return options.filter((o) => score(o)[0] === best[0] && score(o)[1] === best[1]).map((o) => o.id);
 }
 
+/**
+ * The times marked "Best so far" on the poll's page (#343): the best options,
+ * once at least two people have answered (one answer alone says little), and
+ * only when they are not every time (a mark on all of them picks nothing out).
+ */
+export function bestSoFar(options: PollOptionView[], answered: number): number[] {
+  if (answered < 2) return [];
+  const best = bestOptions(options);
+  return best.length < options.length ? best : [];
+}
+
 /** `YYYY-MM-DDTHH:MM` in the browser's zone as an instant (ISO, UTC), or null. */
 export function localToInstant(local: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;

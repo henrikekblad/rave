@@ -353,14 +353,20 @@ poll** under **Meeting polls…** at one of your own calendars in **Calendars**)
 it in a new mail, a chat room's message box (with [chat](chat.md) on) or a note.
 
 **Answering.** The page lists the times with the answers counted and, when the poll shows them,
-everyone's names and answers. Someone with the link answers without an account; the browser they
-answer in remembers them, so they can change their answers later from there (in another browser
-they would answer as someone new). An address typed there counts only after its owner opens the
+everyone's names and answers with a total per time. Once at least two people have answered, the
+time most can make (the most Yes, then the most Yes or If need be) is marked *Best so far*; none
+is marked while every time is level. Each click saves: the page says *Saving…* and *Saved*, and
+clicks in quick succession go as one save, a few seconds apart at most, so the limits below are
+not reached by answering normally (if they are, the page saves again by itself shortly). Someone
+with the link answers without an account: they give their name first (and may give an address),
+then answer; the browser they answer in remembers them, so they can change their answers later
+from there (in another browser they would answer as someone new). The page is in the visitor's
+browser language. An address typed there counts only after its owner opens the
 link Rave mails to it, so nobody gets invitations sent to addresses that are not theirs; that mail
 carries only the poll's title. Users signed in to this Rave answer as themselves: the page shows
 which times clash with their own calendars (their own events only, never anyone else's), and they
-can tick **Hold my Yes times as tentative**, which puts those times in their default calendar as
-tentative events until the time is picked. Everyone who takes part can comment; you can remove
+can tick **Hold my Yes times as tentative** (saved when ticked, like the answers), which puts
+those times in their default calendar as tentative events until the time is picked. Everyone who takes part can comment; you can remove
 any comment.
 
 **Picking the time.** Under the poll, **Pick** at a time makes it an event in the poll's calendar

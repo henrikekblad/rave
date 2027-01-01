@@ -15,6 +15,7 @@ version may change configuration or behaviour. Details of each change are in
 
 ### Changed
 
+- **Booking pages and meeting polls are quicker to use.** A booking page shows its length at the top and a week of days, with the days that have free times marked; pick a day, then a time, and the form opens right beside it instead of at the bottom of a long list. In a meeting poll each click saves your answer (with *Saving…* and *Saved*), no save button; someone with the link gives their name first. The leading time is marked *Best so far* once two people have answered, everyone's answers have a total per time, and *If need be* and *No* are easier to tell apart. See [Calendar](docs/calendar.md#meeting-polls).
 - **Sent and Drafts show whom a message is to.** The message list showed the sender in every folder, which in Sent and Drafts is always you. It now shows the recipient there (*To: Bob +2 more*), with the recipient's circle, also in All Sent and All Drafts. See [Mail](docs/mail.md#sent-and-drafts-show-the-recipient). ([#205](https://github.com/henrikekblad/rave/pull/205))
 - **AI agents' apps know which tools can undo your work.** Tools that write over a draft, note, task, event, contact or filter, or replace a board's columns, labels or milestones, are now marked as destructive, not only the deletes, and every tool says whether it is safe to call again, so apps such as Claude can ask before the ones that remove, overwrite or send. See [AI agents](docs/mcp.md#tools).
 

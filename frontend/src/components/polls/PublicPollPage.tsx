@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
-import { CalendarCheck, Check, Loader2, MailCheck, Minus, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { AlertCircle, CalendarCheck, Check, Loader2, MailCheck, Minus, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { browserZone } from "@/lib/booking";
 import { capitalizeFirst, formatCalendarDate, formatClock } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
-import { bestOptions, myPollApi, pollIntentFromHash, pollSlugFromPath, publicPollApi, storeRef, storedRef } from "@/lib/poll";
+import { bestSoFar, myPollApi, pollIntentFromHash, pollSlugFromPath, publicPollApi, storeRef, storedRef } from "@/lib/poll";
 import { publicCall as call, signedInAccount } from "@/lib/publicApi";
 import { cn } from "@/lib/utils";
 import type { PollAnswer, PollAnswers, PollView, Voted } from "@/types/poll";
+import { useAutosave, type SaveState } from "./useAutosave";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || "";
 const noSubscribe = () => () => {};
@@ -24,24 +25,72 @@ function when(o: { start: string; end: string }): string {
   return `${capitalizeFirst(formatCalendarDate(a, "weekdayDayMonthLong"))}, ${formatClock(a)}–${end}`;
 }
 
+/** If need be's yellow: apart from the theme's orange (the primary colour), readable in both themes. */
+const MAYBE_TEXT = "text-yellow-700 dark:text-yellow-300";
+
 /** One answer as a small mark (Yes, If need be, No), with its name for screen readers. */
 export function AnswerMark({ answer, label }: { answer: PollAnswer | undefined; label: string }) {
-  if (answer === "yes") return <Check className="mx-auto size-4 text-green-600 dark:text-green-400" aria-label={label} />;
-  if (answer === "maybe") return <span className="mx-auto block w-fit text-sm font-semibold text-amber-600 dark:text-amber-400" aria-label={label}>(✓)</span>;
-  if (answer === "no") return <X className="mx-auto size-4 text-muted-foreground" aria-label={label} />;
+  if (answer === "yes") return <Check className="mx-auto size-4 text-green-700 dark:text-green-400" aria-label={label} />;
+  if (answer === "maybe") return <span className={cn("mx-auto block w-fit text-sm font-semibold", MAYBE_TEXT)} aria-label={label}>(✓)</span>;
+  if (answer === "no") return <X className="mx-auto size-4 text-red-600 dark:text-red-400" aria-label={label} />;
   return <Minus className="mx-auto size-4 text-muted-foreground/50" aria-label={label} />;
+}
+
+/** The answer buttons' colours when chosen: green, yellow and red, each with text that reads on it. */
+const CHOSEN: Record<PollAnswer, string> = {
+  yes: "border-green-700 bg-green-700 text-white hover:bg-green-700 dark:border-green-600 dark:bg-green-600",
+  maybe: "border-yellow-400 bg-yellow-300 text-yellow-950 hover:bg-yellow-300 dark:border-yellow-400 dark:bg-yellow-400",
+  no: "border-red-600 bg-red-600 text-white hover:bg-red-600 dark:border-red-500 dark:bg-red-600",
+};
+
+/** Saving, saved, or what went wrong, beside the times. */
+function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  const t = useTranslations("polls.public");
+  let inner = null;
+  if (state.kind === "pending" || state.kind === "saving") {
+    inner = (
+      <span className="flex items-center gap-1 text-muted-foreground">
+        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        {t("saving")}
+      </span>
+    );
+  } else if (state.kind === "saved") {
+    inner = (
+      <span className="flex items-center gap-1 text-green-700 dark:text-green-400">
+        <Check className="size-3.5" aria-hidden />
+        {t("savedShort")}
+      </span>
+    );
+  } else if (state.kind === "retrying") {
+    inner = <span className="text-muted-foreground">{t("retrying")}</span>;
+  } else if (state.kind === "error") {
+    inner = (
+      <span className="flex flex-wrap items-center gap-1 text-destructive">
+        <AlertCircle className="size-3.5" aria-hidden />
+        {t("notSaved", { error: state.message })}
+        <button type="button" className="underline" onClick={onRetry}>
+          {t("retry")}
+        </button>
+      </span>
+    );
+  }
+  return (
+    <p role="status" aria-live="polite" className="min-h-5 text-xs" data-testid="poll-save-state" data-state={state.kind}>
+      {inner}
+    </p>
+  );
 }
 
 /**
  * A meeting poll (`/p/<slug>`, #328): no account needed. The proposed times
  * in the visitor's own zone, with Yes / If need be / No per time, the
  * counts and (when the poll shows them) everyone's answers, and comments.
- * Someone new with the link gives a name (and may give an address for the
- * invitation, confirmed by mail); their browser keeps the reference that
- * lets them change their answers. The fragment carries a personal link
- * (`#k=`) or an address confirmation (`#c=`). A signed-in user of this
- * Rave answers as themselves, sees which times they are busy at, and may
- * hold their Yes times as tentative.
+ * Each click saves (useAutosave). Someone new with the link gives a name
+ * first (and may give an address for the invitation, confirmed by mail);
+ * their browser keeps the reference that lets them change their answers.
+ * The fragment carries a personal link (`#k=`) or an address confirmation
+ * (`#c=`). A signed-in user of this Rave answers as themselves, sees which
+ * times they are busy at, and may hold their Yes times as tentative.
  */
 export function PublicPollPage() {
   const t = useTranslations("polls.public");
@@ -59,10 +108,17 @@ export function PublicPollPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [hold, setHold] = useState(false);
+  // Someone new with the link has given their name (their first answer then creates them).
+  const [named, setNamed] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [comment, setComment] = useState("");
+  // What the next save sends: the latest of each, also between renders.
+  const latest = useRef({ draft, name, email, hold, ref, asUser, account, slug });
+  useLayoutEffect(() => {
+    latest.current = { ...latest.current, draft, name, email, hold, asUser, account, slug };
+  });
 
   useEffect(() => {
     void signedInAccount().then(setAccount);
@@ -74,6 +130,11 @@ export function PublicPollPage() {
     setDraft(p.me?.answers ?? {});
     setName(p.me?.name ?? "");
     setHold(p.me?.hold ?? false);
+  };
+
+  const keepRef = (r: string | null) => {
+    latest.current.ref = r;
+    setRef(r);
   };
 
   // An address confirmation link.
@@ -116,7 +177,8 @@ export function PublicPollPage() {
       .then((r) => {
         if (gone) return;
         setAsUser(r.user);
-        setRef(r.ref);
+        latest.current.asUser = r.user;
+        keepRef(r.ref);
         show(r.view);
       })
       .catch((e) => {
@@ -129,28 +191,44 @@ export function PublicPollPage() {
     };
   }, [slug, account, intent, t]);
 
-  const submit = async (e: FormEvent) => {
+  // The whole answer set each time (the server's vote takes them all).
+  const saver = useAutosave(async (changed) => {
+    const { draft: answersNow, name: nameNow, email: emailNow, hold: holdNow, ref: refNow, asUser: user, account: acc, slug: s } = latest.current;
+    if (!s) return;
+    const answers = Object.entries(answersNow).map(([option, answer]) => ({ option: Number(option), answer }));
+    const r = user
+      ? await call<Voted>("POST", myPollApi(s, "vote"), { name: nameNow, answers, hold: holdNow }, acc)
+      : await call<Voted>("POST", publicPollApi(s, "vote"), { ref: refNow ?? undefined, name: nameNow, email: emailNow, answers });
+    if (r.ref) {
+      storeRef(s, r.ref);
+      keepRef(r.ref);
+    }
+    // The address goes once (its confirmation mail has gone, or it was already known).
+    if (latest.current.email === emailNow) setEmail("");
+    setPoll(r.poll);
+    // A click made while this was on its way stays as clicked.
+    if (!changed()) {
+      setDraft(r.poll.me?.answers ?? {});
+      setHold(r.poll.me?.hold ?? false);
+    }
+  });
+
+  const answer = (option: number, a: PollAnswer) => {
+    setDraft((d) => ({ ...d, [String(option)]: a }));
+    saver.schedule();
+  };
+
+  // The name (and address) form: first for someone new, or "Change" later.
+  const submitDetails = (e: FormEvent) => {
     e.preventDefault();
-    if (!slug || !poll) return;
-    setBusy(true);
-    setFormError(null);
-    setSaved(false);
-    try {
-      const answers = Object.entries(draft).map(([option, answer]) => ({ option: Number(option), answer }));
-      const r = asUser
-        ? await call<Voted>("POST", myPollApi(slug, "vote"), { name, answers, hold }, account)
-        : await call<Voted>("POST", publicPollApi(slug, "vote"), { ref: ref ?? undefined, name, email, answers });
-      if (r.ref) {
-        storeRef(slug, r.ref);
-        setRef(r.ref);
-      }
-      setEmail("");
-      show(r.poll);
-      setSaved(true);
-    } catch (err) {
-      setFormError(errorMessage(err));
-    } finally {
-      setBusy(false);
+    if (!name.trim()) return;
+    setEditing(false);
+    if (!poll?.me) {
+      setNamed(true);
+      // Answers clicked before naming (none: the buttons wait) would go now.
+      if (Object.keys(draft).length > 0) saver.schedule();
+    } else {
+      saver.schedule();
     }
   };
 
@@ -164,7 +242,7 @@ export function PublicPollPage() {
         ? await call<PollView>("POST", myPollApi(slug, "comments"), { body: comment }, account)
         : await call<PollView>("POST", publicPollApi(slug, "comments"), { ref, body: comment });
       setComment("");
-      show(p);
+      setPoll(p);
     } catch (err) {
       setFormError(errorMessage(err));
     } finally {
@@ -173,7 +251,7 @@ export function PublicPollPage() {
   };
 
   const answerLabel = (a: PollAnswer | undefined) => (a === "yes" ? ta("yes") : a === "maybe" ? ta("maybe") : a === "no" ? ta("no") : ta("none"));
-  const best = poll ? bestOptions(poll.options) : [];
+  const best = poll && poll.status === "open" ? bestSoFar(poll.options, poll.answered) : [];
 
   let body;
   if (slug === null || (error && !poll)) {
@@ -191,6 +269,10 @@ export function PublicPollPage() {
   } else {
     const chosen = poll.options.find((o) => o.id === poll.chosen);
     const newcomer = !poll.me && !asUser;
+    // Someone new with the link answers once they have given a name.
+    const waiting = newcomer && !named;
+    const askName = waiting || editing;
+    const mayGiveEmail = !poll.me?.invited && !poll.me?.email;
     body = (
       <div className="space-y-5">
         <header className="space-y-1">
@@ -227,23 +309,89 @@ export function PublicPollPage() {
           </p>
         )}
 
-        <form onSubmit={submit} className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">{poll.may_vote ? t("chooseTimes") : t("times")}</h2>
-            <span className="text-xs text-muted-foreground">{t("zoneNote", { zone: browserZone() })}</span>
+        {poll.may_vote && !asUser && (newcomer || poll.me) && (
+          <section className="space-y-2" aria-label={t("you")} data-testid="poll-you">
+            {askName ? (
+              <form onSubmit={submitDetails} className="space-y-3 rounded-md border border-border p-3" data-testid="poll-details">
+                {newcomer && !named && <p className="text-sm font-medium">{t("nameFirst")}</p>}
+                <label className="block space-y-1 text-sm">
+                  <span>{t("name")}</span>
+                  <Input required autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} data-testid="poll-name" />
+                </label>
+                {mayGiveEmail && (
+                  <label className="block space-y-1 text-sm">
+                    <span>{t("email")}</span>
+                    <Input type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} data-testid="poll-email" />
+                    <span className="block text-xs text-muted-foreground">{poll.me?.email_pending ? t("emailPending") : t("emailHint")}</span>
+                  </label>
+                )}
+                {newcomer && <p className="text-xs text-muted-foreground">{t("editHint")}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" size="sm" disabled={!name.trim()} data-testid="poll-continue">
+                    {newcomer && !named ? t("continue") : t("saveDetails")}
+                  </Button>
+                  {editing && (
+                    <Button type="button" size="sm" variant="ghost" onClick={() => {
+                        setEditing(false);
+                        setName(poll.me?.name ?? name);
+                      }}>
+                      {t("cancel")}
+                    </Button>
+                  )}
+                </div>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                <span data-testid="poll-answering-as">{t("answeringAs", { name: poll.me?.name ?? name })}</span>
+                <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => setEditing(true)} data-testid="poll-change-details">
+                  {t("change")}
+                </Button>
+                {poll.me?.email_pending && <span className="basis-full text-xs text-muted-foreground">{t("emailPending")}</span>}
+              </div>
+            )}
+          </section>
+        )}
+
+        <section className="space-y-3" aria-label={poll.may_vote ? t("chooseTimes") : t("times")}>
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+            <div>
+              <h2 className="text-sm font-medium">{poll.may_vote ? t("chooseTimes") : t("times")}</h2>
+              <p className="text-xs text-muted-foreground">{t("zoneNote", { zone: browserZone() })}</p>
+            </div>
+            {poll.may_vote && <SaveStatus state={saver.state} onRetry={saver.retry} />}
           </div>
-          {poll.may_vote && <p className="text-xs text-muted-foreground">{t("answerHint")}</p>}
+          {poll.may_vote && <p className="text-xs text-muted-foreground">{waiting ? t("nameBeforeAnswers") : t("answerHint")}</p>}
           <ul className="divide-y divide-border rounded-md border border-border" data-testid="poll-options">
             {poll.options.map((o) => {
               const mine = draft[String(o.id)];
+              const isBest = best.includes(o.id);
               return (
                 <li key={o.id} className={cn("flex flex-wrap items-center gap-2 p-2 text-sm", o.id === poll.chosen && "bg-primary/10")} data-testid="poll-option">
                   <div className="min-w-0 flex-1">
-                    <p className="tabular-nums">{when(o)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {t("counts", { yes: o.yes, maybe: o.maybe, no: o.no })}
-                      {best.includes(o.id) && poll.status === "open" && ` · ${t("best")}`}
-                      {poll.busy.includes(o.id) && <span className="ml-1 text-amber-700 dark:text-amber-400"> · {t("youAreBusy")}</span>}
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="tabular-nums">{when(o)}</span>
+                      {isBest && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-green-700/10 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-400/15 dark:text-green-400" data-testid="poll-best">
+                          <Star className="size-3" aria-hidden />
+                          {t("bestSoFar")}
+                        </span>
+                      )}
+                    </p>
+                    <p className="flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground tabular-nums" data-testid="poll-counts">
+                      <span className="sr-only">{t("counts", { yes: o.yes, maybe: o.maybe, no: o.no })}</span>
+                      <span aria-hidden className="inline-flex items-center gap-0.5">
+                        <Check className="size-3 text-green-700 dark:text-green-400" />
+                        {o.yes}
+                      </span>
+                      <span aria-hidden className="inline-flex items-center gap-0.5">
+                        <span className={cn("font-semibold", MAYBE_TEXT)}>(✓)</span>
+                        {o.maybe}
+                      </span>
+                      <span aria-hidden className="inline-flex items-center gap-0.5">
+                        <X className="size-3 text-red-600 dark:text-red-400" />
+                        {o.no}
+                      </span>
+                      {poll.busy.includes(o.id) && <span className="text-amber-700 dark:text-amber-400">{t("youAreBusy")}</span>}
                     </p>
                   </div>
                   {poll.may_vote && (
@@ -254,13 +402,12 @@ export function PublicPollPage() {
                           type="button"
                           role="radio"
                           aria-checked={mine === a}
-                          onClick={() => setDraft((d) => ({ ...d, [String(o.id)]: a }))}
+                          disabled={waiting}
+                          onClick={() => answer(o.id, a)}
                           data-testid={`poll-answer-${a}`}
                           className={cn(
-                            "min-h-9 rounded-md border border-border px-2 text-xs",
-                            mine === a && a === "yes" && "border-green-600 bg-green-600 text-white",
-                            mine === a && a === "maybe" && "border-amber-500 bg-amber-500 text-white",
-                            mine === a && a === "no" && "border-muted-foreground bg-muted-foreground text-background",
+                            "min-h-9 rounded-md border border-border px-2 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                            mine === a && cn("font-medium", CHOSEN[a]),
                           )}
                         >
                           {answerLabel(a)}
@@ -273,45 +420,21 @@ export function PublicPollPage() {
             })}
           </ul>
 
-          {poll.may_vote && (
-            <div className="space-y-3 rounded-md border border-border p-3">
-              {(newcomer || (poll.me && !poll.me.user)) && (
-                <label className="block space-y-1 text-sm">
-                  <span>{t("name")}</span>
-                  <Input required={newcomer} autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} data-testid="poll-name" />
-                </label>
-              )}
-              {!asUser && !poll.me?.invited && !poll.me?.email && (
-                <label className="block space-y-1 text-sm">
-                  <span>{t("email")}</span>
-                  <Input type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
-                  <span className="block text-xs text-muted-foreground">{poll.me?.email_pending ? t("emailPending") : t("emailHint")}</span>
-                </label>
-              )}
-              {asUser && (
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={hold} onChange={(e) => setHold(e.target.checked)} data-testid="poll-hold" />
-                  {t("hold")}
-                </label>
-              )}
-              {newcomer && <p className="text-xs text-muted-foreground">{t("editHint")}</p>}
-              {formError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {formError}
-                </p>
-              )}
-              {saved && (
-                <p role="status" className="text-sm text-muted-foreground" data-testid="poll-saved">
-                  {t("saved")}
-                </p>
-              )}
-              <Button type="submit" disabled={busy || Object.keys(draft).length === 0} data-testid="poll-submit">
-                {busy && <Loader2 className="size-4 animate-spin" />}
-                {poll.me?.answered ? t("update") : t("send")}
-              </Button>
-            </div>
+          {poll.may_vote && asUser && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={hold}
+                onChange={(e) => {
+                  setHold(e.target.checked);
+                  saver.schedule();
+                }}
+                data-testid="poll-hold"
+              />
+              {t("hold")}
+            </label>
           )}
-        </form>
+        </section>
 
         {poll.show_votes && poll.participants.length > 0 && (
           <section className="space-y-2" aria-label={t("everyone")}>
@@ -322,7 +445,7 @@ export function PublicPollPage() {
                   <tr className="border-b border-border">
                     <th className="p-2 text-left font-medium">{t("participant")}</th>
                     {poll.options.map((o) => (
-                      <th key={o.id} className="p-2 text-center text-xs font-normal text-muted-foreground">
+                      <th key={o.id} className={cn("p-2 text-center text-xs font-normal text-muted-foreground", best.includes(o.id) && "font-medium text-foreground")}>
                         {formatCalendarDate(new Date(o.start), "weekdayDayMonth")}
                         <br />
                         {formatClock(new Date(o.start))}
@@ -342,6 +465,22 @@ export function PublicPollPage() {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr className="border-t border-border bg-muted/40" data-testid="poll-totals">
+                    <th scope="row" className="p-2 text-left font-medium">
+                      {t("total")}
+                    </th>
+                    {poll.options.map((o) => (
+                      <td key={o.id} className="p-2 text-center text-xs tabular-nums" aria-label={t("counts", { yes: o.yes, maybe: o.maybe, no: o.no })}>
+                        <span className="inline-flex items-center gap-0.5 font-medium">
+                          <Check className="size-3 text-green-700 dark:text-green-400" aria-hidden />
+                          {o.yes}
+                        </span>
+                        {o.maybe > 0 && <span className={cn("ml-1", MAYBE_TEXT)}>+{o.maybe}</span>}
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </section>
@@ -362,6 +501,11 @@ export function PublicPollPage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {formError && (
+              <p role="alert" className="text-sm text-destructive">
+                {formError}
+              </p>
             )}
             {poll.me ? (
               <form onSubmit={sendComment} className="space-y-2">
