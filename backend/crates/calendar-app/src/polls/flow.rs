@@ -562,18 +562,45 @@ pub struct PollSummary {
     pub options: usize,
     pub participants: usize,
     pub answered: usize,
+    /// The time picked, once one is.
+    pub picked: Option<Picked>,
+    /// Voting is over (ended by hand or at the deadline) without a time
+    /// while one of its times is still ahead: the organiser has a time to
+    /// pick, and the calendar's overview marks the poll.
+    pub waiting: bool,
+}
+
+/// A poll's time picked, as its list shows it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Picked {
+    #[serde(serialize_with = "bk::ser_utc")]
+    pub start: DateTime<Utc>,
+    #[serde(serialize_with = "bk::ser_utc")]
+    pub end: DateTime<Utc>,
+}
+
+/// Whether a poll waits for its organiser to pick a time at `now` (see [`PollSummary::waiting`]).
+pub fn waiting(poll: &Poll, options: &[PollOption], now: i64) -> bool {
+    poll.status != "decided" && !poll.voting(now) && options.iter().any(|o| o.start_at > now)
 }
 
 pub async fn list(services: &Services, owner_hash: &str) -> R<Vec<PollSummary>> {
     owner_db(services, owner_hash, move |c| {
         let mut out = Vec::new();
+        let t = now();
         for poll in store::polls(c)? {
             let participants = store::participants(c, poll.id)?;
+            let options = store::options(c, poll.id)?;
+            let picked = if poll.status == "decided" { poll.chosen_option } else { None }
+                .and_then(|id| options.iter().find(|o| o.id == id))
+                .map(|o| Picked { start: at(o.start_at), end: at(o.end_at) });
             out.push(PollSummary {
                 path: format!("/p/{}", poll.slug),
-                options: store::options(c, poll.id)?.len(),
+                options: options.len(),
                 participants: participants.len(),
                 answered: participants.iter().filter(|p| p.answered_at.is_some()).count(),
+                waiting: waiting(&poll, &options, t),
+                picked,
                 poll,
             });
         }

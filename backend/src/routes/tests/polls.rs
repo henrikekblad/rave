@@ -231,6 +231,27 @@ async fn someone_with_the_link_answers_and_changes_their_answers() {
 }
 
 #[tokio::test]
+async fn the_list_marks_a_poll_waiting_for_its_time_and_shows_the_time_picked() {
+    let e = env().await;
+    let (_, id, opts) = e.poll(json!({})).await;
+    let listed = |v: &Value| v["polls"].as_array().unwrap().iter().find(|p| p["id"] == id).unwrap().clone();
+    let (_, v) = e.alice("GET", "/api/calendar/polls", None).await;
+    assert_eq!((listed(&v)["waiting"].as_bool(), listed(&v)["picked"].is_null()), (Some(false), true), "voting: {v}");
+
+    // Voting ended without a time, and the times are ahead: alice has one to pick.
+    let (st, _) = e.alice("POST", &format!("/api/calendar/polls/{id}/close"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, v) = e.alice("GET", "/api/calendar/polls", None).await;
+    assert_eq!(listed(&v)["waiting"], true, "{v}");
+
+    let (st, _) = e.alice("POST", &format!("/api/calendar/polls/{id}/pick"), Some(json!({ "option": opts[1] }))).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, v) = e.alice("GET", "/api/calendar/polls", None).await;
+    let p = listed(&v);
+    assert_eq!((p["waiting"].as_bool(), p["picked"]["start"].as_str()), (Some(false), Some(at(10, 10).as_str())), "{v}");
+}
+
+#[tokio::test]
 async fn a_personal_link_answers_only_for_its_own_participant() {
     let e = env().await;
     let (slug, id, opts) = e.poll(json!({ "audience": "invited", "deadline": at(5, 12) })).await;

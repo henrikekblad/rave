@@ -90,6 +90,16 @@ fn owner_page(page: store::Page) -> OwnerPage {
     OwnerPage { page, path }
 }
 
+/// A page in the owner's list: also its bookings still to come (approved or
+/// waiting for approval) and how many of those wait for approval.
+#[derive(serde::Serialize)]
+struct ListedPage {
+    #[serde(flatten)]
+    page: OwnerPage,
+    coming: i64,
+    pending: i64,
+}
+
 #[derive(serde::Serialize)]
 struct OwnerLink {
     #[serde(flatten)]
@@ -110,11 +120,18 @@ pub async fn list_pages(Extension(session): Extension<SessionState>, services: S
     if off(&services) {
         return Err(not_found());
     }
-    let (pages, links) = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, |c| Ok::<_, db::DbError>((store::pages(c)?, store::links(c)?)))
-        .await
-        .map_err(db_err)?;
+    let now = Utc::now().timestamp();
+    let (pages, links, counts) = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |c| {
+        Ok::<_, db::DbError>((store::pages(c)?, store::links(c)?, store::coming_counts(c, now)?))
+    })
+    .await
+    .map_err(db_err)?;
+    let listed = |page: store::Page| {
+        let (coming, pending) = counts.get(&page.id).copied().unwrap_or_default();
+        ListedPage { page: owner_page(page), coming, pending }
+    };
     Ok(Json(json!({
-        "pages": pages.into_iter().map(owner_page).collect::<Vec<_>>(),
+        "pages": pages.into_iter().map(listed).collect::<Vec<_>>(),
         "links": links.into_iter().map(owner_link).collect::<Vec<_>>(),
         "public": flow::public_on(&services),
         "links_on": services.config.calendar_public_pages_on(),

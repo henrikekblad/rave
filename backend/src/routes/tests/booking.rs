@@ -376,12 +376,18 @@ async fn the_owner_approves_or_declines() {
     assert!(e.itip().is_empty());
     let (_, v) = e.call(Some(&e.carol), "POST", &uri, Some(json!({ "start": at(26, 10) }))).await;
     let carols = v["booking"]["id"].as_str().unwrap().to_string();
+    // The list of pages counts the bookings to come and those waiting for alice.
+    let counts = |v: &Value| (v["pages"][0]["coming"].as_i64(), v["pages"][0]["pending"].as_i64());
+    let (_, v) = e.alice("GET", "/api/calendar/booking-pages", None).await;
+    assert_eq!(counts(&v), (Some(2), Some(2)), "{v}");
 
     let (st, v) = e.alice("POST", &format!("/api/calendar/booking-pages/{page}/bookings/{bobs}/approve"), None).await;
     assert_eq!((st, v["status"].as_str()), (StatusCode::OK, Some("confirmed")), "{v}");
     assert_eq!(e.itip(), [("REQUEST".to_string(), 1)]);
     let (st, v) = e.alice("POST", &format!("/api/calendar/booking-pages/{page}/bookings/{carols}/decline"), None).await;
     assert_eq!((st, v["status"].as_str()), (StatusCode::OK, Some("declined")), "{v}");
+    let (_, v) = e.alice("GET", "/api/calendar/booking-pages", None).await;
+    assert_eq!(counts(&v), (Some(1), Some(0)), "a declined booking does not count: {v}");
     assert!(e.outbox().iter().any(|(to, s, _)| to.contains(CAROL) && s.starts_with("Booking declined")));
     assert_eq!(e.events().len(), 1);
     // Twice: refused.

@@ -89,6 +89,10 @@ export interface PollSummary extends PollBase {
   options: number;
   participants: number;
   answered: number;
+  /** The time picked, once one is. */
+  picked: { start: string; end: string } | null;
+  /** Voting is over without a time while one is still ahead: the organiser has a time to pick. */
+  waiting: boolean;
 }
 
 export interface OwnerParticipant {

@@ -49,6 +49,14 @@ export interface BookingPage {
   path: string;
 }
 
+/** A page in the owner's list, with its bookings to come. */
+export interface ListedBookingPage extends BookingPage {
+  /** Bookings not over yet that hold a place (approved or waiting for approval). */
+  coming: number;
+  /** Of those, waiting for the owner's approval. */
+  pending: number;
+}
+
 export interface CalendarLink {
   id: number;
   token: string;
@@ -63,7 +71,7 @@ export interface CalendarLink {
 }
 
 export interface BookingPagesResponse {
-  pages: BookingPage[];
+  pages: ListedBookingPage[];
   links: CalendarLink[];
   /** People with the link may book (CALENDAR_PUBLIC_PAGES and a public address). */
   public: boolean;

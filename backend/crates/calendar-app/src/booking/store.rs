@@ -236,6 +236,17 @@ pub fn bookings_of_page(conn: &Connection, page: i64, since: i64, limit: usize) 
     rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 
+/// Per page, its bookings not over yet at `now` that hold a place (approved
+/// or waiting for approval), and how many of them wait for approval.
+pub fn coming_counts(conn: &Connection, now: i64) -> DbResult<std::collections::HashMap<i64, (i64, i64)>> {
+    let mut st = conn.prepare(
+        "SELECT page_id, COUNT(*), SUM(status = 'pending') FROM bookings
+         WHERE end_at > ?1 AND status IN ('pending', 'confirmed') GROUP BY page_id",
+    )?;
+    let rows = st.query_map([now], |r| Ok((r.get::<_, i64>(0)?, (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
+}
+
 /// Places held on a page overlapping `[from, to)` at `now`.
 pub fn held(conn: &Connection, page: i64, from: i64, to: i64, now: i64) -> DbResult<Vec<Span>> {
     let mut st = conn
