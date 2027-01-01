@@ -167,6 +167,17 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if config.files_external_on() {
         capabilities.push("files_external");
     }
+    // The links given to people outside are on an address that looks
+    // internal (a home server reached only on the LAN or over a VPN): the
+    // web says where such a link is made that it opens only inside
+    // (`AppConfig::address_looks_internal`). Never in the demo, which gives
+    // out no such links.
+    if !config.demo.mode && config.public_links_local() {
+        capabilities.push("public_links_local");
+    }
+    if config.files_external_on() && config.files_external_links_local() {
+        capabilities.push("files_external_links_local");
+    }
     // Files over WebDAV (/dav/files/, app passwords); never in the demo.
     if config.files_enabled && !config.demo.mode {
         capabilities.push("files_webdav");
@@ -244,6 +255,26 @@ mod tests {
         assert_eq!(super::demo_home_url(&config), None);
         config.demo.home_url = "javascript:alert(1)".into();
         assert_eq!(super::demo_home_url(&config), None);
+    }
+
+    #[test]
+    fn links_on_a_local_address_are_a_capability() {
+        let mut config = crate::config::AppConfig::test_defaults();
+        assert!(!super::capabilities(&config, false, false).contains(&"public_links_local"), "no public address");
+        config.webauthn_rp_origin = Some("https://rave.home.arpa".into());
+        assert!(super::capabilities(&config, false, false).contains(&"public_links_local"));
+        assert!(!super::capabilities(&config, false, false).contains(&"files_external_links_local"), "sharing with people outside is off");
+        config.files_enabled = true;
+        config.files_external_users = true;
+        assert!(config.files_external_on(), "test setup");
+        assert!(super::capabilities(&config, false, false).contains(&"files_external_links_local"));
+        config.files_external_url = Some("https://files.example.com".into());
+        assert!(!super::capabilities(&config, false, false).contains(&"files_external_links_local"));
+        let mut demo = config.clone();
+        demo.demo.mode = true;
+        assert!(!super::capabilities(&demo, false, false).contains(&"public_links_local"));
+        config.webauthn_rp_origin = Some("https://mail.example.com".into());
+        assert!(!super::capabilities(&config, false, false).contains(&"public_links_local"));
     }
 
     #[test]

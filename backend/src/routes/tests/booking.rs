@@ -446,6 +446,20 @@ async fn with_public_pages_off_only_signed_in_users_book() {
 }
 
 #[tokio::test]
+async fn the_health_check_says_when_links_for_people_outside_are_on_a_local_address() {
+    let caps = |v: &Value| v["capabilities"].as_array().unwrap().iter().filter_map(|c| c.as_str().map(str::to_string)).collect::<Vec<_>>();
+    let e = env().await;
+    let (st, v) = e.call(None, "GET", "/api/health", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!caps(&v).contains(&"public_links_local".to_string()), "https://rave.example.com is public: {v}");
+    let e = env_with(|c| c.webauthn_rp_origin = Some("http://192.168.1.10:3011".into())).await;
+    let (_, v) = e.call(None, "GET", "/api/health", None).await;
+    assert!(caps(&v).contains(&"public_links_local".to_string()), "{v}");
+    let (_, v) = e.alice("GET", "/api/calendar/booking-pages", None).await;
+    assert_eq!(v["base"], "http://192.168.1.10:3011", "the links are on that address");
+}
+
+#[tokio::test]
 async fn booking_pages_are_off_in_the_demo() {
     let e = env_with(|c| c.demo.mode = true).await;
     let (st, _) = e.alice("GET", "/api/calendar/booking-pages", None).await;
