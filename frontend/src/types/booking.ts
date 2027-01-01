@@ -42,6 +42,8 @@ export interface BookingAnswer {
   answer: string;
   /** The answer to the page's service question. */
   service?: boolean;
+  /** The answer to a choice: one of the page's own options. */
+  choice?: boolean;
 }
 
 export interface BookingRules {

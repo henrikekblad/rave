@@ -123,3 +123,19 @@ async fn guests_need_the_owners_approval_when_booking_at_once() {
     assert!(e.events()[0].2.contains("finn@example.net"));
     assert_eq!(e.itip(), [("REQUEST".to_string(), 1), ("REQUEST".to_string(), 1)], "the booker, then the guest");
 }
+
+#[tokio::test]
+async fn a_booking_made_at_once_is_mailed_with_the_choices_only() {
+    let e = env().await;
+    let questions = json!([
+        { "id": "service", "label": "Service", "kind": "choice", "required": true, "options": ["Cut", "Colouring"], "lengths": [60, 60] },
+        { "id": "company", "label": "Company", "kind": "short" },
+    ]);
+    let (slug, _) = e.page(json!({ "rules": rules(json!({ "questions": questions })) })).await;
+    let body = json!({ "start": at(10, 9), "name": "Dana", "email": "dana@example.org", "note": "Visit https://spam.example", "answers": { "service": "Colouring", "company": "Spam Inc" } });
+    let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/book"), Some(body)).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::CREATED, Some("confirmed")), "{v}");
+    let text = e.outbox().last().unwrap().2.clone();
+    assert!(text.contains("\r\nService: Colouring\r\n"), "{text}");
+    assert!(!text.contains("Spam Inc") && !text.contains("spam.example"), "{text}");
+}

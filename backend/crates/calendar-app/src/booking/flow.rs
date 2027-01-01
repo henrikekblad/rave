@@ -753,11 +753,12 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
                     // the sender's own words.
                     let zone = b.time_zone.as_deref().and_then(|z| z.parse().ok()).unwrap_or(p.rules.zone());
                     let text = format!(
-                        "Hello,\r\n\r\nPlease confirm your booking of \"{}\" on {} by opening this link:\r\n\r\n{}\r\n\r\nThe time is held for you until then{}. If you did not ask for this booking, ignore this mail.\r\n",
+                        "Hello,\r\n\r\nPlease confirm your booking of \"{}\" on {} by opening this link:\r\n\r\n{}\r\n\r\nThe time is held for you until then{}. If you did not ask for this booking, ignore this mail.\r\n{}",
                         p.title,
                         mail::when(b.start(), b.end(), zone),
                         mail_links.verify(&b.id, &vt),
                         if hold <= super::HOLD_SECS { " (30 minutes)" } else { "" },
+                        details_text(&booker_details(&b, false)),
                     );
                     mails.push(mail::plain(c, p.calendar_id, &owner_login, &b.email, &format!("Confirm your booking: {}", p.title), &text)?);
                     None
@@ -827,6 +828,35 @@ fn greeting(b: &Booking) -> String {
     if address_confirmed(b) { format!("Hello {},", b.name) } else { "Hello,".to_string() }
 }
 
+/// What a mail to the booker repeats of what they asked for, as (label,
+/// value) rows in the page's order: the service and the other choices
+/// (the owner's own options, so safe to mail to any address), and, once the
+/// address is the booker's own (`confirmed`), the free-text answers and the
+/// message too. A mail to an address nobody confirmed carries none of the
+/// booker's own words, so it cannot carry someone's text to a stranger.
+pub(super) fn booker_details(b: &Booking, confirmed: bool) -> Vec<(String, String)> {
+    let mut rows: Vec<(String, String)> = b.answers.iter().filter(|a| a.choice || confirmed).map(|a| (a.question.clone(), a.answer.clone())).collect();
+    if confirmed && !b.note.is_empty() {
+        rows.push(("Message".to_string(), b.note.clone()));
+    }
+    rows
+}
+
+/// [`booker_details`] as a mail's plain text: `Label: value` a line each, a
+/// value of several lines on the lines below its label; '' without any.
+pub(super) fn details_text(rows: &[(String, String)]) -> String {
+    let mut t = String::new();
+    for (label, value) in rows {
+        let value = value.replace('\n', "\r\n");
+        if value.contains('\n') {
+            t.push_str(&format!("\r\n{label}:\r\n{value}\r\n"));
+        } else {
+            t.push_str(&format!("{label}: {value}\r\n"));
+        }
+    }
+    if t.is_empty() { t } else { format!("\r\n{}", t.trim_start_matches("\r\n")) }
+}
+
 fn pending_text(p: &Page, b: &Booking, zone: chrono_tz::Tz, manage: Option<&str>) -> String {
     let mut t = format!(
         "{}\r\n\r\nYour request to book \"{}\" on {} was received. You will get another mail once it is confirmed.\r\n",
@@ -834,6 +864,7 @@ fn pending_text(p: &Page, b: &Booking, zone: chrono_tz::Tz, manage: Option<&str>
         p.title,
         mail::when(b.start(), b.end(), zone)
     );
+    t.push_str(&details_text(&booker_details(b, address_confirmed(b))));
     if let Some(m) = manage {
         t.push_str(&format!("\r\nTo cancel it: {m}\r\n"));
     }
@@ -891,6 +922,9 @@ fn words(kind: &str, page: &Page, b: &Booking, manage: Option<&str>) -> Words {
         _ => (format!("Booking confirmed: {}", page.title), format!("Your booking of \"{}\" on {when} is confirmed.", page.title)),
     };
     let mut text = format!("{}\r\n\r\n{first}\r\n", greeting(b));
+    if kind != "cancel" {
+        text.push_str(&details_text(&booker_details(b, address_confirmed(b))));
+    }
     match (kind, manage) {
         ("cancel", _) => {}
         (_, Some(m)) => text.push_str(&format!("\r\nTo cancel or change it: {m}\r\n")),

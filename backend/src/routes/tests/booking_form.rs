@@ -234,7 +234,7 @@ async fn a_service_gives_the_booking_its_length() {
     let description: String = e.t.db().query_row("SELECT description FROM calendar_events WHERE source = 'booking'", [], |r| r.get(0)).unwrap();
     assert!(description.contains("Service: Colouring"), "{description}");
     let (_, list) = e.alice("GET", &format!("/api/calendar/booking-pages/{page}/bookings"), None).await;
-    assert_eq!(list["bookings"][0]["answers"][0], json!({ "question": "Service", "answer": "Colouring", "service": true }));
+    assert_eq!(list["bookings"][0]["answers"][0], json!({ "question": "Service", "answer": "Colouring", "service": true, "choice": true }));
     // A move keeps what was booked: its length, not another.
     let id = v["booking"]["id"].as_str().unwrap().to_string();
     let (st, v) = e.call(Some(&e.bob), "POST", &format!("/api/my-bookings/{id}/move"), Some(json!({ "start": at(10, 13), "duration": 30 }))).await;
@@ -274,4 +274,33 @@ async fn an_unconfirmed_bookings_answers_go_a_week_after_it_ran_out() {
     // Its link no longer books it (without the answers it was made with).
     let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": v_ref }))).await;
     assert_eq!((st, code(&v)), (StatusCode::NOT_FOUND, "BOOKING_BAD_TOKEN"), "{v}");
+}
+
+#[tokio::test]
+async fn the_bookers_mails_repeat_the_choices_and_their_own_words_only_once_confirmed() {
+    let e = env().await;
+    let (slug, _) = e.page(json!({ "rules": rules(json!({ "questions": questions(), "max_guests": 1 })) })).await;
+    let body = json!({ "start": at(10, 9), "name": "Dana", "email": "dana@example.org", "note": "Visit https://spam.example", "answers": { "company": "Spam Inc", "topic": "Sales", "details": "Line one\nLine two" }, "guests": ["finn@example.net"] });
+    let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/book"), Some(body)).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::CREATED, Some("unverified")), "{v}");
+    // To an address nobody confirmed: the owner's own options, none of the booker's words.
+    let confirm = outbox_full(&e)[0].2.clone();
+    assert!(confirm.contains("\r\nTopic: Sales\r\n"), "{confirm}");
+    for words in ["Spam Inc", "Line one", "spam.example"] {
+        assert!(!confirm.contains(words), "the confirmation mail carries {words}: {confirm}");
+    }
+    let (st, _) = e.call(None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": reference(&confirm, "v") }))).await;
+    assert_eq!(st, StatusCode::OK);
+    // Confirmed: everything they asked, labelled by its question.
+    let mails = outbox_full(&e);
+    let booked = &mails.iter().find(|m| m.1.starts_with("Booking confirmed")).unwrap().2;
+    assert!(booked.starts_with("Hello Dana,"), "{booked}");
+    for line in ["Company: Spam Inc\r\n", "Topic: Sales\r\n", "Anything else?:\r\nLine one\r\nLine two\r\n", "Message: Visit https://spam.example\r\n"] {
+        assert!(booked.contains(line), "{line:?} missing: {booked}");
+    }
+    // The guest: neither.
+    let guest = &mails.iter().find(|m| m.0.contains("finn@example.net")).unwrap().2;
+    for words in ["Sales", "Spam Inc", "Line one", "spam.example"] {
+        assert!(!guest.contains(words), "the guest's mail carries {words}: {guest}");
+    }
 }

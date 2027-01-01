@@ -237,8 +237,11 @@ other: make one with *New calendar* and give it a page.
   login). Someone with the link gives their name and address and gets a mail with a link to
   confirm the booking; until they open it (30 minutes) the time is held for them, after that it is
   free again (opened later, the link still books the time if it is free then). This keeps anyone
-  from filling your calendar with addresses that are not theirs; the mail carries none of the
-  booker's own words.
+  from filling your calendar with addresses that are not theirs. That mail names the page, the
+  time and what they picked from your lists (the service and the other choices, in your own
+  words), never the booker's own words (their name, typed answers or message), so nobody can use
+  your page to mail their text to a stranger. Once the address is confirmed, the booking's mail
+  repeats their typed answers and message too.
   Users signed in to this Rave book at once, without the mail. A page for users of this Rave shows
   others no times at all. An account that signs in through a mail server of its own (allowed with
   `ALLOW_CUSTOM_MAIL_SERVERS`) is not a user of this Rave here: anyone can sign in as any address
@@ -247,7 +250,8 @@ other: make one with *New calendar* and give it a page.
   **Book at once, without the mail**, as most booking services do: the booking counts straight
   away (or, with *I approve each booking*, waits for you) and the invitation, with the link to
   cancel or move it, goes to the address given at once. The trade-off: anyone can book in someone
-  else's name, and the invitation then goes to that address. The
+  else's name, and the invitation then goes to that address; like a confirmation mail, it carries
+  the page, the time and the choices, not the booker's name, typed answers or message. The
   [limits](#limits-and-the-server) count these bookings as they count unconfirmed ones, so a page
   that books at once lets no more mail through than one that confirms. Guests (below) need *I
   approve each booking* on such a page: nobody else vouches for the booking before they are
