@@ -12,6 +12,7 @@ import { ResetButton, SegmentedControl, SettingsLoading, SettingsPage, SettingsR
 import { QUICK_FILTERS, parseQuickFilterSetting, quickFilterSetting } from "@/lib/quickFilters";
 import { DEFAULT_TABS, OPTIONAL_TABS, parseInboxTabs } from "@/lib/inboxTabs";
 import { INBOX_TYPES, isInboxType, type InboxType } from "@/lib/inboxSections";
+import { InboxSectionsEditor } from "./InboxSectionsEditor";
 import { DEFAULT_SHORTCUT_PRESET, isShortcutPreset } from "@/lib/shortcuts/presets";
 import {
   DEFAULT_SENDER_IMAGES,
@@ -150,13 +151,19 @@ export function ReadingSettings() {
               onChange={(e) => updatePrefs.mutate({ inbox_type: e.target.value as InboxType })}
               className={selectClass}
             >
-              {INBOX_TYPES.filter((type) => type !== "sections").map((type) => (
+              {INBOX_TYPES.map((type) => (
                 <option key={type} value={type}>
                   {inboxTypeLabels[type]}
                 </option>
               ))}
             </select>
           </SettingsRow>
+          {inboxType === "sections" && (
+            <InboxSectionsEditor
+              sections={prefs.inbox_sections ?? []}
+              onChange={(sections) => updatePrefs.mutate({ inbox_sections: sections })}
+            />
+          )}
         </div>
         {/* One child of the section, so the tab choices sit under the switch's row. */}
         <div>
