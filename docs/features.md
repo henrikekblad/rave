@@ -65,8 +65,8 @@ search?](#how-fast-is-search)
 Calendars of your own, shared with other users (also as free/busy only), next to your Google,
 Outlook and CalDAV calendars and the calendars you subscribe to: invitations sent and answered in
 mail, reminders as notifications, events dragged to a new time, a side panel with mini months on
-wide screens, bookings for flights, trains and hotels found in mail, and booking pages where
-others book your free time. Your phone's calendar app syncs with Rave over CalDAV. More in
+wide screens, bookings for flights, trains and hotels found in mail, booking pages where
+others book your free time, and meeting polls where a group finds a time that suits everyone. Your phone's calendar app syncs with Rave over CalDAV. More in
 [Calendar](calendar.md).
 
 ### Contacts

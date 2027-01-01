@@ -65,7 +65,7 @@ Roundcube, SnappyMail, SOGo, Nextcloud and others is on [rave.sensnology.se/comp
 
 - **Calendar:** calendars of your own, shared with other users with free/busy, next to Google and
   Outlook calendars two-way, CalDAV servers and ICS subscriptions; recurring events and invitations;
-  bookings found in mail; booking pages; and Rave as a CalDAV server, so your phone's calendar app
+  bookings found in mail; booking pages and meeting polls; and Rave as a CalDAV server, so your phone's calendar app
   syncs with it ([calendar](https://rave.sensnology.se/docs/calendar)).
 - **Contacts and tasks:** contacts synced both ways with CardDAV servers (iCloud, Fastmail,
   Nextcloud...) and Google Contacts; tasks of Rave's own, from CalDAV servers and Google Tasks,

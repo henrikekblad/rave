@@ -9,6 +9,7 @@ version may change configuration or behaviour. Details of each change are in
 ### Added
 
 - **Booking pages for teams.** A page for free times can now be hosted by you and other users of this Rave: either everyone together (only times when every host is free, and the booking lands in every host's calendar, as for an interview panel) or one at a time (each booking goes to a host who is free then, the one with the fewest bookings). Someone you invite is a host only after they accept in their own settings and choose the calendar bookings go into; the page sees only when they are busy, never what for. See [Calendar](docs/calendar.md#team-pages).
+- **Meeting polls: pick a time together.** Propose a few times in one of your calendars and share the link, or invite people by mail with a personal link each; everyone answers Yes, If need be or No per time, without an account, and sees the others' answers. Pick the time yourself, or let the poll pick the earliest time everyone required said Yes to; it becomes an event with everyone invited. Users of this Rave see which times clash with their own calendar and can hold their Yes times as tentative. See [Calendar](docs/calendar.md#meeting-polls).
 
 ## [0.32.0] – 2026-12-31
 
