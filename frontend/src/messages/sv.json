@@ -4275,6 +4275,8 @@
     "conversationCount": "{count, plural, one {# konversation} other {# konversationer}}",
     "movedToSpam": "Flyttat till skräppost",
     "movedToTrash": "Flyttat till papperskorgen",
+    "noRecipient": "(ingen mottagare)",
+    "toRecipients": "Till: {recipient}{extra, plural, =0 {} other { +# till}}",
     "noSubject": "(inget ämne)",
     "reaction": "Reaktion",
     "scheduledFor": "Schemalagt till {time}",

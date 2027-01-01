@@ -44,6 +44,7 @@ import { useFolders } from "@/hooks/useFolders";
 import { useMailSourcesState } from "@/hooks/useMailSources";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { combinedFolders, combinedKindOf, combinedSourceLabel } from "@/lib/combinedFolders";
+import { outgoingFolders } from "@/lib/outgoingFolders";
 import { useViewRowActions } from "./useViewRowActions";
 
 /**
@@ -381,6 +382,7 @@ export function SearchResults() {
   const combined = combinedKindOf(normalizedSearchQuery);
   const { data: foldersData } = useFolders();
   const combinedEntries = combined && foldersData ? combinedFolders(foldersData.folders, combined) : [];
+  const outgoing = useMemo(() => outgoingFolders(foldersData?.folders ?? []), [foldersData]);
   const mailSources = useMailSourcesState();
   const mailbox = useAuthStore((s) => s.activeAccount()?.email) ?? "";
   const rowLabel = (result: SearchResultItem) =>
@@ -825,6 +827,7 @@ export function SearchResults() {
                       {listRows ? (
                         <MessageListItem
                           message={hitAsRow(result)}
+                          outgoing={outgoing.get(result.folder_name)}
                           isSelected={activeFolder === result.folder_name && selectedMessageUid === result.uid}
                           density={density}
                           onClick={(e) => handleResultClick(result, e)}

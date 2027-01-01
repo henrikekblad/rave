@@ -71,7 +71,7 @@ vi.mock("@/hooks/useMessages", () => ({
 }));
 vi.mock("@/hooks/useFolders", () => ({
   useFolders: () => ({
-    data: { folders: ["INBOX", "Work", "Archive", "Trash"].map((name) => ({ name, id: `${name}-id`, role: ({ Archive: "archive", Trash: "trash" } as Record<string, string>)[name] })) },
+    data: { folders: ["INBOX", "Work", "Archive", "Trash"].map((name) => ({ name, attributes: [], id: `${name}-id`, role: ({ Archive: "archive", Trash: "trash" } as Record<string, string>)[name] })) },
   }),
 }));
 vi.mock("@/hooks/useSpamReport", () => ({ useReportSpam: () => ({ mutate: vi.fn() }), useReportHam: () => ({ mutate: vi.fn() }) }));

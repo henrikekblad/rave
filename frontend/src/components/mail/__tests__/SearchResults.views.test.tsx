@@ -62,7 +62,7 @@ vi.mock("@/hooks/useMessages", () => ({
   useUpdateFlags: () => ({ mutate: updateFlags }),
 }));
 vi.mock("@/hooks/useFolders", () => ({
-  useFolders: () => ({ data: { folders: [{ name: "INBOX" }, { name: "Work" }] } }),
+  useFolders: () => ({ data: { folders: [{ name: "INBOX", attributes: [] }, { name: "Work", attributes: [] }] } }),
 }));
 vi.mock("@/hooks/useRecentSearches", () => ({ useRememberSearch: () => vi.fn() }));
 vi.mock("@/hooks/useShownQuickFilters", () => ({ useShownQuickFilters: () => [] }));

@@ -4275,6 +4275,8 @@
     "conversationCount": "{count, plural, other {# 个会话}}",
     "movedToSpam": "已移到垃圾邮件",
     "movedToTrash": "已移到回收站",
+    "noRecipient": "（无收件人）",
+    "toRecipients": "收件人：{recipient}{extra, plural, =0 {} other { 及另外 # 人}}",
     "noSubject": "（无主题）",
     "reaction": "表情回应",
     "scheduledFor": "计划于 {time} 发送",
