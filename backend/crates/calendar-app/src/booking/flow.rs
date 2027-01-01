@@ -456,12 +456,12 @@ pub struct Booked {
 const MAX_NAME: usize = 100;
 const MAX_NOTE: usize = 1000;
 
-fn clean(s: &str, max: usize) -> String {
+pub(crate) fn clean(s: &str, max: usize) -> String {
     s.chars().filter(|c| !c.is_control() || *c == '\n').take(max).collect::<String>().trim().to_string()
 }
 
 /// A booker's name: one line, white space run together.
-fn clean_name(s: &str) -> String {
+pub(crate) fn clean_name(s: &str) -> String {
     let one_line: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     one_line.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_NAME).collect::<String>().trim().to_string()
 }
@@ -471,13 +471,19 @@ fn clean_name(s: &str) -> String {
 /// repeated as the clocks go back, where a slot can even end before it
 /// starts by the clock) UTC. Returns (start, end, zone).
 pub(super) fn event_times(rules: &super::Rules, start: DateTime<Utc>, end: DateTime<Utc>) -> (String, String, String) {
+    event_times_on(&rules.time_zone, start, end)
+}
+
+/// [`event_times`] on the zone `time_zone` (IANA; UTC when unknown), for
+/// events made elsewhere than a booking page (a meeting poll's time).
+pub fn event_times_on(time_zone: &str, start: DateTime<Utc>, end: DateTime<Utc>) -> (String, String, String) {
     use chrono::TimeZone;
-    let zone = rules.zone();
+    let zone: chrono_tz::Tz = time_zone.parse().unwrap_or(chrono_tz::UTC);
     let fmt = |t: chrono::NaiveDateTime| t.format("%Y-%m-%dT%H:%M:%S").to_string();
     let (s, e) = (start.with_timezone(&zone).naive_local(), end.with_timezone(&zone).naive_local());
     let alone = |n: chrono::NaiveDateTime, t: DateTime<Utc>| zone.from_local_datetime(&n).single().is_some_and(|x| x.with_timezone(&Utc) == t);
     if s < e && alone(s, start) && alone(e, end) {
-        (fmt(s), fmt(e), rules.time_zone.clone())
+        (fmt(s), fmt(e), zone.name().to_string())
     } else {
         (fmt(start.naive_utc()), fmt(end.naive_utc()), "UTC".to_string())
     }
