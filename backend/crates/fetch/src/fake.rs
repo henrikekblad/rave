@@ -82,6 +82,10 @@ pub struct FakeState {
     pub bad_body: std::collections::HashSet<u32>,
     /// Logins fail with this (e.g. Gmail's lockout ALERT).
     pub connect_error: Option<FetchError>,
+    /// Logins wait for a permit of this before they go on, so a test can hold
+    /// a background run at its start (the run is otherwise done before the
+    /// test's next step on a small mailbox).
+    pub connect_gate: Option<std::sync::Arc<tokio::sync::Semaphore>>,
     /// GETQUOTAROOT usage.
     pub storage_used: Option<u64>,
     /// UIDs whose body was downloaded, in order.
@@ -329,6 +333,10 @@ impl FakeRemote {
 #[async_trait]
 impl RemoteConnector for FakeRemote {
     async fn connect(&self, login: &RemoteLogin) -> Result<Box<dyn RemoteSession>, FetchError> {
+        let gate = self.state.lock().unwrap().connect_gate.clone();
+        if let Some(gate) = gate {
+            let _ = gate.acquire().await;
+        }
         let mut s = self.state.lock().unwrap();
         s.hosts.push(login.host.clone());
         s.usernames.push(login.username.clone());

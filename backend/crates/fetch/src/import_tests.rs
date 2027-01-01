@@ -628,11 +628,17 @@ async fn stop_keeps_what_was_imported_and_start_resumes() {
 #[tokio::test]
 async fn one_import_per_user_and_the_task_runs_it() {
     let e = env(mailbox()).await;
+    // Held at its login until the second start was refused: on this small
+    // mailbox the run could otherwise be done before it, and the second start
+    // would rightly go through.
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    e.remote.state.lock().unwrap().connect_gate = Some(gate.clone());
     let svc = Arc::new(e.svc);
     let other = db::pool::with_user_db(&svc.db, USER, |c| fa::insert_account(c, &AccountFields { username: "bob@gmail.example".into(), ..fields("password") }, b"x", 1)).await.unwrap();
     svc.import_start(USER, e.id).await.unwrap();
     let busy = svc.import_start(USER, other).await.unwrap_err();
     assert_eq!(busy.code, codes::IMPORT_BUSY);
+    gate.add_permits(tokio::sync::Semaphore::MAX_PERMITS);
     // The background task imports it.
     for _ in 0..100 {
         if !svc.importing(USER, e.id) {
