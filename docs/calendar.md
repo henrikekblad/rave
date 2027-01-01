@@ -441,9 +441,9 @@ calendar.
   day, as any invitation you send does ([Invitations](#invitations)).
 - Meeting polls: up to 100 times and 100 people per poll (no more than an event can invite), 300
   comments of at most 1,000 characters, and 50 polls per user. People joining with the link: 5 per
-  client address and 60 in all per poll an hour; 20 addresses waiting for their confirmation per
-  poll (2 per mailbox), within the same 10 confirmation mails an hour per client address as
-  booking pages. Answers and comments count against the per-address request limits above, and a
+  client address and 60 in all per poll an hour; 20 confirmation mails a day still waiting for
+  their confirmation per poll (2 per mailbox, however often someone changes their address),
+  within the same 10 confirmation mails an hour per client address as booking pages. Answers and comments count against the per-address request limits above, and a
   poll takes 20 of them a minute from everyone together. A poll
   is deleted 90 days after its last time.
 - The mails to bookers and to the people in a poll are in English; their calendar shows the event

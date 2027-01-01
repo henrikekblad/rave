@@ -400,6 +400,36 @@ async fn addresses_typed_with_the_link_count_once_confirmed() {
 }
 
 #[tokio::test]
+async fn a_voter_changing_their_address_back_and_forth_gets_no_more_mails_than_the_caps() {
+    let e = env().await;
+    let (slug, _, opts) = e.poll(json!({})).await;
+    let uri = format!("/api/public/poll/{slug}/vote");
+    let vote = |reference: Option<String>, email: &str| {
+        let mut body = json!({ "name": "Dana", "email": email, "answers": answers(&[(opts[0], "yes")]) });
+        if let Some(r) = reference {
+            body["ref"] = json!(r);
+        }
+        e.call(None, "POST", &uri, Some(body))
+    };
+    let (st, v) = vote(None, "a@example.org").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let dana = v["ref"].as_str().unwrap().to_string();
+    // Each change mails the new address, though only one waits at a time.
+    for email in ["b@example.org", "a@example.org", "b@example.org"] {
+        let (st, v) = vote(Some(dana.clone()), email).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+    }
+    let confirmations = || e.outbox().iter().filter(|(_, s, _)| s.starts_with("Confirm your address")).count();
+    assert_eq!(confirmations(), 4);
+    // Two mails to a mailbox a day: a third is refused (within the client's 10 an hour).
+    let (st, v) = vote(Some(dana.clone()), "a@example.org").await;
+    assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "POLL_BUSY"), "{v}");
+    let (st, v) = vote(Some(dana.clone()), "a+x@example.org").await;
+    assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "POLL_BUSY"), "the same mailbox: {v}");
+    assert_eq!(confirmations(), 4);
+}
+
+#[tokio::test]
 async fn new_participants_with_the_link_are_limited_per_client() {
     let e = env().await;
     let (slug, _, opts) = e.poll(json!({})).await;

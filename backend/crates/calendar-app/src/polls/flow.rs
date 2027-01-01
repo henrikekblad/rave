@@ -1278,12 +1278,19 @@ pub async fn vote(services: &Services, reached: &Reached, who: &Who, v: Vote) ->
             // invitation is to go to: it counts once confirmed. The mail
             // carries none of their words.
             if !email.is_empty() && p.user_hash.is_none() && !p.invited && p.email.as_deref() != Some(email.as_str()) && p.email_pending.as_deref() != Some(email.as_str()) {
+                // Counted by the mails sent, not only by the addresses
+                // waiting: a participant waits with one address at a time,
+                // so one who kept changing it would mail without end.
                 let waiting = store::pending_addresses(c, poll.id)?;
                 let mailbox = bk::address_key(&email).0;
-                if waiting.len() >= super::MAX_UNCONFIRMED || waiting.iter().filter(|w| bk::address_key(w).0 == mailbox).count() >= super::MAX_UNCONFIRMED_PER_EMAIL {
+                let (sent, sent_to_mailbox) = store::confirmation_mails(c, poll.id, &mailbox, now)?;
+                if waiting.len().max(sent) >= super::MAX_UNCONFIRMED
+                    || waiting.iter().filter(|w| bk::address_key(w).0 == mailbox).count().max(sent_to_mailbox) >= super::MAX_UNCONFIRMED_PER_EMAIL
+                {
                     return Err(PollError::Busy);
                 }
                 store::set_pending_email(c, p.id, &email, &bk::token_hash(&vt))?;
+                store::add_confirmation_mail(c, poll.id, p.id, &mailbox, now)?;
                 let text = format!(
                     "Hello,\r\n\r\nThis address was given in the meeting poll \"{}\", to get the invitation once a time is picked. To confirm it, open this link:\r\n\r\n{}\r\n\r\nIf this was not you, ignore this mail.\r\n",
                     poll.title,
@@ -1338,6 +1345,9 @@ pub async fn verify(services: &Services, reached: &Reached, pid: i64, token: &st
         let p = store::participant(c, poll, pid)?.ok_or(PollError::BadToken)?;
         if !p.verify_hash.as_deref().is_some_and(|h| bk::token_matches(&token, h)) {
             return Err(PollError::BadToken);
+        }
+        if let Some(address) = &p.email_pending {
+            store::confirmed_mails(c, p.id, &bk::address_key(address).0)?;
         }
         Ok(store::confirm_email(c, p.id)?)
     })

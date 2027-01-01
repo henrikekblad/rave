@@ -264,6 +264,32 @@ pub fn pending_addresses(conn: &Connection, poll: i64) -> DbResult<Vec<String>> 
     rows.collect::<Result<Vec<String>, _>>().map_err(DbError::from)
 }
 
+/// How long a confirmation mail counts against the poll's caps (seconds).
+pub const CONFIRMATION_MAILS_WINDOW: i64 = 24 * 3600;
+
+/// The confirmation mails the poll sent in the last day that are still
+/// unconfirmed: in all, and to `mailbox` (V185).
+pub fn confirmation_mails(conn: &Connection, poll: i64, mailbox: &str, now: i64) -> DbResult<(usize, usize)> {
+    conn.execute("DELETE FROM poll_confirmation_mails WHERE poll_id = ?1 AND sent_at < ?2", params![poll, now - CONFIRMATION_MAILS_WINDOW])?;
+    conn.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(mailbox = ?2), 0) FROM poll_confirmation_mails WHERE poll_id = ?1",
+        params![poll, mailbox],
+        |r| Ok((r.get::<_, i64>(0)? as usize, r.get::<_, i64>(1)? as usize)),
+    )
+    .map_err(DbError::from)
+}
+
+pub fn add_confirmation_mail(conn: &Connection, poll: i64, participant: i64, mailbox: &str, now: i64) -> DbResult<()> {
+    conn.execute("INSERT INTO poll_confirmation_mails (poll_id, participant_id, mailbox, sent_at) VALUES (?1, ?2, ?3, ?4)", params![poll, participant, mailbox, now])?;
+    Ok(())
+}
+
+/// The participant confirmed an address in `mailbox`: its mails stop counting.
+pub fn confirmed_mails(conn: &Connection, participant: i64, mailbox: &str) -> DbResult<()> {
+    conn.execute("DELETE FROM poll_confirmation_mails WHERE participant_id = ?1 AND mailbox = ?2", params![participant, mailbox])?;
+    Ok(())
+}
+
 pub struct NewParticipant<'a> {
     pub poll_id: i64,
     pub name: &'a str,

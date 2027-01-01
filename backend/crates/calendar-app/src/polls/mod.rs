@@ -57,7 +57,8 @@ pub const MAX_COMMENT: usize = 1000;
 pub const MAX_NEW_PER_HOUR: i64 = 60;
 /// ... from one client address.
 pub const CLIENT_NEW_PER_HOUR: usize = 5;
-/// Addresses waiting for their confirmation on one poll, and per mailbox.
+/// Confirmation mails to addresses typed with the link that wait for their
+/// confirmation on one poll (those sent in the last day), and per mailbox.
 pub const MAX_UNCONFIRMED: usize = 20;
 pub const MAX_UNCONFIRMED_PER_EMAIL: usize = 2;
 /// Invited participants who have not answered hear again this long before
