@@ -186,6 +186,8 @@ an entry that gathers them, newest first:
   link, still shows its chip so it can be cleared.
 - [Split inbox](#split-inbox): the inbox in tabs (Primary, Promotions, Social, Updates,
   Forums), off by default.
+- [Inbox type](#inbox-type): *Unread first*, *Starred first* or up to four *Sections* of your own,
+  each above the rest of the inbox, as in Gmail.
 - The Mail icon (the left rail, or the bottom bar on a phone) shows the unread count of every
   subscribed folder except Junk, Trash, Drafts and Sent, as the tab title does. Right-click it,
   long-press it or press Shift+F10 on it for *Mark all as read*, which asks first and leaves those
@@ -519,6 +521,40 @@ tab*. On a conversation's row it moves the conversation. That teaches Rave the s
 other mail in the inbox moves too, and so does what they send later. The notice that follows has
 *Undo* and *Only this message*, which moves just that one and leaves the sender as they were. One
 move teaches at most 500 senders; select fewer messages to move more.
+
+## Inbox type
+
+Settings → Reading → *Inbox type*, next to the split inbox, lists the inbox the way Gmail's inbox
+types do:
+
+- **Default**: one list, newest first (in the split inbox's tabs when that is on).
+- **Unread first**: the unread mail at the top, then *Everything else*.
+- **Starred first**: the starred mail at the top, then *Everything else*.
+- **Sections**: up to four sections of your own, then *Everything else*. Each section is a
+  [saved search](search.md#what-search-does), a [tag](#tags-and-the-archive) or an account (a connected
+  account's mail, or *Other* for the mail that came to your own mailbox), with a name of its own if
+  you give it one; the arrows change their order. This covers Gmail's *Priority inbox* (a saved
+  search such as `from:boss@example.com is:unread`) and *Multiple inboxes* without a set
+  of rules of its own: whatever a search can find, a section can show. Save the search first
+  (it then shows in the folder list), then pick it here.
+
+Each section is a list of its own, newest first, with its count in its heading; a click on the
+heading folds the section or opens it again (remembered on that device). A message shows in the
+first section it belongs to only, so a starred message from a connected account with a section
+before its tag's is listed once, under the account; with conversations on, a conversation with a
+message in an earlier section is listed in that one, whole. A section shows its first 50 rows and
+*Show more* for the rest; the last section open loads on as you scroll, as the one list does.
+
+It applies to the inbox and to each account's inbox in the folder list, not to other folders, a
+year of the archive or a tag's list. The quick filters apply to every section: with *Attachments*
+on, each section shows its mail with attachments. As in Gmail, the split inbox's tabs are only for
+*Default*: any other inbox type turns them off (sections inside tabs would be confusing), and
+*Default* brings them back as they were. The keys go from the last row of one section to the
+first of the next (a folded section is skipped), and selecting, acting on selected mail and
+opening messages work across sections as in one list. *Select all N matching* is not offered across
+sections: select within the loaded rows instead, or turn the quick filter or search on that finds
+them. A saved search counts its 5,000 newest messages in the inbox; older ones it finds show under
+a later section.
 
 ## Mute and follow-up reminders
 

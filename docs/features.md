@@ -47,7 +47,7 @@ and [Coming from Gmail or Outlook](moving-to-rave.md).
 ### Mail
 
 Conversations as a tree or one row per conversation, a compose window you can move, attachment
-and PDF previews, quick filters, a [split inbox](mail.md#split-inbox) with Gmail's tabs,
+and PDF previews, quick filters, a [split inbox](mail.md#split-inbox) with Gmail's tabs, Gmail's [inbox types](mail.md#inbox-type) (*Unread first*, *Starred first*, sections of saved searches, tags or accounts),
 selecting thousands of messages at once, *All Sent* and *All Archive* across shared mailboxes,
 mute and follow-up reminders, tags that other mail programs see, PGP and S/MIME, and filters
 (which can also save attachments to Files or notify a webhook) and a vacation reply that keep

@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Inbox types: Unread first, Starred first and Sections.** As in Gmail, Settings → Reading → *Inbox type* can show the unread or the starred mail at the top of the Inbox with everything else below it, or up to four sections of your own, each a saved search, a tag or an account, then everything else. Each section has its own heading and count and can be folded; a message shows in the first section it belongs to, and the quick filters apply to every section. The split inbox's tabs are only for the Default type. See [Mail](docs/mail.md#inbox-type). ([#200](https://github.com/henrikekblad/rave/issues/200))
+
 ### Changed
 
 - **Sent and Drafts show whom a message is to.** The message list showed the sender in every folder, which in Sent and Drafts is always you. It now shows the recipient there (*To: Bob +2 more*), with the recipient's circle, also in All Sent and All Drafts. See [Mail](docs/mail.md#sent-and-drafts-show-the-recipient). ([#205](https://github.com/henrikekblad/rave/pull/205))

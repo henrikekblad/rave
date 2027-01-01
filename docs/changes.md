@@ -647,6 +647,19 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
   the senders, at most 500 distinct senders, else 400) and `POST /api/inbox-tabs/undo`
   with what the move returned. List rows carry `thread_key` (their conversation), so a selected
   conversation stays selected when its row comes to stand for another of its messages.
+- **Inbox types** ([mail.md](mail.md#inbox-type), [#200](https://github.com/henrikekblad/rave/issues/200)):
+  `display.inbox_type` (`default`, `unread`, `starred`, `sections`) and `display.inbox_sections`
+  (a JSON array of at most four `{kind: search|tag|account, id, name}`) in `user_meta`. The web
+  app shows each section as its own list: `section=<spec>` and `except=<spec,…>` on
+  `GET /api/folders/{folder}/messages` (`unread`, `starred`, `tag:<id>`, `source:<id>|direct`,
+  `search:<saved search id>`; `db::messages::SectionCondition` in `ListFilter`), each section
+  leaving out those before it, so a message shows in the first it matches. With conversations on
+  (`except_threads`) a conversation with a message in an earlier section is left out whole
+  (`thread NOT IN (SELECT … AND <earlier>)`, under the list's other filters). A saved search is
+  resolved to the UIDs it finds in the folder (`search::mail::matching_in_folder`, 5000 newest).
+  A section's list is not acted on as a whole: `parse_list` (conversations, *Select all N
+  matching*, exports) refuses `section`/`except`, and the web app sends the inbox's own list
+  there. The split inbox's tabs are off with any type but Default (the web app asks for no tab).
 - **S/MIME signatures checked** ([mail.md](mail.md#smime), board card #258, phase 1): the
   `rave-smime` crate (`backend/crates/smime`) reads S/MIME from a message's top-level
   Content-Type (`multipart/signed` with the PKCS#7 protocol, `application/pkcs7-mime` with
