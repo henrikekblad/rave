@@ -22,6 +22,10 @@ version may change configuration or behaviour. Details of each change are in
 - **Sent and Drafts show whom a message is to.** The message list showed the sender in every folder, which in Sent and Drafts is always you. It now shows the recipient there (*To: Bob +2 more*), with the recipient's circle, also in All Sent and All Drafts. See [Mail](docs/mail.md#sent-and-drafts-show-the-recipient). ([#205](https://github.com/henrikekblad/rave/pull/205))
 - **AI agents' apps know which tools can undo your work.** Tools that write over a draft, note, task, event, contact or filter, or replace a board's columns, labels or milestones, are now marked as destructive, not only the deletes, and every tool says whether it is safe to call again, so apps such as Claude can ask before the ones that remove, overwrite or send. See [AI agents](docs/mcp.md#tools).
 
+### Fixed
+
+- **Newsletters whose images are labelled only "image" now show them.** Some senders' servers (Zattoo's, for one) label images only as "image"; Rave's image proxy turned those away, so such newsletters showed no pictures; they are now checked like any other download. ([#206](https://github.com/henrikekblad/rave/issues/206))
+
 ## [0.32.0] – 2026-12-31
 
 Outlook.com and Microsoft 365 accounts keep fetching and sending after the first hour, and Rave's Microsoft app now comes from a verified publisher. A locked-out user can get back in from the command line, and on Stalwart and Dovecot, Delete and Junk in a group's or another user's shared folders keep the mail in that folder's own trash and junk.

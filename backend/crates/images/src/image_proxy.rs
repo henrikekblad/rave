@@ -371,9 +371,7 @@ impl ImageProxy {
                 .unwrap_or("")
                 .trim()
                 .to_ascii_lowercase();
-            // Some servers send images as a generic download type; those are
-            // accepted when the bytes turn out to be an image (checked below).
-            let generic = matches!(ct.as_str(), "" | "application/octet-stream" | "binary/octet-stream" | "application/binary");
+            let generic = generic_type(&ct);
             if !ct.starts_with("image/") && !generic {
                 return Err(FetchError::NotAllowed(format!("not an image: {ct}")));
             }
@@ -829,6 +827,14 @@ fn rewrite_html_with(html: &str, proxy: impl Fn(&str) -> String, cached: impl Fn
 
 /// The image type of `bytes` by their signature (raster formats only; SVG is
 /// never guessed: it is a document that can carry script).
+/// A type that says nothing about the image: such an answer is accepted when its
+/// bytes turn out to be an image ([`sniff_image_type`]). Some servers send images
+/// as a generic download type; a bare "image" without a subtype comes from
+/// Zattoo's newsletter images (images.zattic.com, openresty) (#206).
+fn generic_type(ct: &str) -> bool {
+    matches!(ct, "" | "image" | "application/octet-stream" | "binary/octet-stream" | "application/binary")
+}
+
 pub fn sniff_image_type(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
@@ -967,6 +973,16 @@ mod tests {
         assert!(!shown("u2"), "another user's choice");
         prune_dir(dir.path(), Duration::ZERO);
         assert!(!shown("u1"), "gone from the cache: showing it would ask the sender again");
+    }
+
+    #[test]
+    fn a_type_without_subtype_is_sniffed_like_a_download() {
+        for ct in ["", "image", "application/octet-stream", "binary/octet-stream"] {
+            assert!(generic_type(ct), "{ct}");
+        }
+        for ct in ["image/jpeg", "text/html", "application/json", "images"] {
+            assert!(!generic_type(ct), "{ct}");
+        }
     }
 
     #[tokio::test]
