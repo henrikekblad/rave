@@ -542,8 +542,11 @@ Each section is a list of its own, newest first, with its count in its heading; 
 heading folds the section or opens it again (remembered on that device). A message shows in the
 first section it belongs to only, so a starred message from a connected account with a section
 before its tag's is listed once, under the account; with conversations on, a conversation with a
-message in an earlier section is listed in that one, whole. A section shows its first 50 rows and
+message in an earlier section is listed in that one, whole. Reading, starring or tagging a message
+moves it to the section it now belongs to. A section shows its first 50 rows and
 *Show more* for the rest; the last section open loads on as you scroll, as the one list does.
+Where opening a folder opens its newest message (with a reading pane), that is the newest of all
+sections, whichever it is in.
 
 It applies to the inbox and to each account's inbox in the folder list, not to other folders, a
 year of the archive or a tag's list. The quick filters apply to every section: with *Attachments*
