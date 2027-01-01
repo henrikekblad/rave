@@ -129,7 +129,7 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
             if let Some(a) = answers.filter(|a| !a.is_empty()) {
                 description = description.replace(&format!("\n\n{a}"), "").replace(&a, "");
             }
-            description = without_addresses(&description, email.as_deref());
+            description = without_addresses(&without_logins(&description), email.as_deref());
         }
         out.push(Shown {
             start,
@@ -168,6 +168,38 @@ fn booked_by<'a>(conn: &Connection, events: impl Iterator<Item = &'a str>) -> Db
         Ok((r.get::<_, String>(0)?, (Some(r.get::<_, String>(1)?), r.get::<_, Option<String>>(2)?, Some(super::questions::render(&answers)))))
     })?;
     rows.collect::<Result<_, _>>().map_err(DbError::from)
+}
+
+/// A booking's notes without the logins of this Rave's users in their
+/// first paragraph (what `flow::event_text` and `team::copy_text` write):
+/// a team's "Hosts: …" line, and the page owner's login that ends a host's
+/// copy's first line (`… on the booking page "Sauna" of owner@…`).
+fn without_logins(text: &str) -> String {
+    let (head, rest) = match text.split_once("\n\n") {
+        Some((h, r)) => (h, Some(r)),
+        None => (text, None),
+    };
+    let mut lines = Vec::new();
+    for line in head.lines() {
+        if line.starts_with("Hosts: ") {
+            continue;
+        }
+        let found = if line.starts_with("Booked by ") { line.rfind("\" of ") } else { None };
+        let owner = found.filter(|&at| {
+            let login = &line[at + 5..];
+            login.ends_with('.') && login.contains('@') && !login.contains(char::is_whitespace)
+        });
+        lines.push(match owner {
+            Some(at) => format!("{}\".", &line[..at]),
+            None => line.to_string(),
+        });
+    }
+    let mut out = lines.join("\n");
+    if let Some(r) = rest {
+        out.push_str("\n\n");
+        out.push_str(r);
+    }
+    out
 }
 
 /// A booking's notes without the booker's address: `email` wherever it is,
@@ -305,6 +337,18 @@ mod tests {
         let d = "Booked by Dana <dana@example.org> on the booking page \"Sauna\".\n\nCall DANA@example.org if late; 2 < 3 > 1";
         assert_eq!(without_addresses(d, Some("dana@example.org")), "Booked by Dana on the booking page \"Sauna\".\n\nCall  if late; 2 < 3 > 1");
         assert_eq!(without_addresses("<a@b> x", None), " x");
+    }
+
+    #[test]
+    fn hosts_and_the_page_owner_are_left_out() {
+        let owner = "Booked by Dana <dana@example.org> on the booking page \"Sauna\".\nHosts: alice@example.com, bob@example.com.\nAccepted \"Terms\" (https://example.com/t) at 2027-03-01T08:00:00Z.\n\nHosts: as the booker wrote it";
+        assert_eq!(
+            without_addresses(&without_logins(owner), Some("dana@example.org")),
+            "Booked by Dana on the booking page \"Sauna\".\nAccepted \"Terms\" (https://example.com/t) at 2027-03-01T08:00:00Z.\n\nHosts: as the booker wrote it"
+        );
+        let copy = "Booked by Dana <dana@example.org> on the booking page \"Sauna \" of x\" of alice@example.com.";
+        assert_eq!(without_addresses(&without_logins(copy), None), "Booked by Dana on the booking page \"Sauna \" of x\".");
+        assert_eq!(without_logins("Lunch \" of bob@example.com."), "Lunch \" of bob@example.com.", "only a booking's first line");
     }
 
     #[test]

@@ -357,8 +357,9 @@ user can be on 50 team pages.
 - **All details**: also the place, notes and meeting link. Guests are never shown.
 
 A booking shows by its page's name (*Sauna*) at the first two levels, and with the booker's name
-and message under *All details*; the booker's address and the answers to the page's questions are
-never shown (a team host's copy, or a booking of a page since deleted, shows only who booked). A link shows 30 days back
+and message under *All details*; the booker's address, the answers to the page's questions and
+the logins of a team's hosts and of the page's owner are never shown (a team host's copy, or a
+booking of a page since deleted, shows only who booked). A link shows 30 days back
 and a year ahead at most, as its feed does.
 
 The link opens a page (`/c/<token>`) that lists the events two weeks at a time in the viewer's zone,
