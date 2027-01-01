@@ -162,7 +162,7 @@ pub fn defer(conn: &Connection, sender: &Sender, messages: &[Message], target: &
                     bcc_addrs: &[],
                     subject: &m.subject,
                     text_body: &m.text,
-                    html_body: None,
+                    html_body: m.html.as_deref(),
                     in_reply_to: None,
                     references_hdr: None,
                     from_identity_id: sender.identity_id,

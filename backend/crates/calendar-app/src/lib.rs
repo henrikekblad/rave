@@ -24,6 +24,8 @@
 //! - [`web`]: the routes of `/api/calendar` ([`web::calendar`]) and of
 //!   booking pages, share links and My bookings, with their public side
 //!   ([`web::booking`]), and of meeting polls ([`web::polls`]).
+//! - [`letter`]: the layout of the mails to people about a time (a
+//!   booking's booker): plain text with an HTML part that says the same.
 //! - [`host`]: what the calendar needs of the server ([`host::CalendarHost`]:
 //!   an answer mailed to the organizer). Mail queued in the outbox rings the
 //!   user's outbox worker through `rave_app::Services::outbox`; mail sent
@@ -45,6 +47,7 @@ pub mod booking;
 pub mod caldav_server;
 pub mod calendar;
 pub mod host;
+pub mod letter;
 pub mod polls;
 pub mod web;
 

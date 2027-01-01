@@ -20,8 +20,9 @@
 //!
 //! Who books ([`Audience`]): anyone with the link (name and address, then a
 //! confirmation link by mail before the booking counts, so nobody fills a
-//! calendar with addresses that are not theirs), users signed in to this
-//! server (no mail step), both, or only listed users.
+//! calendar with addresses that are not theirs; or, on a page that books at
+//! once (`Rules::book_at_once`), no mail step), users signed in to
+//! this server (no mail step), both, or only listed users.
 //!
 //! **Where things live**: the page, its bookings and the share links are in
 //! the owner's database (V168), next to the events a booking becomes, so a
@@ -331,6 +332,14 @@ pub struct Rules {
     /// The owner approves each booking before it counts as confirmed.
     #[serde(default)]
     pub approval: bool,
+    /// Someone with the link books at once, without confirming their
+    /// address by mail first: the owner's choice, as other booking
+    /// services book at once. Anyone can then book in another's name, and
+    /// the invitation goes to that address; the limits count such bookings
+    /// as they count unconfirmed ones (`flow::book`). Off: confirm by mail,
+    /// as pages saved before this was a choice do.
+    #[serde(default)]
+    pub book_at_once: bool,
     /// Free times: who hosts the page ([`Team`]).
     #[serde(default)]
     pub team: Team,
@@ -370,6 +379,7 @@ impl Rules {
             max_per_month: None,
             max_open: None,
             approval: false,
+            book_at_once: false,
             team: Team::None,
             questions: Vec::new(),
             max_guests: 0,
@@ -444,6 +454,12 @@ impl Rules {
             if !(1..=100).contains(&v) {
                 return Err("limits");
             }
+        }
+        // Guests are mailed only once someone vouched for the booking: its
+        // booker by the mailed link, or the owner by approving it. A page
+        // that books at once without approval has neither.
+        if self.book_at_once && !self.approval && self.max_guests > 0 {
+            return Err("max_guests");
         }
         questions::validate(&self.questions, mode == Mode::Free, self.max_guests, self.consent.as_ref())
     }
@@ -562,6 +578,14 @@ mod tests {
         // Rules saved before teams read as the owner alone.
         let old: Rules = serde_json::from_str(r#"{"time_zone":"UTC","weekly":[{"day":0,"start":"09:00","end":"17:00"}]}"#).unwrap();
         assert_eq!(old.team, Team::None);
+        assert!(!old.book_at_once, "pages saved before the choice confirm by mail");
+        // Booking at once: guests only with the owner's approval.
+        let mut r = Rules::defaults(Mode::Free, "UTC");
+        r.book_at_once = true;
+        r.max_guests = 2;
+        assert_eq!(r.validate(Mode::Free), Err("max_guests"));
+        r.approval = true;
+        assert_eq!(r.validate(Mode::Free), Ok(()));
     }
 
     #[test]

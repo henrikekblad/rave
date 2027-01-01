@@ -605,6 +605,7 @@ mod identity_transport_tests {
                 summary: "Planning".into(),
                 subject: "Invitation: Planning".into(),
                 text: "Planning\r\n".into(),
+                html: None,
             };
             let sender = crate::calendar::scheduling::deliver::Sender { identity_id: Some(id), email: "anna@company.example".into(), name: "Anna".into() };
             let settings = crate::calendar::scheduling::Settings::default();

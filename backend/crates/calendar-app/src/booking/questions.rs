@@ -101,6 +101,12 @@ pub struct Answer {
     /// The answer to the page's service question.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub service: bool,
+    /// The answer to a choice (the service among them): one of the owner's
+    /// own options, never the booker's words, so it may go in a mail to an
+    /// address nobody confirmed (`flow::booker_details`). Answers kept
+    /// before this was recorded read as free text, and stay out of those.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub choice: bool,
 }
 
 fn one_line(s: &str) -> bool {
@@ -250,7 +256,7 @@ pub fn answers_of(questions: &[Question], given: &HashMap<String, String>) -> Re
             }
             continue;
         }
-        out.push(Answer { question: q.label.trim().to_string(), answer, service: q.is_service() });
+        out.push(Answer { question: q.label.trim().to_string(), answer, service: q.is_service(), choice: q.kind == Kind::Choice });
     }
     Ok((out, length))
 }
@@ -384,7 +390,7 @@ mod tests {
         let long = "y".repeat(500);
         assert_eq!(answers_of(&qs, &given(&[("company", long.as_str()), ("service", "Cut")])).unwrap().0[0].answer.len(), MAX_SHORT);
         assert_eq!(render(&answers), "Question company: x\nQuestion service: Cut");
-        let lines = [Answer { question: "More".into(), answer: "a\nb".into(), service: false }];
+        let lines = [Answer { question: "More".into(), answer: "a\nb".into(), service: false, choice: false }];
         assert_eq!(render(&lines), "More:\na\nb");
     }
 

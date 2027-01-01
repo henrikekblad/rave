@@ -102,8 +102,8 @@ fn refresh(tx: &Connection, current: &Message) -> Result<(), Refusal> {
         }
         let json = serde_json::to_string(&left).unwrap_or_default();
         tx.execute(
-            "UPDATE outbox SET to_addrs = ?2, subject = ?3, text_body = ?4, calendar = ?5 WHERE id = ?1 AND state = 'held'",
-            params![r.outbox_id, json, current.subject, current.text, current.ics],
+            "UPDATE outbox SET to_addrs = ?2, subject = ?3, text_body = ?4, html_body = ?6, calendar = ?5 WHERE id = ?1 AND state = 'held'",
+            params![r.outbox_id, json, current.subject, current.text, current.ics, current.html],
         )?;
         tx.execute(
             "UPDATE itip_log SET recipients = ?2, peer = ?3, sequence = ?4 WHERE id = ?1",
@@ -162,7 +162,7 @@ pub fn hold(conn: &Connection, sender: &Sender, messages: &[Message], target: &s
                     bcc_addrs: &[],
                     subject: &m.subject,
                     text_body: &m.text,
-                    html_body: None,
+                    html_body: m.html.as_deref(),
                     in_reply_to: None,
                     references_hdr: None,
                     from_identity_id: sender.identity_id,

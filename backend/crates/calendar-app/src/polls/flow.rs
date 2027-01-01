@@ -1021,7 +1021,7 @@ pub async fn decide(services: &Services, reached: &Reached, option: i64, sending
                         mail::when(at(opt.start_at), at(opt.end_at), zone_of(&poll)),
                         page
                     );
-                    let w = Words { subject: format!("Meeting time picked: {}", poll.title), text };
+                    let w = Words { subject: format!("Meeting time picked: {}", poll.title), text, html: None };
                     let out = mail::send_itip(services, sending, calendar, vec![msg.clone()], Some(msg), &event, w.into()).await;
                     if out.status != "queued" && out.status != "held" {
                         tracing::warn!(status = out.status, code = ?out.code, "Poll: the invitations were not sent");
@@ -1075,7 +1075,7 @@ pub async fn reopen(services: &Services, session: &SessionState, id: i64) -> R<O
         let messages = mail::planned(Some(&obj), None, &me);
         if !messages.is_empty() {
             let text = format!("Hello,\r\n\r\nThe time picked for \"{}\" is cancelled: the poll is open again.\r\n\r\n{}\r\n", reached.poll.title, Links::new(services, &reached.poll.slug).page());
-            let w = Words { subject: format!("Meeting time cancelled: {}", reached.poll.title), text };
+            let w = Words { subject: format!("Meeting time cancelled: {}", reached.poll.title), text, html: None };
             mail::send_itip(services, &Sending { session: session.clone(), now: true }, calendar, messages, None, &event, w.into()).await;
         }
         crate::calendar::notify(services, &session.user_hash, Some(calendar), None).await;

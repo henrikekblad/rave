@@ -234,7 +234,7 @@ async fn a_service_gives_the_booking_its_length() {
     let description: String = e.t.db().query_row("SELECT description FROM calendar_events WHERE source = 'booking'", [], |r| r.get(0)).unwrap();
     assert!(description.contains("Service: Colouring"), "{description}");
     let (_, list) = e.alice("GET", &format!("/api/calendar/booking-pages/{page}/bookings"), None).await;
-    assert_eq!(list["bookings"][0]["answers"][0], json!({ "question": "Service", "answer": "Colouring", "service": true }));
+    assert_eq!(list["bookings"][0]["answers"][0], json!({ "question": "Service", "answer": "Colouring", "service": true, "choice": true }));
     // A move keeps what was booked: its length, not another.
     let id = v["booking"]["id"].as_str().unwrap().to_string();
     let (st, v) = e.call(Some(&e.bob), "POST", &format!("/api/my-bookings/{id}/move"), Some(json!({ "start": at(10, 13), "duration": 30 }))).await;
@@ -277,4 +277,108 @@ async fn an_unconfirmed_bookings_answers_go_a_week_after_it_ran_out() {
     // Its link no longer books it (without the answers it was made with).
     let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": v_ref }))).await;
     assert_eq!((st, code(&v)), (StatusCode::NOT_FOUND, "BOOKING_BAD_TOKEN"), "{v}");
+}
+
+#[tokio::test]
+async fn the_bookers_mails_repeat_the_choices_and_their_own_words_only_once_confirmed() {
+    let e = env().await;
+    let (slug, _) = e.page(json!({ "rules": rules(json!({ "questions": questions(), "max_guests": 1 })) })).await;
+    let body = json!({ "start": at(10, 9), "name": "Dana", "email": "dana@example.org", "note": "Visit https://spam.example", "answers": { "company": "Spam Inc", "topic": "Sales", "details": "Line one\nLine two" }, "guests": ["finn@example.net"] });
+    let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/book"), Some(body)).await;
+    assert_eq!((st, v["status"].as_str()), (StatusCode::CREATED, Some("unverified")), "{v}");
+    // To an address nobody confirmed: the owner's own options, none of the booker's words.
+    let confirm = outbox_full(&e)[0].2.clone();
+    assert!(confirm.contains("\r\nTopic: Sales\r\n"), "{confirm}");
+    for words in ["Spam Inc", "Line one", "spam.example"] {
+        assert!(!confirm.contains(words), "the confirmation mail carries {words}: {confirm}");
+    }
+    let (st, _) = e.call(None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": reference(&confirm, "v") }))).await;
+    assert_eq!(st, StatusCode::OK);
+    // Confirmed: everything they asked, labelled by its question.
+    let mails = outbox_full(&e);
+    let booked = &mails.iter().find(|m| m.1.starts_with("Booking confirmed")).unwrap().2;
+    assert!(booked.starts_with("Hello Dana,"), "{booked}");
+    for line in ["Company: Spam Inc\r\n", "Topic: Sales\r\n", "Anything else?:\r\nLine one\r\nLine two\r\n", "Message: Visit https://spam.example\r\n"] {
+        assert!(booked.contains(line), "{line:?} missing: {booked}");
+    }
+    // The guest: neither.
+    let guest = &mails.iter().find(|m| m.0.contains("finn@example.net")).unwrap().2;
+    for words in ["Sales", "Spam Inc", "Line one", "spam.example"] {
+        assert!(!guest.contains(words), "the guest's mail carries {words}: {guest}");
+    }
+}
+
+/// The owner's outbox with both parts: (to, text, html, calendar).
+fn outbox_parts(e: &Env) -> Vec<(String, String, Option<String>, Option<String>)> {
+    let conn = e.t.db();
+    conn.prepare("SELECT to_addrs, text_body, html_body, calendar FROM outbox ORDER BY created_at, rowid")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+/// The body an outbox entry goes out with, as the outbox worker builds it.
+fn mime(text: &str, html: Option<&str>, calendar: Option<&str>) -> String {
+    let m = crate::smtp::types::SendableMessage {
+        from: ALICE.into(),
+        to: vec![],
+        cc: vec![],
+        bcc: vec![],
+        subject: String::new(),
+        text_body: text.into(),
+        html_body: html.map(String::from),
+        in_reply_to: None,
+        reply_to: None,
+        references: None,
+        attachments: vec![],
+        auto_submitted: false,
+        filter_forward: false,
+        pgp: None,
+        calendar: calendar.map(String::from),
+    };
+    String::from_utf8(crate::send::body_part(&m, false).formatted()).unwrap()
+}
+
+#[tokio::test]
+async fn the_bookers_mails_have_an_html_part_that_escapes_everything_and_keeps_the_rules() {
+    let e = env().await;
+    let qs = json!([
+        { "id": "service", "label": "Service", "kind": "choice", "required": true, "options": ["Cut & <i>dry</i>", "Colouring"], "lengths": [60, 60] },
+        { "id": "company", "label": "Company", "kind": "short" },
+    ]);
+    let (slug, _) = e.page(json!({ "title": "Tea & <script>x()</script>", "rules": rules(json!({ "questions": qs, "max_guests": 1 })) })).await;
+    let body = json!({ "start": at(10, 9), "name": "Dana", "email": "dana@example.org", "note": "Hi & bye", "answers": { "service": "Cut & <i>dry</i>", "company": "<script>alert(1)</script> & co" }, "guests": ["finn@example.net"] });
+    let (st, v) = e.call(None, "POST", &format!("/api/public/booking/{slug}/book"), Some(body)).await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    // The confirmation: text and HTML alternatives, the choice in both, the typed answer in neither.
+    let (_, text, html, _) = outbox_parts(&e).remove(0);
+    let html = html.expect("an HTML part");
+    let body = mime(&text, Some(&html), None);
+    for part in ["multipart/alternative", "text/plain", "text/html"] {
+        assert!(body.contains(part), "{part}: {body}");
+    }
+    assert!(!html.contains("<script") && !html.contains("<i>"), "{html}");
+    assert!(html.contains("Tea &amp; &lt;script&gt;x()&lt;/script&gt;") && html.contains("Cut &amp; &lt;i&gt;dry&lt;/i&gt;"), "{html}");
+    assert!(text.contains("Service: Cut & <i>dry</i>"), "{text}");
+    for part in [&text, &html] {
+        assert!(!part.contains("alert(1)") && !part.contains("Hi &") && !part.contains("Dana"), "{part}");
+    }
+    assert!(html.contains("#v=") && text.contains("#v="), "the link in both");
+    // Confirmed: the typed answer and the message too, escaped; the guest's mail stays plain.
+    let (st, _) = e.call(None, "POST", &format!("/api/public/booking/{slug}/verify"), Some(json!({ "ref": reference(&text, "v") }))).await;
+    assert_eq!(st, StatusCode::OK);
+    let mails = outbox_parts(&e);
+    let (_, text, html, calendar) = mails.iter().find(|m| m.0.contains("dana@example.org") && m.3.is_some()).unwrap().clone();
+    let html = html.expect("an HTML part");
+    let body = mime(&text, Some(&html), calendar.as_deref());
+    for part in ["multipart/alternative", "text/plain", "text/html", "text/calendar"] {
+        assert!(body.contains(part), "{part}: {body}");
+    }
+    assert!(!html.contains("<script") && html.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp; co") && html.contains("Hi &amp; bye"), "{html}");
+    assert!(text.contains("Company: <script>alert(1)</script> & co") && text.contains("Message: Hi & bye"), "{text}");
+    assert!(html.contains("#m=") && text.contains("#m="), "the manage link in both");
+    let guest = mails.iter().find(|m| m.0.contains("finn@example.net")).unwrap();
+    assert!(guest.2.is_none(), "the guest's mail is as before");
 }
