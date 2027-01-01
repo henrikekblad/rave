@@ -8,6 +8,7 @@ import { isPhoneLayout } from "@/lib/layout";
 import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
 import type { AssignedFilter } from "@/lib/sharedConversations";
 import { isInboxTab, type InboxTab } from "@/lib/inboxTabs";
+import { inboxViewOf, type InboxView } from "@/lib/inboxSections";
 import { DEFAULT_LONG_PRESS, type LongPressAction } from "@/lib/rowMenu";
 import { DEFAULT_SHORTCUT_PRESET, type ShortcutOverridesBySet, type ShortcutPresetId } from "@/lib/shortcuts/presets";
 import type { SharedContacts } from "@/lib/vcardShare";
@@ -79,6 +80,10 @@ interface PersistedSettings {
   inboxTabs: InboxTab[] | null;
   /** Whose tabs those are (the login, lower case): another account signing in on this browser does not use them. */
   inboxTabsFor: string | null;
+  /** The inbox type as last seen here (null: Default), so a reload lists the inbox's sections at once; same owner as the tabs. */
+  inboxView: InboxView | null;
+  /** The inbox sections folded on this device (lib/inboxSections sectionKey). */
+  collapsedSections: string[];
 }
 
 const DEFAULT_SETTINGS: PersistedSettings = {
@@ -107,6 +112,8 @@ const DEFAULT_SETTINGS: PersistedSettings = {
   conversationView: true,
   inboxTabs: null,
   inboxTabsFor: null,
+  inboxView: null,
+  collapsedSections: [],
 };
 
 function loadSettings(): PersistedSettings {
@@ -146,6 +153,10 @@ function loadSettings(): PersistedSettings {
         conversationView: parsed.conversationView !== false,
         inboxTabs: Array.isArray(parsed.inboxTabs) ? parsed.inboxTabs.filter(isInboxTab) : null,
         inboxTabsFor: typeof parsed.inboxTabsFor === "string" ? parsed.inboxTabsFor : null,
+        inboxView: parsed.inboxView ? inboxViewOf(parsed.inboxView.type, parsed.inboxView.sections) : null,
+        collapsedSections: Array.isArray(parsed.collapsedSections)
+          ? parsed.collapsedSections.filter((k: unknown): k is string => typeof k === "string")
+          : [],
       };
     }
   } catch {
@@ -242,6 +253,10 @@ export interface UiState {
   conversationView: boolean;
   /** The split inbox's tabs (Settings → Reading, the optional ones), or null while it is off. */
   inboxTabs: InboxTab[] | null;
+  /** The inbox type other than Default (Settings → Reading), or null for Default. */
+  inboxView: InboxView | null;
+  /** The inbox sections folded here (lib/inboxSections sectionKey). */
+  collapsedSections: string[];
   /** Seconds before an opened message is marked read: 0 = when opened, -1 = never. */
   markReadDelay: number;
   /** After Delete or Junk in the reader (account setting): open the next message or go back to the list. */
@@ -370,6 +385,10 @@ export interface UiState {
    * tab it does not have.
    */
   claimInboxTabs: (login: string) => void;
+  /** The account's inbox type, as its preferences say (null: Default; `login`: whose it is). */
+  setInboxView: (view: InboxView | null, login?: string | null) => void;
+  /** Fold an inbox section or unfold it (kept on this device). */
+  toggleSectionCollapsed: (key: string) => void;
   setTabFolder: (folder: string, hasTabs: boolean) => void;
   setListFilters: (filters: readonly QuickFilter[]) => void;
   /** A shared mailbox's Assigned to me / Unassigned (null: all). */
@@ -534,6 +553,8 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   lastReadingPane: initial.lastReadingPane,
   conversationView: initial.conversationView,
   inboxTabs: initial.inboxTabs,
+  inboxView: initial.inboxView,
+  collapsedSections: initial.collapsedSections,
   markReadDelay: 0,
   afterDelete: "next",
   longPress: DEFAULT_LONG_PRESS,
@@ -591,9 +612,23 @@ export const useUiStore: UseBoundStore<StoreApi<UiState>> = create<UiState>((set
   },
   claimInboxTabs: (login) => {
     const owner = login.trim().toLowerCase();
-    if (loadSettings().inboxTabsFor === owner || useUiStore.getState().inboxTabs === null) return;
-    saveSettings({ inboxTabs: null, inboxTabsFor: null });
-    set({ inboxTabs: null });
+    const ui = useUiStore.getState();
+    if (loadSettings().inboxTabsFor === owner || (ui.inboxTabs === null && ui.inboxView === null)) return;
+    saveSettings({ inboxTabs: null, inboxView: null, inboxTabsFor: null });
+    set({ inboxTabs: null, inboxView: null });
+  },
+  setInboxView: (view, login) => {
+    const owner = login ? login.trim().toLowerCase() : null;
+    if (owner && loadSettings().inboxTabsFor !== owner) saveSettings({ inboxTabsFor: owner });
+    if (JSON.stringify(useUiStore.getState().inboxView) === JSON.stringify(view)) return;
+    saveSettings({ inboxView: view });
+    set({ inboxView: view, selectedMessageUids: [], bulkSelectMode: false });
+  },
+  toggleSectionCollapsed: (key) => {
+    const now = useUiStore.getState().collapsedSections;
+    const next = now.includes(key) ? now.filter((k) => k !== key) : [...now, key];
+    saveSettings({ collapsedSections: next });
+    set({ collapsedSections: next });
   },
   setTabFolder: (folder, hasTabs) =>
     set((s) => {

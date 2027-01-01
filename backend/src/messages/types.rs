@@ -58,6 +58,60 @@ pub(crate) struct ListMessagesQuery {
     /// Elsewhere it changes nothing.
     #[serde(default)]
     pub(crate) assigned: Option<String>,
+    /// An inbox section (Settings → Reading, *Inbox type*): only the
+    /// messages of one [`SectionSpec`] (`unread`, `starred`, `tag:<id>`,
+    /// `source:<account id>|direct`, `search:<saved search id>`).
+    #[serde(default)]
+    pub(crate) section: Option<String>,
+    /// The sections before this one, a comma list of [`SectionSpec`]s
+    /// (at most [`MAX_EXCEPT`]): their messages are left out, so a message
+    /// shows in the first section it matches. With conversations on, a
+    /// conversation with a message in one of them is left out whole.
+    #[serde(default)]
+    pub(crate) except: Option<String>,
+}
+
+/// Most sections a list leaves out (`except`): four sections, then
+/// *Everything else*.
+pub(crate) const MAX_EXCEPT: usize = 4;
+
+/// What an inbox section holds, as a list's `section` and `except` name it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SectionSpec {
+    Unread,
+    Starred,
+    /// A tag's id.
+    Tag(String),
+    Source(ListSource),
+    /// A saved mail search's id.
+    Search(i64),
+}
+
+impl SectionSpec {
+    pub(crate) fn parse(value: &str) -> Option<SectionSpec> {
+        let value = value.trim();
+        match value {
+            "unread" => return Some(SectionSpec::Unread),
+            "starred" => return Some(SectionSpec::Starred),
+            _ => {}
+        }
+        let (kind, id) = value.split_once(':')?;
+        match kind {
+            "tag" if !id.is_empty() && id.len() <= 100 => Some(SectionSpec::Tag(id.to_string())),
+            "source" if id == "direct" => Some(SectionSpec::Source(ListSource::Direct)),
+            "source" => id.parse::<i64>().ok().filter(|id| *id > 0).map(|id| SectionSpec::Source(ListSource::Account(id))),
+            "search" => id.parse::<i64>().ok().filter(|id| *id > 0).map(SectionSpec::Search),
+            _ => None,
+        }
+    }
+}
+
+/// The messages each saved search of a list's sections matches in the
+/// folder (`crate::search::mail::matching_in_folder`), by saved search id.
+pub(crate) type SectionSearches = std::collections::HashMap<i64, Vec<u32>>;
+
+fn bad_section(value: &str) -> crate::error::AppError {
+    crate::error::AppError::BadRequest(format!("Not an inbox section: {value}"))
 }
 
 /// A query switch: `1`/`true` on, `0`/`false`/empty off.
@@ -127,6 +181,37 @@ impl ListMessagesQuery {
                 .map(Some)
                 .ok_or_else(|| crate::error::AppError::BadRequest("assigned must be me or none".to_string())),
         }
+    }
+    /// The section asked for (`section`), or a 400 for one that does not read.
+    pub(crate) fn list_section(&self) -> Result<Option<SectionSpec>, crate::error::AppError> {
+        match self.section.as_deref() {
+            None | Some("") => Ok(None),
+            Some(v) => SectionSpec::parse(v).map(Some).ok_or_else(|| bad_section(v)),
+        }
+    }
+    /// The sections left out (`except`), or a 400 for one that does not read
+    /// or more than [`MAX_EXCEPT`].
+    pub(crate) fn list_except(&self) -> Result<Vec<SectionSpec>, crate::error::AppError> {
+        let Some(list) = self.except.as_deref().filter(|v| !v.is_empty()) else { return Ok(Vec::new()) };
+        let specs = list.split(',').map(|v| SectionSpec::parse(v).ok_or_else(|| bad_section(v))).collect::<Result<Vec<_>, _>>()?;
+        if specs.len() > MAX_EXCEPT {
+            return Err(crate::error::AppError::BadRequest(format!("At most {MAX_EXCEPT} sections before another")));
+        }
+        Ok(specs)
+    }
+    /// Whether the list is an inbox section's (`section` or `except`).
+    pub(crate) fn is_section(&self) -> bool {
+        self.section.as_deref().is_some_and(|v| !v.is_empty()) || self.except.as_deref().is_some_and(|v| !v.is_empty())
+    }
+    /// The saved searches the section and those before it are made of.
+    pub(crate) fn section_searches(&self) -> Result<Vec<i64>, crate::error::AppError> {
+        let mut ids: Vec<i64> = self.list_section()?.into_iter().chain(self.list_except()?).filter_map(|s| match s {
+            SectionSpec::Search(id) => Some(id),
+            _ => None,
+        }).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(ids)
     }
     /// The `tab` asked for, or a 400 for a name that is not a category.
     pub(crate) fn list_tab(&self) -> Result<Option<crate::inbox_tabs::Category>, crate::error::AppError> {

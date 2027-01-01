@@ -108,6 +108,9 @@ async fn counts_a_folder_list_and_a_search() {
     assert_eq!(body["count"], 2, "search operators count; the trash is not searched");
     let (status, _) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "folder": inbox, "list": "year=99999" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+    // An inbox section is not acted on as a whole.
+    let (status, _) = env.send("POST", "/api/bulk-jobs/count", Some(json!({ "folder": inbox, "list": "except=unread" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = env.send("POST", "/api/bulk-jobs/count", Some(json!({}))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }

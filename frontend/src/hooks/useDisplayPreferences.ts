@@ -1,5 +1,6 @@
 "use client";
 
+import type { InboxSectionSetting, InboxType } from "@/lib/inboxSections";
 import { useSyncExternalStore } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPut } from "@/lib/api";
@@ -60,6 +61,10 @@ export interface DisplayPreferences {
   split_inbox?: boolean;
   /** The categories with a tab of their own, a comma list ("promotions,social" by default; "" only Primary). */
   inbox_tabs?: string;
+  /** The inbox type (lib/inboxSections): "default", "unread", "starred" or "sections". */
+  inbox_type?: InboxType;
+  /** The sections of the inbox type "sections", in order (up to four). */
+  inbox_sections?: InboxSectionSetting[];
   /** Account colour dots on message rows where the inbox mixes accounts (on unless switched off). */
   account_dots?: boolean;
   /** The calendar's side panel on wide screens: mini months and the calendars shown (open unless closed). */
@@ -178,6 +183,10 @@ interface UpdateDisplayPreferences {
   split_inbox?: boolean;
   /** The categories with a tab of their own, a comma list ("promotions,social" by default; "" only Primary). */
   inbox_tabs?: string;
+  /** The inbox type (lib/inboxSections): "default", "unread", "starred" or "sections". */
+  inbox_type?: InboxType;
+  /** The sections of the inbox type "sections", in order (up to four). */
+  inbox_sections?: InboxSectionSetting[];
   /** Account colour dots on message rows where the inbox mixes accounts (on unless switched off). */
   account_dots?: boolean;
   /** The calendar's side panel on wide screens: mini months and the calendars shown (open unless closed). */

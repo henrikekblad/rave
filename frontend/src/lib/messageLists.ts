@@ -13,6 +13,7 @@ import { replaceEqualDeep, type InfiniteData, type QueryClient, type QueryKey } 
 
 import { QUICK_FILTERS, type QuickFilter } from "@/lib/quickFilters";
 import { listTab, type InboxTab } from "@/lib/inboxTabs";
+import { listSections, sectionKey, showsSections, type ListSection } from "@/lib/inboxSections";
 import { useUiStore } from "@/stores/useUiStore";
 import type { MessagesResponse } from "@/types/message";
 import type { AssignedFilter } from "@/lib/sharedConversations";
@@ -35,38 +36,66 @@ export interface ListScope {
   tab?: InboxTab | null;
   /** A shared mailbox's Assigned to me / Unassigned. */
   assigned?: AssignedFilter | null;
+  /** An inbox section's condition (lib/inboxSections: `unread`, `tag:<id>`, …). */
+  section?: string | null;
+  /** The inbox sections before it, whose mail it leaves out (Everything else: all of them). */
+  except?: readonly string[];
 }
 
-function scopeOf(scope: ListScope | number | null | undefined): { year: number | null; source: string | null; filters: QuickFilter[]; tab: InboxTab | null; assigned: AssignedFilter | null } {
-  if (scope === null || scope === undefined || typeof scope === "number") return { year: scope ?? null, source: null, filters: [], tab: null, assigned: null };
+interface Scope {
+  year: number | null;
+  source: string | null;
+  filters: QuickFilter[];
+  tab: InboxTab | null;
+  assigned: AssignedFilter | null;
+  section: string | null;
+  except: readonly string[];
+}
+
+function scopeOf(scope: ListScope | number | null | undefined): Scope {
+  if (scope === null || scope === undefined || typeof scope === "number") {
+    return { year: scope ?? null, source: null, filters: [], tab: null, assigned: null, section: null, except: [] };
+  }
   const filters = QUICK_FILTERS.filter((f) => scope.filters?.includes(f));
-  return { year: scope.year ?? null, source: scope.source ?? null, filters, tab: scope.tab ?? null, assigned: scope.assigned ?? null };
+  return {
+    year: scope.year ?? null,
+    source: scope.source ?? null,
+    filters,
+    tab: scope.tab ?? null,
+    assigned: scope.assigned ?? null,
+    section: scope.section ?? null,
+    except: scope.except ?? [],
+  };
 }
 
 /**
  * The list of `folder`, of one year of it, or of another part of it
  * (["messages", folder, "view", "<year>|<source>|<filters>"], then the inbox
- * tab and a shared mailbox's assignment filter when there are).
+ * tab, a shared mailbox's assignment filter and an inbox section when there
+ * are).
  */
 export function messageListKey(folder: string, scope: ListScope | number | null = null): QueryKey {
-  const { year, source, filters, tab, assigned } = scopeOf(scope);
-  if (source === null && filters.length === 0 && tab === null && assigned === null) {
+  const { year, source, filters, tab, assigned, section, except } = scopeOf(scope);
+  if (source === null && filters.length === 0 && tab === null && assigned === null && section === null && except.length === 0) {
     return year === null ? ["messages", folder] : ["messages", folder, "year", year];
   }
   let view = `${year ?? ""}|${source ?? ""}|${filters.join(",")}`;
   if (tab !== null) view += `|${tab}`;
   if (assigned !== null) view += `|assigned:${assigned}`;
+  if (section !== null || except.length > 0) view += `|section:${section ?? ""}|except:${except.join(",")}`;
   return ["messages", folder, "view", view];
 }
 
 /** The query parameters of a list's part of the folder ("" for all of it), each starting with "&". */
 export function listScopeParams(scope: ListScope | number | null = null): string {
-  const { year, source, filters, tab, assigned } = scopeOf(scope);
+  const { year, source, filters, tab, assigned, section, except } = scopeOf(scope);
   let q = year === null ? "" : `&year=${year}&tz_offset=${newYearTzOffset()}`;
   if (source !== null) q += `&source=${encodeURIComponent(source)}`;
   if (tab !== null) q += `&tab=${tab}`;
   for (const f of filters) q += f === "attachments" ? "&has_attachment=1" : `&${f}=1`;
   if (assigned !== null) q += `&assigned=${assigned}`;
+  if (section !== null) q += `&section=${encodeURIComponent(section)}`;
+  if (except.length > 0) q += `&except=${encodeURIComponent(except.join(","))}`;
   return q;
 }
 
@@ -96,6 +125,33 @@ export function shownScope(): ListScope {
 export function shownListKey(folder: string): QueryKey {
   const { activeFolder } = useUiStore.getState();
   return messageListKey(folder, activeFolder === folder ? shownScope() : null);
+}
+
+/** The list of one inbox section of the part `base` of the inbox. */
+export function sectionScope(base: ListScope, section: ListSection): ListScope {
+  return { ...base, section: section.spec, except: section.except };
+}
+
+/**
+ * The lists of `folder` on screen, in order: the inbox's sections not folded
+ * (an inbox type other than Default), else its one list (`shownListKey`).
+ */
+export function shownListKeys(folder: string): QueryKey[] {
+  const ui = useUiStore.getState();
+  if (ui.activeFolder !== folder || !showsSections(ui.inboxView, folder, ui.activeYear, ui.activeTagId !== null)) {
+    return [shownListKey(folder)];
+  }
+  const base = shownScope();
+  return listSections(ui.inboxView)
+    .filter((s) => !ui.collapsedSections.includes(sectionKey(s)))
+    .map((s) => messageListKey(folder, sectionScope(base, s)));
+}
+
+/** The rows of `folder` on screen, in order (see shownListKeys); undefined while none has loaded. */
+export function shownListMessages(queryClient: QueryClient, folder: string): MessagesResponse["messages"] | undefined {
+  const lists = shownListKeys(folder).map((key) => queryClient.getQueryData<MessageListData>(key));
+  if (lists.every((l) => !l?.pages)) return undefined;
+  return lists.flatMap((l) => l?.pages.flatMap((p) => p.messages) ?? []);
 }
 
 /** The message lists of `folder` (whole, per year, filtered), not its counts. */

@@ -363,10 +363,55 @@ pub enum ThreadFilter {
     Except(Vec<String>),
 }
 
+/// What an inbox section holds (the inbox types *Unread first*, *Starred
+/// first* and *Sections*): the unread or starred messages, those with a tag,
+/// one account's mail, or some messages by UID (a saved search's matches in
+/// the folder, found by the caller).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SectionCondition {
+    Unread,
+    Flagged,
+    /// A tag: its id and its keyword's [`crate::tags::keyword_needle`].
+    Tag { id: String, needle: String },
+    /// The cached `fetched_from`, as [`ListFilter::source`] has it.
+    Source(String),
+    Uids(Vec<u32>),
+}
+
+impl SectionCondition {
+    /// The condition on a row of `messages` (unqualified columns, as in the
+    /// list's own `WHERE`) and its values.
+    fn sql(&self) -> (String, Vec<rusqlite::types::Value>) {
+        use rusqlite::types::Value;
+        match self {
+            SectionCondition::Unread => ("flags NOT LIKE '%\\Seen%'".into(), Vec::new()),
+            SectionCondition::Flagged => ("flags LIKE '%\\Flagged%'".into(), Vec::new()),
+            // As crate::tags::has_tag_sql, with positional parameters.
+            SectionCondition::Tag { id, needle } => (
+                "(instr(',' || lower(replace(messages.flags, ' ', ',')) || ',', ?) > 0 \
+                 OR EXISTS (SELECT 1 FROM message_tags mt WHERE mt.tag_id = ? \
+                 AND mt.message_uid = messages.uid AND mt.message_folder = messages.folder))"
+                    .into(),
+                vec![Value::from(needle.clone()), Value::from(id.clone())],
+            ),
+            // NULL while the source is not known yet (V085): in no account's section.
+            SectionCondition::Source(source) => ("fetched_from = ?".into(), vec![Value::from(source.clone())]),
+            SectionCondition::Uids(uids) => (
+                "uid IN (SELECT value FROM json_each(?))".into(),
+                vec![Value::from(serde_json::to_string(uids).unwrap_or_else(|_| "[]".into()))],
+            ),
+        }
+    }
+}
+
 /// Which of a folder's messages a list shows: a date range (archive by year),
 /// one account's mail (`source`, the cached `fetched_from`: an account's
 /// header name, or "" for mail that arrived directly), one inbox tab
-/// (`category`), the quick filters and some conversations (`threads`).
+/// (`category`), the quick filters, some conversations (`threads`) and an
+/// inbox section: the messages of `section`, without those of the sections
+/// before it (`except`). With `except_threads` (conversation view) a
+/// conversation with a message in an earlier section is left out whole, so
+/// no conversation shows in two sections.
 /// `ListFilter::default()` is the whole folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListFilter {
@@ -377,11 +422,25 @@ pub struct ListFilter {
     pub flagged: bool,
     pub has_attachments: bool,
     pub threads: Option<ThreadFilter>,
+    pub section: Option<SectionCondition>,
+    pub except: Vec<SectionCondition>,
+    pub except_threads: bool,
 }
 
 impl Default for ListFilter {
     fn default() -> Self {
-        ListFilter { range: DateRange::ALL, source: None, category: None, unread: false, flagged: false, has_attachments: false, threads: None }
+        ListFilter {
+            range: DateRange::ALL,
+            source: None,
+            category: None,
+            unread: false,
+            flagged: false,
+            has_attachments: false,
+            threads: None,
+            section: None,
+            except: Vec::new(),
+            except_threads: false,
+        }
     }
 }
 
@@ -400,7 +459,7 @@ impl ListFilter {
     /// The conditions after `folder = ?`, starting with " AND ", and their
     /// values in order. Spelled like the partial indexes of V074/V085 so
     /// SQLite can use them.
-    fn sql(&self) -> (String, Vec<rusqlite::types::Value>) {
+    fn sql(&self, folder: &str) -> (String, Vec<rusqlite::types::Value>) {
         use rusqlite::types::Value;
         let mut sql = String::new();
         let mut args = Vec::new();
@@ -447,13 +506,44 @@ impl ListFilter {
             }
             None => {}
         }
+        if let Some(section) = &self.section {
+            let (cond, values) = section.sql();
+            sql.push_str(&format!(" AND {cond}"));
+            args.extend(values);
+        }
+        if !self.except.is_empty() {
+            let mut conds = Vec::new();
+            let mut values = Vec::new();
+            for earlier in &self.except {
+                let (cond, v) = earlier.sql();
+                conds.push(cond);
+                values.extend(v);
+            }
+            let any = conds.join(" OR ");
+            if self.except_threads {
+                // The conversations the earlier sections show: their
+                // messages this list's other conditions let through.
+                let base = ListFilter { section: None, except: Vec::new(), except_threads: false, ..self.clone() };
+                let (base_sql, base_args) = base.sql(folder);
+                sql.push_str(&format!(
+                    " AND {THREAD_KEY} NOT IN (SELECT {THREAD_KEY} FROM messages WHERE folder = ?{base_sql} AND ({any}))"
+                ));
+                args.push(Value::from(folder.to_string()));
+                args.extend(base_args);
+            } else {
+                // NULL (an account's section and a message whose source is
+                // not known yet) counts as not in them.
+                sql.push_str(&format!(" AND NOT COALESCE(({any}), 0)"));
+            }
+            args.extend(values);
+        }
         (sql, args)
     }
 
     /// `folder` followed by this filter's values: the parameters of a query
     /// that starts `WHERE folder = ?` followed by `sql()`.
     fn args(&self, folder: &str) -> (String, Vec<rusqlite::types::Value>) {
-        let (sql, rest) = self.sql();
+        let (sql, rest) = self.sql(folder);
         let mut args = Vec::with_capacity(rest.len() + 1);
         args.push(rusqlite::types::Value::from(folder.to_string()));
         args.extend(rest);
@@ -2317,6 +2407,96 @@ mod tests {
         upsert_message(conn, "INBOX", uid, UpsertMessageParams { message_id: Some(&mid), in_reply_to: None, references_header: None, subject: "S", from_address: "a@example.com", from_name: "", to_json: "[]", cc_json: "[]", date: "", date_epoch: epoch, flags_csv: flags, size: 1, has_attachments: attach, snippet: "", reaction: None })
             .unwrap();
         set_fetched_from(conn, "INBOX", uid, source).unwrap();
+    }
+
+    #[test]
+    fn inbox_sections_split_the_folder_without_overlap() {
+        let conn = open_test_db();
+        ensure_folder(&conn, "INBOX");
+        // 40 messages: every 2nd unread, every 4th tagged "project"; uids
+        // 1..=20 from "Work", 21..=30 direct, 31..=40 not known yet.
+        for uid in 1..=40u32 {
+            let mut flags = Vec::new();
+            if uid % 2 == 1 {
+                flags.push("\\Seen");
+            }
+            if uid % 4 == 0 {
+                flags.push("project");
+            }
+            let source = match uid {
+                1..=20 => Some("Work"),
+                21..=30 => Some(""),
+                _ => None,
+            };
+            insert_src(&conn, uid, i64::from(uid) * 100, source, &flags.join(","), false);
+        }
+        let tag = SectionCondition::Tag { id: "t1".into(), needle: ",project,".into() };
+        let work = SectionCondition::Source("Work".into());
+        let some = SectionCondition::Uids(vec![1, 4, 21, 39]);
+        let list = |f: ListFilter| -> Vec<u32> { get_messages_in(&conn, "INBOX", f, 0, 100).unwrap().iter().map(|m| m.uid).collect() };
+        let expect = |f: &dyn Fn(u32) -> bool| -> Vec<u32> { (1..=40u32).rev().filter(|u| f(*u)).collect() };
+
+        // Unread first: the unread, then everything else.
+        let unread = ListFilter { section: Some(SectionCondition::Unread), ..Default::default() };
+        let rest = ListFilter { except: vec![SectionCondition::Unread], ..Default::default() };
+        assert_eq!(list(unread.clone()), expect(&|u| u % 2 == 0));
+        assert_eq!(list(rest.clone()), expect(&|u| u % 2 == 1));
+        assert_eq!(count_messages_in(&conn, "INBOX", rest).unwrap(), 20);
+        assert!(!unread.is_all());
+
+        // Sections: a message in several shows in the first one only.
+        let sections = [
+            ListFilter { section: Some(tag.clone()), ..Default::default() },
+            ListFilter { section: Some(work.clone()), except: vec![tag.clone()], ..Default::default() },
+            ListFilter { section: Some(some.clone()), except: vec![tag.clone(), work.clone()], ..Default::default() },
+            ListFilter { except: vec![tag.clone(), work.clone(), some.clone()], ..Default::default() },
+        ];
+        let shown: Vec<Vec<u32>> = sections.iter().map(|f| list(f.clone())).collect();
+        assert_eq!(shown[0], expect(&|u| u % 4 == 0));
+        assert_eq!(shown[1], expect(&|u| u <= 20 && u % 4 != 0));
+        assert_eq!(shown[2], vec![39, 21]);
+        let mut all: Vec<u32> = shown.concat();
+        all.sort_unstable();
+        assert_eq!(all, (1..=40).collect::<Vec<_>>(), "each message in exactly one section");
+        // A message whose source is not known yet is in no account's section.
+        assert!(shown[3].contains(&35));
+
+        // Quick filters apply to every section.
+        let unread_rest = ListFilter { unread: true, except: vec![tag.clone(), work.clone()], ..Default::default() };
+        assert_eq!(list(unread_rest), expect(&|u| u > 20 && u % 2 == 0 && u % 4 != 0));
+    }
+
+    #[test]
+    fn inbox_sections_keep_a_conversation_in_one_section() {
+        let conn = open_test_db();
+        ensure_folder(&conn, "INBOX");
+        // A conversation with an unread reply, one read through, and an unread message of its own.
+        insert_conv(&conn, "INBOX", 1, 100, Some("<a@example.com>"), true);
+        insert_conv(&conn, "INBOX", 2, 200, Some("<a@example.com>"), false);
+        insert_conv(&conn, "INBOX", 3, 300, Some("<b@example.com>"), true);
+        insert_conv(&conn, "INBOX", 4, 400, Some("<b@example.com>"), true);
+        insert_conv(&conn, "INBOX", 5, 500, None, false);
+        let rows = |f: ListFilter| -> Vec<(u32, u32)> {
+            get_threaded_messages_in(&conn, "INBOX", f, 0, 10).unwrap().iter().map(|t| (t.msg.uid, t.thread_count)).collect()
+        };
+        let unread = ListFilter { section: Some(SectionCondition::Unread), ..Default::default() };
+        assert_eq!(rows(unread), vec![(5, 1), (2, 1)]);
+        // Conversation view: the conversation with an unread message is left out whole.
+        let rest = ListFilter { except: vec![SectionCondition::Unread], except_threads: true, ..Default::default() };
+        assert_eq!(rows(rest.clone()), vec![(4, 2)]);
+        assert_eq!(count_threads_in(&conn, "INBOX", rest).unwrap(), 1);
+        // One row per message: only the read messages.
+        let flat = ListFilter { except: vec![SectionCondition::Unread], ..Default::default() };
+        let uids: Vec<u32> = get_messages_in(&conn, "INBOX", flat, 0, 10).unwrap().iter().map(|m| m.uid).collect();
+        assert_eq!(uids, vec![4, 3, 1]);
+        // The earlier sections' conversations are those the other filters let
+        // through: under the Starred filter the unread reply is not shown, so
+        // its conversation's starred message shows in the later section.
+        update_message_flags(&conn, "INBOX", 1, "\\Seen,\\Flagged").unwrap();
+        let starred_unread = ListFilter { flagged: true, section: Some(SectionCondition::Unread), ..Default::default() };
+        assert_eq!(rows(starred_unread), vec![]);
+        let starred_rest = ListFilter { flagged: true, except: vec![SectionCondition::Unread], except_threads: true, ..Default::default() };
+        assert_eq!(rows(starred_rest), vec![(1, 1)]);
     }
 
     #[test]

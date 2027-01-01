@@ -2068,6 +2068,8 @@
                 crate::db::messages::set_fetched_from(&conn, folder, 1, Some("Lists")).unwrap();
             }
             conn.execute("UPDATE folders SET messages_updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", []).unwrap();
+            // A saved search for an inbox section (id 1).
+            conn.execute("INSERT INTO saved_searches (name, query, position) VALUES ('Starred', 'is:starred', 1)", []).unwrap();
             (work, elsewhere)
         };
         let mock = MockImapClient::new().with_error(crate::imap::error::ImapError::AuthenticationFailed);
@@ -2131,11 +2133,31 @@
         let (_, json) = call(format!("/api/folders/{inbox_id}/messages?unread=0")).await;
         assert_eq!(json["total_count"], 9);
 
+        // Inbox sections: Unread first, then everything else.
+        let (_, json) = call(format!("/api/folders/{inbox_id}/messages?section=unread&threads=false")).await;
+        assert_eq!((json["total_count"].as_u64(), uids(&json)), (Some(5), vec![8, 6, 5, 4, 2]));
+        let (_, json) = call(format!("/api/folders/{inbox_id}/messages?except=unread&threads=false")).await;
+        assert_eq!((json["total_count"].as_u64(), uids(&json)), (Some(4), vec![9, 7, 3, 1]));
+        // Sections of an account and a saved search: a message shows in the first it matches.
+        let (_, json) = call(format!("/api/folders/{inbox_id}/messages?section=source:{work}&threads=false")).await;
+        assert_eq!(uids(&json), vec![4, 3, 2, 1]);
+        let (_, json) = call(format!("/api/folders/{inbox_id}/messages?section=search:1&except=source:{work}&threads=false")).await;
+        assert_eq!(uids(&json), vec![8], "starred, not from Work");
+        let (_, json) = call(format!("/api/folders/{inbox_id}/messages?except=source:{work},search:1&threads=false")).await;
+        assert_eq!(uids(&json), vec![9, 7, 6, 5]);
+        // Quick filters apply to every section; a saved search deleted since matches nothing.
+        let (_, json) = call(format!("/api/folders/{inbox_id}/messages?unread=1&except=source:{work},search:1")).await;
+        assert_eq!(uids(&json), vec![6, 5]);
+        let (status, json) = call(format!("/api/folders/{inbox_id}/messages?section=search:99")).await;
+        assert_eq!((status, json["total_count"].as_u64()), (StatusCode::OK, Some(0)));
+        let (_, json) = call(format!("/api/folders/{inbox_id}/messages?except=search:99&threads=false")).await;
+        assert_eq!(json["total_count"], 9);
+
         // An account that does not exist; bad values.
         let (status, _) = call(format!("/api/folders/{inbox_id}/messages?source=999")).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         let _ = elsewhere;
-        for query in ["source=abc", "source=-1", "unread=yes", "flagged=2"] {
+        for query in ["source=abc", "source=-1", "unread=yes", "flagged=2", "section=bogus", "section=tag:", "except=unread,search:x", "except=unread,starred,unread,starred,unread"] {
             let (status, _) = call(format!("/api/folders/{inbox_id}/messages?{query}")).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
         }

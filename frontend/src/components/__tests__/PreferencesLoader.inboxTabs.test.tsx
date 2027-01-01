@@ -33,7 +33,7 @@ describe("PreferencesLoader: cached inbox tabs", () => {
   afterEach(() => {
     prefs.data = undefined;
     useAuthStore.setState({ accounts: [], activeAccountId: null });
-    useUiStore.setState({ inboxTabs: null });
+    useUiStore.setState({ inboxTabs: null, inboxView: null });
     localStorage.removeItem("rav-ui-settings");
   });
 
@@ -59,5 +59,26 @@ describe("PreferencesLoader: cached inbox tabs", () => {
     view.rerender(tree());
     expect(useUiStore.getState().inboxTabs).toEqual(["updates"]);
     expect(cached()).toMatchObject({ inboxTabs: ["updates"], inboxTabsFor: "bob@example.com" });
+  });
+
+  it("turns the tabs off for an inbox type other than Default, as Gmail does, and back on for Default", () => {
+    signedIn("alice@example.com");
+    prefs.data = { theme: "system", density: "comfortable", split_inbox: true, inbox_tabs: "promotions", inbox_type: "unread" };
+    const view = render(tree());
+    expect(useUiStore.getState().inboxTabs).toBeNull();
+    expect(useUiStore.getState().inboxView).toEqual({ type: "unread", sections: [] });
+    // Sections without any: the inbox as usual, with its tabs.
+    prefs.data = { ...prefs.data, inbox_type: "sections", inbox_sections: [] };
+    view.rerender(tree());
+    expect(useUiStore.getState().inboxView).toBeNull();
+    expect(useUiStore.getState().inboxTabs).toEqual(["promotions"]);
+    prefs.data = { ...prefs.data, inbox_sections: [{ kind: "tag", id: "t1", name: "" }] };
+    view.rerender(tree());
+    expect(useUiStore.getState().inboxView).toEqual({ type: "sections", sections: [{ kind: "tag", id: "t1", name: "" }] });
+    expect(useUiStore.getState().inboxTabs).toBeNull();
+    prefs.data = { ...prefs.data, inbox_type: "default" };
+    view.rerender(tree());
+    expect(useUiStore.getState().inboxView).toBeNull();
+    expect(useUiStore.getState().inboxTabs).toEqual(["promotions"]);
   });
 });

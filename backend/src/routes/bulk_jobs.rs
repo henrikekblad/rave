@@ -22,7 +22,7 @@ use crate::error::{codes, AppError};
 use crate::folder_cipher::{FolderCipher, FolderId};
 use crate::imap::client::{ImapClient, Namespaces};
 use crate::search::engine::SearchEngine;
-use crate::routes::messages::types::{ListMessagesQuery, ListSource};
+use crate::routes::messages::types::{ListMessagesQuery, ListSource, SectionSearches, SectionSpec};
 use crate::routes::tag_admin::{db_err, job_ctx, start_job};
 use crate::routes::AppServices;
 use crate::tag_jobs::{self, JobPlan};
@@ -298,12 +298,16 @@ fn bulk_busy() -> AppError {
 
 /// The list filter a folder list's query string asks for, with the source
 /// resolved to the cached `fetched_from` (None: an account no longer there),
-/// the inbox tab to the categories it shows in `folder`, and a shared
-/// mailbox's *Assigned to me* / *Unassigned* to the conversations `login` sees so.
-/// The query's values were checked when it was read (`parse_list`, the
-/// list route's extractor): one that does not read here is `Invalid`.
-pub(crate) fn list_filter(conn: &rusqlite::Connection, folder: &str, login: &str, query: &ListMessagesQuery) -> db::DbResult<Option<db::messages::ListFilter>> {
+/// the inbox tab to the categories it shows in `folder`, a shared
+/// mailbox's *Assigned to me* / *Unassigned* to the conversations `login` sees so,
+/// and an inbox section's conditions (a saved search's by what `searches`
+/// found of it). The query's values were checked when it was read
+/// (`parse_list`, the list route's extractor): one that does not read here
+/// is `Invalid`.
+pub(crate) fn list_filter(conn: &rusqlite::Connection, folder: &str, login: &str, query: &ListMessagesQuery, searches: &SectionSearches) -> db::DbResult<Option<db::messages::ListFilter>> {
     let invalid = |e: AppError| db::DbError::invalid(e.to_string());
+    let section = query.list_section().map_err(invalid)?.map(|s| section_condition(conn, &s, searches)).transpose()?;
+    let except = query.list_except().map_err(invalid)?.iter().map(|s| section_condition(conn, s, searches)).collect::<db::DbResult<Vec<_>>>()?;
     let range = query.date_range().map_err(invalid)?;
     let category = crate::inbox_tabs::list_filter(conn, folder, query.list_tab().map_err(invalid)?)?;
     let source = match query.list_source().map_err(invalid)? {
@@ -325,7 +329,31 @@ pub(crate) fn list_filter(conn: &rusqlite::Connection, folder: &str, login: &str
             .list_assigned()
             .map_err(invalid)?
             .and_then(|which| crate::shared_mailbox::assign::list_threads(folder, login, which)),
+        section,
+        except,
+        except_threads: query.threads,
     }))
+}
+
+/// A section's condition. A tag or account deleted since the section was
+/// set up, and a saved search not resolved, match nothing.
+fn section_condition(conn: &rusqlite::Connection, spec: &SectionSpec, searches: &SectionSearches) -> db::DbResult<db::messages::SectionCondition> {
+    use db::messages::SectionCondition;
+    let nothing = || SectionCondition::Uids(Vec::new());
+    Ok(match spec {
+        SectionSpec::Unread => SectionCondition::Unread,
+        SectionSpec::Starred => SectionCondition::Flagged,
+        SectionSpec::Tag(id) => match db::tags::get_tag(conn, id)? {
+            Some(t) => SectionCondition::Tag { id: t.id, needle: db::tags::keyword_needle(&t.keyword) },
+            None => nothing(),
+        },
+        SectionSpec::Source(ListSource::Direct) => SectionCondition::Source(String::new()),
+        SectionSpec::Source(ListSource::Account(id)) => match db::fetch_accounts::get_account(conn, *id)? {
+            Some(a) => SectionCondition::Source(crate::fetch::deliver::fetched_from_value(&a.name)),
+            None => nothing(),
+        },
+        SectionSpec::Search(id) => searches.get(id).cloned().map_or_else(nothing, SectionCondition::Uids),
+    })
 }
 
 pub(crate) fn parse_list(list: &str) -> Result<ListMessagesQuery, AppError> {
@@ -337,6 +365,11 @@ pub(crate) fn parse_list(list: &str) -> Result<ListMessagesQuery, AppError> {
     query.list_source()?;
     query.list_tab()?;
     query.list_assigned()?;
+    // An inbox section is shown, never acted on as a whole: the web app
+    // sends the inbox's own list for its rows' conversations and "Select all".
+    if query.is_section() {
+        return Err(AppError::BadRequest("An inbox section's list is not acted on as a whole".into()));
+    }
     Ok(query)
 }
 
@@ -406,7 +439,7 @@ async fn resolve_any(
             let query = parse_list(&set.list)?;
             let (f, login) = (folder.clone(), session.email.clone());
             let cached = db::pool::with_user_db(db_pool_manager, &session.user_hash, move |conn| {
-                let Some(filter) = list_filter(conn, &f, &login, &query)? else { return Ok(None) };
+                let Some(filter) = list_filter(conn, &f, &login, &query, &SectionSearches::new())? else { return Ok(None) };
                 if filter.is_all() {
                     return Ok(Some(None));
                 }
@@ -581,7 +614,7 @@ async fn whole_folder_count(services: &AppServices, session: &SessionState, set:
     let query = parse_list(&set.list)?;
     let (name, login) = (folder.clone(), session.email.clone());
     let all = db::pool::with_user_db(&services.db_pool_manager, &session.user_hash, move |conn| {
-        Ok(list_filter(conn, &name, &login, &query)?.is_some_and(|f| f.is_all()))
+        Ok(list_filter(conn, &name, &login, &query, &SectionSearches::new())?.is_some_and(|f| f.is_all()))
     })
     .await
     .map_err(db_err)?;

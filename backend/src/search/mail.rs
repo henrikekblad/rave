@@ -926,11 +926,44 @@ pub(crate) async fn matching_messages(
     query_text: &str,
     limit: usize,
 ) -> Result<Vec<(String, u32)>, AppError> {
+    matching(search_engine, db_pool_manager, user_hash, query_text, None, limit).await
+}
+
+/// The UIDs of the messages in `folder` a search matches, as
+/// [`matching_messages`] finds them (newest first, up to `limit`): a saved
+/// search as an inbox section. A search that names another folder with
+/// `in:` matches nothing here.
+pub(crate) async fn matching_in_folder(
+    search_engine: &Arc<SearchEngine>,
+    db_pool_manager: &db::pool::DbPoolManager,
+    user_hash: &str,
+    query_text: &str,
+    folder: &str,
+    limit: usize,
+) -> Result<Vec<u32>, AppError> {
+    let found = matching(search_engine, db_pool_manager, user_hash, query_text, Some(folder), limit).await?;
+    Ok(found.into_iter().filter(|(f, _)| f == folder).map(|(_, uid)| uid).collect())
+}
+
+async fn matching(
+    search_engine: &Arc<SearchEngine>,
+    db_pool_manager: &db::pool::DbPoolManager,
+    user_hash: &str,
+    query_text: &str,
+    within: Option<&str>,
+    limit: usize,
+) -> Result<Vec<(String, u32)>, AppError> {
     let query_text = query_text.trim();
     if query_text.is_empty() {
         return Err(AppError::BadRequest("Query parameter 'q' is required and must not be empty".to_string()));
     }
-    let parsed = parse_for_user(db_pool_manager, user_hash, query_text).await?;
+    let mut parsed = parse_for_user(db_pool_manager, user_hash, query_text).await?;
+    if let Some(folder) = within {
+        match &parsed.folder {
+            Some(named) if named != folder => return Ok(Vec::new()),
+            _ => parsed.folder = Some(folder.to_string()),
+        }
+    }
     let (folder, from, to) = (parsed.folder.clone(), parsed.from.clone(), parsed.to.clone());
     let (date_from, date_to, has_attachment) = (parsed.date_from, parsed.date_to, parsed.has_attachment);
     let post = post_filters(db_pool_manager, user_hash, &parsed, has_attachment, parsed.is_read, parsed.is_flagged).await?;

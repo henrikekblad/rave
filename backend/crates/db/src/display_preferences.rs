@@ -139,6 +139,21 @@ const META_INBOX_TABS: &str = "display.inbox_tabs";
 /// Gmail's default: Promotions and Social have tabs, Updates and Forums go
 /// under Primary.
 pub const DEFAULT_INBOX_TABS: &str = "promotions,social";
+/// The inbox type (Settings → Reading, issue #200), as in Gmail: "default"
+/// (one list, in the split inbox's tabs when that is on), "unread" or
+/// "starred" (that mail first, then everything else), or "sections" (up to
+/// four sections, then everything else). The split inbox's tabs are only
+/// for "default". In `user_meta`.
+pub const INBOX_TYPE_CHOICES: &[&str] = &["default", "unread", "starred", "sections"];
+pub const DEFAULT_INBOX_TYPE: &str = "default";
+const META_INBOX_TYPE: &str = "display.inbox_type";
+/// The sections of the inbox type "sections", in order: a JSON array of
+/// [`InboxSection`]. In `user_meta`.
+const META_INBOX_SECTIONS: &str = "display.inbox_sections";
+/// Most sections before *Everything else*.
+pub const MAX_INBOX_SECTIONS: usize = 4;
+/// The longest name of an inbox section.
+const MAX_INBOX_SECTION_NAME: usize = 60;
 /// Whether the people in a chat see that the user is typing (Settings →
 /// Chat, default on). In `user_meta`.
 const META_CHAT_SEND_TYPING: &str = "display.chat_send_typing";
@@ -507,6 +522,8 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
     prefs.inbox_by_account = meta_get(conn, META_INBOX_BY_ACCOUNT)?.is_none_or(|v| v != "0");
     prefs.split_inbox = split_inbox(conn)?;
     prefs.inbox_tabs = inbox_tabs(conn)?.iter().map(|c| c.name()).collect::<Vec<_>>().join(",");
+    prefs.inbox_type = inbox_type(conn)?;
+    prefs.inbox_sections = inbox_sections(conn)?;
     prefs.chat_send_typing = chat_send_typing(conn)?;
     prefs.chat_status_updates = chat_status_updates(conn)?;
     prefs.mailbox_colour = meta_get(conn, META_MAILBOX_COLOUR)?
@@ -549,6 +566,67 @@ fn normalize_inbox_tabs(value: &str) -> Result<String, PrefsError> {
         }
     }
     Ok(Category::TABS.iter().filter(|c| chosen.contains(c)).map(|c| c.name()).collect::<Vec<_>>().join(","))
+}
+
+/// One section of the inbox type "sections": a saved mail search, a tag or
+/// a connected account, with a name of its own or none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InboxSection {
+    /// "search" (`id`: a saved search's id), "tag" (a tag's id) or
+    /// "account" (a connected account's id, or "direct" for the mailbox's
+    /// own mail).
+    pub kind: String,
+    pub id: String,
+    /// Shown instead of the search's, tag's or account's name; "" for none.
+    #[serde(default)]
+    pub name: String,
+}
+
+impl InboxSection {
+    /// Whether the section reads as one (what the list's `section=` takes:
+    /// no comma, a number where an id is one).
+    fn valid(&self) -> bool {
+        let number = |id: &str| id.parse::<i64>().is_ok_and(|n| n > 0);
+        let id_ok = match self.kind.as_str() {
+            "search" => number(&self.id),
+            "account" => self.id == "direct" || number(&self.id),
+            "tag" => !self.id.is_empty() && self.id.len() <= 100 && !self.id.contains([',', ':']),
+            _ => false,
+        };
+        id_ok && self.name.chars().count() <= MAX_INBOX_SECTION_NAME
+    }
+}
+
+/// The inbox type (see INBOX_TYPE_CHOICES).
+pub fn inbox_type(conn: &Connection) -> Result<String, DbError> {
+    Ok(meta_get(conn, META_INBOX_TYPE)?
+        .filter(|v| INBOX_TYPE_CHOICES.contains(&v.as_str()))
+        .unwrap_or_else(|| DEFAULT_INBOX_TYPE.to_string()))
+}
+
+/// The inbox's sections in order (none until set up).
+pub fn inbox_sections(conn: &Connection) -> Result<Vec<InboxSection>, DbError> {
+    let stored: Vec<InboxSection> = meta_get(conn, META_INBOX_SECTIONS)?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default();
+    Ok(stored.into_iter().filter(InboxSection::valid).take(MAX_INBOX_SECTIONS).collect())
+}
+
+/// Checks the sections to store: at most MAX_INBOX_SECTIONS, each valid;
+/// names trimmed.
+fn normalize_inbox_sections(sections: &[InboxSection]) -> Result<String, PrefsError> {
+    if sections.len() > MAX_INBOX_SECTIONS {
+        return Err(PrefsError::invalid("inbox_sections", "too many sections"));
+    }
+    let mut out = Vec::with_capacity(sections.len());
+    for s in sections {
+        let s = InboxSection { kind: s.kind.clone(), id: s.id.trim().to_string(), name: s.name.trim().to_string() };
+        if !s.valid() {
+            return Err(PrefsError::invalid("inbox_sections", &s.kind));
+        }
+        out.push(s);
+    }
+    serde_json::to_string(&out).map_err(|e| PrefsError::Db(e.into()))
 }
 
 /// How long chat media are kept in the cache (see CHAT_MEDIA_RETENTION_CHOICES).
@@ -671,6 +749,10 @@ pub struct DisplayPreferences {
     /// The categories with a tab of their own, a comma list in tab order
     /// (`promotions,social` by default; Primary always has one).
     pub inbox_tabs: String,
+    /// The inbox type (see INBOX_TYPE_CHOICES; "default" by default).
+    pub inbox_type: String,
+    /// The sections of the inbox type "sections", in order (none by default).
+    pub inbox_sections: Vec<InboxSection>,
     /// The people in a chat see that the user is typing (default on).
     pub chat_send_typing: bool,
     /// Status update rooms (WhatsApp's status broadcast) are in the chat
@@ -810,6 +892,11 @@ pub struct UpdateDisplayPreferences {
     #[serde(default)]
     pub inbox_tabs: Option<String>,
     #[serde(default)]
+    pub inbox_type: Option<String>,
+    /// Replaces the inbox's sections ([] = none).
+    #[serde(default)]
+    pub inbox_sections: Option<Vec<InboxSection>>,
+    #[serde(default)]
     pub folder_view: Option<String>,
     /// Pins or unpins one folder; other pins are left as they are.
     #[serde(default)]
@@ -943,6 +1030,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError>
                 inbox_by_account: true,
                 split_inbox: false,
                 inbox_tabs: DEFAULT_INBOX_TABS.into(),
+                inbox_type: DEFAULT_INBOX_TYPE.into(),
+                inbox_sections: Vec::new(),
                 chat_send_typing: true,
                 chat_status_updates: false,
                 mailbox_colour: String::new(),
@@ -1007,6 +1096,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError>
             inbox_by_account: true,
             split_inbox: false,
             inbox_tabs: DEFAULT_INBOX_TABS.into(),
+            inbox_type: DEFAULT_INBOX_TYPE.into(),
+            inbox_sections: Vec::new(),
             chat_send_typing: true,
             chat_status_updates: false,
             mailbox_colour: String::new(),
@@ -1313,6 +1404,16 @@ pub fn update_preferences(
     if let Some(v) = data.inbox_tabs.as_deref() {
         let tabs = normalize_inbox_tabs(v)?;
         meta_set(conn, META_INBOX_TABS, &tabs)?;
+    }
+    if let Some(v) = data.inbox_type.as_deref() {
+        if !INBOX_TYPE_CHOICES.contains(&v) {
+            return Err(PrefsError::invalid("inbox_type", v));
+        }
+        meta_set(conn, META_INBOX_TYPE, v)?;
+    }
+    if let Some(sections) = &data.inbox_sections {
+        let json = normalize_inbox_sections(sections)?;
+        meta_set(conn, META_INBOX_SECTIONS, &json)?;
     }
     if let Some(view) = &data.folder_view {
         meta_set(conn, META_FOLDER_VIEW, view)?;
@@ -2323,6 +2424,30 @@ mod tests {
         assert_eq!(set(UpdateDisplayPreferences { inbox_tabs: Some(String::new()), ..Default::default() }).unwrap().inbox_tabs, "", "only Primary");
         assert!(inbox_tabs(&conn).unwrap().is_empty());
         assert!(!set(UpdateDisplayPreferences { split_inbox: Some(false), ..Default::default() }).unwrap().split_inbox);
+    }
+
+    #[test]
+    fn inbox_type_and_sections_round_trip() {
+        let conn = crate::pool::open_test_db();
+        let prefs = get_preferences(&conn).unwrap();
+        assert_eq!(prefs.inbox_type, "default");
+        assert!(prefs.inbox_sections.is_empty());
+        let set = |u: UpdateDisplayPreferences| update_preferences(&conn, &u);
+        assert_eq!(set(UpdateDisplayPreferences { inbox_type: Some("unread".into()), ..Default::default() }).unwrap().inbox_type, "unread");
+        assert!(set(UpdateDisplayPreferences { inbox_type: Some("priority".into()), ..Default::default() }).is_err());
+        let section = |kind: &str, id: &str, name: &str| InboxSection { kind: kind.into(), id: id.into(), name: name.into() };
+        let sections = vec![section("search", "3", " Receipts "), section("tag", "t1", ""), section("account", "direct", ""), section("account", "2", "Work")];
+        let prefs = set(UpdateDisplayPreferences { inbox_type: Some("sections".into()), inbox_sections: Some(sections), ..Default::default() }).unwrap();
+        assert_eq!(prefs.inbox_type, "sections");
+        assert_eq!(prefs.inbox_sections.len(), 4);
+        assert_eq!(prefs.inbox_sections[0], section("search", "3", "Receipts"), "the name trimmed");
+        // Five, an unknown kind, an id that is not one, or a long name are refused.
+        let five = vec![section("tag", "a", ""), section("tag", "b", ""), section("tag", "c", ""), section("tag", "d", ""), section("tag", "e", "")];
+        for bad in [five, vec![section("label", "x", "")], vec![section("search", "x", "")], vec![section("tag", "a,b", "")], vec![section("tag", "t1", &"n".repeat(61))]] {
+            assert!(set(UpdateDisplayPreferences { inbox_sections: Some(bad.clone()), ..Default::default() }).is_err(), "{bad:?}");
+        }
+        assert_eq!(get_preferences(&conn).unwrap().inbox_sections.len(), 4, "a rejected value changes nothing");
+        assert!(set(UpdateDisplayPreferences { inbox_sections: Some(Vec::new()), ..Default::default() }).unwrap().inbox_sections.is_empty());
     }
 
     #[test]

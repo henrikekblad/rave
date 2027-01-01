@@ -60,6 +60,15 @@ fn list(conn: &Connection, kind: &str) -> DbResult<Vec<SavedSearch>> {
         .map_err(DbError::from)
 }
 
+/// A saved mail search's query, None when the user has no such saved search
+/// (an inbox section made of it, `display.inbox_sections`).
+pub fn mail_query(conn: &Connection, id: i64) -> DbResult<Option<String>> {
+    use rusqlite::OptionalExtension;
+    conn.query_row("SELECT query FROM saved_searches WHERE id = ?1 AND kind = 'mail'", [id], |r| r.get(0))
+        .optional()
+        .map_err(DbError::from)
+}
+
 fn clean(value: Option<String>, max: usize, what: &str) -> Result<Option<String>, AppError> {
     match value.map(|v| v.split_whitespace().collect::<Vec<_>>().join(" ")) {
         Some(v) if v.is_empty() => Err(AppError::BadRequest(format!("The {what} is empty"))),
@@ -214,6 +223,10 @@ mod tests {
         .unwrap();
         assert_eq!(list(&conn, "mail").unwrap().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Receipts"]);
         assert_eq!(list(&conn, "chat").unwrap().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Work"]);
+        // An inbox section takes only a mail search.
+        assert_eq!(mail_query(&conn, 1).unwrap().as_deref(), Some("has:attachment"));
+        assert_eq!(mail_query(&conn, 2).unwrap(), None);
+        assert_eq!(mail_query(&conn, 3).unwrap(), None);
     }
 
     #[test]

@@ -83,6 +83,8 @@ pub async fn list_messages(
     query.list_source()?;
     query.list_tab()?;
     query.list_assigned()?;
+    query.list_section()?;
+    query.list_except()?;
     let mut syncing = false;
 
     // Check the cache and, if the folder isn't fresh, gather what we need to
@@ -259,12 +261,15 @@ pub async fn list_messages(
         folder_unread: u32,
     }
 
+    // An inbox section made of saved searches: the messages each matches here.
+    let searches = section_searches(&search_engine, &db_pool_manager, &session.user_hash, &folder, &query).await?;
+
     let PageResult { threaded, total_count, tags_map, folder_unread } = {
         let folder = folder.clone();
         let query = query.clone();
         let login = session.email.clone();
         db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-            let Some(filter) = crate::routes::bulk_jobs::list_filter(conn, &folder, &login, &query)? else {
+            let Some(filter) = crate::routes::bulk_jobs::list_filter(conn, &folder, &login, &query, &searches)? else {
                 return Ok(None);
             };
             let (threaded, total_count) = if query.threads {
@@ -359,6 +364,34 @@ pub async fn list_messages(
         folder_unread,
     })
     .into_response())
+}
+
+/// Most messages of a folder a saved search stands for as an inbox section:
+/// its newest ones. Older matches fall into a later section.
+const MAX_SECTION_MATCHES: usize = 5000;
+
+/// The messages in `folder` of each saved search the list's section and the
+/// sections before it are made of. A saved search deleted since matches
+/// nothing.
+async fn section_searches(
+    search_engine: &Arc<SearchEngine>,
+    db_pool_manager: &Arc<db::pool::DbPoolManager>,
+    user_hash: &str,
+    folder: &str,
+    query: &ListMessagesQuery,
+) -> Result<SectionSearches, AppError> {
+    let mut found = SectionSearches::new();
+    for id in query.section_searches()? {
+        let text = db::pool::with_user_db(db_pool_manager, user_hash, move |conn| crate::routes::saved_searches::mail_query(conn, id))
+            .await
+            .map_err(|e: db::DbError| AppError::InternalError(format!("Database error: {e}")))?;
+        let uids = match text {
+            Some(text) => crate::search::mail::matching_in_folder(search_engine, db_pool_manager, user_hash, &text, folder, MAX_SECTION_MATCHES).await?,
+            None => Vec::new(),
+        };
+        found.insert(id, uids);
+    }
+    Ok(found)
 }
 
 /// `GET /api/folders/:folder/years?tz_offset=60`
@@ -516,7 +549,7 @@ pub async fn conversation_uids(
     let query = crate::routes::bulk_jobs::parse_list(&body.list)?;
     let login = session.email.clone();
     let (uids, missing) = db::pool::with_user_db(&db_pool_manager, &session.user_hash, move |conn| {
-        match crate::routes::bulk_jobs::list_filter(conn, &folder, &login, &query)? {
+        match crate::routes::bulk_jobs::list_filter(conn, &folder, &login, &query, &SectionSearches::new())? {
             Some(filter) => db::messages::conversation_uids_in(conn, &folder, filter, &body.uids),
             // A connected account no longer there: just the rows themselves.
             None => {

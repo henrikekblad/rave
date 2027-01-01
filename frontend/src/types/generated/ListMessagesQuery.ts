@@ -45,4 +45,17 @@ unread: boolean, flagged: boolean, has_attachment: boolean,
  * member (`me`) or to nobody (`none`; `crate::shared_mailbox::assign`).
  * Elsewhere it changes nothing.
  */
-assigned: string | null, };
+assigned: string | null, 
+/**
+ * An inbox section (Settings → Reading, *Inbox type*): only the
+ * messages of one [`SectionSpec`] (`unread`, `starred`, `tag:<id>`,
+ * `source:<account id>|direct`, `search:<saved search id>`).
+ */
+section: string | null, 
+/**
+ * The sections before this one, a comma list of [`SectionSpec`]s
+ * (at most [`MAX_EXCEPT`]): their messages are left out, so a message
+ * shows in the first section it matches. With conversations on, a
+ * conversation with a message in one of them is left out whole.
+ */
+except: string | null, };

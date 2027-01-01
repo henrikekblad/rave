@@ -15,6 +15,7 @@ import { getDateFormat, setDateFormat } from "@/lib/dateLocale";
 import { applyPalette, type PaletteId, type TextContrast, type Tint } from "@/lib/palette";
 import { applyConversationView } from "@/lib/layoutPrefs";
 import { parseInboxTabs } from "@/lib/inboxTabs";
+import { inboxViewOf } from "@/lib/inboxSections";
 import { getI18nState, setLanguagePref } from "@/lib/i18n/runtime";
 import { isLanguagePref } from "@/lib/i18n/languages";
 import { DEFAULT_SHORTCUT_PRESET, isShortcutPreset, parseShortcutOverrides } from "@/lib/shortcuts/presets";
@@ -100,19 +101,25 @@ export function PreferencesLoader() {
     if (markReadDelay !== undefined) useUiStore.getState().setMarkReadDelay(markReadDelay);
   }, [markReadDelay]);
 
-  // The split inbox and its tabs: the list asks for the right tab at once.
-  // Tabs cached on this browser for another account are not used for this
-  // one's list until its own preferences say (a shared browser).
+  // The split inbox and its tabs, and the inbox type: the list asks for the
+  // right tab or sections at once. Those cached on this browser for another
+  // account are not used for this one's list until its own preferences say
+  // (a shared browser). The tabs are only for the Default inbox type, as in
+  // Gmail (sections inside tabs would be confusing).
   const splitInbox = data?.split_inbox;
   const inboxTabs = data?.inbox_tabs;
+  const inboxType = data?.inbox_type;
+  const inboxSections = data?.inbox_sections;
   const prefsLoaded = data !== undefined;
   useEffect(() => {
     if (login) useUiStore.getState().claimInboxTabs(login);
   }, [login]);
   useEffect(() => {
     if (!prefsLoaded) return;
-    useUiStore.getState().setInboxTabs(splitInbox ? parseInboxTabs(inboxTabs) : null, login);
-  }, [prefsLoaded, splitInbox, inboxTabs, login]);
+    const view = inboxViewOf(inboxType, inboxSections);
+    useUiStore.getState().setInboxView(view, login);
+    useUiStore.getState().setInboxTabs(splitInbox && view === null ? parseInboxTabs(inboxTabs) : null, login);
+  }, [prefsLoaded, splitInbox, inboxTabs, inboxType, inboxSections, login]);
 
   // After Delete or Junk: the next message or the list.
   const afterDelete = data?.after_delete;
