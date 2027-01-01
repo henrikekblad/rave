@@ -364,7 +364,8 @@ pub async fn view(services: &Services, reached: &Reached, who: &Who) -> R<PollVi
 /// options' ids leave it.
 async fn my_busy(services: &Services, user_hash: &str, slug: &str, options: &[OptionView]) -> Vec<i64> {
     let (Some(from), Some(to)) = (options.iter().map(|o| o.start).min(), options.iter().map(|o| o.end).max()) else { return Vec::new() };
-    let (slug, opts): (String, Vec<(i64, DateTime<Utc>, DateTime<Utc>)>) = (slug.to_string(), options.iter().map(|o| (o.id, o.start, o.end)).collect());
+    let slug = slug.to_string();
+    let opts: Vec<_> = options.iter().map(|o| (o.id, o.start, o.end)).collect();
     let busy = db::pool::with_user_db(&services.db_pool_manager, user_hash, move |c| {
         let ignore: Vec<String> = store::holds(c, &slug)?.into_iter().map(|(id, _)| id).collect();
         let calendar = db::calendars::resolve(c, None).unwrap_or(1);
