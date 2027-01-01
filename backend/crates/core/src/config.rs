@@ -1647,10 +1647,10 @@ impl AppConfig {
     }
 
     /// Whether the links Rave gives out for people outside (booking pages,
-    /// meeting polls, calendar share links) are on an address that looks
-    /// internal ([`address_looks_internal`]). Files' public links are the
-    /// browser's address, normally this one too. False without a public
-    /// address: Rave does not know it then.
+    /// meeting polls, calendar share links, Files' public links) are on an
+    /// address that looks internal ([`address_looks_internal`]). False
+    /// without a public address: the links are the browser's then, which
+    /// Rave does not know.
     pub fn public_links_local(&self) -> bool {
         self.public_url().is_some_and(|u| address_looks_internal(&u))
     }

@@ -178,7 +178,7 @@ export function SharedByMeView({ onOpenItem }: { onOpenItem?: (id: number, name:
                   size="icon-sm"
                   aria-label={t("copyLink")}
                   title={t("copyLink")}
-                  onClick={() => void copyText(linkUrl(l.token)).then((ok) => (ok ? toast.success(t("copied")) : toast.error(t("copyFailed"))))}
+                  onClick={() => void copyText(linkUrl(l)).then((ok) => (ok ? toast.success(t("copied")) : toast.error(t("copyFailed"))))}
                 >
                   <Copy className="size-4" />
                 </Button>

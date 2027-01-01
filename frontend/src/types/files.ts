@@ -110,6 +110,8 @@ export interface LinkEntry {
   expired: boolean;
   /** In Shared by me: the item (absent when gone or in the trash). */
   item?: SharedEntry;
+  /** The page's full address on Rave's public address (WEBAUTHN_RP_ORIGIN and BASE_PATH); absent without one. */
+  url?: string;
 }
 
 /** A share with a user as its owner sees it. */

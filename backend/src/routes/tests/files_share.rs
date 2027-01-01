@@ -121,6 +121,26 @@ fn assert_public_headers(h: &axum::http::HeaderMap) {
 }
 
 #[tokio::test]
+async fn links_are_on_the_public_address_when_there_is_one() {
+    let e = env(|c| c.webauthn_rp_origin = Some("https://mail.example.com".into())).await;
+    let id = e.upload(None, "plan.pdf", b"%PDF-1.4").await;
+    let (status, made) = e.json(Some(&e.alice), "POST", &format!("/api/files/{id}/links"), Some(json!({ "expires_days": 7 }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let token = made["token"].as_str().unwrap();
+    assert_eq!(made["url"], format!("https://mail.example.com/s/{token}"));
+    let (_, v) = e.json(Some(&e.alice), "GET", &format!("/api/files/{id}/sharing"), None).await;
+    assert_eq!(v["links"][0]["url"], made["url"], "{v}");
+    let (_, v) = e.json(Some(&e.alice), "GET", "/api/files/sharing", None).await;
+    assert_eq!(v["links"][0]["url"], made["url"], "{v}");
+
+    // Without one the web uses the browser's address: no url.
+    let e = env(|c| c.webauthn_rp_origin = None).await;
+    let id = e.upload(None, "plan.pdf", b"%PDF-1.4").await;
+    let (_, made) = e.json(Some(&e.alice), "POST", &format!("/api/files/{id}/links"), Some(json!({ "expires_days": 7 }))).await;
+    assert!(made.get("url").is_none(), "{made}");
+}
+
+#[tokio::test]
 async fn a_public_link_shows_and_downloads_a_file_without_a_session() {
     let e = env(|_| {}).await;
     let id = e.upload(None, "notes.txt", b"hello world").await;

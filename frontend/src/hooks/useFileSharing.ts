@@ -31,9 +31,13 @@ export function useSharingEnabled(): boolean {
   return useServerCapability("files_sharing", false);
 }
 
-/** The page a link opens: `<origin><base>/s/<token>`. */
-export function linkUrl(token: string, origin: string = typeof window === "undefined" ? "" : window.location.origin): string {
-  return `${origin}${BASE}/s/${token}`;
+/**
+ * The page a link opens: as the server gives it (`url`, on Rave's public
+ * address, as calendar links are), else `<origin><base>/s/<token>` on this
+ * browser's address (no WEBAUTHN_RP_ORIGIN set).
+ */
+export function linkUrl(link: Pick<LinkEntry, "token" | "url">, origin: string = typeof window === "undefined" ? "" : window.location.origin): string {
+  return link.url ?? `${origin}${BASE}/s/${link.token}`;
 }
 
 export function useItemSharing(id: number | null) {

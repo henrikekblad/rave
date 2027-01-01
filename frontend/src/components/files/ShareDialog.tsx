@@ -44,7 +44,7 @@ function LinkFacts({ link }: { link: LinkEntry }) {
 export function LinkRow({ link, label }: { link: LinkEntry; /** What it links to (lists of every link). */ label?: string }) {
   const t = useTranslations("files.share");
   const revoke = useRevokeLink();
-  const url = linkUrl(link.token);
+  const url = linkUrl(link);
   return (
     <li className="flex items-center gap-2 py-2" data-testid="share-link-row">
       <Link2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -94,7 +94,7 @@ function NewLinkForm({ id, settings }: { id: number; settings: SharingSettings }
         onSuccess: (link) => {
           setPassword("");
           setMax("");
-          void copyText(linkUrl(link.token)).then((ok) => toast.success(ok ? t("createdCopied") : t("created")));
+          void copyText(linkUrl(link)).then((ok) => toast.success(ok ? t("createdCopied") : t("created")));
         },
         onError: (err) => toast.error(errorMessage(err)),
       },

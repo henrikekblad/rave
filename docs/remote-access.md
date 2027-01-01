@@ -128,8 +128,8 @@ notifications, no passkeys, no Android app; see the table above). Two ways to ht
 [Booking pages, meeting polls and calendar share links](calendar.md#booking-pages-and-share-links),
 [Files' public links](files.md) and invitations to [people outside Rave](files.md#people-outside-rave)
 are opened by people who are not on your network. Their links point to Rave's address
-(`WEBAUTHN_RP_ORIGIN`; Files' public links to the address in the browser, normally the same, and
-invitations to `FILES_EXTERNAL_URL` when set). With Tailscale, NetBird or a VPN only your own
+(`WEBAUTHN_RP_ORIGIN` with `BASE_PATH`; without it, the address in the browser; invitations to
+`FILES_EXTERNAL_URL` when set). With Tailscale, NetBird or a VPN only your own
 devices reach that address, so a link you send someone else does not open for them.
 
 Rave cannot tell whether the server is reachable from outside, but it catches the obvious cases.

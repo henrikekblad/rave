@@ -778,7 +778,9 @@ with **Open** and **Remove from my list**.
   not theirs. You stop sharing with the ✕ beside their name; they can take it off their own
   list. Writing together in a shared folder is not there yet.
 - **Public links**: anyone with the link can see the file (or the folder's files) and download
-  it at `https://<your Rave>/s/<token>`, without an account. Choose when it expires (1, 7, 30,
+  it at `https://<your Rave>/s/<token>`, without an account. The address is Rave's public one
+  (`WEBAUTHN_RP_ORIGIN` with `BASE_PATH`), as for booking pages, or the one in your browser when
+  that is not set ([links for people outside](remote-access.md#links-for-people-outside)). Choose when it expires (1, 7, 30,
   90 or 365 days, or never when the server allows it; 7 by default), optionally a password (8
   characters or more) and a download limit. The link is copied as it is made; the dialog lists the item's links to copy
   again or remove. The page shows the name, who shared it and until when; pictures (PNG, JPEG,
