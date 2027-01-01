@@ -9545,11 +9545,16 @@
       "approvalNotice": "每个预约都需要组织者确认，结果将通过邮件发送",
       "move": "改期",
       "book": "预约",
-      "back": "返回",
       "yourBookings": "我在这里的预约",
       "footer": "由 Rave 提供预约服务",
       "teamCollective": "您将与整个团队会面：显示的是所有人都空闲的时间。",
-      "teamRoundRobin": "您将与团队中的一位成员会面，即在您所选时间空闲的人。"
+      "teamRoundRobin": "您将与团队中的一位成员会面，即在您所选时间空闲的人。",
+      "hours": "{n} 小时",
+      "chooseDay": "选择日期",
+      "freeTimes": "{count} 个空闲时间",
+      "noTimes": "没有空闲时间",
+      "timesOn": "{day} 的时间",
+      "chooseAnother": "选择其他时间"
     },
     "status": {
       "unverified": "等待确认",

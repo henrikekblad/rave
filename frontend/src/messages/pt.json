@@ -9545,11 +9545,16 @@
       "approvalNotice": "O organizador confirma cada marcação; será avisado por e-mail.",
       "move": "Mudar marcação",
       "book": "Marcar",
-      "back": "Voltar",
       "yourBookings": "As suas marcações aqui",
       "footer": "Marcações com Rave",
       "teamCollective": "Vai reunir-se com toda a equipa: os horários mostrados são quando todos estão livres.",
-      "teamRoundRobin": "Vai reunir-se com uma pessoa da equipa, alguém livre à hora que escolher."
+      "teamRoundRobin": "Vai reunir-se com uma pessoa da equipa, alguém livre à hora que escolher.",
+      "hours": "{n, plural, one {# hora} other {# horas}}",
+      "chooseDay": "Escolha um dia",
+      "freeTimes": "{count, plural, one {# horário livre} other {# horários livres}}",
+      "noTimes": "sem horários livres",
+      "timesOn": "Horários de {day}",
+      "chooseAnother": "Escolher outro horário"
     },
     "status": {
       "unverified": "À espera da sua confirmação",

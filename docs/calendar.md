@@ -246,6 +246,10 @@ other: make one with *New calendar* and give it a page.
 - The page's times are on its time zone (yours unless you choose another); visitors see them in
   their own zone.
 
+Visitors see the page's length under its title, then a week at a time: the days with free times are
+marked, and picking one shows that day's times. Picking a time opens the booking form beside the
+times (below them on a phone). The page is in the visitor's browser language.
+
 *Copy link* gives the page's address (`/b/<slug>`, a random one nobody can guess); *Bookable* off
 makes it answer as if it did not exist, and deleting it ends the link for good (events already
 booked stay in your calendar).

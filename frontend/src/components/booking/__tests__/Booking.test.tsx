@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { absoluteUrl, defaultRules, intentFromHash, linkTokenFromPath, publicBookingApi, slotGrid, slotsByDay, slugFromPath, spansValid } from "@/lib/booking";
-import type { PublicPageView } from "@/types/booking";
+import { absoluteUrl, addDays, daysWithSlots, defaultRules, meetingLength, intentFromHash, linkTokenFromPath, publicBookingApi, slotGrid, slotsByDay, slugFromPath, spansValid } from "@/lib/booking";
+import { formatDateRange } from "@/lib/i18n/format";
+import type { PublicPageView, Slot } from "@/types/booking";
 import { PublicBookingPage } from "../PublicBookingPage";
 import { PublicCalendarPage, eventsByDay } from "../PublicCalendarPage";
 
@@ -42,6 +43,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+/** A slot `days` days from today at `hour` local, `minutes` long. */
+function slot(days: number, hour: number, minutes = 60, left = 1): Slot {
+  const start = addDays(new Date(), days);
+  start.setHours(hour, 0, 0, 0);
+  return { start: start.toISOString(), end: new Date(start.getTime() + minutes * 60_000).toISOString(), left };
+}
 
 function view(p: Partial<PublicPageView> = {}): PublicPageView {
   const start = new Date(Date.now() + 2 * 86_400_000);
@@ -103,6 +111,20 @@ describe("booking helpers", () => {
     expect(spansValid([{ day: 0, start: "09:00", end: "11:00" }, { day: 0, start: "10:00", end: "12:00" }], "free")).toBe(true);
     expect(spansValid([{ day: 7, start: "09:00", end: "11:00" }], "free")).toBe(false);
     expect(spansValid([], "free")).toBe(false);
+  });
+
+  it("lays out a week's days with their slots, and a page's length", () => {
+    const first = addDays(new Date(2027, 2, 1), 0);
+    const week = daysWithSlots(first, 7, [
+      { start: new Date(2027, 2, 3, 9).toISOString(), end: new Date(2027, 2, 3, 10).toISOString(), left: 1 },
+      { start: new Date(2027, 2, 3, 10).toISOString(), end: new Date(2027, 2, 3, 11).toISOString(), left: 0 },
+    ]);
+    expect(week.map((d) => d.slots.length)).toEqual([0, 0, 2, 0, 0, 0, 0]);
+    expect(week[0].day).toBe("2027-03-01");
+    expect(week[6].day).toBe("2027-03-07");
+    expect(meetingLength("free", 45, [])).toBe(45);
+    expect(meetingLength("slots", 30, [slot(1, 7, 180), slot(1, 10, 180)])).toBe(180);
+    expect(meetingLength("slots", 30, [slot(1, 7, 180), slot(1, 10, 60)])).toBeNull();
   });
 
   it("groups slots and shared events by the viewer's day", () => {
@@ -201,6 +223,110 @@ describe("public booking page", () => {
     const post = calls.find((c) => c.method === "POST")!;
     expect((post.headers as Record<string, string>)["X-Active-Account"]).toBe("acc1");
     expect((await screen.findByTestId("booking-done")).textContent).toMatch(/booked/i);
+  });
+});
+
+describe("public booking page, choosing a time", () => {
+  function page(p: Partial<PublicPageView> = {}, show = true) {
+    at(`/b/${SLUG}`);
+    const calls = stub((method, url) => {
+      if (url === "/auth/accounts") return json(200, { accounts: [] });
+      if (method === "GET" && url.startsWith(`/public/booking/${SLUG}?`)) return json(200, view(p));
+      return undefined;
+    });
+    if (show) wrap(<PublicBookingPage />);
+    return calls;
+  }
+
+  it("shows the length under the title before a time is chosen", async () => {
+    page();
+    await screen.findByTestId("booking-title");
+    const length = screen.getByTestId("booking-length");
+    expect(length.textContent).toBe("1 hour");
+    expect(length.closest("header")).toBeTruthy();
+    expect(screen.queryByTestId("booking-form")).toBeNull();
+  });
+
+  it("gives a fixed-slot page's slot length, the same for all", async () => {
+    page({ mode: "slots", durations: [], duration: 0, slots: [slot(1, 7, 30), slot(1, 8, 30)] });
+    expect((await screen.findByTestId("booking-length")).textContent).toBe("30 min");
+  });
+
+  it("marks the days with free times and shows one day's times at a time", async () => {
+    page({ slots: [slot(1, 9), slot(1, 10), slot(3, 14), slot(3, 15), slot(3, 16)] });
+    await screen.findByTestId("booking-title");
+    const days = screen.getAllByTestId("booking-day") as HTMLButtonElement[];
+    expect(days).toHaveLength(7);
+    // Today and the days without times cannot be picked.
+    expect(days.map((d) => d.disabled)).toEqual([true, false, true, false, true, true, true]);
+    expect(days[1].getAttribute("aria-label")).toMatch(/2 free times/);
+    expect(days[0].getAttribute("aria-label")).toMatch(/no free times/);
+    // The first day with times is shown at once.
+    expect(days[1].getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getAllByTestId("booking-slot")).toHaveLength(2);
+    fireEvent.click(days[3]);
+    expect(days[3].getAttribute("aria-pressed")).toBe("true");
+    expect(days[1].getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getAllByTestId("booking-slot")).toHaveLength(3);
+    expect(screen.getByTestId("booking-day-title").textContent).toBeTruthy();
+  });
+
+  it("names the week shown between the arrows, the time zone below it", async () => {
+    const calls = page({ slots: [slot(1, 9)] });
+    await screen.findByTestId("booking-title");
+    const today = addDays(new Date(), 0);
+    expect(screen.getByTestId("booking-week").textContent).toBe(formatDateRange(today, addDays(today, 6), "dayMonthLong"));
+    const zone = screen.getByTestId("booking-zone");
+    expect(screen.getByTestId("booking-week").compareDocumentPosition(zone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /later/i }));
+    expect(screen.getByTestId("booking-week").textContent).toBe(formatDateRange(addDays(today, 7), addDays(today, 13), "dayMonthLong"));
+    await waitFor(() => expect(calls.filter((c) => c.url.startsWith(`/public/booking/${SLUG}?`))).toHaveLength(2));
+  });
+
+  it("opens the form right after the day's times, and Choose another time closes it", async () => {
+    page({ slots: [slot(1, 9), slot(1, 10)], mine: [] });
+    await screen.findByTestId("booking-title");
+    fireEvent.click(screen.getAllByTestId("booking-slot")[1]);
+    const panel = screen.getByTestId("booking-day-panel");
+    const times = screen.getByTestId("booking-times");
+    const form = screen.getByTestId("booking-form");
+    // In the day's panel, after its times: below them on a phone, beside them (two columns) when wide.
+    expect(form.parentElement).toBe(panel);
+    expect(times.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(panel.className).toMatch(/sm:grid-cols-/);
+    expect(screen.getAllByTestId("booking-slot")[1].getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Choose another time" }));
+    expect(screen.queryByTestId("booking-form")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  });
+
+  it("gives times equal widths in a grid", async () => {
+    page({ slots: [slot(1, 9), slot(1, 10)] });
+    await screen.findByTestId("booking-title");
+    expect(screen.getByTestId("booking-times").className).toMatch(/grid-cols-\[repeat\(auto-fill/);
+    for (const b of screen.getAllByTestId("booking-slot")) expect(b.className).toMatch(/\bw-full\b/);
+  });
+
+  it("follows the visitor's browser language, with no account", async () => {
+    page({}, false);
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["sv-SE"]);
+    vi.resetModules();
+    try {
+      const runtime = await import("@/lib/i18n/runtime");
+      await vi.waitFor(() => expect(runtime.getI18nState().ready).toBe(true));
+      const { I18nProvider } = await import("@/components/I18nProvider");
+      const { PublicBookingPage: Page } = await import("../PublicBookingPage");
+      render(
+        <I18nProvider>
+          <Page />
+        </I18nProvider>,
+      );
+      expect(await screen.findByText("Välj en tid")).toBeTruthy();
+      expect(screen.getByTestId("booking-length").textContent).toBe("1 timme");
+    } finally {
+      vi.restoreAllMocks();
+      vi.resetModules();
+    }
   });
 });
 

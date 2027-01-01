@@ -9545,11 +9545,16 @@
       "approvalNotice": "Arrangören bekräftar varje bokning; du får besked per e-post.",
       "move": "Flytta bokningen",
       "book": "Boka",
-      "back": "Tillbaka",
       "yourBookings": "Dina bokningar här",
       "footer": "Bokning med Rave",
       "teamCollective": "Du träffar hela teamet: tiderna som visas är när alla är lediga.",
-      "teamRoundRobin": "Du träffar en person från teamet, någon som är ledig vid den tid du väljer."
+      "teamRoundRobin": "Du träffar en person från teamet, någon som är ledig vid den tid du väljer.",
+      "hours": "{n, plural, one {# timme} other {# timmar}}",
+      "chooseDay": "Välj en dag",
+      "freeTimes": "{count, plural, one {# ledig tid} other {# lediga tider}}",
+      "noTimes": "inga lediga tider",
+      "timesOn": "Tider {day}",
+      "chooseAnother": "Välj en annan tid"
     },
     "status": {
       "unverified": "Väntar på din bekräftelse",

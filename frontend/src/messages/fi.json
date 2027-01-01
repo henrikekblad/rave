@@ -9545,11 +9545,16 @@
       "approvalNotice": "Järjestäjä vahvistaa jokaisen varauksen; saat tiedon sähköpostilla.",
       "move": "Siirrä varaus",
       "book": "Varaa",
-      "back": "Takaisin",
       "yourBookings": "Varauksesi täällä",
       "footer": "Varaus Ravella",
       "teamCollective": "Tapaat koko tiimin: näytetyt ajat ovat ne, jolloin kaikki ovat vapaina.",
-      "teamRoundRobin": "Tapaat yhden tiimin jäsenen, jonkun joka on vapaana valitsemaasi aikaan."
+      "teamRoundRobin": "Tapaat yhden tiimin jäsenen, jonkun joka on vapaana valitsemaasi aikaan.",
+      "hours": "{n, plural, one {# tunti} other {# tuntia}}",
+      "chooseDay": "Valitse päivä",
+      "freeTimes": "{count, plural, one {# vapaa aika} other {# vapaata aikaa}}",
+      "noTimes": "ei vapaita aikoja",
+      "timesOn": "Ajat: {day}",
+      "chooseAnother": "Valitse toinen aika"
     },
     "status": {
       "unverified": "Odottaa vahvistustasi",

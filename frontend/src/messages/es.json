@@ -9545,11 +9545,16 @@
       "approvalNotice": "El organizador confirma cada reserva; te avisaremos por correo.",
       "move": "Cambiar reserva",
       "book": "Reservar",
-      "back": "Volver",
       "yourBookings": "Tus reservas aquí",
       "footer": "Reservas con Rave",
       "teamCollective": "Te reúnes con todo el equipo: las horas mostradas son cuando todos están libres.",
-      "teamRoundRobin": "Te reúnes con una persona del equipo, alguien libre a la hora que elijas."
+      "teamRoundRobin": "Te reúnes con una persona del equipo, alguien libre a la hora que elijas.",
+      "hours": "{n, plural, one {# hora} other {# horas}}",
+      "chooseDay": "Elige un día",
+      "freeTimes": "{count, plural, one {# hora libre} other {# horas libres}}",
+      "noTimes": "sin horas libres",
+      "timesOn": "Horas del {day}",
+      "chooseAnother": "Elegir otra hora"
     },
     "status": {
       "unverified": "Esperando tu confirmación",

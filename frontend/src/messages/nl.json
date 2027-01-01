@@ -9545,11 +9545,16 @@
       "approvalNotice": "De organisator bevestigt elke boeking; je hoort het per mail.",
       "move": "Boeking verplaatsen",
       "book": "Boeken",
-      "back": "Terug",
       "yourBookings": "Je boekingen hier",
       "footer": "Boeken met Rave",
       "teamCollective": "Je ontmoet het hele team: de getoonde tijden zijn wanneer iedereen vrij is.",
-      "teamRoundRobin": "Je ontmoet één persoon uit het team, iemand die vrij is op de tijd die je kiest."
+      "teamRoundRobin": "Je ontmoet één persoon uit het team, iemand die vrij is op de tijd die je kiest.",
+      "hours": "{n, plural, one {# uur} other {# uur}}",
+      "chooseDay": "Kies een dag",
+      "freeTimes": "{count, plural, one {# vrije tijd} other {# vrije tijden}}",
+      "noTimes": "geen vrije tijden",
+      "timesOn": "Tijden op {day}",
+      "chooseAnother": "Kies een andere tijd"
     },
     "status": {
       "unverified": "Wacht op je bevestiging",

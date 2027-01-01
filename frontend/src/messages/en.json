@@ -9545,11 +9545,16 @@
       "approvalNotice": "The organizer confirms each booking; you will hear by mail.",
       "move": "Move booking",
       "book": "Book",
-      "back": "Back",
       "yourBookings": "Your bookings here",
       "footer": "Booking with Rave",
       "teamCollective": "You meet the whole team: the times shown are when everyone is free.",
-      "teamRoundRobin": "You meet one person from the team, someone who is free at the time you choose."
+      "teamRoundRobin": "You meet one person from the team, someone who is free at the time you choose.",
+      "hours": "{n, plural, one {# hour} other {# hours}}",
+      "chooseDay": "Choose a day",
+      "freeTimes": "{count, plural, one {# free time} other {# free times}}",
+      "noTimes": "no free times",
+      "timesOn": "Times on {day}",
+      "chooseAnother": "Choose another time"
     },
     "status": {
       "unverified": "Waiting for your confirmation",

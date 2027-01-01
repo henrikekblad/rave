@@ -72,6 +72,29 @@ export function slotsByDay(slots: Slot[]): { day: string; slots: Slot[] }[] {
   return out;
 }
 
+/**
+ * The `count` days from `first` (local midnights) with each day's slots: the
+ * day strip of a booking page, days without slots included.
+ */
+export function daysWithSlots(first: Date, count: number, slots: Slot[]): { day: string; date: Date; slots: Slot[] }[] {
+  const byDay = new Map(slotsByDay(slots).map((d) => [d.day, d.slots]));
+  return Array.from({ length: count }, (_, i) => {
+    const date = addDays(first, i);
+    const day = localDay(date.toISOString());
+    return { day, date, slots: byDay.get(day) ?? [] };
+  });
+}
+
+/**
+ * The length (minutes) of a booking on a page, when there is one: the length
+ * chosen on a free-times page, or the slots' length when they all have the same.
+ */
+export function meetingLength(mode: BookingMode, duration: number, slots: Slot[]): number | null {
+  if (mode === "free") return duration;
+  const lengths = new Set(slots.map((s) => Math.round((new Date(s.end).getTime() - new Date(s.start).getTime()) / 60_000)));
+  return lengths.size === 1 ? [...lengths][0] : null;
+}
+
 /** Midnight (local) of the day `d` days after `from`. */
 export function addDays(from: Date, d: number): Date {
   const x = new Date(from.getFullYear(), from.getMonth(), from.getDate() + d);

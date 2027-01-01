@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
-import { CalendarCheck, ChevronLeft, ChevronRight, Loader2, MailCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { CalendarCheck, Clock, Loader2, MailCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { publicCall as call, signedInAccount } from "@/lib/publicApi";
-import { addDays, browserZone, intentFromHash, publicBookingApi, slotsByDay, slugFromPath, type PageIntent } from "@/lib/booking";
+import { addDays, browserZone, daysWithSlots, intentFromHash, meetingLength, publicBookingApi, slugFromPath, type PageIntent } from "@/lib/booking";
 import { capitalizeFirst, formatCalendarDate, formatClock } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Booked, BookingView, PublicPageView, Slot } from "@/types/booking";
+import { BookingDayPicker } from "./BookingDayPicker";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || "";
 const DAYS = 7;
@@ -24,9 +25,11 @@ function when(s: { start: string; end: string }): string {
 
 /**
  * A booking page (`/b/<slug>`, #263): no session needed. The page's free
- * slots by day in the visitor's own zone, a week at a time; picking one
- * opens the form (name and address for someone with the link, who then
- * confirms by mail; a signed-in user of this server books at once). The
+ * slots in the visitor's own zone, a week at a time: first a day of the
+ * week's strip, then one of that day's times, which opens the form beside
+ * the times (below them on a phone): name and address for someone with the
+ * link, who then confirms by mail; a signed-in user of this server books at
+ * once. The
  * fragment carries the mailed links: `#v=` confirms, `#m=` shows the
  * booking with Cancel and Move, `#move=` moves one of My bookings.
  */
@@ -41,7 +44,9 @@ export function PublicBookingPage() {
   const [error, setError] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [duration, setDuration] = useState<number | null>(null);
+  const [day, setDay] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Slot | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
@@ -145,9 +150,26 @@ export function PublicBookingPage() {
 
   const zone = browserZone();
   const anonymousForm = !(account && page?.signed_in && page.may_book);
-  const days = page ? slotsByDay(page.slots) : [];
+  const week = daysWithSlots(addDays(new Date(), offset * DAYS), DAYS, page?.slots ?? []);
+  // The day shown: the one picked in this week, else the week's first with times.
+  const shown = week.find((d) => d.day === day && d.slots.length > 0) ?? week.find((d) => d.slots.length > 0) ?? null;
   // The week shown reaches past the last bookable day: no later weeks.
   const atEnd = !page || new Date(page.to).getTime() >= new Date(page.until).getTime();
+  const length = page ? meetingLength(page.mode, page.duration, page.slots) : null;
+  const toWeek = (o: number) => {
+    setOffset(o);
+    setDay(null);
+    setChosen(null);
+  };
+  const pickDay = (d: string) => {
+    setDay(d);
+    setChosen(null);
+  };
+  const pick = (s: Slot) => {
+    setChosen(s);
+    // On a phone the form is below the day's times: bring it into view.
+    requestAnimationFrame(() => formRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
+  };
 
   let body;
   if (slug === null || (error && !page && !managed)) {
@@ -171,6 +193,12 @@ export function PublicBookingPage() {
               {page.title}
             </h1>
             {page.owner_name && <p className="text-sm text-muted-foreground">{t("with", { name: page.owner_name })}</p>}
+            {length !== null && (
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="booking-length">
+                <Clock className="size-4 shrink-0" aria-hidden />
+                {length >= 60 && length % 60 === 0 ? t("hours", { n: length / 60 }) : t("minutes", { n: length })}
+              </p>
+            )}
             {page.team === "collective" && <p className="text-sm text-muted-foreground">{t("teamCollective")}</p>}
             {page.team === "round_robin" && <p className="text-sm text-muted-foreground">{t("teamRoundRobin")}</p>}
             {page.description && <p className="whitespace-pre-line text-sm">{page.description}</p>}
@@ -235,89 +263,93 @@ export function PublicBookingPage() {
                 </div>
               )}
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <Button variant="ghost" size="sm" disabled={offset === 0} onClick={() => setOffset((o) => o - 1)} aria-label={t("earlier")}>
-                <ChevronLeft className="size-4" />
-              </Button>
-              <span className="text-xs text-muted-foreground">{t("zoneNote", { zone })}</span>
-              <Button variant="ghost" size="sm" disabled={atEnd} onClick={() => setOffset((o) => o + 1)} aria-label={t("later")}>
-                <ChevronRight className="size-4" />
-              </Button>
-            </div>
-            {days.length === 0 ? (
+            <BookingDayPicker
+              week={week}
+              shown={shown?.day ?? null}
+              zone={zone}
+              earlier={offset === 0 ? null : () => toWeek(offset - 1)}
+              later={atEnd ? null : () => toWeek(offset + 1)}
+              onPick={pickDay}
+            />
+            {!shown ? (
               <p className="text-sm text-muted-foreground" data-testid="booking-no-slots">
                 {t("noSlots")}
               </p>
             ) : (
-              <ul className="space-y-3" data-testid="booking-days">
-                {days.map((d) => (
-                  <li key={d.day}>
-                    <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{capitalizeFirst(formatCalendarDate(new Date(d.slots[0].start), "weekdayDayMonthLong"))}</h3>
-                    <div className="flex flex-wrap gap-1.5">
-                      {d.slots.map((s) => (
-                        <button
-                          key={s.start}
-                          type="button"
-                          disabled={s.left === 0}
-                          aria-pressed={chosen?.start === s.start}
-                          onClick={() => setChosen(s)}
-                          data-testid="booking-slot"
-                          className={cn(
-                            "min-h-10 rounded-md border border-border px-3 text-sm tabular-nums hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40",
-                            chosen?.start === s.start && "border-primary bg-primary text-primary-foreground hover:bg-primary",
-                          )}
-                        >
-                          {formatClock(new Date(s.start))}
-                          {page.mode === "slots" && <span className="ml-1 text-xs opacity-80">{s.left === 0 ? t("full") : `–${formatClock(new Date(s.end))}`}</span>}
-                        </button>
-                      ))}
+              <div className={cn("grid gap-4", chosen && "sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]")} data-testid="booking-day-panel">
+                <div className="min-w-0">
+                  <h3 className="mb-2 text-sm font-medium" data-testid="booking-day-title">
+                    {capitalizeFirst(formatCalendarDate(shown.date, "weekdayDayMonthLong"))}
+                  </h3>
+                  <div
+                    role="group"
+                    aria-label={t("timesOn", { day: formatCalendarDate(shown.date, "weekdayDayMonthLong") })}
+                    className={cn("grid gap-2", page.mode === "slots" ? "grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))]")}
+                    data-testid="booking-times"
+                  >
+                    {shown.slots.map((s) => (
+                      <button
+                        key={s.start}
+                        type="button"
+                        disabled={s.left === 0}
+                        aria-pressed={chosen?.start === s.start}
+                        onClick={() => pick(s)}
+                        data-testid="booking-slot"
+                        className={cn(
+                          "min-h-10 w-full rounded-md border border-border px-2 text-center text-sm tabular-nums hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40",
+                          chosen?.start === s.start && "border-primary bg-primary text-primary-foreground hover:bg-primary",
+                        )}
+                      >
+                        {formatClock(new Date(s.start))}
+                        {page.mode === "slots" && <span className="ml-1 text-xs opacity-80">{s.left === 0 ? t("full") : `–${formatClock(new Date(s.end))}`}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {chosen && (
+                  <form ref={formRef} onSubmit={submit} className="space-y-3 self-start rounded-md border border-border bg-muted/20 p-3" data-testid="booking-form">
+                    <p className="text-sm font-medium">{when(chosen)}</p>
+                    {!moving && anonymousForm && (
+                      <>
+                        <label className="block space-y-1 text-sm">
+                          <span>{t("name")}</span>
+                          <Input required autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+                        </label>
+                        <label className="block space-y-1 text-sm">
+                          <span>{t("email")}</span>
+                          <Input required type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
+                        </label>
+                      </>
+                    )}
+                    {!moving && (
+                      <label className="block space-y-1 text-sm">
+                        <span>{t("note")}</span>
+                        <textarea className="min-h-16 w-full rounded-md border border-border bg-background px-3 py-2 text-sm" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+                      </label>
+                    )}
+                    {!moving && anonymousForm && <p className="text-xs text-muted-foreground">{t("mailNotice")}</p>}
+                    {page.approval && !moving && <p className="text-xs text-muted-foreground">{t("approvalNotice")}</p>}
+                    {formError && (
+                      <p role="alert" className="text-sm text-destructive">
+                        {formError}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="submit" disabled={busy} data-testid="booking-submit">
+                        {busy && <Loader2 className="size-4 animate-spin" />}
+                        {moving ? t("move") : t("book")}
+                      </Button>
+                      <Button type="button" variant="ghost" onClick={() => setChosen(null)} data-testid="booking-back">
+                        {t("chooseAnother")}
+                      </Button>
                     </div>
-                  </li>
-                ))}
-              </ul>
+                  </form>
+                )}
+              </div>
             )}
           </section>
         )}
 
-        {chosen && page && (
-          <form onSubmit={submit} className="space-y-3 rounded-md border border-border p-3" data-testid="booking-form">
-            <p className="text-sm font-medium">{when(chosen)}</p>
-            {!moving && anonymousForm && (
-              <>
-                <label className="block space-y-1 text-sm">
-                  <span>{t("name")}</span>
-                  <Input required autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
-                </label>
-                <label className="block space-y-1 text-sm">
-                  <span>{t("email")}</span>
-                  <Input required type="email" autoComplete="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} />
-                </label>
-              </>
-            )}
-            {!moving && (
-              <label className="block space-y-1 text-sm">
-                <span>{t("note")}</span>
-                <textarea className="min-h-16 w-full rounded-md border border-border bg-background px-3 py-2 text-sm" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-              </label>
-            )}
-            {!moving && anonymousForm && <p className="text-xs text-muted-foreground">{t("mailNotice")}</p>}
-            {page.approval && !moving && <p className="text-xs text-muted-foreground">{t("approvalNotice")}</p>}
-            {formError && (
-              <p role="alert" className="text-sm text-destructive">
-                {formError}
-              </p>
-            )}
-            <div className="flex gap-2">
-              <Button type="submit" disabled={busy} data-testid="booking-submit">
-                {busy && <Loader2 className="size-4 animate-spin" />}
-                {moving ? t("move") : t("book")}
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setChosen(null)}>
-                {t("back")}
-              </Button>
-            </div>
-          </form>
-        )}
         {!chosen && formError && (
           <p role="alert" className="text-sm text-destructive">
             {formError}
@@ -346,7 +378,7 @@ export function PublicBookingPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 p-4 sm:justify-center sm:p-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-6 p-4 sm:justify-center sm:p-6">
       <div className="rounded-lg border border-border bg-card p-4 shadow-sm sm:p-6">{body}</div>
       <p className="text-center text-xs text-muted-foreground">{t("footer")}</p>
     </main>

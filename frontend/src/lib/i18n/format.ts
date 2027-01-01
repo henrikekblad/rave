@@ -183,9 +183,10 @@ export function formatCalendarDate(date: Date, style: CalendarDateStyle): string
 
 /**
  * Two dates as a range, the shared parts written once: "Dec 4 – 6" /
- * "4–6 dec.", "Dec 30, 2026 – Jan 1, 2027" / "30 dec. 2026–1 jan. 2027".
+ * "4–6 dec.", "Dec 30, 2026 – Jan 1, 2027" / "30 dec. 2026–1 jan. 2027";
+ * `dayMonthLong` spells the month out: "January 4 – 10" / "4–10 januari".
  */
-export function formatDateRange(start: Date, end: Date, style: "dayMonth" | "weekdayDayMonth" = "dayMonth"): string {
+export function formatDateRange(start: Date, end: Date, style: "dayMonth" | "dayMonthLong" | "weekdayDayMonth" = "dayMonth"): string {
   return new Intl.DateTimeFormat(appLocale(), CALENDAR_DATE[style]).formatRange(start, end);
 }
 
