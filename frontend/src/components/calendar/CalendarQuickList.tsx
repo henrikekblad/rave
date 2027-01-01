@@ -22,6 +22,7 @@ import { useTranslations } from "@/lib/i18n";
 import { useDeleteOwnCalendar, useOwnCalendarEditor } from "./OwnCalendarDialog";
 import { useCalendarShareEditor } from "./CalendarShareDialog";
 import { useBookingEditor } from "@/components/booking/BookingPagesDialog";
+import { usePollsEditor } from "@/components/polls/PollsDialog";
 import { useServerCapability } from "@/hooks/usePgp";
 import { useUiStore } from "@/stores/useUiStore";
 
@@ -157,6 +158,8 @@ function QuickRow({
   const ts = useTranslations("calendar.sharing");
   const share = useCalendarShareEditor((s) => s.open);
   const booking = useBookingEditor((s) => s.open);
+  const polls = usePollsEditor((s) => s.open);
+  const tp = useTranslations("polls.owner");
   const bookingOn = useServerCapability("calendar_booking", false);
   const tb = useTranslations("booking.owner");
   const own = calendar.own;
@@ -225,6 +228,11 @@ function QuickRow({
                 {bookingOn && (
                   <DropdownMenu.Item onSelect={() => booking(own)} className={ITEM_CLASS} data-testid="booking-pages-item">
                     {tb("menuItem")}
+                  </DropdownMenu.Item>
+                )}
+                {bookingOn && (
+                  <DropdownMenu.Item onSelect={() => polls(own)} className={ITEM_CLASS} data-testid="polls-item">
+                    {tp("menuItem")}
                   </DropdownMenu.Item>
                 )}
                 {!own.default && (
