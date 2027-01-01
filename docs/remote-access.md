@@ -123,6 +123,30 @@ notifications, no passkeys, no Android app; see the table above). Two ways to ht
   in [Cloudflare Tunnel or an open port](#cloudflare-tunnel-or-an-open-port). The NetBird login it
   can put in front is a login page in front of Rave, with the same catch noted there.
 
+## Links for people outside
+
+[Booking pages, meeting polls and calendar share links](calendar.md#booking-pages-and-share-links),
+[Files' public links](files.md) and invitations to [people outside Rave](files.md#people-outside-rave)
+are opened by people who are not on your network. Their links point to Rave's address
+(`WEBAUTHN_RP_ORIGIN`; Files' public links to the address in the browser, normally the same, and
+invitations to `FILES_EXTERNAL_URL` when set). With Tailscale, NetBird or a VPN only your own
+devices reach that address, so a link you send someone else does not open for them.
+
+Rave cannot tell whether the server is reachable from outside, but it catches the obvious cases.
+When the address is an IP address of a private, loopback, link-local or CGNAT range
+(`192.168.x.x`, `10.x.x.x`, Tailscale's `100.64.0.0/10`, IPv6 unique-local and link-local),
+`localhost`, a name without a dot (`http://nas:3011`), or a name ending in `.local`, `.lan`,
+`.home`, `.home.arpa`, `.internal` or `.localdomain`, a note where those links are made says that
+people outside your network cannot open them, and administrators see the address under
+**Settings → Status**. A public name that resolves to a LAN address at home (split DNS) is not
+flagged, nor is a `*.ts.net` name, though with `tailscale serve` only your own devices reach that
+one too.
+
+To give people outside links that open, put that part of Rave on the internet: all of it, as in
+[Cloudflare Tunnel or an open port](#cloudflare-tunnel-or-an-open-port) (and see
+[booking pages and share links](reverse-proxy.md#booking-pages-and-share-links) behind a proxy),
+or only the page for people outside Rave, below.
+
 ## Only the page for people outside Rave
 
 To let someone outside your VPN at files you share (a bookkeeper, say) without putting Rave on
