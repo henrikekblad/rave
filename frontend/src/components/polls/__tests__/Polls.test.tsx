@@ -15,14 +15,14 @@ const REF = `12.${"B".repeat(43)}`;
 type Handler = (method: string, url: string, body: unknown) => Response | undefined;
 
 function stub(handler: Handler) {
-  const calls: { method: string; url: string; body?: unknown; headers?: HeadersInit }[] = [];
+  const calls: { method: string; url: string; body?: unknown; headers?: HeadersInit; keepalive?: boolean }[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input).replace(/^.*?\/api/, "");
       const method = init?.method ?? "GET";
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      calls.push({ method, url, body, headers: init?.headers });
+      calls.push({ method, url, body, headers: init?.headers, keepalive: init?.keepalive });
       return handler(method, url, body) ?? json(404, { error: { code: "POLL_NOT_FOUND" } });
     }),
   );
@@ -220,6 +220,7 @@ describe("public poll page", () => {
     await wait(200);
     await until(() => expect(votes(calls)).toHaveLength(1));
     expect(votes(calls)[0].body).toMatchObject({ answers: [{ option: 1, answer: "yes" }, { option: 2, answer: "maybe" }] });
+    expect(votes(calls)[0].keepalive).toBeUndefined();
     // Another click soon after waits for the gap the server's limit needs.
     fireEvent.click(screen.getAllByTestId("poll-answer-no")[0]);
     await wait(SAVE_DEBOUNCE_MS + 100);
@@ -228,6 +229,33 @@ describe("public poll page", () => {
     await until(() => expect(votes(calls)).toHaveLength(2));
     expect(votes(calls)[1].body).toMatchObject({ answers: [{ option: 1, answer: "no" }, { option: 2, answer: "maybe" }] });
     await until(() => expect(screen.getByTestId("poll-save-state").dataset.state).toBe("saved"));
+  });
+
+  it("sends at once, as a keepalive request, when the page is hidden or left", async () => {
+    at(`/p/${SLUG}`);
+    const calls = stub((method, url) => {
+      if (url === "/auth/accounts") return json(200, { accounts: [] });
+      if (method === "GET" && url === `/public/poll/${SLUG}`) return json(200, view());
+      if (method === "POST" && url === `/public/poll/${SLUG}/vote`) return json(200, { ref: REF, poll: view() });
+      return undefined;
+    });
+    wrap(<PublicPollPage />);
+    await screen.findByTestId("poll-title");
+    fireEvent.change(screen.getByTestId("poll-name"), { target: { value: "Dana" } });
+    fireEvent.submit(screen.getByTestId("poll-details"));
+    fakeTimers();
+    fireEvent.click(screen.getAllByTestId("poll-answer-yes")[0]);
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    await until(() => expect(votes(calls)).toHaveLength(1));
+    expect(votes(calls)[0].keepalive).toBe(true);
+    hidden.mockRestore();
+    // Left while still shown (a link followed): pagehide sends it the same way.
+    await until(() => expect(screen.getByTestId("poll-save-state").dataset.state).toBe("saved"));
+    fireEvent.click(screen.getAllByTestId("poll-answer-no")[1]);
+    fireEvent(window, new Event("pagehide"));
+    await until(() => expect(votes(calls)).toHaveLength(2));
+    expect(votes(calls)[1].keepalive).toBe(true);
   });
 
   it("sends again by itself when the server is busy", async () => {

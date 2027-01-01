@@ -197,13 +197,15 @@ export function PublicPollPage() {
   }, [slug, account, intent, t]);
 
   // The whole answer set each time (the server's vote takes them all).
-  const saver = useAutosave(async (changed) => {
+  const saver = useAutosave(async (changed, leaving) => {
     const { draft: answersNow, name: nameNow, email: emailNow, hold: holdNow, ref: refNow, asUser: user, account: acc, slug: s } = latest.current;
     if (!s) return;
     const answers = Object.entries(answersNow).map(([option, answer]) => ({ option: Number(option), answer }));
+    // Sent as the page goes: a keepalive request, which the browser finishes after the tab is closed.
+    const keep = { keepalive: leaving };
     const r = user
-      ? await call<Voted>("POST", myPollApi(s, "vote"), { name: nameNow, answers, hold: holdNow }, acc)
-      : await call<Voted>("POST", publicPollApi(s, "vote"), { ref: refNow ?? undefined, name: nameNow, email: emailNow, answers });
+      ? await call<Voted>("POST", myPollApi(s, "vote"), { name: nameNow, answers, hold: holdNow }, acc, keep)
+      : await call<Voted>("POST", publicPollApi(s, "vote"), { ref: refNow ?? undefined, name: nameNow, email: emailNow, answers }, undefined, keep);
     if (r.ref) {
       storeRef(s, r.ref);
       keepRef(r.ref);

@@ -8,12 +8,17 @@ import { ApiRequestError, type ApiErrorBody } from "@/lib/apiErrors";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
-/** A JSON request of the page: `account` makes it the signed-in user's (the app's session). */
-export async function publicCall<T>(method: string, url: string, body?: unknown, account?: string | null): Promise<T> {
+/**
+ * A JSON request of the page: `account` makes it the signed-in user's (the
+ * app's session). `keepalive` lets it finish after the page is closed (the
+ * browser allows 64 KB of such bodies in flight).
+ */
+export async function publicCall<T>(method: string, url: string, body?: unknown, account?: string | null, opts?: { keepalive?: boolean }): Promise<T> {
   const res = await fetch(url, {
     method,
     credentials: "same-origin",
     cache: "no-store",
+    ...(opts?.keepalive ? { keepalive: true } : {}),
     headers: {
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(method !== "GET" ? { "X-Requested-With": "XMLHttpRequest" } : {}),
