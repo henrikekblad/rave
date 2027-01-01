@@ -13,6 +13,15 @@ The open folder stays visible until you leave it. Nested folders appear with the
 Choose **All folders** to restore your full tree. Search, move and copy always use the full folder list.
 The view and pins follow your mailbox across browsers and the Android app.
 
+### Sent and Drafts show the recipient
+
+In Sent and Drafts, the folders under them and the shared mailboxes' own, a row of the message
+list says whom the message is to instead of who sent it: *To: Bob*, or *To: Bob +2 more* (the
+tooltip names everyone), with the recipient's circle. A draft without a recipient says so; a
+message sent to Cc or Bcc only shows its sender. The rows of such messages do the same in All
+Sent, All Drafts, Starred and a tag's list. A search for words keeps showing the sender, and so
+do the lines of a conversation expanded in any other folder.
+
 ### All Sent, All Drafts and All Archive
 
 Rave keeps your mail in one mailbox: what your other accounts fetch arrives in its Inbox (or

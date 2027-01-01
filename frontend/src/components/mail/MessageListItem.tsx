@@ -21,11 +21,15 @@ import { effectiveSwipeAction, type RowSwipe, type SwipeAction } from "@/lib/swi
 import { SwipeableRow } from "./SwipeableRow";
 import { rowMenuPoint, useRowMenuTrigger, type MenuPoint } from "@/hooks/useRowMenuTrigger";
 import { armRowForPointer, touchStartedDrag, TOUCH_ROW_CLASS } from "@/lib/touchInput";
+import { useRowPerson } from "@/hooks/useRowPerson";
+import type { OutgoingKind } from "@/lib/outgoingFolders";
 import { useTranslations } from "@/lib/i18n";
 
 
 interface MessageListItemProps {
   message: MessageHeader;
+  /** The kind of the message's folder when it is Sent or Drafts: the row then shows whom it is to. */
+  outgoing?: OutgoingKind;
   isSelected: boolean;
   density: "compact" | "comfortable";
   onClick: (e: React.MouseEvent) => void;
@@ -223,6 +227,7 @@ export const MessageListItem = memo(function MessageListItem({
   onBulkToggle,
   suppressHover,
   effectiveAnimationMode,
+  outgoing,
   mobile = false,
   snoozedUntil,
   muted = false,
@@ -242,7 +247,7 @@ export const MessageListItem = memo(function MessageListItem({
   const isUnread = message.unread_count > 0;
   const isFlagged = message.flags.includes("\\Flagged");
   const isThread = message.thread_count > 1;
-  const sender = message.from_name || message.from_address;
+  const person = useRowPerson(message, outgoing);
   const formattedDate = scheduledFor
     ? t("scheduledFor", { time: formatSendTime(scheduledFor) })
     : snoozedUntil ? t("snoozedUntil", { time: formatSnoozeTime(snoozedUntil) })
@@ -447,8 +452,8 @@ export const MessageListItem = memo(function MessageListItem({
 
         {showAvatar && (
           <AvatarSelectToggle
-            name={message.from_name}
-            address={message.from_address}
+            name={person.name}
+            address={person.address}
             selected={isBulkSelected}
             onToggle={toggleBulk}
             animationMode={effectiveAnimationMode}
@@ -458,14 +463,15 @@ export const MessageListItem = memo(function MessageListItem({
           />
         )}
 
-        {/* Sender */}
+        {/* Sender (Sent and Drafts: recipient) */}
         <span
+          title={person.title}
           className={cn(
             "w-[clamp(6rem,22%,12rem)] shrink-0 truncate",
             isUnread ? "font-bold text-foreground" : "font-normal text-muted-foreground",
           )}
         >
-          {sender}
+          {person.label}
         </span>
 
         {/* Subject */}
@@ -567,8 +573,8 @@ export const MessageListItem = memo(function MessageListItem({
         {/* Avatar: tap to select for bulk actions (without circles, a small box does that) */}
         {showAvatar ? (
           <AvatarSelectToggle
-            name={message.from_name}
-            address={message.from_address}
+            name={person.name}
+            address={person.address}
             selected={isBulkSelected}
             onToggle={toggleBulk}
             animationMode={effectiveAnimationMode}
@@ -600,7 +606,7 @@ export const MessageListItem = memo(function MessageListItem({
           {/* Sender, attachment, unread dot, date */}
           <div className="flex items-center gap-1.5">
             <span className={cn("min-w-0 flex-1 truncate text-[15px]", isUnread ? "font-semibold text-foreground" : "text-foreground/90")}>
-              {sender}
+              {person.label}
             </span>
             {isThread && (
               <ThreadBadge count={message.thread_count} expanded={expanded} onToggle={toggleExpand} className="px-2 py-1" />
@@ -687,8 +693,8 @@ export const MessageListItem = memo(function MessageListItem({
       {accountDots && <AccountDot message={message} />}
       {showAvatar && (
         <AvatarSelectToggle
-          name={message.from_name}
-          address={message.from_address}
+          name={person.name}
+          address={person.address}
           selected={isBulkSelected}
           onToggle={toggleBulk}
           animationMode={effectiveAnimationMode}
@@ -731,14 +737,15 @@ export const MessageListItem = memo(function MessageListItem({
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
       {/* Top row: sender + date */}
       <div className="flex items-center gap-2">
-        {/* Sender name */}
+        {/* Sender (Sent and Drafts: recipient) */}
         <span
+          title={person.title}
           className={cn(
             "min-w-0 flex-1 truncate text-xs",
             isUnread ? "font-bold text-foreground" : "font-normal text-muted-foreground",
           )}
         >
-          {sender}
+          {person.label}
         </span>
 
         {/* Date */}

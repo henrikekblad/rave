@@ -10,6 +10,12 @@ branch (search index, sync, sessions, UI and ports of oxi fixes), and two securi
 
 **Added in Rave:**
 
+*Sent and Drafts*
+
+- **The recipient in the list** ([mail.md](mail.md#sent-and-drafts-show-the-recipient)): rows of
+  messages in `lib/outgoingFolders.ts`'s folders (those of All Sent and All Drafts) take their name
+  and circle from `to_addresses` (`hooks/useRowPerson.ts`).
+
 *Server side*
 
 - **Answered and forwarded on the server** ([mail.md](mail.md#reading-and-writing), board #325):

@@ -4275,6 +4275,8 @@
     "conversationCount": "{count, plural, one {# conversazione} other {# conversazioni}}",
     "movedToSpam": "Spostato nello spam",
     "movedToTrash": "Spostato nel cestino",
+    "noRecipient": "(nessun destinatario)",
+    "toRecipients": "A: {recipient}{extra, plural, =0 {} other { +# altri}}",
     "noSubject": "(nessun oggetto)",
     "reaction": "Reazione",
     "scheduledFor": "Programmato per {time}",

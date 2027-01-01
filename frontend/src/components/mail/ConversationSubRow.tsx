@@ -8,6 +8,8 @@ import { LIST_CURSOR } from "@/lib/selectionTint";
 import type { ThreadMessage } from "@/types/message";
 import { formatFolderName } from "./FolderTree";
 import { useRowMenuTrigger, type MenuPoint } from "@/hooks/useRowMenuTrigger";
+import { useRowPerson } from "@/hooks/useRowPerson";
+import type { OutgoingKind } from "@/lib/outgoingFolders";
 import { armRowForPointer, TOUCH_ROW_CLASS } from "@/lib/touchInput";
 
 /** Newest first, as the message list itself (and j goes down to the older ones). */
@@ -21,6 +23,8 @@ export function newestFirst(thread: ThreadMessage[]): ThreadMessage[] {
 
 interface ConversationSubRowProps {
   message: ThreadMessage;
+  /** In the list of Sent or Drafts, for a message there: the line shows whom it is to. */
+  outgoing?: OutgoingKind;
   /** The list's folder: a message elsewhere (a reply in Sent) gets a folder chip. */
   activeFolder: string;
   /** The open message. */
@@ -52,6 +56,7 @@ interface ConversationSubRowProps {
  */
 export const ConversationSubRow = memo(function ConversationSubRow({
   message,
+  outgoing,
   activeFolder,
   isSelected,
   isCursor,
@@ -67,7 +72,7 @@ export const ConversationSubRow = memo(function ConversationSubRow({
   const unread = !message.flags.includes("\\Seen");
   const otherFolder =
     showFolder || message.folder_name !== activeFolder ? formatFolderName(message.folder_name) : null;
-  const sender = message.from_name || message.from_address;
+  const person = useRowPerson(message, outgoing);
   const open = () => onOpen(message);
   const openMenu = useMemo(
     () => (onOpenMenu ? (at: MenuPoint, row: HTMLElement) => onOpenMenu(message, at, row) : undefined),
@@ -122,12 +127,13 @@ export const ConversationSubRow = memo(function ConversationSubRow({
       />
       <span className="min-w-0 flex-1 truncate">
         <span
+          title={person.title}
           className={cn(
             subdued ? "text-muted-foreground" : "text-foreground",
             unread && !subdued ? "font-bold" : subdued ? "font-normal" : "font-medium",
           )}
         >
-          {sender}
+          {person.label}
         </span>
         {otherFolder && (
           <span className="ml-1.5 rounded bg-muted px-1 text-[10px] text-muted-foreground">{otherFolder}</span>

@@ -4275,6 +4275,8 @@
     "conversationCount": "{count, plural, one {# keskustelu} other {# keskustelua}}",
     "movedToSpam": "Siirretty roskapostiin",
     "movedToTrash": "Siirretty roskakoriin",
+    "noRecipient": "(ei vastaanottajaa)",
+    "toRecipients": "Vastaanottaja: {recipient}{extra, plural, =0 {} other { +# muuta}}",
     "noSubject": "(ei aihetta)",
     "reaction": "Reaktio",
     "scheduledFor": "Ajastettu: {time}",

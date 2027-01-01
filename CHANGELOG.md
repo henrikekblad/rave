@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **Sent and Drafts show whom a message is to.** The message list showed the sender in every folder, which in Sent and Drafts is always you. It now shows the recipient there (*To: Bob +2 more*), with the recipient's circle, also in All Sent and All Drafts. See [Mail](docs/mail.md#sent-and-drafts-show-the-recipient).
+
 ## [0.32.0] – 2026-12-31
 
 Outlook.com and Microsoft 365 accounts keep fetching and sending after the first hour, and Rave's Microsoft app now comes from a verified publisher. A locked-out user can get back in from the command line, and on Stalwart and Dovecot, Delete and Junk in a group's or another user's shared folders keep the mail in that folder's own trash and junk.

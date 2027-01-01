@@ -4275,6 +4275,8 @@
     "conversationCount": "{count, plural, one {# цепочка} few {# цепочки} many {# цепочек} other {# цепочки}}",
     "movedToSpam": "Перемещено в спам",
     "movedToTrash": "Перемещено в корзину",
+    "noRecipient": "(нет получателя)",
+    "toRecipients": "Кому: {recipient}{extra, plural, =0 {} other { + ещё #}}",
     "noSubject": "(без темы)",
     "reaction": "Реакция",
     "scheduledFor": "Запланировано на {time}",

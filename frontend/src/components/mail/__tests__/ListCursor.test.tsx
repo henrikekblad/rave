@@ -65,7 +65,7 @@ vi.mock("@/hooks/useSavedSearches", () => ({
   useDeleteSavedSearch: () => ({ mutate: vi.fn() }),
 }));
 vi.mock("@/hooks/useAutocomplete", () => ({ useAutocomplete: () => ({ results: [], isLoading: false, error: null }) }));
-vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: [{ name: "INBOX" }] } }) }));
+vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: [{ name: "INBOX", attributes: [] }] } }) }));
 vi.mock("@/hooks/useRecentSearches", () => ({
   useRecentSearches: () => ({ data: [] }),
   useRememberSearch: () => vi.fn(),
@@ -90,7 +90,7 @@ function message(uid: number, flags: string[] = ["\\Seen"]) {
     subject: `Subject ${uid}`,
     from_address: "sender@example.com",
     from_name: `Sender ${uid}`,
-    to_addresses: "receiver@example.com",
+    to_addresses: '[{"name":null,"address":"receiver@example.com"}]',
     date: "2026-03-14T00:00:00Z",
     flags: flags.join(","),
     size: 1024,
