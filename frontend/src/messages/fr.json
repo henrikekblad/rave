@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Les pages de réservation ne sont pas disponibles pour ce compte",
       "bookingPublicOff": "Les pages de réservation et liens publics sont désactivés sur ce serveur",
       "fetchOauthRefused": "Microsoft a refusé cette connexion ({detail}). L'administrateur peut configurer sa propre application Microsoft à la place.",
-      "fetchOauthOtherAccount": "Vous vous êtes connecté avec un autre compte que celui prévu pour cette connexion."
+      "fetchOauthOtherAccount": "Vous vous êtes connecté avec un autre compte que celui prévu pour cette connexion.",
+      "bookingHostNotFound": "Vous ne pouvez pas inviter cette adresse sur ce serveur",
+      "bookingHostLookupLimit": "Trop d'adresses n'ont pas pu être invitées ; patientez quelques minutes"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Réserver",
       "back": "Retour",
       "yourBookings": "Vos réservations ici",
-      "footer": "Réservation avec Rave"
+      "footer": "Réservation avec Rave",
+      "teamCollective": "Vous rencontrez toute l'équipe : les créneaux affichés sont ceux où tout le monde est libre.",
+      "teamRoundRobin": "Vous rencontrez une personne de l'équipe, quelqu'un de libre au créneau choisi."
     },
     "status": {
       "unverified": "En attente de votre confirmation",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Cet agenda compte toujours. Les indisponibilités des agendas choisis ici bloquent aussi.",
       "busyCalendarsHintSlots": "Les autres événements de cet agenda ferment un créneau. Les indisponibilités des agendas choisis ici aussi.",
       "cancel": "Annuler",
-      "save": "Enregistrer"
+      "save": "Enregistrer",
+      "team": "Hôtes",
+      "teamNone": "Moi seul",
+      "teamCollective": "Une équipe, tous ensemble : les créneaux où tous les hôtes sont libres, réservés dans l'agenda de chacun (un jury d'entretien)",
+      "teamRoundRobin": "Une équipe, à tour de rôle : chaque réservation va à un hôte libre à ce moment, celui qui en a le moins",
+      "teamSaveFirst": "Enregistrez la page, puis invitez les hôtes."
     },
     "owner": {
       "actionFailed": "Cela n’a pas fonctionné : {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Réservation et liens : {name}",
       "pagesTab": "Pages de réservation",
       "linksTab": "Liens de partage",
-      "menuItem": "Pages de réservation et liens…"
+      "menuItem": "Pages de réservation et liens…",
+      "hosts": "Hôtes : {hosts}"
     },
     "links": {
       "levelBusy": "Disponibilités seulement",
@@ -9630,6 +9640,37 @@
       "cancelConfirm": "Annuler la réservation",
       "cancel": "Annuler",
       "failed": "Cela n’a pas fonctionné : {error}"
+    },
+    "team": {
+      "hint": "Les utilisateurs de ce Rave que vous invitez deviennent hôtes dès qu'ils acceptent dans leurs réglages, en choisissant l'agenda des réservations. Vous êtes toujours l'un des hôtes. Vous voyez seulement s'ils ont accepté, jamais leurs événements.",
+      "none": "Aucun hôte invité pour l'instant.",
+      "invited": "Invité",
+      "accepted": "Hôte",
+      "remove": "Retirer {login}",
+      "removeTitle": "Retirer {login} ?",
+      "removeMessage": "Ses disponibilités ne comptent plus et aucune nouvelle réservation ne lui est attribuée. Les réservations existantes restent dans les deux agendas.",
+      "removeConfirm": "Retirer",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Inviter un hôte par son identifiant",
+      "invite": "Inviter",
+      "failed": "Cela n'a pas fonctionné : {error}"
+    },
+    "teams": {
+      "title": "Pages de réservation d'équipe",
+      "description": "Pages de réservation d'autres utilisateurs de ce Rave dont vous êtes invité à être hôte. Tant que vous n'acceptez pas, rien de vos agendas n'est utilisé ; ensuite, la page ne voit que vos créneaux occupés, jamais pour quoi.",
+      "by": "Page de {owner}",
+      "statusInvited": "Invitation",
+      "statusAccepted": "Vous êtes hôte",
+      "calendar": "Les réservations vont dans",
+      "busyAll": "Mes autres agendas comptent aussi comme occupés",
+      "busyAllHint": "Vos propres agendas et ceux de Google, Outlook, CalDAV et des abonnements ; sinon seulement l'agenda ci-dessus.",
+      "accept": "Accepter",
+      "save": "Enregistrer",
+      "decline": "Refuser",
+      "leave": "Ne plus être hôte",
+      "leaveTitle": "Ne plus être hôte de {title} ?",
+      "leaveMessage": "Vos disponibilités ne comptent plus et aucune nouvelle réservation ne vous est attribuée. Les réservations existantes restent dans votre agenda.",
+      "failed": "Cela n'a pas fonctionné : {error}"
     }
   }
 }

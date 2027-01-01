@@ -15,6 +15,7 @@ import { SegmentedControl, SettingsPage, SettingsRow, SettingsSection } from "./
 import { SharingPointer } from "./sharing/SharingPointer";
 import { NotificationPointer } from "./notifications/NotificationPointer";
 import { MyBookings } from "@/components/booking/MyBookings";
+import { MyTeams } from "@/components/booking/MyTeams";
 
 /**
  * Which task lists' due tasks the calendar shows (all by default, so a new
@@ -108,6 +109,8 @@ export function CalendarSettings() {
       </SettingsSection>
 
       <MyBookings />
+
+      <MyTeams />
 
       <SharingPointer id="setting-calendar-sharing" what="calendar" />
       <NotificationPointer id="setting-calendar-notify-pointer" what="reminders" target="setting-reminder-notifications" />

@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Boekingspagina's zijn niet beschikbaar voor dit account",
       "bookingPublicOff": "Openbare boekingspagina's en links staan uit op deze server",
       "fetchOauthRefused": "Microsoft heeft deze aanmelding geweigerd ({detail}). De beheerder kan in plaats daarvan een eigen Microsoft-app instellen.",
-      "fetchOauthOtherAccount": "Je hebt je aangemeld met een ander account dan waarvoor deze aanmelding bedoeld was."
+      "fetchOauthOtherAccount": "Je hebt je aangemeld met een ander account dan waarvoor deze aanmelding bedoeld was.",
+      "bookingHostNotFound": "Je kunt dat adres op deze server niet uitnodigen",
+      "bookingHostLookupLimit": "Te veel adressen die niet uitgenodigd konden worden; wacht een paar minuten"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Boeken",
       "back": "Terug",
       "yourBookings": "Je boekingen hier",
-      "footer": "Boeken met Rave"
+      "footer": "Boeken met Rave",
+      "teamCollective": "Je ontmoet het hele team: de getoonde tijden zijn wanneer iedereen vrij is.",
+      "teamRoundRobin": "Je ontmoet één persoon uit het team, iemand die vrij is op de tijd die je kiest."
     },
     "status": {
       "unverified": "Wacht op je bevestiging",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Deze agenda telt altijd mee. Bezette tijden in de hier gekozen agenda's blokkeren ook.",
       "busyCalendarsHintSlots": "Andere afspraken in deze agenda sluiten een tijdvak. Bezette tijden in de hier gekozen agenda's ook.",
       "cancel": "Annuleren",
-      "save": "Opslaan"
+      "save": "Opslaan",
+      "team": "Gastheren",
+      "teamNone": "Alleen ik",
+      "teamCollective": "Een team, allemaal samen: tijden waarop alle gastheren vrij zijn, geboekt in ieders agenda (een sollicitatiecommissie)",
+      "teamRoundRobin": "Een team, om de beurt: elke boeking gaat naar één gastheer die dan vrij is, degene met de minste boekingen",
+      "teamSaveFirst": "Sla de pagina op en nodig daarna de gastheren uit."
     },
     "owner": {
       "actionFailed": "Dat lukte niet: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Boeken en links: {name}",
       "pagesTab": "Boekingspagina's",
       "linksTab": "Deellinks",
-      "menuItem": "Boekingspagina's en links…"
+      "menuItem": "Boekingspagina's en links…",
+      "hosts": "Gastheren: {hosts}"
     },
     "links": {
       "levelBusy": "Alleen bezette tijden",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "Je boeking van {title} wordt geannuleerd en de agenda van de organisator bijgewerkt.",
       "cancelConfirm": "Boeking annuleren",
       "cancel": "Annuleren",
+      "failed": "Dat lukte niet: {error}"
+    },
+    "team": {
+      "hint": "Gebruikers van deze Rave die je uitnodigt, worden gastheer zodra ze in hun instellingen accepteren en de agenda voor de boekingen kiezen. Jij bent altijd een van de gastheren. Je ziet alleen of ze hebben geaccepteerd, nooit hun afspraken.",
+      "none": "Nog geen gastheren uitgenodigd.",
+      "invited": "Uitgenodigd",
+      "accepted": "Gastheer",
+      "remove": "{login} verwijderen",
+      "removeTitle": "{login} verwijderen?",
+      "removeMessage": "Hun tijden tellen niet meer mee en nieuwe boekingen gaan niet meer naar hen. Bestaande boekingen blijven in beide agenda's.",
+      "removeConfirm": "Verwijderen",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Nodig een gastheer uit op inlognaam",
+      "invite": "Uitnodigen",
+      "failed": "Dat lukte niet: {error}"
+    },
+    "teams": {
+      "title": "Teamboekingspagina's",
+      "description": "Boekingspagina's van andere gebruikers van deze Rave waarvoor je als gastheer bent uitgenodigd. Tot je accepteert wordt niets uit je agenda's gebruikt; daarna ziet de pagina alleen wanneer je bezet bent, nooit waarmee.",
+      "by": "Pagina van {owner}",
+      "statusInvited": "Uitnodiging",
+      "statusAccepted": "Je bent gastheer",
+      "calendar": "Boekingen komen in",
+      "busyAll": "Mijn andere agenda's tellen ook als bezet",
+      "busyAllHint": "Je eigen agenda's en die van Google, Outlook, CalDAV en abonnementen; anders alleen de agenda hierboven.",
+      "accept": "Accepteren",
+      "save": "Opslaan",
+      "decline": "Weigeren",
+      "leave": "Stoppen als gastheer",
+      "leaveTitle": "Stoppen als gastheer van {title}?",
+      "leaveMessage": "Je tijden tellen niet meer mee en nieuwe boekingen gaan niet meer naar jou. Bestaande boekingen blijven in je agenda.",
       "failed": "Dat lukte niet: {error}"
     }
   }

@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Bookingsider finnes ikke for denne kontoen",
       "bookingPublicOff": "Offentlige bookingsider og lenker er slått av på denne serveren",
       "fetchOauthRefused": "Microsoft avviste denne påloggingen ({detail}). Administratoren kan sette opp en egen Microsoft-app i stedet.",
-      "fetchOauthOtherAccount": "Du logget inn med en annen konto enn den påloggingen gjaldt."
+      "fetchOauthOtherAccount": "Du logget inn med en annen konto enn den påloggingen gjaldt.",
+      "bookingHostNotFound": "Du kan ikke invitere den adressen på denne serveren",
+      "bookingHostLookupLimit": "For mange adresser som ikke kunne inviteres; vent noen minutter"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Book",
       "back": "Tilbake",
       "yourBookings": "Bookingene dine her",
-      "footer": "Booking med Rave"
+      "footer": "Booking med Rave",
+      "teamCollective": "Du møter hele teamet: tidene som vises er når alle er ledige.",
+      "teamRoundRobin": "Du møter én person fra teamet, en som er ledig på tiden du velger."
     },
     "status": {
       "unverified": "Venter på bekreftelsen din",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Denne kalenderen teller alltid. Opptatt tid i kalenderne valgt her blokkerer også.",
       "busyCalendarsHintSlots": "Andre hendelser i denne kalenderen stenger en tid. Opptatt tid i kalenderne valgt her gjør det også.",
       "cancel": "Avbryt",
-      "save": "Lagre"
+      "save": "Lagre",
+      "team": "Verter",
+      "teamNone": "Bare meg",
+      "teamCollective": "Et team, alle sammen: tider da alle vertene er ledige, booket i alles kalendere (et intervjupanel)",
+      "teamRoundRobin": "Et team, på omgang: hver booking går til én vert som er ledig da, den med færrest bookinger",
+      "teamSaveFirst": "Lagre siden, og inviter deretter vertene."
     },
     "owner": {
       "actionFailed": "Det gikk ikke: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Booking og lenker: {name}",
       "pagesTab": "Bookingsider",
       "linksTab": "Delingslenker",
-      "menuItem": "Bookingsider og lenker…"
+      "menuItem": "Bookingsider og lenker…",
+      "hosts": "Verter: {hosts}"
     },
     "links": {
       "levelBusy": "Bare opptatt tid",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "Bookingen din av {title} avbestilles og arrangørens kalender oppdateres.",
       "cancelConfirm": "Avbestill",
       "cancel": "Avbestill",
+      "failed": "Det gikk ikke: {error}"
+    },
+    "team": {
+      "hint": "Brukere av denne Rave som du inviterer, blir verter når de godtar i innstillingene sine og velger kalenderen bookingene skal i. Du er alltid en av vertene. Du ser bare om de har godtatt, aldri hendelsene deres.",
+      "none": "Ingen verter invitert ennå.",
+      "invited": "Invitert",
+      "accepted": "Vert",
+      "remove": "Fjern {login}",
+      "removeTitle": "Fjerne {login}?",
+      "removeMessage": "Tidene deres teller ikke lenger, og ingen nye bookinger går til dem. Bookinger de allerede har, blir i begge kalenderne.",
+      "removeConfirm": "Fjern",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Inviter en vert med pålogging",
+      "invite": "Inviter",
+      "failed": "Det gikk ikke: {error}"
+    },
+    "teams": {
+      "title": "Teambookingsider",
+      "description": "Bookingsider hos andre brukere av denne Rave som du er invitert til å være vert for. Før du godtar, brukes ingenting fra kalenderne dine; deretter ser siden bare når du er opptatt, aldri hva med.",
+      "by": "Side av {owner}",
+      "statusInvited": "Invitasjon",
+      "statusAccepted": "Du er vert",
+      "calendar": "Bookinger havner i",
+      "busyAll": "Mine andre kalendere teller også som opptatt",
+      "busyAllHint": "Dine egne kalendere og de fra Google, Outlook, CalDAV og abonnementer; ellers bare kalenderen over.",
+      "accept": "Godta",
+      "save": "Lagre",
+      "decline": "Avslå",
+      "leave": "Slutt å være vert",
+      "leaveTitle": "Slutte å være vert for {title}?",
+      "leaveMessage": "Tidene dine teller ikke lenger, og ingen nye bookinger går til deg. Bookinger du allerede har, blir i kalenderen din.",
       "failed": "Det gikk ikke: {error}"
     }
   }

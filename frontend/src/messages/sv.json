@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Bokningssidor finns inte för det här kontot",
       "bookingPublicOff": "Publika bokningssidor och länkar är avstängda på den här servern",
       "fetchOauthRefused": "Microsoft nekade den här inloggningen ({detail}). Administratören kan sätta upp en egen Microsoft-app i stället.",
-      "fetchOauthOtherAccount": "Du loggade in med ett annat konto än det inloggningen gällde."
+      "fetchOauthOtherAccount": "Du loggade in med ett annat konto än det inloggningen gällde.",
+      "bookingHostNotFound": "Du kan inte bjuda in den adressen på den här servern",
+      "bookingHostLookupLimit": "För många adresser som inte kunde bjudas in; vänta några minuter"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Boka",
       "back": "Tillbaka",
       "yourBookings": "Dina bokningar här",
-      "footer": "Bokning med Rave"
+      "footer": "Bokning med Rave",
+      "teamCollective": "Du träffar hela teamet: tiderna som visas är när alla är lediga.",
+      "teamRoundRobin": "Du träffar en person från teamet, någon som är ledig vid den tid du väljer."
     },
     "status": {
       "unverified": "Väntar på din bekräftelse",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Den här kalendern räknas alltid. Upptagen tid i kalendrarna du väljer här blockerar också.",
       "busyCalendarsHintSlots": "Andra händelser i den här kalendern stänger ett pass. Upptagen tid i kalendrarna du väljer här gör det också.",
       "cancel": "Avbryt",
-      "save": "Spara"
+      "save": "Spara",
+      "team": "Värdar",
+      "teamNone": "Bara jag",
+      "teamCollective": "Ett team, alla tillsammans: tider då alla värdar är lediga, bokade i allas kalendrar (en intervjupanel)",
+      "teamRoundRobin": "Ett team, i tur och ordning: varje bokning går till en värd som är ledig då, den med minst antal bokningar",
+      "teamSaveFirst": "Spara sidan och bjud sedan in värdarna."
     },
     "owner": {
       "actionFailed": "Det gick inte: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Bokning och länkar: {name}",
       "pagesTab": "Bokningssidor",
       "linksTab": "Delningslänkar",
-      "menuItem": "Bokningssidor och länkar…"
+      "menuItem": "Bokningssidor och länkar…",
+      "hosts": "Värdar: {hosts}"
     },
     "links": {
       "levelBusy": "Bara upptagen tid",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "Din bokning av {title} avbokas och arrangörens kalender uppdateras.",
       "cancelConfirm": "Avboka",
       "cancel": "Avboka",
+      "failed": "Det gick inte: {error}"
+    },
+    "team": {
+      "hint": "Användare av denna Rave som du bjuder in blir värdar när de accepterar i sina inställningar och väljer vilken kalender bokningarna ska hamna i. Du är alltid en av värdarna. Du ser bara om de har accepterat, aldrig deras händelser.",
+      "none": "Inga värdar inbjudna än.",
+      "invited": "Inbjuden",
+      "accepted": "Värd",
+      "remove": "Ta bort {login}",
+      "removeTitle": "Ta bort {login}?",
+      "removeMessage": "Deras tider räknas inte längre och inga nya bokningar går till dem. Bokningar de redan har finns kvar i båda kalendrarna.",
+      "removeConfirm": "Ta bort",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Bjud in en värd med inloggning",
+      "invite": "Bjud in",
+      "failed": "Det gick inte: {error}"
+    },
+    "teams": {
+      "title": "Teambokningssidor",
+      "description": "Bokningssidor hos andra användare av denna Rave som du har bjudits in att vara värd för. Tills du accepterar används inget av dina kalendrar; när du har gjort det ser sidan bara när du är upptagen, aldrig varför.",
+      "by": "Sida av {owner}",
+      "statusInvited": "Inbjudan",
+      "statusAccepted": "Du är värd",
+      "calendar": "Bokningar hamnar i",
+      "busyAll": "Mina andra kalendrar räknas också som upptagna",
+      "busyAllHint": "Dina egna kalendrar och de från Google, Outlook, CalDAV och prenumerationer; annars bara kalendern ovan.",
+      "accept": "Acceptera",
+      "save": "Spara",
+      "decline": "Avböj",
+      "leave": "Sluta vara värd",
+      "leaveTitle": "Sluta vara värd för {title}?",
+      "leaveMessage": "Dina tider räknas inte längre och inga nya bokningar går till dig. Bokningar du redan har finns kvar i din kalender.",
       "failed": "Det gick inte: {error}"
     }
   }

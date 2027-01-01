@@ -12,7 +12,10 @@ import { errorMessage } from "@/lib/apiErrors";
 import { AUDIENCE_KEY, browserZone, defaultRules, slotGrid, spansValid } from "@/lib/booking";
 import { formatWeekday } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
-import type { BookingAudience, BookingMode, BookingPage, BookingRules, WeeklySpan } from "@/types/booking";
+import type { BookingAudience, BookingMode, BookingPage, BookingRules, BookingTeam, WeeklySpan } from "@/types/booking";
+import { TeamHosts } from "./TeamHosts";
+
+const TEAM_KEY: Record<BookingTeam, "teamNone" | "teamCollective" | "teamRoundRobin"> = { none: "teamNone", collective: "teamCollective", round_robin: "teamRoundRobin" };
 
 /** Weekdays as the page stores them (0 = Monday) to `formatWeekday`'s (0 = Sunday). */
 const WEEK = [0, 1, 2, 3, 4, 5, 6];
@@ -165,7 +168,12 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
       enabled,
       audience,
       allowed: audience === "listed" ? allowed.split(/[,\s]+/).map((a) => a.trim()).filter(Boolean) : [],
-      rules: { ...rules, durations: mode === "free" ? parsedDurations.slice(0, 6) : rules.durations, busy_calendars: rules.busy_calendars.filter((k) => k !== own) },
+      rules: {
+        ...rules,
+        durations: mode === "free" ? parsedDurations.slice(0, 6) : rules.durations,
+        busy_calendars: rules.busy_calendars.filter((k) => k !== own),
+        team: mode === "free" ? rules.team : "none",
+      },
     };
     save.mutate(
       { id: page?.id ?? null, input },
@@ -217,6 +225,19 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
           <Input value={allowed} onChange={(e) => setAllowed(e.target.value)} placeholder={t("allowedPlaceholder")} aria-label={t("allowed")} data-testid="booking-allowed" />
         )}
       </fieldset>
+
+      {mode === "free" && (
+        <fieldset className="space-y-1.5" data-testid="booking-team-choice">
+          <legend className="text-sm font-medium">{t("team")}</legend>
+          {(["none", "collective", "round_robin"] as const).map((v) => (
+            <label key={v} className="flex items-start gap-2 text-sm">
+              <input type="radio" name="team" className="mt-0.5 size-4" checked={rules.team === v} onChange={() => set({ team: v })} />
+              <span>{t(TEAM_KEY[v])}</span>
+            </label>
+          ))}
+          {rules.team !== "none" && (page ? <TeamHosts page={page} /> : <p className="text-xs text-muted-foreground">{t("teamSaveFirst")}</p>)}
+        </fieldset>
+      )}
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{mode === "free" ? t("hours") : t("slots")}</legend>

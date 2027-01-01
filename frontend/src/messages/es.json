@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Las páginas de reservas no están disponibles para esta cuenta",
       "bookingPublicOff": "Las páginas de reservas y enlaces públicos están desactivados en este servidor",
       "fetchOauthRefused": "Microsoft rechazó este inicio de sesión ({detail}). El administrador puede configurar su propia aplicación de Microsoft.",
-      "fetchOauthOtherAccount": "Iniciaste sesión con una cuenta distinta de aquella para la que era este inicio de sesión."
+      "fetchOauthOtherAccount": "Iniciaste sesión con una cuenta distinta de aquella para la que era este inicio de sesión.",
+      "bookingHostNotFound": "No puedes invitar esa dirección en este servidor",
+      "bookingHostLookupLimit": "Demasiadas direcciones que no se pudieron invitar; espera unos minutos"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Reservar",
       "back": "Volver",
       "yourBookings": "Tus reservas aquí",
-      "footer": "Reservas con Rave"
+      "footer": "Reservas con Rave",
+      "teamCollective": "Te reúnes con todo el equipo: las horas mostradas son cuando todos están libres.",
+      "teamRoundRobin": "Te reúnes con una persona del equipo, alguien libre a la hora que elijas."
     },
     "status": {
       "unverified": "Esperando tu confirmación",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Este calendario siempre cuenta. Las horas ocupadas de los calendarios elegidos aquí también bloquean.",
       "busyCalendarsHintSlots": "Otros eventos de este calendario cierran un turno. Las horas ocupadas de los calendarios elegidos aquí también.",
       "cancel": "Cancelar",
-      "save": "Guardar"
+      "save": "Guardar",
+      "team": "Anfitriones",
+      "teamNone": "Solo yo",
+      "teamCollective": "Un equipo, todos juntos: horas en que todos los anfitriones están libres, reservadas en el calendario de cada uno (un panel de entrevista)",
+      "teamRoundRobin": "Un equipo, por turnos: cada reserva va a un anfitrión libre en ese momento, el que tenga menos reservas",
+      "teamSaveFirst": "Guarda la página y luego invita a los anfitriones."
     },
     "owner": {
       "actionFailed": "No funcionó: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Reservas y enlaces: {name}",
       "pagesTab": "Páginas de reservas",
       "linksTab": "Enlaces para compartir",
-      "menuItem": "Páginas de reservas y enlaces…"
+      "menuItem": "Páginas de reservas y enlaces…",
+      "hosts": "Anfitriones: {hosts}"
     },
     "links": {
       "levelBusy": "Solo horas ocupadas",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "Tu reserva de {title} se cancela y el calendario del organizador se actualiza.",
       "cancelConfirm": "Cancelar reserva",
       "cancel": "Cancelar",
+      "failed": "No funcionó: {error}"
+    },
+    "team": {
+      "hint": "Los usuarios de este Rave que invites serán anfitriones cuando acepten en sus ajustes, eligiendo el calendario de las reservas. Tú siempre eres uno de los anfitriones. Solo ves si han aceptado, nunca sus eventos.",
+      "none": "Aún no has invitado a anfitriones.",
+      "invited": "Invitado",
+      "accepted": "Anfitrión",
+      "remove": "Quitar a {login}",
+      "removeTitle": "¿Quitar a {login}?",
+      "removeMessage": "Sus horas dejan de contar y no recibirá nuevas reservas. Las reservas que ya tiene se quedan en ambos calendarios.",
+      "removeConfirm": "Quitar",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Invitar a un anfitrión por su usuario",
+      "invite": "Invitar",
+      "failed": "No funcionó: {error}"
+    },
+    "teams": {
+      "title": "Páginas de reserva de equipo",
+      "description": "Páginas de reserva de otros usuarios de este Rave de las que te han invitado a ser anfitrión. Hasta que aceptes, no se usa nada de tus calendarios; después, la página solo ve cuándo estás ocupado, nunca por qué.",
+      "by": "Página de {owner}",
+      "statusInvited": "Invitación",
+      "statusAccepted": "Eres anfitrión",
+      "calendar": "Las reservas van a",
+      "busyAll": "Mis otros calendarios también cuentan como ocupado",
+      "busyAllHint": "Tus propios calendarios y los de Google, Outlook, CalDAV y suscripciones; si no, solo el calendario de arriba.",
+      "accept": "Aceptar",
+      "save": "Guardar",
+      "decline": "Rechazar",
+      "leave": "Dejar de ser anfitrión",
+      "leaveTitle": "¿Dejar de ser anfitrión de {title}?",
+      "leaveMessage": "Tus horas dejan de contar y no recibirás nuevas reservas. Las reservas que ya tienes se quedan en tu calendario.",
       "failed": "No funcionó: {error}"
     }
   }

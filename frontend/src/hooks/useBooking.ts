@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
-import type { BookingMode, BookingPage, BookingPagesResponse, BookingRules, BookingView, CalendarLink, LinkLevel, OwnerBooking, BookingAudience } from "@/types/booking";
+import type { BookingMode, BookingPage, BookingPagesResponse, BookingRules, BookingView, CalendarLink, HostTeam, LinkLevel, OwnerBooking, BookingAudience, TeamMember } from "@/types/booking";
 
 /*
  * Booking pages and share links of the user's own calendars (#263), and the
@@ -13,6 +13,8 @@ export const bookingKeys = {
   pages: ["booking-pages"] as const,
   bookings: (page: number) => ["booking-page-bookings", page] as const,
   mine: ["my-bookings"] as const,
+  team: (page: number) => ["booking-page-team", page] as const,
+  teams: ["booking-teams"] as const,
 };
 
 export function useBookingPages() {
@@ -102,5 +104,61 @@ export function useCancelMyBooking() {
   return useMutation({
     mutationFn: (id: string) => apiDelete<BookingView>(`/my-bookings/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: bookingKeys.mine }),
+  });
+}
+
+/*
+ * Team pages (#331): the owner invites users of this Rave to host a page;
+ * an invited user accepts (choosing the calendar bookings go into),
+ * changes that, or leaves, in their own settings.
+ */
+
+export function usePageTeam(page: number | null) {
+  return useQuery({
+    queryKey: bookingKeys.team(page ?? 0),
+    enabled: page !== null,
+    queryFn: () => apiGet<{ members: TeamMember[] }>(`/calendar/booking-pages/${page}/team`),
+    select: (d) => d.members,
+  });
+}
+
+export function useInviteHost(page: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (login: string) => apiPost<TeamMember>(`/calendar/booking-pages/${page}/team`, { login }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: bookingKeys.team(page) }),
+  });
+}
+
+export function useRemoveHost(page: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (login: string) => apiDelete<void>(`/calendar/booking-pages/${page}/team/${encodeURIComponent(login)}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: bookingKeys.team(page) }),
+  });
+}
+
+export function useMyTeams() {
+  return useQuery({
+    queryKey: bookingKeys.teams,
+    queryFn: () => apiGet<{ teams: HostTeam[] }>("/booking-teams"),
+    select: (d) => d.teams,
+  });
+}
+
+export function useAcceptTeam() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, calendar_id, busy_all }: { slug: string; calendar_id: number; busy_all: boolean }) =>
+      apiPut<HostTeam>(`/booking-teams/${slug}`, { calendar_id, busy_all }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: bookingKeys.teams }),
+  });
+}
+
+export function useLeaveTeam() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (slug: string) => apiDelete<void>(`/booking-teams/${slug}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: bookingKeys.teams }),
   });
 }

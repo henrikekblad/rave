@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Bookingsider findes ikke for denne konto",
       "bookingPublicOff": "Offentlige bookingsider og links er slået fra på denne server",
       "fetchOauthRefused": "Microsoft afviste dette login ({detail}). Administratoren kan sætte sin egen Microsoft-app op i stedet.",
-      "fetchOauthOtherAccount": "Du loggede ind med en anden konto end den, login gjaldt."
+      "fetchOauthOtherAccount": "Du loggede ind med en anden konto end den, login gjaldt.",
+      "bookingHostNotFound": "Du kan ikke invitere den adresse på denne server",
+      "bookingHostLookupLimit": "For mange adresser, der ikke kunne inviteres; vent et par minutter"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Book",
       "back": "Tilbage",
       "yourBookings": "Dine bookinger her",
-      "footer": "Booking med Rave"
+      "footer": "Booking med Rave",
+      "teamCollective": "Du møder hele teamet: de viste tider er, når alle er ledige.",
+      "teamRoundRobin": "Du møder én person fra teamet, en der er ledig på det tidspunkt, du vælger."
     },
     "status": {
       "unverified": "Venter på din bekræftelse",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Denne kalender tæller altid. Optaget tid i kalenderne valgt her blokerer også.",
       "busyCalendarsHintSlots": "Andre begivenheder i denne kalender lukker en tid. Optaget tid i kalenderne valgt her gør det også.",
       "cancel": "Annuller",
-      "save": "Gem"
+      "save": "Gem",
+      "team": "Værter",
+      "teamNone": "Kun mig",
+      "teamCollective": "Et team, alle sammen: tider hvor alle værter er ledige, booket i alles kalendere (et interviewpanel)",
+      "teamRoundRobin": "Et team, på skift: hver booking går til én vært, der er ledig, den med færrest bookinger",
+      "teamSaveFirst": "Gem siden, og inviter derefter værterne."
     },
     "owner": {
       "actionFailed": "Det lykkedes ikke: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Booking og links: {name}",
       "pagesTab": "Bookingsider",
       "linksTab": "Delingslinks",
-      "menuItem": "Bookingsider og links…"
+      "menuItem": "Bookingsider og links…",
+      "hosts": "Værter: {hosts}"
     },
     "links": {
       "levelBusy": "Kun optaget tid",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "Din booking af {title} aflyses, og arrangørens kalender opdateres.",
       "cancelConfirm": "Aflys booking",
       "cancel": "Aflys",
+      "failed": "Det lykkedes ikke: {error}"
+    },
+    "team": {
+      "hint": "Brugere af denne Rave, som du inviterer, bliver værter, når de accepterer i deres indstillinger og vælger den kalender, bookinger skal i. Du er altid en af værterne. Du ser kun, om de har accepteret, aldrig deres begivenheder.",
+      "none": "Ingen værter inviteret endnu.",
+      "invited": "Inviteret",
+      "accepted": "Vært",
+      "remove": "Fjern {login}",
+      "removeTitle": "Fjern {login}?",
+      "removeMessage": "Deres tider tæller ikke længere, og nye bookinger går ikke til dem. Bookinger, de allerede har, bliver i begge kalendere.",
+      "removeConfirm": "Fjern",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Inviter en vært med login",
+      "invite": "Inviter",
+      "failed": "Det lykkedes ikke: {error}"
+    },
+    "teams": {
+      "title": "Teambookingsider",
+      "description": "Bookingsider hos andre brugere af denne Rave, som du er inviteret til at være vært for. Indtil du accepterer, bruges intet fra dine kalendere; derefter ser siden kun, hvornår du er optaget, aldrig hvad med.",
+      "by": "Side af {owner}",
+      "statusInvited": "Invitation",
+      "statusAccepted": "Du er vært",
+      "calendar": "Bookinger kommer i",
+      "busyAll": "Mine andre kalendere tæller også som optaget",
+      "busyAllHint": "Dine egne kalendere og dem fra Google, Outlook, CalDAV og abonnementer; ellers kun kalenderen ovenfor.",
+      "accept": "Accepter",
+      "save": "Gem",
+      "decline": "Afvis",
+      "leave": "Stop med at være vært",
+      "leaveTitle": "Stop med at være vært for {title}?",
+      "leaveMessage": "Dine tider tæller ikke længere, og nye bookinger går ikke til dig. Bookinger, du allerede har, bliver i din kalender.",
       "failed": "Det lykkedes ikke: {error}"
     }
   }

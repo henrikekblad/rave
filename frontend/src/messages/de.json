@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Buchungsseiten gibt es für dieses Konto nicht",
       "bookingPublicOff": "Öffentliche Buchungsseiten und Links sind auf diesem Server aus",
       "fetchOauthRefused": "Microsoft hat diese Anmeldung abgelehnt ({detail}). Die Administration kann stattdessen eine eigene Microsoft-App einrichten.",
-      "fetchOauthOtherAccount": "Du hast dich mit einem anderen Konto angemeldet als dem, für das diese Anmeldung gedacht war."
+      "fetchOauthOtherAccount": "Du hast dich mit einem anderen Konto angemeldet als dem, für das diese Anmeldung gedacht war.",
+      "bookingHostNotFound": "Diese Adresse kann auf diesem Server nicht eingeladen werden",
+      "bookingHostLookupLimit": "Zu viele Adressen, die nicht eingeladen werden konnten; warte ein paar Minuten"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Buchen",
       "back": "Zurück",
       "yourBookings": "Deine Buchungen hier",
-      "footer": "Buchung mit Rave"
+      "footer": "Buchung mit Rave",
+      "teamCollective": "Du triffst das ganze Team: die angezeigten Zeiten sind die, zu denen alle frei sind.",
+      "teamRoundRobin": "Du triffst eine Person aus dem Team, jemanden, der zur gewählten Zeit frei ist."
     },
     "status": {
       "unverified": "Wartet auf deine Bestätigung",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Dieser Kalender zählt immer. Belegte Zeiten in den hier gewählten Kalendern blockieren ebenfalls.",
       "busyCalendarsHintSlots": "Andere Termine in diesem Kalender schließen einen Termin. Belegte Zeiten in den hier gewählten Kalendern ebenfalls.",
       "cancel": "Abbrechen",
-      "save": "Speichern"
+      "save": "Speichern",
+      "team": "Gastgeber",
+      "teamNone": "Nur ich",
+      "teamCollective": "Ein Team, alle zusammen: Zeiten, zu denen alle Gastgeber frei sind, gebucht in alle Kalender (ein Interviewgremium)",
+      "teamRoundRobin": "Ein Team, abwechselnd: jede Buchung geht an einen Gastgeber, der dann frei ist, den mit den wenigsten Buchungen",
+      "teamSaveFirst": "Speichere die Seite und lade dann die Gastgeber ein."
     },
     "owner": {
       "actionFailed": "Das hat nicht geklappt: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Buchung und Links: {name}",
       "pagesTab": "Buchungsseiten",
       "linksTab": "Freigabelinks",
-      "menuItem": "Buchungsseiten und Links…"
+      "menuItem": "Buchungsseiten und Links…",
+      "hosts": "Gastgeber: {hosts}"
     },
     "links": {
       "levelBusy": "Nur belegte Zeiten",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "Deine Buchung von {title} wird storniert und der Kalender des Veranstalters aktualisiert.",
       "cancelConfirm": "Buchung stornieren",
       "cancel": "Stornieren",
+      "failed": "Das hat nicht geklappt: {error}"
+    },
+    "team": {
+      "hint": "Benutzer dieses Rave, die du einlädst, werden Gastgeber, sobald sie in ihren Einstellungen zustimmen und den Kalender für die Buchungen wählen. Du bist immer einer der Gastgeber. Du siehst nur, ob sie zugestimmt haben, nie ihre Termine.",
+      "none": "Noch keine Gastgeber eingeladen.",
+      "invited": "Eingeladen",
+      "accepted": "Gastgeber",
+      "remove": "{login} entfernen",
+      "removeTitle": "{login} entfernen?",
+      "removeMessage": "Ihre Zeiten zählen nicht mehr und neue Buchungen gehen nicht mehr an sie. Bestehende Buchungen bleiben in beiden Kalendern.",
+      "removeConfirm": "Entfernen",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Gastgeber per Anmeldename einladen",
+      "invite": "Einladen",
+      "failed": "Das hat nicht geklappt: {error}"
+    },
+    "teams": {
+      "title": "Team-Buchungsseiten",
+      "description": "Buchungsseiten anderer Benutzer dieses Rave, zu denen du als Gastgeber eingeladen wurdest. Bis du zustimmst, wird nichts aus deinen Kalendern verwendet; danach sieht die Seite nur, wann du beschäftigt bist, nie womit.",
+      "by": "Seite von {owner}",
+      "statusInvited": "Einladung",
+      "statusAccepted": "Du bist Gastgeber",
+      "calendar": "Buchungen kommen in",
+      "busyAll": "Auch meine anderen Kalender zählen als belegt",
+      "busyAllHint": "Deine eigenen Kalender und die von Google, Outlook, CalDAV und Abonnements; sonst nur der Kalender oben.",
+      "accept": "Annehmen",
+      "save": "Speichern",
+      "decline": "Ablehnen",
+      "leave": "Nicht mehr Gastgeber sein",
+      "leaveTitle": "Nicht mehr Gastgeber für {title} sein?",
+      "leaveMessage": "Deine Zeiten zählen nicht mehr und neue Buchungen gehen nicht mehr an dich. Bestehende Buchungen bleiben in deinem Kalender.",
       "failed": "Das hat nicht geklappt: {error}"
     }
   }

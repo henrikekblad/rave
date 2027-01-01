@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Varaussivuja ei ole saatavilla tälle tilille",
       "bookingPublicOff": "Julkiset varaussivut ja linkit ovat pois päältä tällä palvelimella",
       "fetchOauthRefused": "Microsoft hylkäsi tämän kirjautumisen ({detail}). Ylläpitäjä voi sen sijaan määrittää oman Microsoft-sovelluksen.",
-      "fetchOauthOtherAccount": "Kirjauduit eri tilillä kuin sillä, jota varten kirjautuminen oli."
+      "fetchOauthOtherAccount": "Kirjauduit eri tilillä kuin sillä, jota varten kirjautuminen oli.",
+      "bookingHostNotFound": "Tätä osoitetta ei voi kutsua tällä palvelimella",
+      "bookingHostLookupLimit": "Liian monta osoitetta, joita ei voitu kutsua; odota muutama minuutti"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Varaa",
       "back": "Takaisin",
       "yourBookings": "Varauksesi täällä",
-      "footer": "Varaus Ravella"
+      "footer": "Varaus Ravella",
+      "teamCollective": "Tapaat koko tiimin: näytetyt ajat ovat ne, jolloin kaikki ovat vapaina.",
+      "teamRoundRobin": "Tapaat yhden tiimin jäsenen, jonkun joka on vapaana valitsemaasi aikaan."
     },
     "status": {
       "unverified": "Odottaa vahvistustasi",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Tämä kalenteri lasketaan aina. Tässä valittujen kalenterien varattu aika estää myös.",
       "busyCalendarsHintSlots": "Muut tapahtumat tässä kalenterissa sulkevat ajan. Tässä valittujen kalenterien varattu aika myös.",
       "cancel": "Peruuta",
-      "save": "Tallenna"
+      "save": "Tallenna",
+      "team": "Isännät",
+      "teamNone": "Vain minä",
+      "teamCollective": "Tiimi, kaikki yhdessä: ajat, jolloin kaikki isännät ovat vapaina, varataan kaikkien kalentereihin (haastattelupaneeli)",
+      "teamRoundRobin": "Tiimi, vuorotellen: jokainen varaus menee yhdelle silloin vapaalle isännälle, sille jolla on vähiten varauksia",
+      "teamSaveFirst": "Tallenna sivu ja kutsu sitten isännät."
     },
     "owner": {
       "actionFailed": "Se ei onnistunut: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Varaus ja linkit: {name}",
       "pagesTab": "Varaussivut",
       "linksTab": "Jakolinkit",
-      "menuItem": "Varaussivut ja linkit…"
+      "menuItem": "Varaussivut ja linkit…",
+      "hosts": "Isännät: {hosts}"
     },
     "links": {
       "levelBusy": "Vain varattu aika",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "Varauksesi kohteeseen {title} perutaan ja järjestäjän kalenteri päivitetään.",
       "cancelConfirm": "Peru varaus",
       "cancel": "Peru",
+      "failed": "Se ei onnistunut: {error}"
+    },
+    "team": {
+      "hint": "Kutsumasi tämän Raven käyttäjät ovat isäntiä, kun he hyväksyvät kutsun asetuksissaan ja valitsevat kalenterin varauksille. Sinä olet aina yksi isännistä. Näet vain, ovatko he hyväksyneet, et koskaan heidän tapahtumiaan.",
+      "none": "Isäntiä ei ole vielä kutsuttu.",
+      "invited": "Kutsuttu",
+      "accepted": "Isäntä",
+      "remove": "Poista {login}",
+      "removeTitle": "Poistetaanko {login}?",
+      "removeMessage": "Heidän aikojaan ei enää huomioida eikä uusia varauksia ohjata heille. Jo tehdyt varaukset jäävät molempiin kalentereihin.",
+      "removeConfirm": "Poista",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Kutsu isäntä käyttäjätunnuksella",
+      "invite": "Kutsu",
+      "failed": "Se ei onnistunut: {error}"
+    },
+    "teams": {
+      "title": "Tiimin varaussivut",
+      "description": "Tämän Raven muiden käyttäjien varaussivut, joille sinut on kutsuttu isännäksi. Ennen kuin hyväksyt, kalentereistasi ei käytetä mitään; sen jälkeen sivu näkee vain, milloin olet varattu, ei koskaan mihin.",
+      "by": "Käyttäjän {owner} sivu",
+      "statusInvited": "Kutsu",
+      "statusAccepted": "Olet isäntä",
+      "calendar": "Varaukset menevät kalenteriin",
+      "busyAll": "Myös muut kalenterini lasketaan varatuiksi",
+      "busyAllHint": "Omat kalenterisi sekä Googlen, Outlookin, CalDAVin ja tilausten kalenterit; muuten vain yllä oleva kalenteri.",
+      "accept": "Hyväksy",
+      "save": "Tallenna",
+      "decline": "Hylkää",
+      "leave": "Lopeta isännöinti",
+      "leaveTitle": "Lopetetaanko sivun {title} isännöinti?",
+      "leaveMessage": "Aikojasi ei enää huomioida eikä uusia varauksia ohjata sinulle. Jo tehdyt varaukset jäävät kalenteriisi.",
       "failed": "Se ei onnistunut: {error}"
     }
   }

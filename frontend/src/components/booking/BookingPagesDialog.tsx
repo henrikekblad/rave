@@ -57,6 +57,11 @@ function PageBookings({ page }: { page: BookingPage }) {
               {b.booker_login ?? b.email} · {ts(b.status)}
               {b.note ? ` · ${b.note}` : ""}
             </p>
+            {b.hosts?.length > 0 && (
+              <p className="truncate text-xs text-muted-foreground" data-testid="booking-hosts">
+                {t("hosts", { hosts: b.hosts.join(", ") })}
+              </p>
+            )}
           </div>
           {b.status === "pending" && (
             <>

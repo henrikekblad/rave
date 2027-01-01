@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "As páginas de marcações não estão disponíveis para esta conta",
       "bookingPublicOff": "As páginas de marcações e links públicos estão desativados neste servidor",
       "fetchOauthRefused": "A Microsoft recusou esta entrada ({detail}). O administrador pode configurar o próprio aplicativo da Microsoft.",
-      "fetchOauthOtherAccount": "Você entrou com uma conta diferente daquela a que esta entrada se destinava."
+      "fetchOauthOtherAccount": "Você entrou com uma conta diferente daquela a que esta entrada se destinava.",
+      "bookingHostNotFound": "Não pode convidar esse endereço neste servidor",
+      "bookingHostLookupLimit": "Demasiados endereços que não puderam ser convidados; aguarde alguns minutos"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Marcar",
       "back": "Voltar",
       "yourBookings": "As suas marcações aqui",
-      "footer": "Marcações com Rave"
+      "footer": "Marcações com Rave",
+      "teamCollective": "Vai reunir-se com toda a equipa: os horários mostrados são quando todos estão livres.",
+      "teamRoundRobin": "Vai reunir-se com uma pessoa da equipa, alguém livre à hora que escolher."
     },
     "status": {
       "unverified": "À espera da sua confirmação",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "Este calendário conta sempre. As horas ocupadas dos calendários escolhidos aqui também bloqueiam.",
       "busyCalendarsHintSlots": "Outros eventos deste calendário fecham um horário. As horas ocupadas dos calendários escolhidos aqui também.",
       "cancel": "Cancelar",
-      "save": "Guardar"
+      "save": "Guardar",
+      "team": "Anfitriões",
+      "teamNone": "Só eu",
+      "teamCollective": "Uma equipa, todos juntos: horários em que todos os anfitriões estão livres, marcados no calendário de cada um (um painel de entrevista)",
+      "teamRoundRobin": "Uma equipa, à vez: cada marcação vai para um anfitrião livre nessa hora, o que tiver menos marcações",
+      "teamSaveFirst": "Guarde a página e depois convide os anfitriões."
     },
     "owner": {
       "actionFailed": "Não funcionou: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Marcações e links: {name}",
       "pagesTab": "Páginas de marcações",
       "linksTab": "Links de partilha",
-      "menuItem": "Páginas de marcações e links…"
+      "menuItem": "Páginas de marcações e links…",
+      "hosts": "Anfitriões: {hosts}"
     },
     "links": {
       "levelBusy": "Só horas ocupadas",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "A sua marcação de {title} é cancelada e o calendário do organizador atualizado.",
       "cancelConfirm": "Cancelar marcação",
       "cancel": "Cancelar",
+      "failed": "Não funcionou: {error}"
+    },
+    "team": {
+      "hint": "Os utilizadores deste Rave que convidar passam a anfitriões quando aceitam nas definições, escolhendo o calendário das marcações. Você é sempre um dos anfitriões. Vê apenas se aceitaram, nunca os seus eventos.",
+      "none": "Ainda não convidou anfitriões.",
+      "invited": "Convidado",
+      "accepted": "Anfitrião",
+      "remove": "Remover {login}",
+      "removeTitle": "Remover {login}?",
+      "removeMessage": "Os seus horários deixam de contar e não recebe novas marcações. As marcações que já tem ficam em ambos os calendários.",
+      "removeConfirm": "Remover",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Convidar um anfitrião pelo login",
+      "invite": "Convidar",
+      "failed": "Não funcionou: {error}"
+    },
+    "teams": {
+      "title": "Páginas de marcação de equipa",
+      "description": "Páginas de marcação de outros utilizadores deste Rave para as quais foi convidado como anfitrião. Até aceitar, nada dos seus calendários é usado; depois, a página vê apenas quando está ocupado, nunca com quê.",
+      "by": "Página de {owner}",
+      "statusInvited": "Convite",
+      "statusAccepted": "É anfitrião",
+      "calendar": "As marcações vão para",
+      "busyAll": "Os meus outros calendários também contam como ocupado",
+      "busyAllHint": "Os seus próprios calendários e os do Google, Outlook, CalDAV e subscrições; caso contrário, só o calendário acima.",
+      "accept": "Aceitar",
+      "save": "Guardar",
+      "decline": "Recusar",
+      "leave": "Deixar de ser anfitrião",
+      "leaveTitle": "Deixar de ser anfitrião de {title}?",
+      "leaveMessage": "Os seus horários deixam de contar e não recebe novas marcações. As marcações que já tem ficam no seu calendário.",
       "failed": "Não funcionou: {error}"
     }
   }

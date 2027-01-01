@@ -283,6 +283,8 @@ export const SERVER_ERROR_KEYS = {
   BOOKING_CLOSED: "bookingClosed",
   BOOKING_CUSTOM_SERVER: "bookingCustomServer",
   BOOKING_PUBLIC_OFF: "bookingPublicOff",
+  BOOKING_HOST_NOT_FOUND: "bookingHostNotFound",
+  BOOKING_HOST_LOOKUP_LIMIT: "bookingHostLookupLimit",
 } as const;
 
 type ServerErrorCode = keyof typeof SERVER_ERROR_KEYS;

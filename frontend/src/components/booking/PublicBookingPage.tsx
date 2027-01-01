@@ -202,6 +202,8 @@ export function PublicBookingPage() {
               {page.title}
             </h1>
             {page.owner_name && <p className="text-sm text-muted-foreground">{t("with", { name: page.owner_name })}</p>}
+            {page.team === "collective" && <p className="text-sm text-muted-foreground">{t("teamCollective")}</p>}
+            {page.team === "round_robin" && <p className="text-sm text-muted-foreground">{t("teamRoundRobin")}</p>}
             {page.description && <p className="whitespace-pre-line text-sm">{page.description}</p>}
           </header>
         )}

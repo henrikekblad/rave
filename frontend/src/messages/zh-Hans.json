@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "此账户无法使用预约页面",
       "bookingPublicOff": "此服务器已关闭公开预约页面和链接",
       "fetchOauthRefused": "Microsoft 拒绝了此次登录（{detail}）。管理员可以改为设置自己的 Microsoft 应用。",
-      "fetchOauthOtherAccount": "你登录的账户与此次登录所针对的账户不同。"
+      "fetchOauthOtherAccount": "你登录的账户与此次登录所针对的账户不同。",
+      "bookingHostNotFound": "无法在此服务器上邀请该地址",
+      "bookingHostLookupLimit": "无法邀请的地址过多，请稍等几分钟"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "预约",
       "back": "返回",
       "yourBookings": "我在这里的预约",
-      "footer": "由 Rave 提供预约服务"
+      "footer": "由 Rave 提供预约服务",
+      "teamCollective": "您将与整个团队会面：显示的是所有人都空闲的时间。",
+      "teamRoundRobin": "您将与团队中的一位成员会面，即在您所选时间空闲的人。"
     },
     "status": {
       "unverified": "等待确认",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "始终会计入此日历；在这里选中的日历中的忙碌时间也会占用时段",
       "busyCalendarsHintSlots": "此日历中的其他日程会关闭相应时段；在这里选中的日历中的忙碌时间也一样",
       "cancel": "取消",
-      "save": "保存"
+      "save": "保存",
+      "team": "主持人",
+      "teamNone": "仅我",
+      "teamCollective": "团队，一起参加：仅提供所有主持人都空闲的时间，预约写入每位主持人的日历（如面试小组）",
+      "teamRoundRobin": "团队，轮流：每个预约分给当时空闲、预约最少的一位主持人",
+      "teamSaveFirst": "先保存页面，再邀请主持人。"
     },
     "owner": {
       "actionFailed": "操作失败：{error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "预约和链接：{name}",
       "pagesTab": "预约页面",
       "linksTab": "共享链接",
-      "menuItem": "预约页面和链接…"
+      "menuItem": "预约页面和链接…",
+      "hosts": "主持人：{hosts}"
     },
     "links": {
       "levelBusy": "仅忙碌时段",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "对 {title} 的预约将被取消，组织者的日历也会更新",
       "cancelConfirm": "取消预约",
       "cancel": "取消预约",
+      "failed": "操作失败：{error}"
+    },
+    "team": {
+      "hint": "您邀请的本 Rave 用户在其设置中接受并选择接收预约的日历后即成为主持人。您始终是主持人之一。您只能看到他们是否已接受，看不到他们的日程。",
+      "none": "尚未邀请主持人。",
+      "invited": "已邀请",
+      "accepted": "主持人",
+      "remove": "移除 {login}",
+      "removeTitle": "移除 {login}？",
+      "removeMessage": "其时间不再计入，也不会再分配新的预约。已有的预约仍保留在双方日历中。",
+      "removeConfirm": "移除",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "按登录名邀请主持人",
+      "invite": "邀请",
+      "failed": "操作失败：{error}"
+    },
+    "teams": {
+      "title": "团队预约页面",
+      "description": "本 Rave 其他用户邀请您担任主持人的预约页面。在您接受之前，不会使用您的任何日历；接受后，页面只能看到您何时忙碌，看不到原因。",
+      "by": "{owner} 的页面",
+      "statusInvited": "邀请",
+      "statusAccepted": "您是主持人",
+      "calendar": "预约写入",
+      "busyAll": "我的其他日历也计为忙碌",
+      "busyAllHint": "您自己的日历以及来自 Google、Outlook、CalDAV 和订阅的日历；否则只计上面的日历。",
+      "accept": "接受",
+      "save": "保存",
+      "decline": "拒绝",
+      "leave": "不再担任主持人",
+      "leaveTitle": "不再担任 {title} 的主持人？",
+      "leaveMessage": "您的时间不再计入，也不会再分配新的预约给您。已有的预约仍保留在您的日历中。",
       "failed": "操作失败：{error}"
     }
   }

@@ -5613,7 +5613,9 @@
       "bookingCustomServer": "Booking pages are not available for this account",
       "bookingPublicOff": "Public booking pages and links are off on this server",
       "fetchOauthRefused": "Microsoft refused this sign-in ({detail}). The administrator can set up their own Microsoft app instead.",
-      "fetchOauthOtherAccount": "You signed in as a different account than the one this sign-in was for."
+      "fetchOauthOtherAccount": "You signed in as a different account than the one this sign-in was for.",
+      "bookingHostNotFound": "You cannot invite that address on this server",
+      "bookingHostLookupLimit": "Too many addresses that could not be invited; wait a few minutes"
     }
   },
   "compose": {
@@ -9500,7 +9502,9 @@
       "book": "Book",
       "back": "Back",
       "yourBookings": "Your bookings here",
-      "footer": "Booking with Rave"
+      "footer": "Booking with Rave",
+      "teamCollective": "You meet the whole team: the times shown are when everyone is free.",
+      "teamRoundRobin": "You meet one person from the team, someone who is free at the time you choose."
     },
     "status": {
       "unverified": "Waiting for your confirmation",
@@ -9567,7 +9571,12 @@
       "busyCalendarsHintFree": "This calendar always counts. Busy times in the calendars chosen here block slots too.",
       "busyCalendarsHintSlots": "Other events in this calendar close a slot. Busy times in the calendars chosen here do too.",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "team": "Hosts",
+      "teamNone": "Only me",
+      "teamCollective": "A team, all together: times when every host is free, booked into every host's calendar (an interview panel)",
+      "teamRoundRobin": "A team, in turn: each booking goes to one host who is free then, the one with the fewest bookings",
+      "teamSaveFirst": "Save the page, then invite the hosts."
     },
     "owner": {
       "actionFailed": "That did not work: {error}",
@@ -9602,7 +9611,8 @@
       "dialogTitle": "Booking and links: {name}",
       "pagesTab": "Booking pages",
       "linksTab": "Share links",
-      "menuItem": "Booking pages and links…"
+      "menuItem": "Booking pages and links…",
+      "hosts": "Hosts: {hosts}"
     },
     "links": {
       "levelBusy": "Busy times only",
@@ -9629,6 +9639,37 @@
       "cancelMessage": "Your booking of {title} is cancelled and the organizer's calendar is updated.",
       "cancelConfirm": "Cancel booking",
       "cancel": "Cancel",
+      "failed": "That did not work: {error}"
+    },
+    "team": {
+      "hint": "Users of this Rave you invite become hosts once they accept in their settings, choosing the calendar bookings go into. You are always one of the hosts. You see only whether they accepted, never their events.",
+      "none": "No hosts invited yet.",
+      "invited": "Invited",
+      "accepted": "Host",
+      "remove": "Remove {login}",
+      "removeTitle": "Remove {login}?",
+      "removeMessage": "Their times no longer count and no new bookings go to them. Bookings they already have stay in both calendars.",
+      "removeConfirm": "Remove",
+      "invitePlaceholder": "bob@example.com",
+      "inviteLabel": "Invite a host by login",
+      "invite": "Invite",
+      "failed": "That did not work: {error}"
+    },
+    "teams": {
+      "title": "Team booking pages",
+      "description": "Booking pages of other users of this Rave that you were invited to host. Until you accept, nothing of your calendars is used; once you do, the page sees only when you are busy, never what for.",
+      "by": "Page of {owner}",
+      "statusInvited": "Invitation",
+      "statusAccepted": "You host",
+      "calendar": "Bookings go into",
+      "busyAll": "My other calendars count as busy too",
+      "busyAllHint": "Your own calendars and those from Google, Outlook, CalDAV and subscriptions; otherwise only the calendar above.",
+      "accept": "Accept",
+      "save": "Save",
+      "decline": "Decline",
+      "leave": "Stop hosting",
+      "leaveTitle": "Stop hosting {title}?",
+      "leaveMessage": "Your times no longer count and no new bookings go to you. Bookings you already have stay in your calendar.",
       "failed": "That did not work: {error}"
     }
   }
