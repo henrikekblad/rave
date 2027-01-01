@@ -910,7 +910,14 @@
       "editorsNotChecked": "Not checked",
       "signInPublicClient": "Offered with a code",
       "signInPublicClientDetail": "Users sign in with a code on Microsoft's page, through Rave's public app (or MICROSOFT_PUBLIC_CLIENT_ID). To use your own app instead, set MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET and MICROSOFT_REDIRECT_URI.",
-      "signInIncompletePublicDetail": "Your own app is half set up, so not offered: {problems}. Meanwhile users sign in with a code through Rave's public app."
+      "signInIncompletePublicDetail": "Your own app is half set up, so not offered: {problems}. Meanwhile users sign in with a code through Rave's public app.",
+      "publicLinks": "Links for people outside",
+      "publicLinksDescription": "Rave's address looks like one only your network or VPN reaches, so people outside cannot open the links Rave gives them. <link>Reaching Rave from outside</link>",
+      "publicLinksRave": "Booking pages, polls and share links",
+      "publicLinksRaveDetail": "Point to {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Invitations to people outside Rave",
+      "publicLinksExternalDetail": "Point to {url} (FILES_EXTERNAL_URL, else WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Local address"
     },
     "sessions": {
       "title": "Sessions",
@@ -9316,6 +9323,10 @@
       "removing": "Being removed…",
       "unknownLevel": "Other",
       "allSharing": "All your sharing"
+    },
+    "localLink": {
+      "note": "People outside your network can't open this link: Rave's address only works at home or over your VPN. <link>Reaching Rave from outside</link>",
+      "external": "People outside your network can't open the invitation link: the address it points to only works at home or over your VPN. <link>Reaching Rave from outside</link>"
     }
   },
   "rowMenu": {

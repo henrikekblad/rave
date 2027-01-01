@@ -910,7 +910,14 @@
       "editorsNotChecked": "Não verificado",
       "signInPublicClient": "Oferecido com um código",
       "signInPublicClientDetail": "Os usuários entram com um código na página da Microsoft, pelo aplicativo público do Rave (ou MICROSOFT_PUBLIC_CLIENT_ID). Para usar seu próprio aplicativo, defina MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET e MICROSOFT_REDIRECT_URI.",
-      "signInIncompletePublicDetail": "Seu próprio aplicativo está configurado pela metade, por isso não é oferecido: {problems}. Enquanto isso, os usuários entram com um código pelo aplicativo público do Rave."
+      "signInIncompletePublicDetail": "Seu próprio aplicativo está configurado pela metade, por isso não é oferecido: {problems}. Enquanto isso, os usuários entram com um código pelo aplicativo público do Rave.",
+      "publicLinks": "Links para pessoas de fora",
+      "publicLinksDescription": "O endereço do Rave parece ser um que só a sua rede ou VPN alcança, então pessoas de fora não conseguem abrir os links que o Rave lhes dá. <link>Acessar o Rave de fora</link>",
+      "publicLinksRave": "Páginas de reserva, enquetes e links de compartilhamento",
+      "publicLinksRaveDetail": "Apontam para {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Convites para pessoas fora do Rave",
+      "publicLinksExternalDetail": "Apontam para {url} (FILES_EXTERNAL_URL, senão WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Endereço local"
     },
     "sessions": {
       "title": "Sessões",
@@ -9316,6 +9323,10 @@
       "removing": "A ser removido…",
       "unknownLevel": "Outro",
       "allSharing": "Tudo o que partilha"
+    },
+    "localLink": {
+      "note": "Pessoas fora da sua rede não conseguem abrir este link: o endereço do Rave só funciona em casa ou pela sua VPN. <link>Acessar o Rave de fora</link>",
+      "external": "Pessoas fora da sua rede não conseguem abrir o link do convite: o endereço para o qual ele aponta só funciona em casa ou pela sua VPN. <link>Acessar o Rave de fora</link>"
     }
   },
   "rowMenu": {

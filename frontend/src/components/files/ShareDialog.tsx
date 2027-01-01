@@ -6,6 +6,7 @@ import { Copy, Link2, Loader2, Lock, Trash2, UserPlus } from "lucide-react";
 import { AddPerson, MemberList, ShareDialog as SharingDialog, type ShareMember } from "@/components/sharing/ShareDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LocalLinkNote } from "@/components/shared/LocalLinkNote";
 import { ExternalShareSection } from "@/components/files/ExternalShareSection";
 import { useExternalSharingEnabled } from "@/hooks/useExternalPeople";
 import { useCreateLink, useItemSharing, useRemoveShare, useRevokeLink, useShareWith, linkUrl } from "@/hooks/useFileSharing";
@@ -193,6 +194,7 @@ export function ShareDialog({ item, onClose }: { item: { id: number; name: strin
             <section aria-labelledby="share-links">
               <h3 id="share-links" className="text-sm font-semibold">{t("publicLinks")}</h3>
               <p className="mb-2 text-xs text-muted-foreground">{t("publicLinksHint")}</p>
+              <LocalLinkNote kind="files" className="mb-2" />
               <NewLinkForm id={item.id} settings={settings} />
               {(q.data?.links.length ?? 0) > 0 && (
                 <ul className="mt-3 divide-y divide-border">

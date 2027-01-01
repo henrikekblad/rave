@@ -910,7 +910,14 @@
       "editorsNotChecked": "Sin comprobar",
       "signInPublicClient": "Ofrecido con un código",
       "signInPublicClientDetail": "Los usuarios inician sesión con un código en la página de Microsoft, a través de la aplicación pública de Rave (o MICROSOFT_PUBLIC_CLIENT_ID). Para usar tu propia aplicación, define MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET y MICROSOFT_REDIRECT_URI.",
-      "signInIncompletePublicDetail": "Tu propia aplicación está configurada a medias, así que no se ofrece: {problems}. Mientras tanto, los usuarios inician sesión con un código a través de la aplicación pública de Rave."
+      "signInIncompletePublicDetail": "Tu propia aplicación está configurada a medias, así que no se ofrece: {problems}. Mientras tanto, los usuarios inician sesión con un código a través de la aplicación pública de Rave.",
+      "publicLinks": "Enlaces para personas de fuera",
+      "publicLinksDescription": "La dirección de Rave parece una que solo alcanza tu red o tu VPN, así que las personas de fuera no pueden abrir los enlaces que Rave les da. <link>Acceder a Rave desde fuera</link>",
+      "publicLinksRave": "Páginas de reserva, encuestas y enlaces compartidos",
+      "publicLinksRaveDetail": "Apuntan a {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Invitaciones a personas fuera de Rave",
+      "publicLinksExternalDetail": "Apuntan a {url} (FILES_EXTERNAL_URL, si no WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Dirección local"
     },
     "sessions": {
       "title": "Sesiones",
@@ -9316,6 +9323,10 @@
       "removing": "Quitándose…",
       "unknownLevel": "Otro",
       "allSharing": "Todo lo que compartes"
+    },
+    "localLink": {
+      "note": "Las personas fuera de tu red no pueden abrir este enlace: la dirección de Rave solo funciona en casa o a través de tu VPN. <link>Acceder a Rave desde fuera</link>",
+      "external": "Las personas fuera de tu red no pueden abrir el enlace de invitación: la dirección a la que apunta solo funciona en casa o a través de tu VPN. <link>Acceder a Rave desde fuera</link>"
     }
   },
   "rowMenu": {

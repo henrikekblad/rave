@@ -33,6 +33,8 @@ export type ServerCapability =
   | 'calendar_public_pages'
   | 'files_external'
   | 'files_external_signin'
+  | 'public_links_local'
+  | 'files_external_links_local'
   | 'notebook';
 
 /** Response shape of `GET /api/health`. */

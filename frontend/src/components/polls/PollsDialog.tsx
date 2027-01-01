@@ -7,6 +7,7 @@ import { ChevronLeft, Copy, ExternalLink, Share2, Trash2 } from "lucide-react";
 import { useConfirm } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/Dialog";
+import { LocalLinkNote } from "@/components/shared/LocalLinkNote";
 import { openComposeFromMailto } from "@/hooks/useMailtoLaunch";
 import { useDeletePoll, usePolls } from "@/hooks/usePolls";
 import { errorMessage } from "@/lib/apiErrors";
@@ -109,6 +110,7 @@ export function PollShow({ id, poll, base, back, onBack, onEdit }: { id: number;
           </>
         )}
       </div>
+      <LocalLinkNote kind="calendar" />
       <PollDetails id={id} onEdit={onEdit} />
     </div>
   );
@@ -143,6 +145,7 @@ export function PollsDialog({ calendar, onClose }: { calendar: OwnCalendar; onCl
       <div className="space-y-3">
         <p className="text-xs text-muted-foreground">{t("hint")}</p>
         {data && !data.public && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{t("publicOff")}</p>}
+        <LocalLinkNote kind="calendar" />
         {polls.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("noPolls")}</p>
         ) : (

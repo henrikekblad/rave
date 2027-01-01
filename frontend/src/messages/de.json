@@ -910,7 +910,14 @@
       "editorsNotChecked": "Nicht geprüft",
       "signInPublicClient": "Mit Code angeboten",
       "signInPublicClientDetail": "Benutzer melden sich mit einem Code auf Microsofts Seite an, über Raves öffentliche App (oder MICROSOFT_PUBLIC_CLIENT_ID). Um stattdessen eine eigene App zu verwenden, setze MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET und MICROSOFT_REDIRECT_URI.",
-      "signInIncompletePublicDetail": "Deine eigene App ist halb eingerichtet, daher nicht angeboten: {problems}. Bis dahin melden sich Benutzer mit einem Code über Raves öffentliche App an."
+      "signInIncompletePublicDetail": "Deine eigene App ist halb eingerichtet, daher nicht angeboten: {problems}. Bis dahin melden sich Benutzer mit einem Code über Raves öffentliche App an.",
+      "publicLinks": "Links für Personen von außen",
+      "publicLinksDescription": "Raves Adresse sieht aus wie eine, die nur dein Netzwerk oder VPN erreicht. Personen von außen können die Links, die Rave ihnen gibt, daher nicht öffnen. <link>Rave von außen erreichen</link>",
+      "publicLinksRave": "Buchungsseiten, Umfragen und Freigabelinks",
+      "publicLinksRaveDetail": "Zeigen auf {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Einladungen an Personen außerhalb von Rave",
+      "publicLinksExternalDetail": "Zeigen auf {url} (FILES_EXTERNAL_URL, sonst WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Lokale Adresse"
     },
     "sessions": {
       "title": "Sitzungen",
@@ -9316,6 +9323,10 @@
       "removing": "Wird entfernt…",
       "unknownLevel": "Andere",
       "allSharing": "Alles, was du teilst"
+    },
+    "localLink": {
+      "note": "Personen außerhalb deines Netzwerks können diesen Link nicht öffnen: Raves Adresse funktioniert nur zu Hause oder über dein VPN. <link>Rave von außen erreichen</link>",
+      "external": "Personen außerhalb deines Netzwerks können den Einladungslink nicht öffnen: Die Adresse, auf die er zeigt, funktioniert nur zu Hause oder über dein VPN. <link>Rave von außen erreichen</link>"
     }
   },
   "rowMenu": {
