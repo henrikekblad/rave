@@ -30,12 +30,12 @@ function when(s: { start: string; end: string }): string {
   return `${capitalizeFirst(formatCalendarDate(a, "weekdayDayMonth"))} ${formatClock(a)}–${formatClock(new Date(s.end))}`;
 }
 
-async function copy(url: string, done: string) {
+export async function copy(url: string, done: string) {
   if (await copyText(url)) toast.success(done);
 }
 
 /** A page's bookings: approve or decline requests, cancel (the booker is told). */
-function PageBookings({ page }: { page: BookingPage }) {
+export function PageBookings({ page }: { page: BookingPage }) {
   const t = useTranslations("booking.owner");
   const ts = useTranslations("booking.status");
   const { data, isLoading } = usePageBookings(page.id);

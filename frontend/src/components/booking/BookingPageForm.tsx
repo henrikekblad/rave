@@ -134,7 +134,7 @@ function BusyCalendars({ value, onChange, own }: { value: string[]; onChange: (v
  * Making or changing a booking page of one of the user's calendars: what it
  * is called, who may book, its weekly hours or slot grid, and its rules.
  */
-export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { calendarId: number; page: BookingPage | null; mode: BookingMode; onDone: () => void }) {
+export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { calendarId: number; page: BookingPage | null; mode: BookingMode; onDone: (saved?: BookingPage) => void }) {
   const t = useTranslations("booking.form");
   const save = useSaveBookingPage();
   const mode = page?.mode ?? newMode;
@@ -177,7 +177,7 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
     };
     save.mutate(
       { id: page?.id ?? null, input },
-      { onSuccess: onDone, onError: (err: Error) => toast.error(t("saveFailed", { error: errorMessage(err) })) },
+      { onSuccess: (saved) => onDone(saved), onError: (err: Error) => toast.error(t("saveFailed", { error: errorMessage(err) })) },
     );
   };
 
@@ -287,7 +287,7 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
       </fieldset>
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" onClick={() => onDone()}>
           {t("cancel")}
         </Button>
         <Button type="submit" disabled={!valid || save.isPending} data-testid="booking-page-save">

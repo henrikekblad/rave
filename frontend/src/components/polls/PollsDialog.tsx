@@ -81,6 +81,40 @@ function PollRow({ poll, base, onOpen }: { poll: PollSummary; base: string | nul
 }
 
 /**
+ * One poll as its organiser sees it: back to the list, its link to copy or
+ * share, and its answers with picking the time (PollDetails). In a
+ * calendar's polls and in the overview of bookings and polls.
+ */
+export function PollShow({ id, poll, base, back, onBack, onEdit }: { id: number; poll: PollSummary | undefined; base: string | null; back?: string; onBack: () => void; onEdit: (poll: OwnerPoll) => void }) {
+  const t = useTranslations("polls.owner");
+  const url = poll ? absoluteUrl(poll.path, base) : null;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="ghost" onClick={onBack}>
+          <ChevronLeft className="size-4" />
+          {back ?? t("back")}
+        </Button>
+        <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{poll?.title}</h3>
+        {url && poll && (
+          <>
+            <Button size="sm" variant="outline" onClick={async () => (await copyText(url)) && toast.success(t("copied"))}>
+              <Copy className="size-4" />
+              {t("copyLink")}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => sharePoll(poll.title, url)}>
+              <Share2 className="size-4" />
+              {t("share")}
+            </Button>
+          </>
+        )}
+      </div>
+      <PollDetails id={id} onEdit={onEdit} />
+    </div>
+  );
+}
+
+/**
  * A calendar's meeting polls (#328): the list, a new poll's form, and a
  * poll's answers with picking the time.
  */
@@ -103,31 +137,7 @@ export function PollsDialog({ calendar, onClose }: { calendar: OwnCalendar; onCl
       />
     );
   } else if (view.kind === "show") {
-    const url = shown ? absoluteUrl(shown.path, data?.base ?? null) : null;
-    body = (
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={() => setView({ kind: "list" })}>
-            <ChevronLeft className="size-4" />
-            {t("back")}
-          </Button>
-          <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{shown?.title}</h3>
-          {url && shown && (
-            <>
-              <Button size="sm" variant="outline" onClick={async () => (await copyText(url)) && toast.success(t("copied"))}>
-                <Copy className="size-4" />
-                {t("copyLink")}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => sharePoll(shown.title, url)}>
-                <Share2 className="size-4" />
-                {t("share")}
-              </Button>
-            </>
-          )}
-        </div>
-        <PollDetails id={view.id} onEdit={(poll) => setView({ kind: "edit", poll })} />
-      </div>
-    );
+    body = <PollShow id={view.id} poll={shown} base={data?.base ?? null} onBack={() => setView({ kind: "list" })} onEdit={(poll) => setView({ kind: "edit", poll })} />;
   } else {
     body = (
       <div className="space-y-3">

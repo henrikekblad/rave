@@ -17,9 +17,10 @@ export const bookingKeys = {
   teams: ["booking-teams"] as const,
 };
 
-export function useBookingPages() {
+export function useBookingPages(enabled = true) {
   return useQuery({
     queryKey: bookingKeys.pages,
+    enabled,
     queryFn: () => apiGet<BookingPagesResponse>("/calendar/booking-pages"),
     staleTime: 30_000,
   });
