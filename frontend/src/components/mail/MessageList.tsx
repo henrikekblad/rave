@@ -4,29 +4,23 @@ import { isPhoneLayout } from "@/lib/layout";
 import { showListAvatars } from "@/lib/senderImages";
 import { setSenderImageLookupsPaused } from "@/hooks/useSenderImage";
 import { useRef, useCallback, useEffect, useMemo, useState, useLayoutEffect, type ReactNode } from "react";
-import { toast } from "sonner";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence } from "framer-motion";
-import { AnimatedDiv } from "@/lib/motion/AnimatedDiv";
-import { PenLine, PanelBottom, PanelRight, Inbox, Tag, RefreshCw } from "lucide-react";
-import { useMessages, useMessage, usePrefetchMessage, useRefreshFolder } from "@/hooks/useMessages";
+import { RefreshCw } from "lucide-react";
+import { useMessage, usePrefetchMessage, useRefreshFolder } from "@/hooks/useMessages";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useSnoozedFolder, useSnoozeTimes } from "@/hooks/useSnooze";
-import { mutedKey, useMutedMessages } from "@/hooks/useMute";
+import { useMutedMessages } from "@/hooks/useMute";
 import { useFollowUps } from "@/hooks/useFollowUps";
-import { useTags, useTagMessages } from "@/hooks/useTags";
 import { useOutboxList } from "@/hooks/useCompose";
-import { useOpenDraft } from "@/hooks/useOpenDraft";
 import { createFadeSlideVariants, type MotionVariants } from "@/lib/motion/variants";
 import type { AnimationMode } from "@/lib/motion/config";
 import { ANIMATION_MODES } from "@/lib/motion/config";
-import { messageSelectionKey, type MessageSelectionKey } from "@/lib/messageSelection";
+import { messageSelectionKey } from "@/lib/messageSelection";
 import { useUiStore } from "@/stores/useUiStore";
 import { useIsMobile } from "@/hooks/useIsMobile";
-import { useLayoutPrefs } from "@/hooks/useLayoutPrefs";
-import { useComposeStore } from "@/stores/useComposeStore";
-import { MessageListItem, messageRowHeight } from "./MessageListItem";
-import { ConversationSubRow, newestFirst } from "./ConversationSubRow";
+import { messageRowHeight } from "./MessageListItem";
+import { newestFirst } from "./ConversationSubRow";
 import type { MessageHeader, ThreadMessage } from "@/types/message";
 import { useConversationThreads } from "@/hooks/useConversationThreads";
 import { conversationRowKey, useConversationRowsStore, type ListRowRef } from "@/stores/useConversationRowsStore";
@@ -39,8 +33,6 @@ import { useListScope, useListTitle } from "@/hooks/useFolderSources";
 import { QuickFilterChips } from "@/components/mail/QuickFilterChips";
 import { AssignedFilterChips, AssignPickerHost, SharedRowsProvider } from "@/components/mail/SharedConversation";
 import { InboxTabs } from "@/components/mail/InboxTabs";
-import { BulkActionBar } from "./BulkActionBar";
-import { SelectAllCheckbox } from "./SelectAllCheckbox";
 import { SelectAllMatchingBanner } from "./SelectAllMatchingBanner";
 import { SelectHint } from "./SelectHint";
 import { EmptyFolderButton, EmptyFolderDialog } from "./EmptyFolderDialog";
@@ -48,12 +40,14 @@ import { useFolders } from "@/hooks/useFolders";
 import { outgoingFolders } from "@/lib/outgoingFolders";
 import { mixesAccounts, useMailSourcesState } from "@/hooks/useMailSources";
 import { emptiableKind } from "@/lib/swipe";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { LIST_CURSOR } from "@/lib/selectionTint";
 import { useFirstRowCursor } from "@/hooks/useFirstRowCursor";
 import { afterPaint } from "@/lib/afterPaint";
 import { useTranslations } from "@/lib/i18n";
+import { useMessageListData } from "./useMessageListData";
+import { useListSelection } from "./useListSelection";
+import { ListEmptyState, ListErrorState, MessageListHeader, SkeletonRows } from "./MessageListParts";
+import { MessageListRow, type DisplayRow, type RowContext } from "./MessageListRow";
 
 /** Faster than this (about 50 rows a second) the list looks up no sender images. */
 const FAST_SCROLL_PX_PER_MS = 3;
@@ -66,88 +60,11 @@ const ROW_MOTION_VARIANTS_BY_MODE: Record<AnimationMode, MotionVariants> = Objec
   ANIMATION_MODES.map((mode) => [mode, createFadeSlideVariants(mode, "y")]),
 ) as Record<AnimationMode, MotionVariants>;
 
-/**
- * A line of the list: a message's (or conversation's) row, a message of an
- * expanded conversation under it, or the line shown while an expanded
- * conversation's messages load.
- */
-type DisplayRow =
-  | { kind: "message"; key: MessageSelectionKey; message: MessageHeader; expanded: boolean }
-  | { kind: "sub"; key: string; parent: MessageHeader; message: ThreadMessage }
-  | { kind: "loading"; key: string; parent: MessageHeader };
-
-function SkeletonRows({ count, height, compact }: { count: number; height: number; compact: boolean }) {
-  return (
-    <div className="flex flex-col">
-      {Array.from({ length: count }).map((_, i) => (
-        <div
-          key={i}
-          className="flex items-center gap-3 border-b border-border px-3"
-          style={{ height }}
-        >
-          <div className="h-2 w-2 animate-pulse rounded-full bg-muted shrink-0" />
-          {compact ? (
-            <>
-              <div className="h-2.5 w-20 animate-pulse rounded bg-muted shrink-0" />
-              <div className="h-2.5 flex-1 animate-pulse rounded bg-muted" />
-              <div className="h-2.5 w-10 animate-pulse rounded bg-muted shrink-0" />
-            </>
-          ) : (
-            <div className="flex flex-1 flex-col gap-1.5">
-              <div className="flex items-center gap-2">
-                <div className="h-2.5 w-24 animate-pulse rounded bg-muted" />
-                <div className="h-2.5 flex-1 animate-pulse rounded bg-muted" />
-                <div className="h-2.5 w-10 animate-pulse rounded bg-muted" />
-              </div>
-              <div className="h-2 w-3/4 animate-pulse rounded bg-muted/60" />
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-
-/** Turns the reading pane off, or back on where it was (Settings → Reading). */
-function ToggleReadingPaneButton() {
-  const position = useUiStore((s) => s.readingPane);
-  const last = useUiStore((s) => s.lastReadingPane);
-  const { setReadingPane } = useLayoutPrefs();
-  const t = useTranslations("mailList");
-  const visible = position !== "off";
-  const Icon = (visible ? position : last) === "bottom" ? PanelBottom : PanelRight;
-
-  return (
-    <button
-      type="button"
-      aria-label={visible ? t("hideReadingPane") : t("showReadingPane")}
-      onClick={() => {
-        if (!visible) {
-          setReadingPane(last);
-          return;
-        }
-        // Hiding the pane closes the open message, so the list takes the width
-        // (with the pane off, an open message would fill the view instead).
-        useUiStore.getState().closeMessage();
-        setReadingPane("off");
-      }}
-      className={cn(
-        "hidden md:flex size-6 items-center justify-center rounded transition-colors hover:bg-accent active:bg-accent/70",
-        !visible && "text-primary",
-      )}
-    >
-      <Icon className="size-3.5" />
-    </button>
-  );
-}
-
 /** No rows for the shared mailbox's chips (a tag's list). */
 const NO_ROWS: readonly { thread_key?: string }[] = [];
 
 export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   const t = useTranslations("mailList");
-  const tc = useTranslations("common");
   const activeFolder = useUiStore((s) => s.activeFolder);
   const activeYear = useUiStore((s) => s.activeYear);
   const activeSource = useUiStore((s) => s.activeSource);
@@ -182,7 +99,6 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   const activeTagId = useUiStore((s) => s.activeTagId);
   const density = useUiStore((s) => s.density);
   const selectedMessageUid = useUiStore((s) => s.selectedMessageUid);
-  const selectMessage = useUiStore((s) => s.selectMessage);
   const listCursorUid = useUiStore((s) => s.listCursorUid);
   const selectedMessageUids = useUiStore((s) => s.selectedMessageUids);
   const bulkSelectMode = useUiStore((s) => s.bulkSelectMode);
@@ -190,47 +106,30 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   const phoneSelecting = selectedMessageUids.length > 0;
   const keyboardNav = useUiStore((s) => s.keyboardNav);
   const effectiveAnimationMode = useUiStore((s) => s.effectiveAnimationMode);
-  const toggleBulkSelect = useUiStore((s) => s.toggleBulkSelect);
-  const selectAllMessages = useUiStore((s) => s.selectAllMessages);
-  const clearBulkSelection = useUiStore((s) => s.clearBulkSelection);
   const shouldAnimateRows = effectiveAnimationMode !== "off";
 
-  const folderQuery = useMessages(activeFolder, scope);
-  const tagQuery = useTagMessages(activeTagId);
-  const { data: tagsData } = useTags();
+  const {
+    isTagView,
+    activeTagName,
+    messages,
+    hasData,
+    isLoading,
+    isFetching,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    canFetchNextPage,
+    totalCount,
+    isSyncing,
+    showingPrevious,
+    firstRowReady,
+  } = useMessageListData();
 
-  // Select the right data source based on whether a tag filter is active.
-  const isTagView = !!activeTagId;
-  const data = isTagView ? undefined : folderQuery.data;
-  // isPending, not isLoading: the folder query waits (disabled) for the folder list after a
-  // reload, and isLoading is false then, which showed "No messages" for a moment.
-  const isLoading = isTagView ? tagQuery.isLoading : folderQuery.isPending;
-  const isFetching = isTagView ? tagQuery.isFetching : folderQuery.isFetching;
-  const isError = isTagView ? tagQuery.isError : folderQuery.isError;
-  const refetch = isTagView ? tagQuery.refetch : folderQuery.refetch;
-  const fetchNextPage = folderQuery.fetchNextPage;
-  const hasNextPage = isTagView ? false : folderQuery.hasNextPage;
-  const isFetchingNextPage = isTagView ? false : folderQuery.isFetchingNextPage;
-  // A next page waits while the list loads again (a folder opened with a
-  // stale list, a WebSocket refresh): fetchNextPage would cancel that load and
-  // send the same first-page request a second time, appending to the old
-  // rows (#281). The effects below run again once it has landed.
-  const canFetchNextPage = hasNextPage && !folderQuery.isFetching;
-
-  // Flatten all pages into a single array of messages.
-  const folderMessages = useMemo(() => data?.pages.flatMap((page) => page.messages) ?? [], [data]);
-  const tagData = tagQuery.data;
-  const messages = useMemo(
-    () => (isTagView ? (tagData?.messages ?? []) : folderMessages),
-    [isTagView, tagData, folderMessages],
-  );
   // Account colour dots only where the rows come from more than one account.
   const mailSources = useMailSourcesState();
   const accountDots = useMemo(() => mixesAccounts(messages, mailSources), [messages, mailSources]);
-  const totalCount = isTagView
-    ? (tagQuery.data?.total_count ?? 0)
-    : (data?.pages[0]?.total_count ?? 0);
-  const isSyncing = data?.pages[0]?.syncing ?? false;
 
   // Opening a folder shows its newest message, like a desktop client. Only once per
   // folder visit (closing the message keeps the pane empty), not on phones (it would
@@ -254,7 +153,6 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   // While a new folder (or year, account, filter) loads, the list still shows the
   // previous one's rows (keepPreviousData): wait for the new rows, or the visit is
   // spent on a message of the folder left behind.
-  const showingPrevious = !isTagView && folderQuery.isPlaceholderData;
   const newestUid = showingPrevious ? undefined : messages[0]?.uid;
   const visit = `${activeFolder}\n${activeYear ?? ""}\n${activeSource ?? ""}\n${listFilters.join(",")}\n${scope.tab ?? ""}`;
   // The message opens after the list has painted (#282): opening it in the
@@ -298,9 +196,6 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
 
   // Otherwise the list's cursor starts on its first row (after the effect
   // above, which may have opened the newest message instead).
-  const firstRowReady = isTagView
-    ? !tagQuery.isLoading && !tagQuery.isError && !tagQuery.isPlaceholderData
-    : !folderQuery.isPending && !folderQuery.isError && !showingPrevious;
   const isOnScreen = useCallback(
     (uid: number) => messages.some((m) => m.uid === uid && m.folder_name === activeFolder),
     [messages, activeFolder],
@@ -324,17 +219,12 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   // Swipe actions on the rows, for a finger on any layout (Settings → Mobile; #174).
   const { swipe, snoozeTarget, closeSnooze, pickSnooze } = useRowSwipe(true, effectiveAnimationMode === "off", swipeMenu);
 
-  // Resolve tag name for header display.
-  const activeTagName = tagsData?.tags.find((t) => t.id === activeTagId)?.name;
-
-  // A draft opens in the composer (hooks/useOpenDraft.ts).
-  const openDraftRow = useOpenDraft();
-
   const parentRef = useRef<HTMLDivElement>(null);
   const refreshFolder = useRefreshFolder();
+  const refresh = () => (isTagView ? refetch() : refreshFolder(activeFolder));
   const { pull, refreshing, ready } = usePullToRefresh(
     parentRef,
-    () => (isTagView ? refetch() : refreshFolder(activeFolder)),
+    refresh,
     isMobile && !isLoading && !isError && messages.length > 0,
   );
   const rowHeight = messageRowHeight(density, isMobile);
@@ -686,199 +576,74 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
     }
   }, [lastItemIndex, rows.length, canFetchNextPage, fetchNextPage]);
 
-  // Anchor UID for shift-click range selection.
-  const anchorUidRef = useRef<MessageSelectionKey | null>(null);
-
-  const handleClick = useCallback(
-    (message: MessageHeader, e: React.MouseEvent) => {
-      if (showingPrevious) return;
-      const key = messageSelectionKey(message, isTagView);
-      const openKey = selectedMessageUid === null ? null : messageSelectionKey({ uid: selectedMessageUid, folder_name: activeFolder }, isTagView);
-      const isMod = e.metaKey || e.ctrlKey;
-      const isShift = e.shiftKey;
-
-      if (isMod) {
-        // Cmd/Ctrl+click: toggle this message in bulk selection.
-        // If entering bulk mode while reading a message, include the read message too.
-        if (selectedMessageUids.length === 0 && openKey != null && openKey !== key) {
-          selectAllMessages([openKey, key]);
-        } else {
-          toggleBulkSelect(key);
-        }
-        anchorUidRef.current = key;
-        return;
-      }
-
-      if (isShift && anchorUidRef.current != null) {
-        // Shift+click: select range from anchor to clicked message.
-        const uids = messages.map((m) => messageSelectionKey(m, isTagView));
-        const anchorIdx = uids.indexOf(anchorUidRef.current);
-        const clickedIdx = uids.indexOf(key);
-        if (anchorIdx !== -1 && clickedIdx !== -1) {
-          const start = Math.min(anchorIdx, clickedIdx);
-          const end = Math.max(anchorIdx, clickedIdx);
-          selectAllMessages(uids.slice(start, end + 1));
-        }
-        return;
-      }
-
-      // Plain click: open the message. A selection stays (and selection mode with it),
-      // so one can read a selected message to check it and go back to the list.
-      if (isTagView) selectMessage(message.uid, message.folder_name);
-      else selectMessage(message.uid);
-      anchorUidRef.current = key;
-    },
-    [selectMessage, toggleBulkSelect, selectAllMessages, messages, selectedMessageUid, selectedMessageUids, activeFolder, isTagView, showingPrevious],
-  );
-
-  // The row's checkbox or circle: toggles it, or with Shift adds the range from
-  // the last toggled (or clicked) row. Reads the list and the selection when
-  // called, so the memoized rows keep the same callback.
-  const messagesRef = useRef(messages);
-  useEffect(() => {
-    messagesRef.current = messages;
+  const { handleBulkToggle, selectRow, holdRow, rowClick, allSelected, someSelected, toggleSelectAll } = useListSelection({
+    messages,
+    isTagView,
+    showingPrevious,
+    activeFolder,
+    scheduledDrafts,
+    isMobile,
+    isPhoneSelecting,
   });
-  const handleBulkToggle = useCallback(
-    (message: MessageHeader, shift: boolean) => {
-      if (showingPrevious) return;
-      const key = messageSelectionKey(message, isTagView);
-      const anchor = anchorUidRef.current;
-      anchorUidRef.current = key;
-      if (shift && anchor != null && anchor !== key) {
-        const uids = messagesRef.current.map((m) => messageSelectionKey(m, isTagView));
-        const a = uids.indexOf(anchor);
-        const b = uids.indexOf(key);
-        if (a !== -1 && b !== -1) {
-          const range = uids.slice(Math.min(a, b), Math.max(a, b) + 1);
-          const current = useUiStore.getState().selectedMessageUids;
-          selectAllMessages([...current, ...range.filter((u) => !current.includes(u))]);
-          return;
-        }
-      }
-      toggleBulkSelect(key);
-    },
-    [selectAllMessages, toggleBulkSelect, showingPrevious, isTagView],
-  );
-
-  // The row menu's Select: selection mode with this row selected (as in Gmail).
-  const selectRow = useCallback(
-    (message: MessageHeader) => {
-      const key = messageSelectionKey(message, isTagView);
-      if (!useUiStore.getState().selectedMessageUids.includes(key)) handleBulkToggle(message, false);
-    },
-    [handleBulkToggle, isTagView],
-  );
-
-  // Press and hold set to Select (issue #166): a long press starts the
-  // selection with the row, and during one toggles it, as a tap does then.
-  const longPress = useUiStore((s) => s.longPress);
-  const holdRow = useCallback((message: MessageHeader) => handleBulkToggle(message, false), [handleBulkToggle]);
-
-  // A row's click: one function per message for as long as the list is shown,
-  // so the memoized rows are not all drawn again on every scroll step.
-  const openRow = (message: MessageHeader, e: React.MouseEvent) => {
-    if (showingPrevious) return;
-    // While messages are selected on a phone, a tap adds the row to the
-    // selection or takes it out (as in Gmail) instead of opening it; wider
-    // layouts keep click = open, with Ctrl/⌘-click to toggle (issue #166).
-    if (isPhoneSelecting()) {
-      handleBulkToggle(message, false);
-      return;
-    }
-    const isDraftMessage = message.flags.includes("\\Draft");
-    const scheduledFor = message.folder_name === activeFolder ? scheduledDrafts.get(message.uid) : undefined;
-    if (isDraftMessage && scheduledFor) {
-      toast.info(t("scheduledInOutbox"));
-      if (isMobile) useUiStore.getState().setMobilePanelView("sidebar");
-      useUiStore.getState().setOutboxOpen(true);
-    } else if (isDraftMessage) {
-      openDraftRow(message.folder_name, message.uid);
-    } else {
-      handleClick(message, e);
-    }
-  };
-  const openRowRef = useRef(openRow);
-  useEffect(() => {
-    openRowRef.current = openRow;
-  });
-  const rowClicks = useMemo(() => new WeakMap<MessageHeader, (e: React.MouseEvent) => void>(), []);
-  const rowClick = (message: MessageHeader) => {
-    let click = rowClicks.get(message);
-    if (!click) {
-      click = (e: React.MouseEvent) => openRowRef.current(message, e);
-      rowClicks.set(message, click);
-    }
-    return click;
-  };
-
-  const allUids = messages.map((m) => messageSelectionKey(m, isTagView));
-  const allSelected =
-    allUids.length > 0 && allUids.every((key) => selectedMessageUids.includes(key));
-  const someSelected = selectedMessageUids.length > 0 && !allSelected;
   // Wider layouts: the header row turns into the selection bar in place (phones
   // use the top app bar), so nothing below it moves.
   const desktopSelecting = !isMobile && selectedMessageUids.length > 0;
 
-  const handleSelectAllToggle = useCallback(() => {
-    if (allSelected) {
-      clearBulkSelection();
-    } else {
-      selectAllMessages(allUids);
-    }
-  }, [allSelected, allUids, clearBulkSelection, selectAllMessages]);
+  const longPress = useUiStore((s) => s.longPress);
+  const rowContext: RowContext = {
+    activeFolder,
+    outgoing,
+    outgoingList: !isTagView && outgoing.has(activeFolder),
+    density,
+    isMobile,
+    keyboardNav,
+    effectiveAnimationMode,
+    rowMotionVariants,
+    showingPrevious,
+    snoozedFolder,
+    snoozeTimes,
+    mutedMessages,
+    followUps,
+    scheduledDrafts,
+    bulkSelectMode: isMobile ? phoneSelecting : bulkSelectMode,
+    selectedMessageUids,
+    swipe,
+    showAvatars,
+    accountDots,
+    canExpand,
+    holdToSelect: longPress === "select",
+    rowClick,
+    onBulkToggle: handleBulkToggle,
+    onToggleExpand: toggleConversation,
+    onOpenMenu: openRowMenu,
+    onHold: holdRow,
+    onOpenSub: openSubRow,
+    onOpenSubMenu: openSubRowMenu,
+  };
+
+  const filtered = listFilters.length > 0 || listAssigned !== null;
 
   return (
     <SharedRowsProvider folder={activeFolder} rows={isTagView ? NO_ROWS : messages}>
     <div className="flex h-full flex-col">
-      {/* Header bar (phones show the folder name and count in the top bar instead).
-          While messages are selected it is the selection bar, at the same height. */}
-      <div
-        data-testid="list-header"
-        data-selecting={desktopSelecting ? "true" : undefined}
-        className={cn(
-          "hidden h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-4 md:flex",
-          desktopSelecting && "bg-muted/50",
-        )}
-      >
-        <div className={cn("flex items-center gap-2", desktopSelecting && "min-w-0 flex-1")}>
-          {/* Select all checkbox */}
-          {!isLoading && !isError && (
-            <SelectAllCheckbox
-              allSelected={allSelected}
-              someSelected={someSelected}
-              empty={messages.length === 0}
-              disabled={showingPrevious}
-              onToggle={handleSelectAllToggle}
-            />
-          )}
-          {desktopSelecting ? (
-            <BulkActionBar />
-          ) : (
-            <h2 className="truncate text-sm font-semibold">
-              {isTagView ? t("tagTitle", { name: activeTagName ?? "…" }) : listTitle}
-            </h2>
-          )}
-        </div>
-        {!desktopSelecting && (
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">
-            {isLoading && !data
-              ? "\u2026"
-              : t(countsConversations ? "conversationCount" : "messageCount", { count: totalCount })}
-          </span>
-          <button
-            type="button"
-            aria-label={tc("refresh")}
-            onClick={() => (isTagView ? refetch() : refreshFolder(activeFolder))}
-            disabled={isFetching}
-            className="hidden md:flex size-6 items-center justify-center rounded transition-colors hover:bg-accent disabled:opacity-50"
-          >
-            <RefreshCw className={cn("size-3.5", (isFetching || isSyncing) && "animate-spin", isSyncing && "text-primary")} />
-          </button>
-          <ToggleReadingPaneButton />
-        </div>
-        )}
-      </div>
+      <MessageListHeader
+        selecting={desktopSelecting}
+        showSelectAll={!isLoading && !isError}
+        allSelected={allSelected}
+        someSelected={someSelected}
+        empty={messages.length === 0}
+        selectAllDisabled={showingPrevious}
+        onToggleSelectAll={toggleSelectAll}
+        title={isTagView ? t("tagTitle", { name: activeTagName ?? "…" }) : listTitle}
+        countLabel={
+          isLoading && !hasData
+            ? "…"
+            : t(countsConversations ? "conversationCount" : "messageCount", { count: totalCount })
+        }
+        isFetching={isFetching}
+        isSyncing={isSyncing}
+        onRefresh={refresh}
+      />
 
       {/* Warnings from the page above the rows, e.g. a connected account whose sign-in failed (#145) */}
       {banner}
@@ -934,55 +699,16 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
       </div>
 
       {/* Loading state (true initial load only) */}
-      {isLoading && !data && (
+      {isLoading && !hasData && (
         <SkeletonRows count={8} height={rowHeight} compact={density === "compact"} />
       )}
 
       {/* Error state */}
-      {isError && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-8 text-center">
-          <p className="text-sm text-muted-foreground">
-            {t("loadFailed")}
-          </p>
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            {tc("retry")}
-          </Button>
-        </div>
-      )}
+      {isError && <ListErrorState onRetry={() => refetch()} />}
 
       {/* Empty state */}
       {!isLoading && !isError && messages.length === 0 && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          {isTagView ? (
-            <Tag className="size-10 text-muted-foreground/40" strokeWidth={1.25} />
-          ) : (
-            <Inbox className="size-10 text-muted-foreground/40" strokeWidth={1.25} />
-          )}
-          <p className="text-sm font-medium text-muted-foreground">
-            {isTagView ? t("emptyTag") : listFilters.length > 0 || listAssigned !== null ? t("emptyFiltered") : t("emptyFolder")}
-          </p>
-          {!isTagView && (listFilters.length > 0 || listAssigned !== null) ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                useUiStore.getState().setListFilters([]);
-                useUiStore.getState().setListAssigned(null);
-              }}
-            >
-              {t("clearFilters")}
-            </Button>
-          ) : (isTagView || activeFolder === "INBOX") && (
-            <button
-              type="button"
-              onClick={() => useComposeStore.getState().openCompose()}
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              <PenLine className="size-4" />
-              {t("compose")}
-            </button>
-          )}
-        </div>
+        <ListEmptyState isTagView={isTagView} filtered={filtered} inInbox={activeFolder === "INBOX"} />
       )}
 
       {/* Pull-to-refresh indicator (phones) */}
@@ -1013,113 +739,19 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
               {virtualItems.map((virtualRow) => {
                 const row = rows[virtualRow.index];
                 if (!row) return null;
-                const key = row.key;
                 const highlighted = virtualRow.index === highlightIdx;
-                const isOpen = highlighted && selectedMessageUid !== null;
-                const isCursor = highlighted && selectedMessageUid === null && listCursorUid !== null;
-                const staggerDelay = changedVisibleDelays.get(key) ?? 0;
-                const animateValue = {
-                  ...rowMotionVariants.animate,
-                  transition: {
-                    ...(rowMotionVariants.animate as { transition?: object }).transition,
-                    delay: staggerDelay,
-                  },
-                };
-                const position = {
-                  position: "absolute",
-                  top: virtualRow.start,
-                  left: 0,
-                  width: "100%",
-                  height: virtualRow.size,
-                } as const;
-
-                if (row.kind !== "message") {
-                  return (
-                    <AnimatedDiv
-                      key={key}
-                      data-testid="message-list-row-transition"
-                      data-sub-row={row.kind === "sub" ? `${row.message.folder_name}:${row.message.uid}` : "loading"}
-                      data-row-cursor={isCursor ? "true" : undefined}
-                      variants={rowMotionVariants}
-                      initial={rowMotionVariants.initial}
-                      animate={animateValue}
-                      exit={rowMotionVariants.exit}
-                      exposeMotionProps={false}
-                      style={position}
-                    >
-                      {row.kind === "sub" ? (
-                        <ConversationSubRow
-                          message={row.message}
-                          // Elsewhere a conversation's lines say who wrote each message, the user's replies too.
-                          outgoing={!isTagView && outgoing.has(activeFolder) ? outgoing.get(row.message.folder_name) : undefined}
-                          activeFolder={activeFolder}
-                          isSelected={isOpen}
-                          isCursor={isCursor}
-                          density={density}
-                          mobile={isMobile}
-                          suppressHover={keyboardNav}
-                          onOpen={openSubRow}
-                          onOpenMenu={showingPrevious ? undefined : openSubRowMenu}
-                        />
-                      ) : (
-                        <div className="flex h-full items-center border-b border-border/60 bg-muted/30 pl-12 text-xs text-muted-foreground">
-                          {t("conversationLoading")}
-                        </div>
-                      )}
-                    </AnimatedDiv>
-                  );
-                }
-
-                const message = row.message;
-                const isDraftMessage = message.flags.includes("\\Draft");
-                const isActiveFolder = message.folder_name === activeFolder;
-
                 return (
-                  <AnimatedDiv
-                    key={key}
-                    data-testid="message-list-row-transition"
-                    data-row-uid={String(message.uid)}
-                    data-row-cursor={isCursor ? "true" : undefined}
-                    className={isCursor ? LIST_CURSOR : undefined}
-                    data-row-changed={changedVisibleDelays.has(key) ? "true" : "false"}
-                    data-row-stagger-delay={String(staggerDelay)}
-                    variants={rowMotionVariants}
-                    initial={rowMotionVariants.initial}
-                    animate={animateValue}
-                    exit={rowMotionVariants.exit}
-                    exposeMotionProps={false}
-                    data-motion-props={JSON.stringify({
-                      initial: rowMotionVariants.initial,
-                      animate: animateValue,
-                      exit: rowMotionVariants.exit,
-                    })}
-                    style={position}
-                  >
-                    <MessageListItem
-                      message={message}
-                      outgoing={outgoing.get(message.folder_name)}
-                      isSelected={isOpen}
-                      density={density}
-                      onClick={rowClick(message)}
-                      mobile={isMobile}
-                      snoozedUntil={message.folder_name === snoozedFolder ? snoozeTimes.get(message.uid) : undefined}
-                      muted={mutedMessages.has(mutedKey(message.folder_name, message.uid))}
-                      followUp={followUps.get(mutedKey(message.folder_name, message.uid))}
-                      scheduledFor={isDraftMessage && isActiveFolder ? scheduledDrafts.get(message.uid) : undefined}
-                      bulkSelectMode={isMobile ? phoneSelecting : bulkSelectMode}
-                      isBulkSelected={selectedMessageUids.includes(row.key)}
-                      onBulkToggle={handleBulkToggle}
-                      suppressHover={keyboardNav}
-                      effectiveAnimationMode={effectiveAnimationMode}
-                      swipe={swipe}
-                      showAvatar={showAvatars}
-                      expanded={row.expanded}
-                      onToggleExpand={canExpand ? toggleConversation : undefined}
-                      accountDots={accountDots}
-                      onOpenMenu={showingPrevious ? undefined : openRowMenu}
-                      onHold={longPress === "select" && !showingPrevious ? holdRow : undefined}
-                    />
-                  </AnimatedDiv>
+                  <MessageListRow
+                    key={row.key}
+                    row={row}
+                    ctx={rowContext}
+                    start={virtualRow.start}
+                    size={virtualRow.size}
+                    isOpen={highlighted && selectedMessageUid !== null}
+                    isCursor={highlighted && selectedMessageUid === null && listCursorUid !== null}
+                    changed={changedVisibleDelays.has(row.key)}
+                    staggerDelay={changedVisibleDelays.get(row.key) ?? 0}
+                  />
                 );
               })}
             </AnimatePresence>
