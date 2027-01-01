@@ -258,7 +258,7 @@ describe("public poll page", () => {
   });
 
   it("opens a personal link as that participant", async () => {
-    at(`/p/${SLUG}#k=${REF}`);
+    at(`/p/${SLUG}?x=1#k=${REF}`);
     const calls = stub((method, url) => {
       if (url === "/auth/accounts") return json(200, { accounts: [] });
       if (method === "POST" && url.endsWith("/vote")) return json(200, { ref: null, poll: view({ audience: "invited" }) });
@@ -269,6 +269,10 @@ describe("public poll page", () => {
     wrap(<PublicPollPage />);
     await screen.findByTestId("poll-title");
     expect(calls.find((c) => c.url.endsWith("/me"))!.body).toEqual({ ref: REF });
+    // Kept in the browser, the link's token leaves the address bar (path and query stay).
+    expect(storedRef(SLUG)).toBe(REF);
+    expect(window.location.hash).toBe("");
+    expect(`${window.location.pathname}${window.location.search}`).toBe(`/p/${SLUG}?x=1`);
     const maybe = screen.getAllByTestId("poll-answer-maybe")[1];
     expect(maybe.getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByText(/email address/i)).toBeNull();
@@ -280,6 +284,21 @@ describe("public poll page", () => {
     await wait(SAVE_DEBOUNCE_MS);
     await until(() => expect(votes(calls)).toHaveLength(1));
     expect(votes(calls)[0].body).toMatchObject({ ref: REF, answers: [{ option: 1, answer: "yes" }, { option: 2, answer: "maybe" }] });
+  });
+
+  it("confirms an address and takes the confirmation link off the address bar", async () => {
+    at(`/p/${SLUG}#c=${REF}`);
+    const calls = stub((method, url) => {
+      if (url === "/auth/accounts") return json(200, { accounts: [] });
+      if (method === "POST" && url === `/public/poll/${SLUG}/verify`) return json(200, {});
+      if (method === "GET" && url === `/public/poll/${SLUG}`) return json(200, view());
+      return undefined;
+    });
+    wrap(<PublicPollPage />);
+    expect((await screen.findByTestId("poll-confirmed")).textContent).toMatch(/confirmed/i);
+    expect(calls.find((c) => c.url.endsWith("/verify"))!.body).toEqual({ ref: REF });
+    await until(() => expect(window.location.hash).toBe(""));
+    expect(window.location.pathname).toBe(`/p/${SLUG}`);
   });
 
   it("shows a signed-in user their busy times and lets them hold Yes", async () => {

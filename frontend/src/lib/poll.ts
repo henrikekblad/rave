@@ -44,13 +44,26 @@ export function storedRef(slug: string): string | null {
   }
 }
 
-export function storeRef(slug: string, ref: string | null): void {
+/** Keeps (or forgets) the reference; false when the browser's storage refused it. */
+export function storeRef(slug: string, ref: string | null): boolean {
   try {
     if (ref) window.localStorage.setItem(KEY(slug), ref);
     else window.localStorage.removeItem(KEY(slug));
+    return true;
   } catch {
     // Private windows and blocked storage: the answer stands, only editing it later from here does not.
+    return false;
   }
+}
+
+/**
+ * The fragment's personal link or confirmation taken off the address bar
+ * (path and query kept), once it is kept or used: a token left there goes
+ * with a shared screen, a bookmark or a copied address.
+ */
+export function dropPollFragment(): void {
+  if (!window.location.hash) return;
+  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
 }
 
 /**

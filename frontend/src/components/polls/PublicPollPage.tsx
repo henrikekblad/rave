@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AlertCircle, CalendarCheck, Check, Loader2, MailCheck, Minus, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { browserZone } from "@/lib/booking";
 import { capitalizeFirst, formatCalendarDate, formatClock } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
-import { bestSoFar, myPollApi, pollIntentFromHash, pollSlugFromPath, publicPollApi, storeRef, storedRef } from "@/lib/poll";
+import { bestSoFar, dropPollFragment, myPollApi, pollIntentFromHash, pollSlugFromPath, publicPollApi, storeRef, storedRef } from "@/lib/poll";
 import { publicCall as call, signedInAccount } from "@/lib/publicApi";
 import { cn } from "@/lib/utils";
 import type { PollAnswer, PollAnswers, PollView, Voted } from "@/types/poll";
@@ -96,8 +96,9 @@ export function PublicPollPage() {
   const t = useTranslations("polls.public");
   const ta = useTranslations("polls.answers");
   const slug = useSyncExternalStore(noSubscribe, () => pollSlugFromPath(window.location.pathname), () => undefined);
-  const hash = useSyncExternalStore(noSubscribe, () => window.location.hash, () => "");
-  const intent = useMemo(() => pollIntentFromHash(hash), [hash]);
+  // Read once: the fragment is taken off the address bar once used, and the
+  // page goes on as it was opened.
+  const [intent] = useState(() => (typeof window === "undefined" ? null : pollIntentFromHash(window.location.hash)));
   const [account, setAccount] = useState<string | null | undefined>(undefined);
   const [poll, setPoll] = useState<PollView | null>(null);
   const [asUser, setAsUser] = useState(false);
@@ -140,10 +141,12 @@ export function PublicPollPage() {
   // An address confirmation link.
   useEffect(() => {
     if (!slug || intent?.kind !== "confirm") return;
-    call("POST", publicPollApi(slug, "verify"), { ref: intent.ref }).then(
-      () => setConfirmed(true),
-      () => setConfirmed(false),
-    );
+    call("POST", publicPollApi(slug, "verify"), { ref: intent.ref })
+      .then(
+        () => setConfirmed(true),
+        () => setConfirmed(false),
+      )
+      .finally(dropPollFragment);
   }, [slug, intent]);
 
   // The poll: as the signed-in user, with a personal link or the kept
@@ -152,7 +155,9 @@ export function PublicPollPage() {
     if (!slug || account === undefined) return;
     let gone = false;
     const personal = intent?.kind === "personal" ? intent.ref : null;
-    if (personal) storeRef(slug, personal);
+    // Kept in this browser, the link leaves the address bar (in a private
+    // window, where nothing is kept, it stays, so a reload still answers).
+    if (personal && storeRef(slug, personal)) dropPollFragment();
     const load = async (): Promise<{ view: PollView; user: boolean; ref: string | null }> => {
       if (account) {
         try {
