@@ -174,6 +174,20 @@ export function firstSectionWins(lists: readonly MessageHeader[][]): MessageHead
   });
 }
 
+/** The newest of the rows by date (the first of them on a tie); undefined for none. */
+export function newestRow<T extends { date: string }>(rows: readonly T[]): T | undefined {
+  let best: T | undefined;
+  let bestAt = Number.NEGATIVE_INFINITY;
+  for (const m of rows) {
+    const at = Date.parse(m.date);
+    if (best === undefined || at > bestAt) {
+      best = m;
+      bestAt = Number.isNaN(at) ? Number.NEGATIVE_INFINITY : at;
+    }
+  }
+  return best;
+}
+
 /**
  * After a message's flags or tags changed in `folder`: when the folder shows
  * as inbox sections that the change can move a message between (Unread

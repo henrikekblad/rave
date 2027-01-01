@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { inboxViewOf, listSections, sectionKey, showsSections, type InboxView } from "@/lib/inboxSections";
-import { firstSectionWins, listScopeParams, messageListKey, refreshSectionsAfter, sectionScope } from "@/lib/messageLists";
+import { firstSectionWins, listScopeParams, messageListKey, newestRow, refreshSectionsAfter, sectionScope } from "@/lib/messageLists";
 import { useUiStore } from "@/stores/useUiStore";
 import type { MessageHeader } from "@/types/message";
 
@@ -72,6 +72,11 @@ describe("inbox sections' lists after a change", () => {
     expect(out.map((l) => l.map((m) => m.uid))).toEqual([[1], [2]]);
     const same = [[a], [b]];
     expect(firstSectionWins(same)[1]).toBe(same[1]);
+  });
+
+  it("finds the newest row by date, not the first section's first", () => {
+    expect(newestRow([row(9, "2027-01-01T00:00:00Z"), row(10, "2027-01-03T00:00:00Z"), row(8, "2027-01-02T00:00:00Z")])?.uid).toBe(10);
+    expect(newestRow([])).toBeUndefined();
   });
 
   function withView(view: InboxView | null) {

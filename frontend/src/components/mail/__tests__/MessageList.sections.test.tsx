@@ -248,6 +248,21 @@ describe("Unread first", () => {
   });
 });
 
+describe("Opening the inbox with sections", () => {
+  it("opens the newest message of the sections, not the first section's first row", async () => {
+    useUiStore.setState({ readingPane: "right", inboxView: { type: "sections", sections: [{ kind: "tag", id: "t1", name: "" }] } });
+    render(<Mail />);
+    expect(rowUids()).toEqual([9, 10, 8, 7, 6]);
+    await vi.waitFor(() => expect(useUiStore.getState().selectedMessageUid).toBe(10));
+  });
+
+  it("puts the keyboard cursor on the newest message", () => {
+    useUiStore.setState({ listCursorToFirst: true, inboxView: { type: "sections", sections: [{ kind: "tag", id: "t1", name: "" }] } });
+    render(<Mail />);
+    expect(useUiStore.getState().listCursorUid).toBe(10);
+  });
+});
+
 describe("Sections", () => {
   it("shows a message in the first section it matches only, then everything else", () => {
     useUiStore.setState({

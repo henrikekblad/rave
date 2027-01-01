@@ -16,6 +16,7 @@ import { createFadeSlideVariants, type MotionVariants } from "@/lib/motion/varia
 import type { AnimationMode } from "@/lib/motion/config";
 import { ANIMATION_MODES } from "@/lib/motion/config";
 import { messageSelectionKey } from "@/lib/messageSelection";
+import { newestRow } from "@/lib/messageLists";
 import { useUiStore } from "@/stores/useUiStore";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { messageRowHeight } from "./MessageListItem";
@@ -146,20 +147,24 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   const listAvatarsWide = useUiStore((s) => s.listAvatarsWide);
   const showAvatars = showListAvatars({ list_avatars_phone: listAvatarsPhone, list_avatars_wide: listAvatarsWide }, isMobile);
 
-  // Opening a folder shows its newest message (useAutoOpenNewest).
+  // Opening a folder shows its newest message (useAutoOpenNewest). With inbox
+  // sections that is the newest of the sections shown, not the first
+  // section's first row (Starred first would open an old starred message).
   // While a new folder (or year, account, filter) loads, the list still shows the
   // previous one's rows (keepPreviousData): wait for the new rows.
-  const newestUid = showingPrevious ? undefined : messages[0]?.uid;
+  const firstRow = sections ? newestRow(messages) : messages[0];
+  const newestUid = showingPrevious ? undefined : firstRow?.uid;
   const visit = `${activeFolder}\n${activeYear ?? ""}\n${activeSource ?? ""}\n${listFilters.join(",")}\n${scope.tab ?? ""}`;
   const autoOpenPending = useAutoOpenNewest(activeFolder, visit, newestUid, isTagView, isMobile);
 
-  // Otherwise the list's cursor starts on its first row (after the effect
-  // above, which may have opened the newest message instead).
+  // Otherwise the list's cursor starts on its first row, with sections on
+  // the same newest message (after the effect above, which may have opened
+  // it instead).
   const isOnScreen = useCallback(
     (uid: number) => messages.some((m) => m.uid === uid && m.folder_name === activeFolder),
     [messages, activeFolder],
   );
-  useFirstRowCursor(messages[0], firstRowReady, isOnScreen, autoOpenPending);
+  useFirstRowCursor(firstRow, firstRowReady, isOnScreen, autoOpenPending);
 
   // A row's action menu (long press, right-click, Shift+F10, or a swipe set to Menu).
   const [rowMenu, setRowMenu] = useState<RowMenuTarget | null>(null);
