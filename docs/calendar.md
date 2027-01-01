@@ -246,7 +246,7 @@ other: make one with *New calendar* and give it a page.
 - The page's times are on its time zone (yours unless you choose another); visitors see them in
   their own zone.
 
-Visitors see the page's length under its title, then a week at a time: the days with free times are
+Visitors see the page's length under its title (on a page with a service, once they pick one), then a week at a time: the days with free times are
 marked, and picking one shows that day's times. Picking a time opens the booking form beside the
 times (below them on a phone). The page is in the visitor's browser language.
 
@@ -255,7 +255,8 @@ makes it answer as if it did not exist, and deleting it ends the link for good (
 booked stay in your calendar).
 
 **Bookings** are events in the page's calendar, titled with the page and the booker's name, with
-their address and message in the notes and the booker as a guest, so Rave mails them the booking as
+their address, the answers to the page's questions and their message in the notes and the booker
+(and the guests they added) as guests, so Rave mails them the booking as
 an invitation (from the calendar's *Send invitations as* address, through your outbox, like any
 invitation: see [Invitations](#invitations)); their calendar adds it. *Bookings* at the page lists
 them; *Cancel* there (or deleting the event in the calendar) sends the booker a cancellation.
@@ -270,6 +271,44 @@ Two people taking the last place of a slot at the same moment: one gets it, the 
 time is no longer free. Mails go out from your account: while Rave keeps no mail login of yours (you
 have not used Rave for a while), they wait for your next sign-in, and a booking waiting for its
 confirmation mail is held for two hours instead of 30 minutes.
+
+#### Questions, guests and consent
+
+The booking form always asks for a name, an address (both filled in for users of this Rave) and
+an optional message. Under **Questions**, **Guests and consent** a page can ask more:
+
+- **Questions**: up to 10, each a *short text* (one line, up to 200 characters), a *long text* (up
+  to 2,000) or a *choice* of one of up to 20 options, *Required* or not, asked in the order you
+  give them (*Move up*, *Move down*). The booking form shows them after the name and address, and
+  a booking is refused without its required answers. The answers, labelled by their question, are
+  in the booking's notes in your calendar (and in each host's copy on a [team page](#team-pages)),
+  under *Bookings* at the page, and in the booker's own view of the booking. They are shown as
+  plain text everywhere, never on a [share link](#share-links) (not even with *All details*), and
+  not in what the booker's guests get (below).
+- **The service**: on a page for free times, one choice can be the page's service (*This is the
+  service*): each option has its own length (5 minutes to 12 hours), which takes the place of the
+  page's *Lengths*. A cut takes 30 minutes, a colouring 90. Visitors pick the service first; the
+  days and times shown are then those free for its length, and the booking takes the length of
+  the option picked, whatever the browser sends. A moved booking keeps its service and length;
+  to book another service, cancel and book again. On a team page the length counts for every
+  host's free times as the page's own lengths do. A page with fixed slots has no service: the
+  slot sets the length.
+- **Guests a booker may add** (0 to 5, none by default): addresses the booker adds, invited to
+  the booked event with them, so they can answer and their calendar adds it. Guests are invited
+  only once the booking counts: never while the booker's own address waits for its confirmation
+  link, nor while a booking waits for your approval (they are invited when you approve it). A
+  move or a cancellation reaches them too. What guests get names only the page and the time: not
+  the booker's name, answers or message, nor the booker's link to cancel or move it, and the
+  invitation's notes say only that it was booked on the page. So a page cannot be used to mail
+  someone else's words to strangers, and each guest counts against the limits
+  [below](#limits-and-the-server).
+- **Ask to accept a policy**: a link text (*I accept the privacy policy*) and its `https` address.
+  The booker must tick the box to book; when they did, with the text and address then, is kept
+  with the booking and written in its notes.
+
+A booking cancelled or declined keeps no answers or guests; an unconfirmed booking's go a week
+after its hold ran out, and its confirmation link stops working then. Deleting the page deletes
+its bookings with them.
 
 ### Team pages
 
@@ -296,7 +335,8 @@ What each side sees:
   accepted, not which calendar they chose.
 - The booking's event, with the booker as a guest and the invitation mailed from your account, is
   in the page's calendar, and names the hosts it went to; *Bookings* at the page lists them too.
-  Each other host gets a copy in the calendar they chose, which moves with the booking and goes
+  Each other host gets a copy in the calendar they chose, with the same notes (the answers to the
+  page's questions and the message), which moves with the booking and goes
   when it is cancelled or declined.
 - When a host leaves or is removed, their times no longer count and no new bookings go to them.
   Bookings they already have stay, in both calendars (they may delete theirs); a move of one of
@@ -317,7 +357,8 @@ user can be on 50 team pages.
 - **All details**: also the place, notes and meeting link. Guests are never shown.
 
 A booking shows by its page's name (*Sauna*) at the first two levels, and with the booker's name
-and message under *All details*; the booker's address is never shown. A link shows 30 days back
+and message under *All details*; the booker's address and the answers to the page's questions are
+never shown (a team host's copy, or a booking of a page since deleted, shows only who booked). A link shows 30 days back
 and a year ahead at most, as its feed does.
 
 The link opens a page (`/c/<token>`) that lists the events two weeks at a time in the viewer's zone,
@@ -392,6 +433,12 @@ calendar.
   minute) and per page (600 views and 20 new bookings a minute); the confirm, cancel and move links
   have no page-wide limit, so a flood of bookings never locks a booker out of their own. Up to 50
   pages per user and 10 share links per calendar.
+- Guests (see [Questions, guests and consent](#questions-guests-and-consent)): each guest takes
+  one of the 10 mails an hour of the booker's client address (or signed-in account), with the
+  confirmation mail, so someone with the link can add at most 9 in an hour on the whole server;
+  a page invites at most 60 guests an hour (those of bookings still waiting for their
+  confirmation count); and their invitations count against your own invitations an hour and a
+  day, as any invitation you send does ([Invitations](#invitations)).
 - Meeting polls: up to 100 times and 100 people per poll (no more than an event can invite), 300
   comments of at most 1,000 characters, and 50 polls per user. People joining with the link: 5 per
   client address and 60 in all per poll an hour; 20 addresses waiting for their confirmation per
