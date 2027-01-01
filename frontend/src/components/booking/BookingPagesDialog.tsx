@@ -7,6 +7,7 @@ import { Copy, ExternalLink, Trash2 } from "lucide-react";
 import { useConfirm } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/Dialog";
+import { LocalLinkNote } from "@/components/shared/LocalLinkNote";
 import { useBookingAction, useBookingPages, useCreateCalendarLink, useDeleteBookingPage, useDeleteCalendarLink, usePageBookings } from "@/hooks/useBooking";
 import { errorMessage } from "@/lib/apiErrors";
 import { AUDIENCE_KEY, absoluteUrl } from "@/lib/booking";
@@ -124,6 +125,7 @@ function PagesTab({ calendar }: { calendar: OwnCalendar }) {
   return (
     <div className="space-y-3">
       {data && !data.public && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{t("publicOff")}</p>}
+      <LocalLinkNote kind="calendar" />
       {pages.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("noPages")}</p>
       ) : (
@@ -200,6 +202,7 @@ function LinksTab({ calendar }: { calendar: OwnCalendar }) {
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">{t("hint")}</p>
+      <LocalLinkNote kind="calendar" />
       {links.length > 0 && (
         <ul className="divide-y divide-border rounded-md border border-border" data-testid="calendar-links">
           {links.map((l) => {

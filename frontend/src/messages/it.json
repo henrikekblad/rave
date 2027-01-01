@@ -910,7 +910,14 @@
       "editorsNotChecked": "Non controllato",
       "signInPublicClient": "Offerto con un codice",
       "signInPublicClientDetail": "Gli utenti accedono con un codice sulla pagina di Microsoft, tramite l'app pubblica di Rave (o MICROSOFT_PUBLIC_CLIENT_ID). Per usare la tua app, imposta MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET e MICROSOFT_REDIRECT_URI.",
-      "signInIncompletePublicDetail": "La tua app è configurata a metà, quindi non è offerta: {problems}. Nel frattempo gli utenti accedono con un codice tramite l'app pubblica di Rave."
+      "signInIncompletePublicDetail": "La tua app è configurata a metà, quindi non è offerta: {problems}. Nel frattempo gli utenti accedono con un codice tramite l'app pubblica di Rave.",
+      "publicLinks": "Link per persone esterne",
+      "publicLinksDescription": "L'indirizzo di Rave sembra raggiungibile solo dalla tua rete o VPN, quindi le persone esterne non possono aprire i link che Rave dà loro. <link>Raggiungere Rave dall'esterno</link>",
+      "publicLinksRave": "Pagine di prenotazione, sondaggi e link di condivisione",
+      "publicLinksRaveDetail": "Puntano a {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Inviti a persone esterne a Rave",
+      "publicLinksExternalDetail": "Puntano a {url} (FILES_EXTERNAL_URL, altrimenti WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Indirizzo locale"
     },
     "sessions": {
       "title": "Sessioni",
@@ -9316,6 +9323,10 @@
       "removing": "In rimozione…",
       "unknownLevel": "Altro",
       "allSharing": "Tutte le tue condivisioni"
+    },
+    "localLink": {
+      "note": "Le persone fuori dalla tua rete non possono aprire questo link: l'indirizzo di Rave funziona solo a casa o tramite la tua VPN. <link>Raggiungere Rave dall'esterno</link>",
+      "external": "Le persone fuori dalla tua rete non possono aprire il link d'invito: l'indirizzo a cui punta funziona solo a casa o tramite la tua VPN. <link>Raggiungere Rave dall'esterno</link>"
     }
   },
   "rowMenu": {

@@ -910,7 +910,14 @@
       "editorsNotChecked": "Ei tarkistettu",
       "signInPublicClient": "Tarjolla koodilla",
       "signInPublicClientDetail": "Käyttäjät kirjautuvat koodilla Microsoftin sivulla Raven julkisen sovelluksen kautta (tai MICROSOFT_PUBLIC_CLIENT_ID). Jos haluat käyttää omaa sovellusta, aseta MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET ja MICROSOFT_REDIRECT_URI.",
-      "signInIncompletePublicDetail": "Oma sovelluksesi on puoliksi määritetty, joten sitä ei tarjota: {problems}. Sillä välin käyttäjät kirjautuvat koodilla Raven julkisen sovelluksen kautta."
+      "signInIncompletePublicDetail": "Oma sovelluksesi on puoliksi määritetty, joten sitä ei tarjota: {problems}. Sillä välin käyttäjät kirjautuvat koodilla Raven julkisen sovelluksen kautta.",
+      "publicLinks": "Linkit ulkopuolisille",
+      "publicLinksDescription": "Raven osoite näyttää sellaiselta, johon pääsee vain verkostasi tai VPN:stä, joten ulkopuoliset eivät voi avata Raven heille antamia linkkejä. <link>Raveen pääsy ulkoa</link>",
+      "publicLinksRave": "Varaussivut, kyselyt ja jakolinkit",
+      "publicLinksRaveDetail": "Osoittavat kohteeseen {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Kutsut Raven ulkopuolisille",
+      "publicLinksExternalDetail": "Osoittavat kohteeseen {url} (FILES_EXTERNAL_URL, muuten WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Paikallinen osoite"
     },
     "sessions": {
       "title": "Istunnot",
@@ -9316,6 +9323,10 @@
       "removing": "Poistetaan…",
       "unknownLevel": "Muu",
       "allSharing": "Kaikki jakamisesi"
+    },
+    "localLink": {
+      "note": "Verkkosi ulkopuoliset eivät voi avata tätä linkkiä: Raven osoite toimii vain kotona tai VPN:n kautta. <link>Raveen pääsy ulkoa</link>",
+      "external": "Verkkosi ulkopuoliset eivät voi avata kutsulinkkiä: sen osoite toimii vain kotona tai VPN:n kautta. <link>Raveen pääsy ulkoa</link>"
     }
   },
   "rowMenu": {

@@ -4,7 +4,8 @@
 //! (names of missing variables, never their values), and the document
 //! editors of Files (`OFFICE_EDITOR_URL`): set or not, refused and why, and
 //! whether their address answers Rave's server (the web app checks the same
-//! from the browser, which is what counts).
+//! from the browser, which is what counts), and whether the links for people
+//! outside are on an address that looks internal.
 //!
 //! - `GET /api/status`
 //! - `POST /api/search/rebuild`: rebuild the search index (from the cache,
@@ -47,6 +48,34 @@ pub struct StatusResponse {
     pub files: Option<crate::routes::files::FilesUsage>,
     /// The document editors (`OFFICE_EDITOR_URL`); only for administrators.
     pub editors: Option<EditorsStatus>,
+    /// The addresses links for people outside are given out on; only for
+    /// administrators.
+    pub public_links: Option<PublicLinksStatus>,
+}
+
+/// Where the links for people outside point, and whether that looks like an
+/// address only this network reaches (`AppConfig::address_looks_internal`):
+/// a home server reached only on the LAN or over a VPN, whose booking pages,
+/// polls and share links do not open for anyone outside.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PublicLinksStatus {
+    /// `WEBAUTHN_RP_ORIGIN` with `BASE_PATH`; `None` when not set.
+    pub url: Option<String>,
+    pub local: bool,
+    /// The links to people outside Rave's page (`FILES_EXTERNAL_URL`, else
+    /// `url`); `None` when sharing with them is off.
+    pub external_url: Option<String>,
+    pub external_local: bool,
+}
+
+fn public_links_state(config: &AppConfig) -> PublicLinksStatus {
+    let external = config.files_external_on();
+    PublicLinksStatus {
+        url: config.public_url(),
+        local: config.public_links_local(),
+        external_url: if external { config.files_external_url().or_else(|| config.public_url()) } else { None },
+        external_local: external && config.files_external_links_local(),
+    }
 }
 
 /// The document editors of Files as set up on the server.
@@ -472,6 +501,7 @@ pub async fn get_status(
     let admin = config.is_admin(&session.email) && config.is_configured_server(&session.imap_host, session.imap_port, session.imap_tls);
     let sign_in = admin.then(|| crate::fetch::oauth::sign_in_setup(&config));
     let editors = if admin { Some(editors_status(&config).await) } else { None };
+    let public_links = admin.then(|| public_links_state(&config));
 
     let status = StatusResponse {
         files,
@@ -517,6 +547,7 @@ pub async fn get_status(
         mail_backup,
         sign_in,
         editors,
+        public_links,
     };
     Ok(Json(status).into_response())
 }
@@ -618,6 +649,19 @@ mod mail_backup_tests {
         config.office_editor_refused = Some("OFFICE_EDITOR_URL is on Rave's own origin");
         let s = super::editors_state(&config);
         assert_eq!((s.state, s.url, s.refused), ("refused", None, Some("OFFICE_EDITOR_URL is on Rave's own origin")));
+    }
+
+    #[test]
+    fn public_links_state_says_where_the_links_point() {
+        let mut config = AppConfig::test_defaults();
+        assert_eq!(super::public_links_state(&config), super::PublicLinksStatus { url: None, local: false, external_url: None, external_local: false });
+        config.webauthn_rp_origin = Some("http://nas.lan:3011".into());
+        config.files_enabled = true;
+        let s = super::public_links_state(&config);
+        assert_eq!((s.url.as_deref(), s.local, s.external_url.as_deref(), s.external_local), (Some("http://nas.lan:3011"), true, Some("http://nas.lan:3011"), true));
+        config.files_external_url = Some("https://files.example.com".into());
+        let s = super::public_links_state(&config);
+        assert_eq!((s.local, s.external_url.as_deref(), s.external_local), (true, Some("https://files.example.com"), false));
     }
 
     #[test]

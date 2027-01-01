@@ -910,7 +910,14 @@
       "editorsNotChecked": "Не проверено",
       "signInPublicClient": "Доступно с кодом",
       "signInPublicClientDetail": "Пользователи входят с кодом на странице Microsoft через публичное приложение Rave (или MICROSOFT_PUBLIC_CLIENT_ID). Чтобы использовать своё приложение, задайте MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET и MICROSOFT_REDIRECT_URI.",
-      "signInIncompletePublicDetail": "Ваше приложение настроено не полностью, поэтому не предлагается: {problems}. Пока пользователи входят с кодом через публичное приложение Rave."
+      "signInIncompletePublicDetail": "Ваше приложение настроено не полностью, поэтому не предлагается: {problems}. Пока пользователи входят с кодом через публичное приложение Rave.",
+      "publicLinks": "Ссылки для людей извне",
+      "publicLinksDescription": "Адрес Rave похож на доступный только из вашей сети или VPN, поэтому люди извне не смогут открыть ссылки, которые им даёт Rave. <link>Доступ к Rave извне</link>",
+      "publicLinksRave": "Страницы бронирования, опросы и ссылки для общего доступа",
+      "publicLinksRaveDetail": "Ведут на {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Приглашения людям вне Rave",
+      "publicLinksExternalDetail": "Ведут на {url} (FILES_EXTERNAL_URL, иначе WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Локальный адрес"
     },
     "sessions": {
       "title": "Сеансы",
@@ -9316,6 +9323,10 @@
       "removing": "Удаляется…",
       "unknownLevel": "Другой",
       "allSharing": "Все ваши доступы"
+    },
+    "localLink": {
+      "note": "Люди вне вашей сети не смогут открыть эту ссылку: адрес Rave работает только дома или через ваш VPN. <link>Доступ к Rave извне</link>",
+      "external": "Люди вне вашей сети не смогут открыть ссылку-приглашение: адрес, на который она ведёт, работает только дома или через ваш VPN. <link>Доступ к Rave извне</link>"
     }
   },
   "rowMenu": {

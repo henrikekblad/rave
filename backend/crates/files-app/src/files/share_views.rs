@@ -96,9 +96,22 @@ pub struct LinkEntry {
     /// In *Shared by me*: the item (absent when it is gone or in the trash).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item: Option<SharedEntry>,
+    /// The page's full address on Rave's public address
+    /// (`AppConfig::public_url`: WEBAUTHN_RP_ORIGIN and BASE_PATH), as
+    /// calendar links are; absent without one, and the web then uses the
+    /// browser's address. So the link is the address the web's note on local
+    /// addresses checks (`public_links_local`), not whichever address the
+    /// sharer happens to have open (a LAN IP at home).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
-pub fn link_entry(l: &Link, item: Option<SharedEntry>, now: i64) -> LinkEntry {
+/// `<base>/s/<token>` on the public address, when there is one.
+pub fn link_url(config: &rave_core::config::AppConfig, token: &str) -> Option<String> {
+    config.public_url().map(|base| format!("{base}/s/{token}"))
+}
+
+pub fn link_entry(config: &rave_core::config::AppConfig, l: &Link, item: Option<SharedEntry>, now: i64) -> LinkEntry {
     LinkEntry {
         id: l.id.clone(),
         file_id: l.file_id,
@@ -111,6 +124,7 @@ pub fn link_entry(l: &Link, item: Option<SharedEntry>, now: i64) -> LinkEntry {
         last_access_at: l.last_access_at,
         expired: !l.usable(now),
         item,
+        url: link_url(config, &l.token),
     }
 }
 
@@ -182,7 +196,7 @@ pub async fn shared_by_me(services: &Services, session: &SessionState) -> Result
     .await?;
     let now = now();
     Ok((
-        links.iter().map(|l| link_entry(l, items.get(&l.file_id).cloned(), now)).collect(),
+        links.iter().map(|l| link_entry(&services.config, l, items.get(&l.file_id).cloned(), now)).collect(),
         shares.iter().map(|s| share_entry(s, items.get(&s.file_id).cloned())).collect(),
     ))
 }
@@ -209,4 +223,18 @@ pub async fn shared_with_me(services: &Services, user_hash: &str) -> Result<Vec<
         }
     }
     Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use rave_core::config::AppConfig;
+
+    #[test]
+    fn a_link_is_on_the_public_address_with_the_base_path() {
+        let mut config = AppConfig::test_defaults();
+        assert_eq!(super::link_url(&config, "T0k3n"), None, "the browser's address then");
+        config.webauthn_rp_origin = Some("https://mail.example.com/".into());
+        config.base_path = Some("/rave/".into());
+        assert_eq!(super::link_url(&config, "T0k3n").as_deref(), Some("https://mail.example.com/rave/s/T0k3n"));
+    }
 }

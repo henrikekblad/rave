@@ -5,6 +5,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { DateTimeField } from "@/components/shared/DateTimeField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LocalLinkNote } from "@/components/shared/LocalLinkNote";
 import { useSavePoll } from "@/hooks/usePolls";
 import { errorMessage } from "@/lib/apiErrors";
 import { browserZone } from "@/lib/booking";
@@ -85,6 +86,7 @@ export function PollForm({ calendarId, poll, onDone }: { calendarId: number; pol
 
   return (
     <form onSubmit={submit} className="space-y-4" data-testid="poll-form">
+      <LocalLinkNote kind="calendar" />
       <label className="block space-y-1 text-sm">
         <span>{t("title")}</span>
         <Input required maxLength={100} value={title} placeholder={t("titlePlaceholder")} onChange={(e) => setTitle(e.target.value)} data-testid="poll-form-title" />

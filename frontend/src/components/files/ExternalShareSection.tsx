@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Loader2, Mail, Tag as TagIcon, UserRoundPlus } from "lucide-react";
+import { LocalLinkNote } from "@/components/shared/LocalLinkNote";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -57,6 +58,7 @@ export function ExternalShareSection({ item, shares }: { item: { id: number; nam
     <section aria-labelledby="share-external" data-testid="share-external">
       <h3 id="share-external" className="text-sm font-semibold">{t("title")}</h3>
       <p className="mb-2 text-xs text-muted-foreground">{t("hint")}</p>
+      <LocalLinkNote kind="external" className="mb-2" />
       <form onSubmit={submit} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("name")} aria-label={t("name")} maxLength={200} data-testid="share-external-name" />
         <Input

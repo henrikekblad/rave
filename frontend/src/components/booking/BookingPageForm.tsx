@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { DateTimeField } from "@/components/shared/DateTimeField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LocalLinkNote } from "@/components/shared/LocalLinkNote";
 import { Switch } from "@/components/ui/switch";
 import { useQuickCalendarGroups } from "@/hooks/useCalendarQuickList";
 import { useSaveBookingPage, type PageInput } from "@/hooks/useBooking";
@@ -210,6 +211,7 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
   return (
     <form onSubmit={submit} className="space-y-4" data-testid="booking-page-form">
       <p className="text-xs text-muted-foreground">{mode === "free" ? t("modeFreeHint") : t("modeSlotsHint")}</p>
+      <LocalLinkNote kind="calendar" />
       <label className="block space-y-1 text-sm">
         <span>{t("title")}</span>
         <Input required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={mode === "free" ? t("titlePlaceholderFree") : t("titlePlaceholderSlots")} />

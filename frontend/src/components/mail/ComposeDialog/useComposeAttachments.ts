@@ -164,7 +164,7 @@ export function useComposeAttachments() {
         let until: number | null = null;
         for (const [i, link] of made.entries()) {
           if (link.expires_at) until = until === null ? link.expires_at : Math.min(until, link.expires_at);
-          links.push({ name: entries[i].name, size: formatFileSize(entries[i].size), url: linkUrl(link.token) });
+          links.push({ name: entries[i].name, size: formatFileSize(entries[i].size), url: linkUrl(link) });
         }
         const state = useComposeStore.getState();
         const note = until ? translate("files.share")("linksUntil", { date: formatDate(until * 1000) }) : undefined;

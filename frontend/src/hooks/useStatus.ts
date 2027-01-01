@@ -96,6 +96,21 @@ export interface ServerStatus {
    * routes/status.rs editors_status); only for administrators, else null.
    */
   editors?: EditorsStatus | null;
+  /**
+   * Where the links for people outside point, and whether that looks like an
+   * address only this network reaches (backend routes/status.rs
+   * public_links_state); only for administrators, else null.
+   */
+  public_links?: PublicLinksStatus | null;
+}
+
+export interface PublicLinksStatus {
+  /** WEBAUTHN_RP_ORIGIN with BASE_PATH; null when not set. */
+  url: string | null;
+  local: boolean;
+  /** The invitations to people outside Rave (FILES_EXTERNAL_URL, else url); null with that sharing off. */
+  external_url: string | null;
+  external_local: boolean;
 }
 
 export interface EditorsStatus {

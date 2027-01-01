@@ -114,7 +114,7 @@ pub async fn item_sharing(Extension(session): Extension<SessionState>, services:
     let now = now();
     Ok(Json(ItemSharingResponse {
         settings: settings(&services),
-        links: links.iter().map(|l| link_entry(l, None, now)).collect(),
+        links: links.iter().map(|l| link_entry(&services.config, l, None, now)).collect(),
         shares: shares.iter().map(|s| share_entry(s, None)).collect(),
     })
     .into_response())
@@ -204,7 +204,7 @@ pub async fn create_link(
         return Err(status(StatusCode::CONFLICT, codes::LINK_LIMIT, format!("At most {} public links", sh::MAX_LINKS_PER_USER)));
     }
     tracing::info!(link = %link.id, kind = %item.kind, "Files: public link created");
-    Ok((StatusCode::CREATED, Json(link_entry(&link, Some(shared_entry(&item)), now))).into_response())
+    Ok((StatusCode::CREATED, Json(link_entry(&services.config, &link, Some(shared_entry(&item)), now))).into_response())
 }
 
 /// `DELETE /api/files/links/{link}`: revoke one of the user's links.

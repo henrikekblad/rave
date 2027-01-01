@@ -1645,6 +1645,55 @@ impl AppConfig {
         let base = self.base_path.as_deref().unwrap_or("").trim_end_matches('/');
         Some(format!("{origin}{base}"))
     }
+
+    /// Whether the links Rave gives out for people outside (booking pages,
+    /// meeting polls, calendar share links, Files' public links) are on an
+    /// address that looks internal ([`address_looks_internal`]). False
+    /// without a public address: the links are the browser's then, which
+    /// Rave does not know.
+    pub fn public_links_local(&self) -> bool {
+        self.public_url().is_some_and(|u| address_looks_internal(&u))
+    }
+
+    /// The same for the links to people outside Rave's page: their own
+    /// listener's address (`FILES_EXTERNAL_URL`) when set, else the public
+    /// one, as `routes::files_external::public_base` builds them.
+    pub fn files_external_links_local(&self) -> bool {
+        self.files_external_url().or_else(|| self.public_url()).is_some_and(|u| address_looks_internal(&u))
+    }
+}
+
+/// Host names only a local network resolves: mDNS (`.local`), what routers
+/// and home servers hand out (`.lan`, `.home`, `.home.arpa`, `.localdomain`,
+/// `.internal`), `localhost`'s own names, and NetBird's peer names
+/// (`.netbird.cloud` on NetBird Cloud, `.netbird.selfhosted` by default
+/// self-hosted): NetBird's own DNS answers them only inside the mesh, and
+/// NetBird has nothing like Tailscale Funnel to put a peer's name on the
+/// internet (its reverse proxy gives a service another, public name).
+const INTERNAL_SUFFIXES: [&str; 9] = ["localhost", "local", "lan", "home", "internal", "home.arpa", "localdomain", "netbird.cloud", "netbird.selfhosted"];
+
+/// Whether an address people outside the network are sent to looks like
+/// one only that network reaches: an IP address in a private, loopback,
+/// link-local, CGNAT or unique-local range (`net_guard`'s ranges), a
+/// single-label name (`localhost`, `nas`) or a name under
+/// [`INTERNAL_SUFFIXES`]. It arises with a home server reached only on the
+/// LAN or over a VPN (Tailscale's 100.64.0.0/10 addresses, a router's
+/// `.lan` names), where a link given to someone outside does not open. No
+/// DNS lookup: a public name that resolves to a LAN address at home (split
+/// DNS) is normal and may well be reachable from outside too, and whether
+/// the server answers from outside is something Rave cannot see anyway.
+pub fn address_looks_internal(address: &str) -> bool {
+    use rave_mail::net_guard::is_non_public_ip;
+    let Ok(u) = url::Url::parse(address.trim()) else { return false };
+    match u.host() {
+        Some(url::Host::Ipv4(ip)) => is_non_public_ip(ip.into()),
+        Some(url::Host::Ipv6(ip)) => is_non_public_ip(ip.into()),
+        Some(url::Host::Domain(name)) => {
+            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            !name.is_empty() && (!name.contains('.') || INTERNAL_SUFFIXES.iter().any(|s| name.strip_suffix(s).is_some_and(|rest| rest.ends_with('.'))))
+        }
+        None => false,
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -2213,6 +2262,69 @@ mod tests {
         std::fs::write(&plain, b"x").unwrap();
         config.files_dir = Some(plain.to_string_lossy().into_owned());
         assert!(config.check_files_dir().unwrap_err().contains("not a directory"));
+    }
+
+    #[test]
+    fn internal_addresses_are_told_from_public_ones() {
+        for internal in [
+            "http://192.168.1.10:3011",
+            "http://10.0.0.5",
+            "https://172.16.4.2",
+            "http://127.0.0.1:3000",
+            "http://169.254.1.1",
+            "https://100.101.102.103",  // CGNAT (Tailscale)
+            "http://[::1]:3000",
+            "https://[fd12:3456::1]",   // unique local
+            "http://[fe80::1]",
+            "http://localhost:3000",
+            "http://LOCALHOST",
+            "http://rave.localhost",
+            "http://nas:3011",          // a single label
+            "http://rave.local",
+            "https://mail.lan",
+            "https://rave.home",
+            "https://rave.internal/webmail",
+            "https://rave.home.arpa",
+            "http://nas.localdomain",
+            "https://rave.lan.",        // the root's dot
+            "https://nas.netbird.cloud",   // NetBird Cloud's peer names
+            "http://nas.netbird.selfhosted:3011",
+        ] {
+            assert!(address_looks_internal(internal), "{internal} should look internal");
+        }
+        for public in [
+            "https://mail.example.com",
+            "https://rave.example.com:8443/webmail",
+            "https://93.184.216.34",
+            "https://[2606:4700::1111]",
+            "https://100.128.0.1",      // just above CGNAT
+            "https://rave.example.local.example.com",
+            "https://homelab.example.com",
+            "https://example.lanparty",
+            "https://rave.tail1234.ts.net",
+            "https://netbird.cloud",
+            "https://rave.proxy.netbird.io",  // NetBird's reverse proxy: public
+            "not a url",
+            "",
+        ] {
+            assert!(!address_looks_internal(public), "{public} should not look internal");
+        }
+    }
+
+    #[test]
+    fn the_links_for_people_outside_say_whether_they_are_local() {
+        let mut config = AppConfig::test_defaults();
+        assert!(!config.public_links_local(), "no public address: not known");
+        assert!(!config.files_external_links_local());
+        config.webauthn_rp_origin = Some("http://192.168.1.10:3011".into());
+        assert!(config.public_links_local());
+        assert!(config.files_external_links_local(), "their links fall back to the public address");
+        config.files_external_url = Some("https://files.example.com".into());
+        assert!(!config.files_external_links_local(), "their own listener's address is public");
+        config.webauthn_rp_origin = Some("https://mail.example.com".into());
+        assert!(!config.public_links_local());
+        config.files_external_url = Some("http://nas.lan:3012".into());
+        assert!(config.files_external_links_local());
     }
 
     #[test]

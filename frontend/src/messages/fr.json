@@ -910,7 +910,14 @@
       "editorsNotChecked": "Non vérifié",
       "signInPublicClient": "Proposée avec un code",
       "signInPublicClientDetail": "Les utilisateurs se connectent avec un code sur la page de Microsoft, via l'application publique de Rave (ou MICROSOFT_PUBLIC_CLIENT_ID). Pour utiliser votre propre application, définissez MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET et MICROSOFT_REDIRECT_URI.",
-      "signInIncompletePublicDetail": "Votre propre application est à moitié configurée, elle n'est donc pas proposée : {problems}. En attendant, les utilisateurs se connectent avec un code via l'application publique de Rave."
+      "signInIncompletePublicDetail": "Votre propre application est à moitié configurée, elle n'est donc pas proposée : {problems}. En attendant, les utilisateurs se connectent avec un code via l'application publique de Rave.",
+      "publicLinks": "Liens pour les personnes extérieures",
+      "publicLinksDescription": "L'adresse de Rave semble n'être joignable que depuis votre réseau ou votre VPN : les personnes extérieures ne peuvent donc pas ouvrir les liens que Rave leur donne. <link>Accéder à Rave de l'extérieur</link>",
+      "publicLinksRave": "Pages de réservation, sondages et liens de partage",
+      "publicLinksRaveDetail": "Pointent vers {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Invitations aux personnes hors de Rave",
+      "publicLinksExternalDetail": "Pointent vers {url} (FILES_EXTERNAL_URL, sinon WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Adresse locale"
     },
     "sessions": {
       "title": "Sessions",
@@ -9316,6 +9323,10 @@
       "removing": "Retrait en cours…",
       "unknownLevel": "Autre",
       "allSharing": "Tous vos partages"
+    },
+    "localLink": {
+      "note": "Les personnes hors de votre réseau ne peuvent pas ouvrir ce lien : l'adresse de Rave ne fonctionne qu'à la maison ou via votre VPN. <link>Accéder à Rave de l'extérieur</link>",
+      "external": "Les personnes hors de votre réseau ne peuvent pas ouvrir le lien d'invitation : l'adresse vers laquelle il pointe ne fonctionne qu'à la maison ou via votre VPN. <link>Accéder à Rave de l'extérieur</link>"
     }
   },
   "rowMenu": {

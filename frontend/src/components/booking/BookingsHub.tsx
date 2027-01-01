@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/Dialog";
 import { DrawerItem } from "@/components/shared/TabDrawer";
+import { LocalLinkNote } from "@/components/shared/LocalLinkNote";
 import { useBookingPages, useDeleteCalendarLink } from "@/hooks/useBooking";
 import { useOwnCalendarList } from "@/hooks/useOwnCalendars";
 import { useServerCapability } from "@/hooks/usePgp";
@@ -355,6 +356,7 @@ function HubList() {
         </Button>
       </div>
       {booking && !booking.public && <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{t("publicOff")}</p>}
+      <LocalLinkNote kind="calendar" />
       {loaded && pollList.length === 0 && pages.length === 0 && links.length === 0 && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
       {pollList.length > 0 && (
         <Section title={t("polls")} testId="hub-polls">

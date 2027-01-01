@@ -910,7 +910,14 @@
       "editorsNotChecked": "未检查",
       "signInPublicClient": "以代码方式提供",
       "signInPublicClientDetail": "用户通过 Rave 的公共应用（或 MICROSOFT_PUBLIC_CLIENT_ID）在 Microsoft 的页面上用代码登录。如需改用你自己的应用，请设置 MICROSOFT_CLIENT_ID、MICROSOFT_CLIENT_SECRET 和 MICROSOFT_REDIRECT_URI。",
-      "signInIncompletePublicDetail": "你自己的应用只设置了一半，因此不提供：{problems}。在此期间，用户通过 Rave 的公共应用用代码登录。"
+      "signInIncompletePublicDetail": "你自己的应用只设置了一半，因此不提供：{problems}。在此期间，用户通过 Rave 的公共应用用代码登录。",
+      "publicLinks": "给外部人员的链接",
+      "publicLinksDescription": "Rave 的地址看起来只能从你的网络或 VPN 访问，因此外部人员无法打开 Rave 给他们的链接。<link>从外部访问 Rave</link>",
+      "publicLinksRave": "预约页面、投票和共享链接",
+      "publicLinksRaveDetail": "指向 {url}（WEBAUTHN_RP_ORIGIN）。",
+      "publicLinksExternal": "发给 Rave 以外人员的邀请",
+      "publicLinksExternalDetail": "指向 {url}（FILES_EXTERNAL_URL，否则为 WEBAUTHN_RP_ORIGIN）。",
+      "publicLinksLocal": "本地地址"
     },
     "sessions": {
       "title": "登录会话",
@@ -9316,6 +9323,10 @@
       "removing": "正在移除…",
       "unknownLevel": "其他",
       "allSharing": "全部共享"
+    },
+    "localLink": {
+      "note": "你的网络以外的人无法打开此链接：Rave 的地址只能在家中或通过你的 VPN 访问。<link>从外部访问 Rave</link>",
+      "external": "你的网络以外的人无法打开邀请链接：它指向的地址只能在家中或通过你的 VPN 访问。<link>从外部访问 Rave</link>"
     }
   },
   "rowMenu": {

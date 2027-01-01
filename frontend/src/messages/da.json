@@ -910,7 +910,14 @@
       "editorsNotChecked": "Ikke tjekket",
       "signInPublicClient": "Tilbydes med kode",
       "signInPublicClientDetail": "Brugerne logger ind med en kode på Microsofts side via Raves offentlige app (eller MICROSOFT_PUBLIC_CLIENT_ID). Angiv MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET og MICROSOFT_REDIRECT_URI for at bruge din egen app i stedet.",
-      "signInIncompletePublicDetail": "Din egen app er halvt sat op og tilbydes derfor ikke: {problems}. Imens logger brugerne ind med en kode via Raves offentlige app."
+      "signInIncompletePublicDetail": "Din egen app er halvt sat op og tilbydes derfor ikke: {problems}. Imens logger brugerne ind med en kode via Raves offentlige app.",
+      "publicLinks": "Links til personer udefra",
+      "publicLinksDescription": "Raves adresse ligner en, som kun dit netværk eller din VPN når, så personer udefra kan ikke åbne de links, Rave giver dem. <link>Nå Rave udefra</link>",
+      "publicLinksRave": "Bookingsider, afstemninger og delingslinks",
+      "publicLinksRaveDetail": "Peger på {url} (WEBAUTHN_RP_ORIGIN).",
+      "publicLinksExternal": "Invitationer til personer uden for Rave",
+      "publicLinksExternalDetail": "Peger på {url} (FILES_EXTERNAL_URL, ellers WEBAUTHN_RP_ORIGIN).",
+      "publicLinksLocal": "Lokal adresse"
     },
     "sessions": {
       "title": "Sessioner",
@@ -9316,6 +9323,10 @@
       "removing": "Fjernes…",
       "unknownLevel": "Anden",
       "allSharing": "Alt du deler"
+    },
+    "localLink": {
+      "note": "Personer uden for dit netværk kan ikke åbne linket: Raves adresse virker kun hjemme eller via din VPN. <link>Nå Rave udefra</link>",
+      "external": "Personer uden for dit netværk kan ikke åbne invitationslinket: adressen, det peger på, virker kun hjemme eller via din VPN. <link>Nå Rave udefra</link>"
     }
   },
   "rowMenu": {

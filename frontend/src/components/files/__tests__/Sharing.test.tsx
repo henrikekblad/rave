@@ -101,6 +101,14 @@ describe("Share dialog", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
   });
 
+  it("shows a link on the server's public address", async () => {
+    const url = `https://rave.example.com/webmail/s/${TOKEN}`;
+    stub((_m, u) => (u === "/files/5/sharing" ? json(200, sharing({ links: [link({ url })] })) : undefined));
+    wrap(<ShareDialog item={{ id: 5, name: "a" }} onClose={() => {}} />);
+    const row = await screen.findByTestId("share-link-row");
+    expect(row.textContent).toContain(url);
+  });
+
   it("a password under 4 characters cannot be sent", async () => {
     stub((_m, url) => (url === "/files/5/sharing" ? json(200, sharing()) : undefined));
     wrap(<ShareDialog item={{ id: 5, name: "a" }} onClose={() => {}} />);
@@ -253,7 +261,9 @@ describe("Insert links in a message", () => {
     expect(appendLinks("<p>Hi</p>", html, true)).toBe(`<p>Hi</p>${html}`);
     const text = linksBlock(links, false);
     expect(appendLinks("Hi\n\n", text, false)).toBe(`Hi\n\n<b>a</b>.pdf (2 MB): https://mail.example.com/s/${TOKEN}\n`);
-    expect(linkUrl(TOKEN, "https://mail.example.com")).toBe(`https://mail.example.com/s/${TOKEN}`);
+    expect(linkUrl({ token: TOKEN }, "https://mail.example.com")).toBe(`https://mail.example.com/s/${TOKEN}`);
+    // The server's address when it has one, not the browser's (a LAN address at home).
+    expect(linkUrl({ token: TOKEN, url: `https://rave.example.com/webmail/s/${TOKEN}` }, "http://192.168.1.10:3011")).toBe(`https://rave.example.com/webmail/s/${TOKEN}`);
   });
 
   it("asks for the server's default expiry, within its cap", async () => {
