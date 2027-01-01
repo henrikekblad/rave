@@ -1465,6 +1465,28 @@ pub async fn sync_holds(services: &Services, user_hash: &str, poll: &Poll, wante
     }
 }
 
+/// The organiser is deleted (`users::shutdown::delete_user_data`, with
+/// [`store::user_holders`] read before): each holder's holds of the poll go
+/// from their calendar, as deleting the poll removes them, since nothing
+/// would remove them later. No Services there, so no live refresh: their
+/// calendar shows it at its next load.
+pub async fn forget_holds(pool: &db::pool::DbPoolManager, holders: Vec<(String, String)>) {
+    for (slug, user) in holders {
+        let gone = db::pool::with_user_db(pool, &user, move |c| {
+            db::write_atomic(c, |c| {
+                for (event, _) in store::holds(c, &slug)? {
+                    db::calendar::delete_event(c, &event)?;
+                }
+                Ok::<_, db::DbError>(())
+            })
+        })
+        .await;
+        if let Err(e) = gone {
+            tracing::warn!(error = %e, "Poll: removing a deleted organiser's holds failed");
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The sweep: reminders, the deadline, removal
 // ---------------------------------------------------------------------------

@@ -354,6 +354,20 @@ async fn signed_in_users_see_their_own_busy_times_hold_yes_and_get_the_invitatio
 }
 
 #[tokio::test]
+async fn a_deleted_organisers_polls_leave_no_holds_in_voters_calendars() {
+    let e = env().await;
+    let (slug, _, opts) = e.poll(json!({})).await;
+    let (st, v) = e.call(Some(&e.bob), "POST", &format!("/api/my-polls/{slug}/vote"), Some(json!({ "answers": answers(&[(opts[1], "yes")]), "hold": true }))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(e.bob_events().iter().filter(|x| x.3 == "poll").count(), 1);
+    let ctx = crate::users::shutdown::UserServices::from_app(&e.t.services);
+    crate::users::shutdown::delete_user_data(&ctx, &e.t.hash).await.unwrap();
+    assert!(e.bob_events().iter().all(|x| x.3 != "poll"), "the hold went with her poll");
+    let (st, _) = e.call(Some(&e.bob), "GET", &format!("/api/my-polls/{slug}"), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn the_poll_picks_its_time_once_everyone_required_answered() {
     let e = env().await;
     let (slug, id, opts) = e.poll(json!({ "audience": "invited", "auto_pick": true })).await;

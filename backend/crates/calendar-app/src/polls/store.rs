@@ -412,6 +412,14 @@ pub fn delete_comment(conn: &Connection, poll: i64, id: i64) -> DbResult<bool> {
 // A voter's tentative holds, in their own database
 // ---------------------------------------------------------------------------
 
+/// The users who hold times of this organiser's polls: (slug, their data
+/// directory), read before the organiser's data is deleted.
+pub fn user_holders(conn: &Connection) -> DbResult<Vec<(String, String)>> {
+    let mut st = conn.prepare("SELECT p.slug, pp.user_hash FROM poll_participants pp JOIN polls p ON p.id = pp.poll_id WHERE pp.user_hash IS NOT NULL AND pp.hold = 1")?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect::<Result<_, _>>().map_err(DbError::from)
+}
+
 /// The event source of a hold.
 pub const HOLD_SOURCE: &str = "poll";
 

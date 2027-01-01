@@ -408,7 +408,8 @@ link Rave mails to it, so nobody gets invitations sent to addresses that are not
 carries only the poll's title. Users signed in to this Rave answer as themselves: the page shows
 which times clash with their own calendars (their own events only, never anyone else's), and they
 can tick **Hold my Yes times as tentative** (saved when ticked, like the answers), which puts
-those times in their default calendar as tentative events until the time is picked. Everyone who takes part can comment; you can remove
+those times in their default calendar as tentative events until the time is picked (or the poll,
+or its organiser's account, is deleted). Everyone who takes part can comment; you can remove
 any comment.
 
 **Picking the time.** Under the poll, **Pick** at a time makes it an event in the poll's calendar
