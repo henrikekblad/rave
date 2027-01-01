@@ -89,7 +89,7 @@ vi.mock("../MessageRowMenu", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../MessageRowMenu")>()),
   MessageRowMenu: () => <div data-testid="row-menu-items" />,
 }));
-vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: [{ name: "INBOX" }, { name: "Sent" }] } }) }));
+vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: [{ name: "INBOX", attributes: [] }, { name: "Sent", attributes: [] }] } }) }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: undefined }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -108,7 +108,7 @@ function message(folder: string, uid: number) {
     subject: `Subject ${uid}`,
     from_address: "sender@example.com",
     from_name: `Sender ${uid}`,
-    to_addresses: "receiver@example.com",
+    to_addresses: '[{"name":null,"address":"receiver@example.com"}]',
     date: new Date(uid * 86_400_000).toISOString(),
     flags: "",
     size: 1024,
@@ -249,6 +249,24 @@ describe("expandable conversation rows", () => {
     expect(useUiStore.getState().selectedMessageUid).toBe(1000);
     fireEvent.click(toggleOf(998)!);
     expect(subRows()).toEqual([]);
+  });
+
+  it("in Sent, the rows and the lines of its own messages say whom they are to, the others who wrote", () => {
+    threadCounts = { "Sent:980": 2 };
+    threads = { "Sent:980": [["INBOX", 975], ["Sent", 980]] };
+    useUiStore.setState({ activeFolder: "Sent", selectedMessageUid: null });
+    render(<MessageList />);
+    expect(document.querySelector('[data-row-uid="990"]')!.textContent).toContain("To: receiver@example.com");
+    fireEvent.click(toggleOf(980)!);
+    const line = (key: string) => document.querySelector(`[data-sub-row="${key}"]`)!.textContent;
+    expect(line("Sent:980")).toContain("To: receiver@example.com");
+    expect(line("INBOX:975")).toContain("Sender 975");
+  });
+
+  it("in another folder, the line of a reply in Sent says who wrote it", () => {
+    render(<MessageList />);
+    fireEvent.click(toggleOf(998)!);
+    expect(document.querySelector('[data-sub-row="Sent:980"]')!.textContent).toContain("Sender 980");
   });
 
   it("shows a loading line until the conversation's messages arrive", () => {

@@ -68,7 +68,7 @@ vi.mock("@/hooks/useSnooze", () => ({
 vi.mock("../BulkActionBar", () => ({ BulkActionBar: () => null }));
 vi.mock("@/hooks/useConversationThreads", () => ({ useConversationThreads: () => new Map() }));
 vi.mock("@/hooks/useFolders", () => ({
-  useFolders: () => ({ data: { folders: [{ id: "INBOX-id", name: "INBOX" }, { id: "Large-id", name: "Large" }] } }),
+  useFolders: () => ({ data: { folders: [{ id: "INBOX-id", name: "INBOX", attributes: [] }, { id: "Large-id", name: "Large", attributes: [] }] } }),
 }));
 
 import { MessageList } from "../MessageList";
@@ -82,7 +82,7 @@ const row = (folder: string, i: number) => ({
   subject: `Subject ${TOTAL - i}`,
   from_address: "sender@example.com",
   from_name: "Sender",
-  to_addresses: "receiver@example.com",
+  to_addresses: '[{"name":null,"address":"receiver@example.com"}]',
   date: new Date((TOTAL - i) * 86_400_000).toISOString(),
   flags: "\\Seen",
   size: 1024,
@@ -147,7 +147,7 @@ const releaseAll = async () => {
 
 function setup() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
-  queryClient.setQueryData(["folders"], { folders: [{ id: "INBOX-id", name: "INBOX" }, { id: "Large-id", name: "Large" }] });
+  queryClient.setQueryData(["folders"], { folders: [{ id: "INBOX-id", name: "INBOX", attributes: [] }, { id: "Large-id", name: "Large", attributes: [] }] });
   const view = render(
     <QueryClientProvider client={queryClient}>
       <MessageList />

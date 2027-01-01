@@ -76,7 +76,7 @@ vi.mock("@/hooks/useSnooze", () => ({
   useSnoozeTimes: () => new Map(),
 }));
 vi.mock("../BulkActionBar", () => ({ BulkActionBar: () => null }));
-vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: [{ name: "INBOX" }, { name: "Sent" }] } }) }));
+vi.mock("@/hooks/useFolders", () => ({ useFolders: () => ({ data: { folders: [{ name: "INBOX", attributes: [] }, { name: "Sent", attributes: [] }] } }) }));
 vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: undefined }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -105,7 +105,7 @@ function message(folder: string, uid: number) {
     subject: `Subject ${uid}`,
     from_address: "sender@example.com",
     from_name: `Sender ${uid}`,
-    to_addresses: "receiver@example.com",
+    to_addresses: '[{"name":null,"address":"receiver@example.com"}]',
     date: new Date(uid * 86_400_000).toISOString(),
     flags: "",
     size: 1024,

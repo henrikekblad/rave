@@ -45,6 +45,7 @@ import { SelectAllMatchingBanner } from "./SelectAllMatchingBanner";
 import { SelectHint } from "./SelectHint";
 import { EmptyFolderButton, EmptyFolderDialog } from "./EmptyFolderDialog";
 import { useFolders } from "@/hooks/useFolders";
+import { outgoingFolders } from "@/lib/outgoingFolders";
 import { mixesAccounts, useMailSourcesState } from "@/hooks/useMailSources";
 import { emptiableKind } from "@/lib/swipe";
 import { Button } from "@/components/ui/button";
@@ -165,6 +166,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
   // The trash and the spam folder can be emptied in one go. The count is the
   // whole folder's, from the folder list: emptying takes all of it.
   const { data: foldersData } = useFolders();
+  const outgoing = useMemo(() => outgoingFolders(foldersData?.folders ?? []), [foldersData]);
   const activeFolderEntry = foldersData?.folders.find((f) => f.name === activeFolder);
   const emptyKind = activeFolderEntry ? emptiableKind(activeFolderEntry) : null;
   const folderTotal = activeFolderEntry?.total_count ?? 0;
@@ -1048,6 +1050,8 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
                       {row.kind === "sub" ? (
                         <ConversationSubRow
                           message={row.message}
+                          // Elsewhere a conversation's lines say who wrote each message, the user's replies too.
+                          outgoing={!isTagView && outgoing.has(activeFolder) ? outgoing.get(row.message.folder_name) : undefined}
                           activeFolder={activeFolder}
                           isSelected={isOpen}
                           isCursor={isCursor}
@@ -1093,6 +1097,7 @@ export function MessageList({ banner }: { banner?: ReactNode } = {}) {
                   >
                     <MessageListItem
                       message={message}
+                      outgoing={outgoing.get(message.folder_name)}
                       isSelected={isOpen}
                       density={density}
                       onClick={rowClick(message)}

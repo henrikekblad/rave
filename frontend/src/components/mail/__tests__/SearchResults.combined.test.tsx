@@ -26,7 +26,7 @@ const hit = (uid: number, folder: string, from: string, flags = "\\Seen") => ({
   score: 1,
   from_name: "",
   from_address: from,
-  to_addresses: "",
+  to_addresses: '[{"name":"Bob","address":"bob@example.com"}]',
   subject: `Subject ${uid}`,
   snippet: "",
   date: "2026-03-14T00:00:00Z",
@@ -132,6 +132,8 @@ describe("combined views (#267)", () => {
     useUiStore.setState({ searchQuery: "in:all-sent" });
     render(<SearchResults />);
     expect(chips()).toEqual(["Team", "Work", "alice@example.com · 2019"]);
+    // The sender is always the user: the rows say whom each message is to.
+    expect(within(line("Sent/2019", 1)).getByText("To: Bob")).toBeTruthy();
     // The view is named in the filter chip, not as a folder.
     expect(document.querySelector('[data-testid="search-results-header"]')?.textContent).toContain("All Sent");
   });
