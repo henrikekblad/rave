@@ -1665,8 +1665,12 @@ impl AppConfig {
 
 /// Host names only a local network resolves: mDNS (`.local`), what routers
 /// and home servers hand out (`.lan`, `.home`, `.home.arpa`, `.localdomain`,
-/// `.internal`) and `localhost`'s own names.
-const INTERNAL_SUFFIXES: [&str; 7] = ["localhost", "local", "lan", "home", "internal", "home.arpa", "localdomain"];
+/// `.internal`), `localhost`'s own names, and NetBird's peer names
+/// (`.netbird.cloud` on NetBird Cloud, `.netbird.selfhosted` by default
+/// self-hosted): NetBird's own DNS answers them only inside the mesh, and
+/// NetBird has nothing like Tailscale Funnel to put a peer's name on the
+/// internet (its reverse proxy gives a service another, public name).
+const INTERNAL_SUFFIXES: [&str; 9] = ["localhost", "local", "lan", "home", "internal", "home.arpa", "localdomain", "netbird.cloud", "netbird.selfhosted"];
 
 /// Whether an address people outside the network are sent to looks like
 /// one only that network reaches: an IP address in a private, loopback,
@@ -2283,6 +2287,8 @@ mod tests {
             "https://rave.home.arpa",
             "http://nas.localdomain",
             "https://rave.lan.",        // the root's dot
+            "https://nas.netbird.cloud",   // NetBird Cloud's peer names
+            "http://nas.netbird.selfhosted:3011",
         ] {
             assert!(address_looks_internal(internal), "{internal} should look internal");
         }
@@ -2296,6 +2302,8 @@ mod tests {
             "https://homelab.example.com",
             "https://example.lanparty",
             "https://rave.tail1234.ts.net",
+            "https://netbird.cloud",
+            "https://rave.proxy.netbird.io",  // NetBird's reverse proxy: public
             "not a url",
             "",
         ] {

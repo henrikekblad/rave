@@ -135,12 +135,15 @@ devices reach that address, so a link you send someone else does not open for th
 Rave cannot tell whether the server is reachable from outside, but it catches the obvious cases.
 When the address is an IP address of a private, loopback, link-local or CGNAT range
 (`192.168.x.x`, `10.x.x.x`, Tailscale's `100.64.0.0/10`, IPv6 unique-local and link-local),
-`localhost`, a name without a dot (`http://nas:3011`), or a name ending in `.local`, `.lan`,
-`.home`, `.home.arpa`, `.internal` or `.localdomain`, a note where those links are made says that
-people outside your network cannot open them, and administrators see the address under
-**Settings → Status**. A public name that resolves to a LAN address at home (split DNS) is not
-flagged, nor is a `*.ts.net` name, though with `tailscale serve` only your own devices reach that
-one too.
+`localhost`, a name without a dot (`http://nas:3011`), a name ending in `.local`, `.lan`,
+`.home`, `.home.arpa`, `.internal` or `.localdomain`, or a NetBird peer name (`.netbird.cloud`,
+`.netbird.selfhosted`: NetBird's DNS answers those only inside the mesh, and NetBird cannot put a
+peer's name on the internet), a note where those links are made says that people outside your
+network cannot open them, and administrators see the address under **Settings → Status**. A
+public name that resolves to a LAN address at home (split DNS) is not flagged, nor is a
+`*.ts.net` name: with `tailscale serve` only your own devices reach it, but Tailscale Funnel can
+put that same name on the internet, and Rave cannot tell which one you use. A name from
+NetBird's reverse proxy (`*.proxy.netbird.io` or your own domain) is public and not flagged.
 
 To give people outside links that open, put that part of Rave on the internet: all of it, as in
 [Cloudflare Tunnel or an open port](#cloudflare-tunnel-or-an-open-port) (and see
