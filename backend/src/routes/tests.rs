@@ -9703,6 +9703,7 @@ mod calendar_invites;
 mod calendar_shares;
 mod calendar_freebusy;
 mod booking;
+mod polls;
 
 mod route_table;
 

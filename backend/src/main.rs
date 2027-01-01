@@ -736,6 +736,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     };
     // People outside Rave: the nightly mail about new files shared with them.
     routes::files_external_digest::spawn(services.clone());
+    // Meeting polls: reminders, deadlines and old polls' removal (not in demo mode).
+    rave_calendar_app::polls::sweep::spawn(services.base());
     // Shared mailboxes: the owners into memory, the hourly pass over their rights.
     shared_mailbox::start(shared_mailbox::Ctx::from_app(&services)).await;
     if let Some(fetch) = services.fetch.clone() {

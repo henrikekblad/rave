@@ -166,6 +166,20 @@ GET /api/calendar/microsoft | restore_sessions csrf auth | rate - | demo read
 DELETE /api/calendar/microsoft/{id} | restore_sessions csrf auth | rate - | demo refused
 PUT /api/calendar/microsoft/{id}/calendars/{cal} | restore_sessions csrf auth | rate - | demo refused
 POST /api/calendar/microsoft/{id}/refresh | restore_sessions csrf auth | rate - | demo refused
+GET /api/calendar/polls | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/polls | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/calendar/polls/{id} | restore_sessions csrf auth | rate - | demo refused
+GET /api/calendar/polls/{id} | restore_sessions csrf auth | rate - | demo refused
+PUT /api/calendar/polls/{id} | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/polls/{id}/close | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/polls/{id}/comments | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/calendar/polls/{id}/comments/{comment} | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/polls/{id}/participants | restore_sessions csrf auth | rate - | demo refused
+DELETE /api/calendar/polls/{id}/participants/{pid} | restore_sessions csrf auth | rate - | demo refused
+PUT /api/calendar/polls/{id}/participants/{pid} | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/polls/{id}/participants/{pid}/resend | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/polls/{id}/pick | restore_sessions csrf auth | rate - | demo refused
+POST /api/calendar/polls/{id}/reopen | restore_sessions csrf auth | rate - | demo refused
 GET /api/calendar/scheduling | restore_sessions csrf auth | rate - | demo read
 POST /api/calendar/scheduling/held | restore_sessions csrf auth | rate - | demo refused
 GET /api/calendar/settings | restore_sessions csrf auth | rate - | demo read
@@ -562,6 +576,9 @@ GET /api/my-bookings/pages/{slug} | restore_sessions csrf auth | rate 59 | demo 
 POST /api/my-bookings/pages/{slug} | restore_sessions csrf auth | rate 59 | demo refused
 DELETE /api/my-bookings/{id} | restore_sessions csrf auth | rate - | demo refused
 POST /api/my-bookings/{id}/move | restore_sessions csrf auth | rate - | demo refused
+GET /api/my-polls/{slug} | restore_sessions csrf auth | rate 59 | demo refused
+POST /api/my-polls/{slug}/comments | restore_sessions csrf auth | rate 59 | demo refused
+POST /api/my-polls/{slug}/vote | restore_sessions csrf auth | rate 59 | demo refused
 DELETE /api/notebook/attachments/{id} | restore_sessions csrf auth notebook | rate - | demo write
 GET /api/notebook/attachments/{id} | restore_sessions csrf auth notebook | rate - | demo read
 GET /api/notebook/attachments/{id}/preview.pdf | restore_sessions csrf auth notebook | rate - | demo read
@@ -639,6 +656,11 @@ GET /api/public/files/{token} | restore_sessions public_file | rate 59 | demo re
 GET /api/public/files/{token}/content | restore_sessions public_file | rate 59 | demo read
 GET /api/public/files/{token}/preview | restore_sessions public_file | rate 59 | demo read
 POST /api/public/files/{token}/unlock | restore_sessions public_file csrf | rate 4 | demo refused
+GET /api/public/poll/{slug} | restore_sessions public_file | rate 59 | demo read
+POST /api/public/poll/{slug}/comments | restore_sessions public_file csrf | rate 9 | demo refused
+POST /api/public/poll/{slug}/me | restore_sessions public_file csrf | rate 9 | demo refused
+POST /api/public/poll/{slug}/verify | restore_sessions public_file csrf | rate 9 | demo refused
+POST /api/public/poll/{slug}/vote | restore_sessions public_file csrf | rate 9 | demo refused
 POST /api/push/actions/mail | restore_sessions csrf auth | rate - | demo refused
 POST /api/push/actions/reply | restore_sessions csrf auth | rate - | demo refused
 POST /api/push/actions/task | restore_sessions csrf auth | rate - | demo refused
@@ -785,6 +807,7 @@ GET /onboarding | public_file | rate - | demo read
 GET /onboarding/ | public_file | rate - | demo read
 GET /p-unknown | - | unmatched 200 | demo read
 POST /p-unknown | - | unmatched 405 | demo refused
+GET /p/{slug} | public_file | rate - | demo read
 GET /s/{token} | public_file | rate - | demo read
 GET /share-target | - | rate - | demo refused
 POST /share-target | - | rate - | demo refused
