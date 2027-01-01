@@ -347,7 +347,8 @@ pub fn list(scope: &str, config: &crate::config::AppConfig) -> Vec<Value> {
                 "annotations": {
                     "title": t.title,
                     "readOnlyHint": t.read_only,
-                    "destructiveHint": t.name.starts_with("delete_"),
+                    "destructiveHint": destructive(t),
+                    "idempotentHint": idempotent(t),
                     "openWorldHint": open_world(t.name),
                 },
             })
@@ -364,6 +365,32 @@ fn untrusted_note(scope: &str) -> &'static str {
     let _ = scope;
     UNTRUSTED_NOTE
 }
+
+/// Whether a tool may remove or replace what is there (MCP's destructiveHint, false meaning it only
+/// adds): the deletes, and the changes that write over a text or field, or replace a board's whole set.
+fn destructive(t: &ToolDef) -> bool {
+    !t.read_only && (t.name.starts_with("delete_") || DESTRUCTIVE.contains(&t.name))
+}
+
+/// The changes [`destructive`] counts besides the deletes.
+pub const DESTRUCTIVE: &[&str] = &[
+    "update_draft", "update_task", "update_tasks", "update_event", "update_contact", "update_filter", "update_note",
+    "set_board_columns", "set_board_labels", "set_board_milestones",
+];
+
+/// Whether the same call again changes nothing more, so a retry is safe (MCP's idempotentHint): not
+/// the ones that make something new, send, or append.
+fn idempotent(t: &ToolDef) -> bool {
+    t.read_only || !NOT_IDEMPOTENT.contains(&t.name)
+}
+
+/// The writes [`idempotent`] refuses (update_task, update_tasks and update_note can append; update_event
+/// mails the guests again).
+pub const NOT_IDEMPOTENT: &[&str] = &[
+    "create_draft", "draft_reply", "send_draft", "respond_to_invitation", "create_event", "update_event", "create_task",
+    "update_task", "update_tasks", "add_task_comment", "create_contact", "create_filter", "create_folder",
+    "create_text_file", "create_note", "update_note", "add_to_day_note", "chat_send_message",
+];
 
 /// Whether a tool reaches other people (sends something).
 fn open_world(name: &str) -> bool {

@@ -5170,6 +5170,25 @@ mod shared_mailboxes;
 const TOOLS_SNAPSHOT: &str = include_str!("mcp_tools.txt");
 const TOOLS_SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/routes/tests/mcp_tools.txt");
 
+#[tokio::test]
+async fn mcp_tools_have_every_hint() {
+    // Clients such as OpenAI's directory want all four hints as booleans on every tool.
+    let e = env(Setup::default()).await;
+    let v = rpc(&e, "tools/list", json!({})).await;
+    for t in v["result"]["tools"].as_array().unwrap() {
+        for hint in ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] {
+            assert!(t["annotations"][hint].is_boolean(), "{} {hint}", t["name"]);
+        }
+    }
+    // The lists name tools that exist (chat's only in builds with chat).
+    for name in rave_mcp::tools::DESTRUCTIVE.iter().chain(rave_mcp::tools::NOT_IDEMPOTENT) {
+        if name.starts_with("chat_") && !cfg!(feature = "matrix") {
+            continue;
+        }
+        assert!(rave_mcp::tools::ORDER.contains(name), "{name}");
+    }
+}
+
 /// What `tools/list` gives a token with every scope (Files and Notes on),
 /// in its order, against `mcp_tools.txt`: each tool's scope, whether it
 /// needs the kept login, its hints, title, input schema and a digest of its
@@ -5190,7 +5209,7 @@ async fn mcp_tools_snapshot() {
             let scope = crate::mcp::tool_scope(name).expect("a listed tool is registered");
             let login = if crate::mcp::tool_needs_login(name).unwrap() { "login" } else { "no-login" };
             let a = &t["annotations"];
-            let flags = [("read-only", &a["readOnlyHint"]), ("destructive", &a["destructiveHint"]), ("open-world", &a["openWorldHint"])]
+            let flags = [("read-only", &a["readOnlyHint"]), ("destructive", &a["destructiveHint"]), ("idempotent", &a["idempotentHint"]), ("open-world", &a["openWorldHint"])]
                 .iter()
                 .filter(|(_, v)| v.as_bool().unwrap())
                 .map(|(f, _)| *f)

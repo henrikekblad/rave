@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **AI agents' apps know which tools can undo your work.** Tools that write over a draft, note, task, event, contact or filter, or replace a board's columns, labels or milestones, are now marked as destructive, not only the deletes, and every tool says whether it is safe to call again, so apps such as Claude can ask before the ones that remove, overwrite or send. See [AI agents](docs/mcp.md#tools).
+
 ## [0.32.0] – 2026-12-31
 
 Outlook.com and Microsoft 365 accounts keep fetching and sending after the first hour, and Rave's Microsoft app now comes from a verified publisher. A locked-out user can get back in from the command line, and on Stalwart and Dovecot, Delete and Junk in a group's or another user's shared folders keep the mail in that folder's own trash and junk.

@@ -425,6 +425,13 @@ the badge.
 
 ## Tools
 
+Each tool tells the agent's app what it does, as MCP's hints: whether it only reads, whether it may
+remove or write over something (the deletes, changes that replace a text or field, and setting a
+board's columns, labels or milestones, which replaces the whole set), whether calling it again is
+safe (not for tools that make something new, send, or append), and whether it reaches other people
+(sending mail or chat, events with guests). Apps such as Claude can ask before a tool that removes
+or sends.
+
 Folders are named as `list_folders` gives them (e.g. `INBOX`, `Archive`); messages by folder and
 UID.
 
