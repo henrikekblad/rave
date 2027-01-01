@@ -840,3 +840,6 @@ async fn a_round_robin_page_shares_bookings_out_among_the_free_hosts() {
     // Now both are taken at 10.
     assert!(!e.slots(Some(&e.carol), &slug, 20).await.contains(&at(20, 10)));
 }
+
+#[path = "booking_form.rs"]
+mod form;

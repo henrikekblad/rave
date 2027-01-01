@@ -6,6 +6,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
+use super::questions::Answer;
 use super::{Audience, Mode, Rules};
 use crate::db::{DbError, DbResult};
 
@@ -179,6 +180,14 @@ pub struct Booking {
     pub hold_until: Option<i64>,
     pub cancelled_by: Option<String>,
     pub created_at: i64,
+    /// The answers to the page's questions (#330).
+    pub answers: Vec<Answer>,
+    /// The guests invited with the booker once the booking counts.
+    pub guests: Vec<String>,
+    /// When the booker accepted the page's policy, and its text and address then.
+    pub consent_at: Option<i64>,
+    pub consent_text: Option<String>,
+    pub consent_url: Option<String>,
 }
 
 impl Booking {
@@ -200,7 +209,7 @@ impl Booking {
     }
 }
 
-const BOOKING_COLS: &str = "id, page_id, start_at, end_at, status, name, email, booker_hash, booker_login, time_zone, note, event_id, secret_hash, verify_hash, hold_until, cancelled_by, created_at";
+const BOOKING_COLS: &str = "id, page_id, start_at, end_at, status, name, email, booker_hash, booker_login, time_zone, note, event_id, secret_hash, verify_hash, hold_until, cancelled_by, created_at, answers, guests, consent_at, consent_text, consent_url";
 
 fn booking_row(r: &rusqlite::Row) -> rusqlite::Result<Booking> {
     Ok(Booking {
@@ -221,6 +230,11 @@ fn booking_row(r: &rusqlite::Row) -> rusqlite::Result<Booking> {
         hold_until: r.get(14)?,
         cancelled_by: r.get(15)?,
         created_at: r.get(16)?,
+        answers: serde_json::from_str(&r.get::<_, String>(17)?).unwrap_or_default(),
+        guests: serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_default(),
+        consent_at: r.get(19)?,
+        consent_text: r.get(20)?,
+        consent_url: r.get(21)?,
     })
 }
 
@@ -314,9 +328,33 @@ pub fn made_since(conn: &Connection, page: i64, since: i64) -> DbResult<i64> {
     .map_err(DbError::from)
 }
 
-/// Unconfirmed bookings whose hold ran out are 'expired'.
+/// How long an unconfirmed booking's answers and guests are kept after its
+/// hold ran out (seconds): its link still books a free time until then.
+pub const EXPIRED_KEPT_SECS: i64 = 7 * 86_400;
+
+/// Unconfirmed bookings whose hold ran out are 'expired'. A week after
+/// that, what their bookers wrote goes (#330): the answers, the guests and
+/// the confirmation link, which would otherwise book without them.
 pub fn expire(conn: &Connection, now: i64) -> DbResult<usize> {
-    conn.execute("UPDATE bookings SET status = 'expired', updated_at = ?1 WHERE status = 'unverified' AND hold_until <= ?1", [now]).map_err(DbError::from)
+    let n = conn.execute("UPDATE bookings SET status = 'expired', updated_at = ?1 WHERE status = 'unverified' AND hold_until <= ?1", [now])?;
+    conn.execute(
+        "UPDATE bookings SET answers = '[]', guests = '[]', verify_hash = NULL
+         WHERE status = 'expired' AND verify_hash IS NOT NULL AND updated_at <= ?1",
+        [now - EXPIRED_KEPT_SECS],
+    )?;
+    Ok(n)
+}
+
+/// Guests of the bookings made on the page since `since` that count or still
+/// wait for their booker's confirmation (`MAX_GUESTS_PER_HOUR`).
+pub fn guests_since(conn: &Connection, page: i64, since: i64, now: i64) -> DbResult<i64> {
+    conn.query_row(
+        "SELECT COALESCE(SUM(json_array_length(guests)), 0) FROM bookings WHERE page_id = ?1 AND created_at >= ?2
+           AND (status NOT IN ('unverified', 'expired') OR (status = 'unverified' AND hold_until > ?3))",
+        params![page, since, now],
+        |r| r.get(0),
+    )
+    .map_err(DbError::from)
 }
 
 pub struct NewBooking<'a> {
@@ -333,13 +371,17 @@ pub struct NewBooking<'a> {
     pub secret_hash: &'a str,
     pub verify_hash: Option<&'a str>,
     pub hold_until: Option<i64>,
+    pub answers: &'a [Answer],
+    pub guests: &'a [String],
+    /// The policy accepted: (text, address), accepted at `now`.
+    pub consent: Option<(&'a str, &'a str)>,
 }
 
 pub fn insert_booking(conn: &Connection, b: &NewBooking, now: i64) -> DbResult<()> {
     conn.execute(
         "INSERT INTO bookings (id, page_id, start_at, end_at, status, name, email, booker_hash, booker_login, time_zone, note,
-                               secret_hash, verify_hash, hold_until, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
+                               secret_hash, verify_hash, hold_until, created_at, updated_at, answers, guests, consent_at, consent_text, consent_url)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16, ?17, ?18, ?19, ?20)",
         params![
             b.id,
             b.page_id,
@@ -355,16 +397,26 @@ pub fn insert_booking(conn: &Connection, b: &NewBooking, now: i64) -> DbResult<(
             b.secret_hash,
             b.verify_hash,
             b.hold_until,
-            now
+            now,
+            serde_json::to_string(b.answers)?,
+            serde_json::to_string(b.guests)?,
+            b.consent.map(|_| now),
+            b.consent.map(|c| c.0),
+            b.consent.map(|c| c.1),
         ],
     )
     .map(|_| ())
     .map_err(DbError::from)
 }
 
+/// A booking's new status. A cancelled or declined one keeps no answers
+/// and no guests (#330): what its booker wrote goes with it.
 pub fn set_status(conn: &Connection, id: &str, status: &str, cancelled_by: Option<&str>, now: i64) -> DbResult<()> {
     conn.execute(
-        "UPDATE bookings SET status = ?2, cancelled_by = COALESCE(?3, cancelled_by), verify_hash = NULL, hold_until = NULL, updated_at = ?4 WHERE id = ?1",
+        "UPDATE bookings SET status = ?2, cancelled_by = COALESCE(?3, cancelled_by), verify_hash = NULL, hold_until = NULL, updated_at = ?4,
+             answers = CASE WHEN ?2 IN ('cancelled', 'declined') THEN '[]' ELSE answers END,
+             guests = CASE WHEN ?2 IN ('cancelled', 'declined') THEN '[]' ELSE guests END
+         WHERE id = ?1",
         params![id, status, cancelled_by, now],
     )
     .map(|_| ())
@@ -384,16 +436,29 @@ pub fn set_times(conn: &Connection, id: &str, start: DateTime<Utc>, end: DateTim
     .map_err(DbError::from)
 }
 
+/// The page's title when `event` is the event of a booking with guests
+/// (#330), whose invitations carry only that (`mail::object_of`).
+pub fn page_of_guests(conn: &Connection, event: &str) -> DbResult<Option<String>> {
+    conn.query_row(
+        "SELECT p.title FROM bookings b JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id = ?1 AND b.guests != '[]'",
+        [event],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(DbError::from)
+}
+
 /// Whether the event a booking made is still in the calendar.
 pub fn event_exists(conn: &Connection, event: &str) -> DbResult<bool> {
     conn.query_row("SELECT EXISTS(SELECT 1 FROM calendar_events WHERE id = ?1)", [event], |r| r.get(0)).map_err(DbError::from)
 }
 
 /// Bookings whose event the owner deleted in the calendar are cancelled
-/// by the owner (the calendar already told the booker).
+/// by the owner (the calendar already told the booker), their answers and
+/// guests gone as with any cancellation.
 pub fn settle_deleted_events(conn: &Connection, page: i64, now: i64) -> DbResult<usize> {
     conn.execute(
-        "UPDATE bookings SET status = 'cancelled', cancelled_by = 'owner', updated_at = ?2
+        "UPDATE bookings SET status = 'cancelled', cancelled_by = 'owner', updated_at = ?2, answers = '[]', guests = '[]'
          WHERE page_id = ?1 AND status IN ('pending', 'confirmed') AND event_id IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM calendar_events e WHERE e.id = bookings.event_id)",
         params![page, now],

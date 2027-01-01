@@ -218,12 +218,14 @@ fn busy_and_taken(conn: &Connection, page: &Page, from: DateTime<Utc>, to: DateT
     })
 }
 
-/// The duration asked for (free times): one the page offers, else its first.
+/// The duration asked for (free times): one the page offers (its
+/// service's lengths, when it has a service), else its first.
 pub fn duration_of(page: &Page, asked: Option<u32>) -> u32 {
+    let offered = page.rules.offered();
     match (page.mode, asked) {
         (Mode::Slots, _) => 0,
-        (Mode::Free, Some(d)) if page.rules.durations.contains(&d) => d,
-        (Mode::Free, _) => page.rules.durations.first().copied().unwrap_or(30),
+        (Mode::Free, Some(d)) if offered.contains(&d) => d,
+        (Mode::Free, _) => offered.first().copied().unwrap_or(30),
     }
 }
 
@@ -307,6 +309,12 @@ pub struct PageView {
     pub slots: Vec<Slot>,
     /// The signed-in visitor's bookings on the page that still hold a place.
     pub mine: Vec<BookingView>,
+    /// The page's own questions (#330), its service among them.
+    pub questions: Vec<super::questions::Question>,
+    /// Guests a booker may add (0: none).
+    pub max_guests: u32,
+    /// The policy a booker must accept.
+    pub consent: Option<super::questions::Consent>,
 }
 
 /// A booking as the booker sees it.
@@ -329,6 +337,12 @@ pub struct BookingView {
     pub durations: Vec<u32>,
     /// Can still be cancelled or moved (holds a place, not over).
     pub open: bool,
+    /// The answers to the page's questions and the guests (#330): only ever
+    /// shown to the booker themselves and the page's owner.
+    pub answers: Vec<super::questions::Answer>,
+    pub guests: Vec<String>,
+    /// When the booker accepted the page's policy.
+    pub consent_at: Option<i64>,
 }
 
 fn view_of(b: &Booking, page: &Page, now: i64) -> BookingView {
@@ -344,8 +358,11 @@ fn view_of(b: &Booking, page: &Page, now: i64) -> BookingView {
         page_title: page.title.clone(),
         page_slug: page.slug.clone(),
         mode: page.mode,
-        durations: page.rules.durations.clone(),
+        durations: page.rules.offered(),
         open: b.holds(now) && b.end_at > now,
+        answers: b.answers.clone(),
+        guests: b.guests.clone(),
+        consent_at: b.consent_at,
     }
 }
 
@@ -408,7 +425,7 @@ pub async fn view(services: &Services, visit: &Visit, viewer: Option<&Booker>, d
         mode: page.mode,
         owner_name,
         time_zone: page.rules.time_zone.clone(),
-        durations: if page.mode == Mode::Free { page.rules.durations.clone() } else { Vec::new() },
+        durations: if page.mode == Mode::Free { page.rules.offered() } else { Vec::new() },
         duration,
         approval: page.rules.approval,
         team: team_of(&page),
@@ -421,6 +438,9 @@ pub async fn view(services: &Services, visit: &Visit, viewer: Option<&Booker>, d
         until,
         slots,
         mine,
+        questions: page.rules.questions.clone(),
+        max_guests: page.rules.max_guests,
+        consent: page.rules.consent.clone(),
     })
 }
 
@@ -440,6 +460,12 @@ pub struct Request {
     pub note: String,
     /// The booker's zone (IANA), for the mails.
     pub time_zone: Option<String>,
+    /// The answers to the page's questions, by question id (#330).
+    pub answers: std::collections::HashMap<String, String>,
+    /// Addresses to invite too.
+    pub guests: Vec<String>,
+    /// The booker ticked the page's policy.
+    pub consent: bool,
     /// Who sent the request, for the per-client limits
     /// (`limits::client_of_ip`, `limits::client_of_user`).
     pub client: String,
@@ -489,8 +515,9 @@ pub fn event_times_on(time_zone: &str, start: DateTime<Utc>, end: DateTime<Utc>)
     }
 }
 
-/// What the event of a booking says: who booked, their message, and on a
-/// team page the hosts it went to.
+/// What the event of a booking says: who booked, on a team page the hosts
+/// it went to, the policy they accepted, the answers to the page's
+/// questions and their message.
 fn event_text(conn: &Connection, page: &Page, b: &Booking) -> R<String> {
     let mut description = format!("Booked by {} <{}> on the booking page \"{}\".", b.name, b.email, page.title);
     let hosts = team::hosts_of(conn, &b.id)?;
@@ -498,11 +525,35 @@ fn event_text(conn: &Connection, page: &Page, b: &Booking) -> R<String> {
         let names: Vec<&str> = hosts.iter().map(|h| h.host_login.as_str()).collect();
         description.push_str(&format!("\nHosts: {}.", names.join(", ")));
     }
-    if !b.note.is_empty() {
-        description.push_str("\n\n");
-        description.push_str(&b.note);
-    }
+    description.push_str(&booker_text(b));
     Ok(description)
+}
+
+/// What a booking's notes add after who booked: the policy accepted, the
+/// answers and the message (the hosts' copies say the same).
+pub(super) fn booker_text(b: &Booking) -> String {
+    let mut t = String::new();
+    if let (Some(at), Some(text), Some(url)) = (b.consent_at, &b.consent_text, &b.consent_url) {
+        let at = DateTime::from_timestamp(at, 0).map(|t| super::iso(&t)).unwrap_or_default();
+        t.push_str(&format!("\nAccepted \"{text}\" ({url}) at {at}."));
+    }
+    if !b.answers.is_empty() {
+        t.push_str("\n\n");
+        t.push_str(&super::questions::render(&b.answers));
+    }
+    if !b.note.is_empty() {
+        t.push_str("\n\n");
+        t.push_str(&b.note);
+    }
+    t
+}
+
+/// A confirmed booking's guests in the calendar's sense: the booker and
+/// the guests they invited (#330).
+fn attendees_of(b: &Booking) -> String {
+    let mut all = vec![b.email.as_str()];
+    all.extend(b.guests.iter().map(String::as_str));
+    serde_json::to_string(&all).unwrap_or_else(|_| "[]".into())
 }
 
 /// The event a pending or confirmed booking is in the page's calendar.
@@ -510,7 +561,7 @@ fn make_event(conn: &Connection, page: &Page, b: &Booking, owner_login: &str, co
     let (start_time, end_time, time_zone) = event_times(&page.rules, b.start(), b.end());
     let sender = mail::organizer(conn, page.calendar_id, owner_login)?;
     let description = event_text(conn, page, b)?;
-    let attendees = if confirmed { serde_json::to_string(&[&b.email]).unwrap_or_else(|_| "[]".into()) } else { "[]".to_string() };
+    let attendees = if confirmed { attendees_of(b) } else { "[]".to_string() };
     let ev = db::calendar::CreateEvent {
         title: format!("{}: {}", page.title, b.name),
         description,
@@ -555,26 +606,44 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
     }
     let note = clean(&req.note, MAX_NOTE);
     let time_zone = req.time_zone.filter(|z| z.parse::<chrono_tz::Tz>().is_ok());
-    let duration = duration_of(&page, req.duration);
+    // The page's own questions, guests and policy (#330), checked here: the
+    // form's checks are only a convenience.
+    let (answers, service_length) = super::questions::answers_of(&page.rules.questions, &req.answers).map_err(FlowError::Invalid)?;
+    let consent = match &page.rules.consent {
+        Some(_) if !req.consent => return Err(FlowError::Invalid("consent")),
+        Some(c) => Some((c.text.trim().to_string(), c.url.trim().to_string())),
+        None => None,
+    };
+    let guests = super::questions::guests_of(&req.guests, page.rules.max_guests, &email, std::slice::from_ref(&visit.owner_login)).map_err(FlowError::Invalid)?;
+    // A service's length is the option's, whatever the request says.
+    let duration = match service_length {
+        Some(len) if req.duration.is_some_and(|d| d != len) => return Err(FlowError::Invalid("duration")),
+        Some(len) => len,
+        None => duration_of(&page, req.duration),
+    };
     let anonymous = matches!(booker, Booker::Anonymous);
     let sending = mail::sending_for(services, &visit.owner_hash, &visit.owner_login);
     let hold = if sending.now { super::HOLD_SECS } else { super::HOLD_WAITING_SECS };
     // Someone with the link: a few bookings waiting for their confirmation
     // per client address and page, and a few confirmation mails an hour per
-    // client address in all (taken back if the booking is refused).
-    let held = if anonymous {
+    // client address in all (taken back if the booking is refused). Each
+    // guest takes one of those mails too, whoever books.
+    let mut held = Vec::new();
+    let mails_key = format!("mails\n{}", req.client);
+    let hour = std::time::Duration::from_secs(3600);
+    if anonymous {
         let ttl = std::time::Duration::from_secs(hold.unsigned_abs());
-        let on_page = limits::hold(&format!("unconfirmed\n{}\n{}", page.slug, req.client), limits::CLIENT_UNCONFIRMED_PER_PAGE, ttl).ok_or(FlowError::Busy)?;
-        match limits::hold(&format!("mails\n{}", req.client), limits::CLIENT_CONFIRMATION_MAILS_PER_HOUR, std::time::Duration::from_secs(3600)) {
-            Some(mails) => vec![on_page, mails],
+        held.push(limits::hold(&format!("unconfirmed\n{}\n{}", page.slug, req.client), limits::CLIENT_UNCONFIRMED_PER_PAGE, ttl).ok_or(FlowError::Busy)?);
+    }
+    for _ in 0..usize::from(anonymous) + guests.len() {
+        match limits::hold(&mails_key, limits::CLIENT_CONFIRMATION_MAILS_PER_HOUR, hour) {
+            Some(h) => held.push(h),
             None => {
-                limits::release(on_page);
+                held.into_iter().for_each(limits::release);
                 return Err(FlowError::Busy);
             }
         }
-    } else {
-        Vec::new()
-    };
+    }
     let who = booker.who(&email);
     let booker_ids = match booker {
         Booker::User { hash, login } => Some((hash.clone(), login.clone())),
@@ -618,6 +687,9 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
                     return Err(FlowError::Busy);
                 }
             }
+            if !guests.is_empty() && store::guests_since(c, p.id, now - 3600, now)? + guests.len() as i64 > super::MAX_GUESTS_PER_HOUR {
+                return Err(FlowError::Busy);
+            }
             let Some((slot, hosts)) = pick(c, &v, &others, duration, start, now_t, None)? else { return Err(FlowError::SlotTaken) };
             if !slots::within_limits(&p.rules, slot.start, now_t, &store::mine(c, p.id, &who, now)?) {
                 return Err(FlowError::Limit);
@@ -646,6 +718,9 @@ pub async fn book(services: &Services, visit: &Visit, booker: &Booker, req: Requ
                     secret_hash: &super::token_hash(&mt),
                     verify_hash: verify_hash.as_deref(),
                     hold_until: anonymous.then_some(now + hold),
+                    answers: &answers,
+                    guests: &guests,
+                    consent: consent.as_ref().map(|(t, u)| (t.as_str(), u.as_str())),
                 },
                 now,
             )?;
@@ -778,7 +853,28 @@ fn words(kind: &str, page: &Page, b: &Booking, manage: Option<&str>) -> Words {
     Words { subject, text }
 }
 
-/// Mail the confirmed booking to its booker: the event as an invitation.
+/// What a booking's guests (#330) read in its mails: the page and the time
+/// on the page's zone, never the booker's name, words or manage link.
+/// `kind`: `confirm`, `move`, `cancel`, or `paused` (a move that waits for
+/// the owner's approval again takes the invitation back for now).
+fn guest_words(kind: &str, page: &Page, b: &Booking) -> Words {
+    let when = mail::when(b.start(), b.end(), page.rules.zone());
+    let (subject, first) = match kind {
+        "cancel" => (format!("Cancelled: {}", page.title), format!("\"{}\" on {when} is cancelled.", page.title)),
+        "paused" => (format!("Cancelled for now: {}", page.title), format!("\"{}\" is being moved. You will get a new invitation once the new time is confirmed.", page.title)),
+        "move" => (format!("Moved: {}", page.title), format!("\"{}\" is now on {when}.", page.title)),
+        _ => (format!("Invitation: {}", page.title), format!("You are invited to \"{}\" on {when}.", page.title)),
+    };
+    Words { subject, text: format!("Hello,\r\n\r\n{first}\r\n") }
+}
+
+/// A booking's iTIP mail: `words` for its booker and, when it has guests,
+/// theirs of `kind`.
+fn wording<'a>(words: Words, kind: &str, page: &Page, b: &'a Booking) -> mail::Wording<'a> {
+    mail::Wording { words, guests: (!b.guests.is_empty()).then(|| (b.email.as_str(), guest_words(kind, page, b))) }
+}
+
+/// Mail the confirmed booking to its booker (and their guests): the event as an invitation.
 async fn invite(services: &Services, visit: &Visit, sending: &Sending, b: &Booking, event: &str, manage: Option<String>) {
     let (ev, login) = (event.to_string(), visit.owner_login.clone());
     let obj = owner_db(services, &visit.owner_hash, move |c| mail::object_of(c, &ev, &login, None)).await;
@@ -788,7 +884,7 @@ async fn invite(services: &Services, visit: &Visit, sending: &Sending, b: &Booki
     };
     let Some(msg) = mail::request_now(&obj, &me) else { return };
     let w = words("confirm", &visit.page, b, manage.as_deref());
-    let out = mail::send_itip(services, sending, calendar, vec![msg.clone()], Some(msg), event, w).await;
+    let out = mail::send_itip(services, sending, calendar, vec![msg.clone()], Some(msg), event, wording(w, "confirm", &visit.page, b)).await;
     if out.status != "queued" && out.status != "held" {
         tracing::warn!(status = out.status, code = ?out.code, "Booking: the confirmation was not sent");
     }
@@ -963,7 +1059,7 @@ pub async fn cancel(services: &Services, visit: &Visit, id: &str, actor: Actor, 
         let messages = mail::planned(Some(&obj), None, &me);
         if !messages.is_empty() {
             let w = words("cancel", &visit.page, &b, None);
-            mail::send_itip(services, &sending, calendar, messages, None, b.event_id.as_deref().unwrap_or_default(), w).await;
+            mail::send_itip(services, &sending, calendar, messages, None, b.event_id.as_deref().unwrap_or_default(), wording(w, "cancel", &visit.page, &b)).await;
         }
     }
     crate::calendar::notify(services, &visit.owner_hash, Some(visit.page.calendar_id), None).await;
@@ -986,7 +1082,17 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
         return Err(FlowError::Closed);
     }
     let page = visit.page.clone();
-    let duration = duration_of(&page, duration.or(Some(((b.end_at - b.start_at) / 60) as u32)));
+    let length = ((b.end_at - b.start_at) / 60) as u32;
+    // A booking of a service (#330) keeps the length of the option chosen:
+    // a move changes its time, not what was booked.
+    let duration = if super::questions::service(&page.rules.questions).is_some() && page.mode == Mode::Free {
+        if duration.is_some_and(|d| d != length) {
+            return Err(FlowError::Invalid("duration"));
+        }
+        length
+    } else {
+        duration_of(&page, duration.or(Some(length)))
+    };
     let sending = mail::sending_for(services, &visit.owner_hash, &visit.owner_login);
     let (bid, login, p) = (b.id.clone(), visit.owner_login.clone(), page.clone());
     let who = match &b.booker_hash {
@@ -1077,6 +1183,7 @@ pub async fn move_booking(services: &Services, visit: &Visit, id: &str, actor: A
             } else {
                 (words("move", &page, &moved, None), mail::request_now(&after, &me))
             };
+            let w = wording(w, if requested { "paused" } else { "move" }, &page, &moved);
             mail::send_itip(services, &sending, calendar, messages, current, &ev, w).await;
             told = true;
         }
@@ -1128,7 +1235,7 @@ pub async fn approve(services: &Services, session: &SessionState, visit: &Visit,
                 Some(ev) => {
                     let change = db::calendar::UpdateEvent {
                         status: Some("confirmed".into()),
-                        attendees: Some(serde_json::to_string(&[&b.email]).unwrap_or_else(|_| "[]".into())),
+                        attendees: Some(attendees_of(&b)),
                         ..Default::default()
                     };
                     db::calendar::update_event(c, &ev, &change)?;

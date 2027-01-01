@@ -183,6 +183,9 @@ fn book(c: &Connection, page: i64, id: &str, start: &str, created: i64) {
         secret_hash: "x",
         verify_hash: None,
         hold_until: None,
+        answers: &[],
+        guests: &[],
+        consent: None,
     };
     store::insert_booking(c, &b, created).unwrap();
 }

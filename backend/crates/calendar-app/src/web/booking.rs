@@ -586,6 +586,15 @@ pub struct BookBody {
     pub note: String,
     #[serde(default)]
     pub time_zone: Option<String>,
+    /// The answers to the page's questions, by question id (#330).
+    #[serde(default)]
+    pub answers: std::collections::HashMap<String, String>,
+    /// Addresses to invite too (at most the page's `max_guests`).
+    #[serde(default)]
+    pub guests: Vec<String>,
+    /// The page's policy was ticked.
+    #[serde(default)]
+    pub consent: bool,
 }
 
 /// `POST /api/public/booking/{slug}`: book as someone with the link; the
@@ -594,7 +603,18 @@ pub async fn public_book(ClientIp(ip): ClientIp, services: Services, Path(slug):
     let client = limits::client_of_ip(ip);
     let visit = public_visit(&services, &slug, &client, limits::Kind::Book).await?;
     let start = instant(&body.start).ok_or_else(|| flow_error(FlowError::Invalid("start")))?;
-    let req = flow::Request { start, duration: body.duration, name: body.name, email: body.email, note: body.note, time_zone: body.time_zone, client };
+    let req = flow::Request {
+        start,
+        duration: body.duration,
+        name: body.name,
+        email: body.email,
+        note: body.note,
+        time_zone: body.time_zone,
+        answers: body.answers,
+        guests: body.guests,
+        consent: body.consent,
+        client,
+    };
     let booked = flow::book(&services, &visit, &Booker::Anonymous, req).await.map_err(flow_error)?;
     Ok((StatusCode::CREATED, Json(booked)).into_response())
 }
@@ -674,7 +694,18 @@ pub async fn signed_in_book(Extension(session): Extension<SessionState>, service
     let visit = public_visit(&services, &slug, &client, limits::Kind::Book).await?;
     let start = instant(&body.start).ok_or_else(|| flow_error(FlowError::Invalid("start")))?;
     let name = if body.name.trim().is_empty() { my_name(&services, &session).await } else { body.name };
-    let req = flow::Request { start, duration: body.duration, name, email: session.email.clone(), note: body.note, time_zone: body.time_zone, client };
+    let req = flow::Request {
+        start,
+        duration: body.duration,
+        name,
+        email: session.email.clone(),
+        note: body.note,
+        time_zone: body.time_zone,
+        answers: body.answers,
+        guests: body.guests,
+        consent: body.consent,
+        client,
+    };
     let booked = flow::book(&services, &visit, &booker, req).await.map_err(flow_error)?;
     Ok((StatusCode::CREATED, Json(booked)).into_response())
 }

@@ -8,8 +8,9 @@
 //! - `full`: also its place, notes and meeting link. Guests are never shown.
 //!
 //! A booking's event (`busy::EVENT_SOURCE`) is titled with the booker's
-//! name and has their address and message in its notes: below `full` it
-//! shows as its page's title, and the booker's address is never shown.
+//! name and has their address, answers and message in its notes: below
+//! `full` it shows as its page's title, and the booker's address and the
+//! answers to the page's questions are never shown.
 //!
 //! A feed covers 30 days back and a year ahead; repeating events are listed
 //! per occurrence. A link answers while it exists, its calendar exists, its
@@ -105,7 +106,15 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
         let key = hash_key(&link.token, &format!("{}|{}", e.id, e.recurrence_id.as_deref().unwrap_or(&start)));
         let (mut title, mut description) = (e.title.clone(), e.description.clone());
         if e.source == super::busy::EVENT_SOURCE {
-            let (email, page) = booked.get(&e.id).cloned().unwrap_or_default();
+            let found = booked.get(&e.id).cloned();
+            if found.is_none() {
+                // A team host's copy (#331), whose booking is in the page
+                // owner's database, or a booking of a page since deleted:
+                // its answers (#330) cannot be told from the message, so
+                // only who booked on which page shows.
+                description = description.split("\n\n").next().unwrap_or_default().to_string();
+            }
+            let (email, page, answers) = found.unwrap_or_default();
             let named = without_addresses(&title, email.as_deref());
             let named = named.trim().trim_end_matches(':').trim();
             title = match (&page, full) {
@@ -115,6 +124,11 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
                 (Some(p), _) => p.clone(),
                 (None, _) => "Booked".to_string(),
             };
+            // The answers to the page's questions (#330) are for the owner
+            // and the hosts only, as the booker's address is.
+            if let Some(a) = answers.filter(|a| !a.is_empty()) {
+                description = description.replace(&format!("\n\n{a}"), "").replace(&a, "");
+            }
             description = without_addresses(&description, email.as_deref());
         }
         out.push(Shown {
@@ -133,8 +147,9 @@ pub fn shown(conn: &Connection, link: &CalendarLink, from: DateTime<Utc>, to: Da
     Ok(out)
 }
 
-/// A booking's booker address and its page's title (`None` when gone).
-type BookedBy = (Option<String>, Option<String>);
+/// A booking's booker address, its page's title (`None` when gone) and its
+/// answers as its notes show them.
+type BookedBy = (Option<String>, Option<String>, Option<String>);
 
 /// The booker's address and the page's title of the booking each of the
 /// events is, in one query (an event whose booking is gone is not in it).
@@ -147,9 +162,11 @@ fn booked_by<'a>(conn: &Connection, events: impl Iterator<Item = &'a str>) -> Db
     }
     let ids = serde_json::to_string(&ids)?;
     let mut st = conn
-        .prepare("SELECT b.event_id, b.email, p.title FROM bookings b LEFT JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id IN (SELECT value FROM json_each(?1))")?;
-    let rows = st
-        .query_map([ids], |r| Ok((r.get::<_, String>(0)?, (Some(r.get::<_, String>(1)?), r.get::<_, Option<String>>(2)?))))?;
+        .prepare("SELECT b.event_id, b.email, p.title, b.answers FROM bookings b LEFT JOIN booking_pages p ON p.id = b.page_id WHERE b.event_id IN (SELECT value FROM json_each(?1))")?;
+    let rows = st.query_map([ids], |r| {
+        let answers: Vec<super::questions::Answer> = serde_json::from_str(&r.get::<_, String>(3)?).unwrap_or_default();
+        Ok((r.get::<_, String>(0)?, (Some(r.get::<_, String>(1)?), r.get::<_, Option<String>>(2)?, Some(super::questions::render(&answers)))))
+    })?;
     rows.collect::<Result<_, _>>().map_err(DbError::from)
 }
 

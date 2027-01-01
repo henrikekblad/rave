@@ -13,6 +13,11 @@
 //!   bookings; limits per booker (per week, per month, open bookings) and
 //!   optional approval by the owner.
 //!
+//! The form asks for a name, an address and a message, and what the owner
+//! adds ([`questions`], #330): questions of the page's own (one of them may
+//! be the page's service, with a length per option), guests invited with
+//! the booker, and a policy to accept.
+//!
 //! Who books ([`Audience`]): anyone with the link (name and address, then a
 //! confirmation link by mail before the booking counts, so nobody fills a
 //! calendar with addresses that are not theirs), users signed in to this
@@ -48,6 +53,7 @@ pub mod flow;
 pub mod limits;
 pub mod links;
 pub mod mail;
+pub mod questions;
 pub mod slots;
 pub mod store;
 pub mod team;
@@ -83,6 +89,10 @@ pub const MAX_UNVERIFIED_PER_DOMAIN: usize = 5;
 /// Bookings made on one page in an hour that counted (confirmed, pending,
 /// or since cancelled or declined; not those never confirmed).
 pub const MAX_BOOKINGS_PER_HOUR: i64 = 60;
+/// Guests (#330) of the bookings made on one page in an hour, those waiting
+/// for their booker's confirmation included: with the per-client mail budget
+/// this keeps a page from being used to invite many strangers.
+pub const MAX_GUESTS_PER_HOUR: i64 = 60;
 /// The longest a page looks ahead, and a request's longest span (days).
 pub const MAX_HORIZON_DAYS: u32 = 366;
 pub const MAX_RANGE_DAYS: i64 = 62;
@@ -323,6 +333,15 @@ pub struct Rules {
     /// Free times: who hosts the page ([`Team`]).
     #[serde(default)]
     pub team: Team,
+    /// The page's own questions (#330, [`questions`]), in their order.
+    #[serde(default)]
+    pub questions: Vec<questions::Question>,
+    /// Guests a booker may add (0: none).
+    #[serde(default)]
+    pub max_guests: u32,
+    /// A policy the booker must accept to book.
+    #[serde(default)]
+    pub consent: Option<questions::Consent>,
 }
 
 impl Rules {
@@ -351,6 +370,18 @@ impl Rules {
             max_open: None,
             approval: false,
             team: Team::None,
+            questions: Vec::new(),
+            max_guests: 0,
+            consent: None,
+        }
+    }
+
+    /// The lengths a free-times page offers (minutes): its service's, when
+    /// one of its questions is the service, else its own.
+    pub fn offered(&self) -> Vec<u32> {
+        match questions::service(&self.questions) {
+            Some(q) => questions::service_lengths(q),
+            None => self.durations.clone(),
         }
     }
 
@@ -413,7 +444,7 @@ impl Rules {
                 return Err("limits");
             }
         }
-        Ok(())
+        questions::validate(&self.questions, mode == Mode::Free, self.max_guests, self.consent.as_ref())
     }
 }
 

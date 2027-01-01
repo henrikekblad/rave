@@ -37,7 +37,7 @@ pub struct Slot {
 pub struct Ask<'a> {
     pub rules: &'a Rules,
     pub mode: Mode,
-    /// Free times: the length asked for (minutes); one of `rules.durations`.
+    /// Free times: the length asked for (minutes); one of `rules.offered()`.
     pub duration: u32,
     pub from: DateTime<Utc>,
     pub to: DateTime<Utc>,

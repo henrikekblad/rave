@@ -149,9 +149,16 @@ pub async fn kick(services: &Services, sending: &Sending, ids: &[String]) {
 }
 
 /// The booking's event as its guests get it: (object, the owner's
-/// addresses as organizer, the guests, calendar).
+/// addresses as organizer, calendar).
 pub fn object_of(conn: &Connection, event_id: &str, owner_login: &str, sequence: Option<i64>) -> Result<Option<(Object, Vec<String>, i64)>, FlowError> {
-    let Some(ev) = own::load_master(conn, event_id)? else { return Ok(None) };
+    let Some(mut ev) = own::load_master(conn, event_id)? else { return Ok(None) };
+    // A booking with guests (#330): the invitation names only the page, so
+    // the guests get none of the booker's own words (their name, answers or
+    // message), and a booking page cannot mail a stranger someone's text.
+    if let Some(page) = super::store::page_of_guests(conn, event_id)? {
+        ev.master.description = format!("Booked on the booking page \"{page}\".");
+        ev.master.title = page;
+    }
     let calendar = ev.calendar_id();
     let sender = organizer(conn, calendar, owner_login)?;
     let me = vec![sender.email.clone(), owner_login.to_lowercase()];
@@ -166,20 +173,46 @@ pub struct Words {
     pub text: String,
 }
 
-/// Send iTIP messages of a booking (REQUEST or CANCEL) with the booking's
-/// own words, as the calendar's organizer.
-pub async fn send_itip(services: &Services, sending: &Sending, calendar: i64, mut messages: Vec<Message>, current: Option<Message>, target: &str, words: Words) -> deliver::Outcome {
-    for m in &mut messages {
-        m.subject = words.subject.clone();
-        m.text = words.text.clone();
+/// What a booking's iTIP mail says: its words, and on a booking with guests
+/// (#330) the booker's address and what the guests' mail says, so they get
+/// their own message without the booker's name or manage link.
+pub struct Wording<'a> {
+    pub words: Words,
+    pub guests: Option<(&'a str, Words)>,
+}
+
+impl From<Words> for Wording<'_> {
+    fn from(words: Words) -> Self {
+        Wording { words, guests: None }
     }
-    let guests = messages.iter().map(|m| m.to.len()).max().unwrap_or(0);
-    let current = current.map(|mut c| {
-        c.subject = words.subject.clone();
-        c.text = words.text.clone();
-        c
-    });
-    deliver::send(services, &sending.session, deliver::SendAs::Calendar(calendar), (messages, current), guests, target, &sending.mode()).await
+}
+
+/// Send iTIP messages of a booking (REQUEST or CANCEL) with the booking's
+/// own words ([`Wording`]), as the calendar's organizer.
+pub async fn send_itip(services: &Services, sending: &Sending, calendar: i64, messages: Vec<Message>, current: Option<Message>, target: &str, wording: Wording<'_>) -> deliver::Outcome {
+    let Wording { words, guests } = wording;
+    let worded = |m: &Message, to: Vec<String>, w: &Words| Message { to, subject: w.subject.clone(), text: w.text.clone(), ..m.clone() };
+    let mut out = Vec::new();
+    for m in &messages {
+        match &guests {
+            Some((booker, theirs)) => {
+                let (mine, others): (Vec<String>, Vec<String>) = m.to.iter().cloned().partition(|a| a == booker);
+                if !mine.is_empty() {
+                    out.push(worded(m, mine, &words));
+                }
+                if !others.is_empty() {
+                    out.push(worded(m, others, theirs));
+                }
+            }
+            None => out.push(worded(m, m.to.clone(), &words)),
+        }
+    }
+    let count = messages.iter().map(|m| m.to.len()).max().unwrap_or(0);
+    // Held invitations are brought up to `current` with its words, which
+    // are the booker's: with guests, none (a later message to the same
+    // people supersedes what waits for them, `held::hold`).
+    let current = if guests.is_some() { None } else { current.map(|c| worded(&c, c.to.clone(), &words)) };
+    deliver::send(services, &sending.session, deliver::SendAs::Calendar(calendar), (out, current), count, target, &sending.mode()).await
 }
 
 /// The REQUEST for the booking's event as it is now (a new booking, or a

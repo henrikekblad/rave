@@ -478,13 +478,11 @@ pub async fn sync_copies(services: &Services, visit: &Visit, booking: &str, remo
     }
 }
 
-/// What a host's copy says: who booked, on whose page.
+/// What a host's copy says: who booked, on whose page, and as the
+/// booking's own event the policy accepted, the answers and the message.
 fn copy_text(title: &str, owner_login: &str, b: &store::Booking) -> String {
     let mut t = format!("Booked by {} <{}> on the booking page \"{}\" of {}.", b.name, b.email, title, owner_login);
-    if !b.note.is_empty() {
-        t.push_str("\n\n");
-        t.push_str(&b.note);
-    }
+    t.push_str(&super::flow::booker_text(b));
     t
 }
 
