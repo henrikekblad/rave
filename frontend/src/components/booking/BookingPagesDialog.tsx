@@ -57,6 +57,21 @@ export function PageBookings({ page }: { page: BookingPage }) {
               {b.booker_login ?? b.email} · {ts(b.status)}
               {b.note ? ` · ${b.note}` : ""}
             </p>
+            {b.answers?.length > 0 && (
+              <dl className="mt-0.5 space-y-0.5 text-xs" data-testid="booking-answers">
+                {b.answers.map((a, i) => (
+                  <div key={i} className="flex min-w-0 gap-1">
+                    <dt className="shrink-0 text-muted-foreground">{a.question}:</dt>
+                    <dd className="min-w-0 whitespace-pre-line break-words">{a.answer}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {b.guests?.length > 0 && (
+              <p className="truncate text-xs text-muted-foreground" data-testid="booking-guests">
+                {t("guests", { guests: b.guests.join(", ") })}
+              </p>
+            )}
             {b.hosts?.length > 0 && (
               <p className="truncate text-xs text-muted-foreground" data-testid="booking-hosts">
                 {t("hosts", { hosts: b.hosts.join(", ") })}

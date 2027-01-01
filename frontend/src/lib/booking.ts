@@ -2,7 +2,7 @@
  * Booking pages and share links (#263): addresses, the links' fragments,
  * and the pure parts of the pages (slots by day, weekly spans).
  */
-import type { BookingAudience, BookingMode, BookingRules, Slot, WeeklySpan } from "@/types/booking";
+import type { BookingAudience, BookingConsent, BookingMode, BookingQuestion, BookingRules, QuestionKind, Slot, WeeklySpan } from "@/types/booking";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
@@ -170,7 +170,64 @@ export function defaultRules(mode: BookingMode, timeZone: string): BookingRules 
     max_open: null,
     approval: false,
     team: "none",
+    questions: [],
+    max_guests: 0,
+    consent: null,
   };
+}
+
+/*
+ * A page's own questions, guests and policy (#330), checked as the server
+ * checks them (`booking::questions`).
+ */
+
+/** Questions a page may have, options a choice may have, guests a booker may add. */
+export const MAX_QUESTIONS = 10;
+export const MAX_OPTIONS = 20;
+export const MAX_GUESTS = 5;
+export const MAX_SHORT_ANSWER = 200;
+export const MAX_LONG_ANSWER = 2000;
+
+/** A new question of `kind`, with an id no other question of `taken` has. */
+export function newQuestion(kind: QuestionKind, taken: BookingQuestion[]): BookingQuestion {
+  let n = taken.length + 1;
+  while (taken.some((q) => q.id === `q${n}`)) n += 1;
+  return { id: `q${n}`, label: "", kind, required: false, options: kind === "choice" ? [""] : [], lengths: [] };
+}
+
+/** An https address without a user or password, one line. */
+export function httpsOk(url: string): boolean {
+  const m = /^https:\/\/([^/?#]*)/.exec(url);
+  return !!m && m[1] !== "" && !m[1].includes("@") && url.length <= 500 && !/[\s<>"]/.test(url);
+}
+
+/** Whether a page's questions, guest limit and policy would be saved (`free`: a free-times page). */
+export function questionsValid(questions: BookingQuestion[], free: boolean, maxGuests: number, consent: BookingConsent | null): boolean {
+  if (questions.length > MAX_QUESTIONS || questions.filter((q) => q.lengths.length > 0).length > 1) return false;
+  const ok = questions.every((q) => {
+    const label = q.label.trim();
+    if (label === "" || label.length > 200) return false;
+    if (q.kind === "choice") {
+      const opts = q.options.map((o) => o.trim());
+      if (opts.length === 0 || opts.length > MAX_OPTIONS || opts.some((o) => o === "" || o.length > 100) || new Set(opts).size !== opts.length) return false;
+    }
+    if (q.lengths.length > 0) {
+      if (!free || q.kind !== "choice" || !q.required || q.lengths.length !== q.options.length || q.lengths.some((d) => !Number.isInteger(d) || d < 5 || d > 720)) return false;
+    }
+    return true;
+  });
+  const consentOk = !consent || (consent.text.trim() !== "" && consent.text.trim().length <= 200 && httpsOk(consent.url.trim()));
+  return ok && maxGuests >= 0 && maxGuests <= MAX_GUESTS && consentOk;
+}
+
+/** The page's service question, if one of its questions is. */
+export function serviceOf(questions: BookingQuestion[] | undefined): BookingQuestion | null {
+  return questions?.find((q) => q.lengths.length > 0) ?? null;
+}
+
+/** What is missing from a booker's answers: the required questions not answered, by id. */
+export function missingAnswers(questions: BookingQuestion[], answers: Record<string, string>): string[] {
+  return questions.filter((q) => q.required && !(answers[q.id] ?? "").trim()).map((q) => q.id);
 }
 
 /** The browser's zone (IANA), else UTC. */

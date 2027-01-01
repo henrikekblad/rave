@@ -9554,7 +9554,15 @@
       "freeTimes": "{count} 个空闲时间",
       "noTimes": "没有空闲时间",
       "timesOn": "{day} 的时间",
-      "chooseAnother": "选择其他时间"
+      "chooseAnother": "选择其他时间",
+      "guests": "来宾",
+      "guestsHint": "最多 {n} 位。预约确认后，他们也会收到邀请。",
+      "guestEmail": "来宾 {n} 的地址",
+      "addGuest": "添加来宾",
+      "removeGuest": "移除来宾",
+      "fillRequired": "请回答标有 * 的问题。",
+      "consentMissing": "勾选此框才能预约。",
+      "serviceFirst": "选择一项服务以查看空闲时间。"
     },
     "status": {
       "unverified": "等待确认",
@@ -9626,7 +9634,35 @@
       "teamNone": "仅我",
       "teamCollective": "团队，一起参加：仅提供所有主持人都空闲的时间，预约写入每位主持人的日历（如面试小组）",
       "teamRoundRobin": "团队，轮流：每个预约分给当时空闲、预约最少的一位主持人",
-      "teamSaveFirst": "先保存页面，再邀请主持人。"
+      "teamSaveFirst": "先保存页面，再邀请主持人。",
+      "questions": "问题",
+      "questionsHint": "在预约表单中姓名和地址之后按此顺序提问。回答会显示在预约的备注和“预约”中。",
+      "addQuestion": "添加问题",
+      "questionLabel": "问题",
+      "questionKind": "回答",
+      "kindShort": "短文本",
+      "kindLong": "长文本",
+      "kindChoice": "选择",
+      "required": "必填",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "removeQuestion": "删除问题",
+      "option": "选项 {n}",
+      "addOption": "添加选项",
+      "removeOption": "删除选项",
+      "service": "这是服务项目：每个选项有自己的时长",
+      "serviceHint": "预约者先选择服务项目，空闲时间按其时长显示。",
+      "serviceMinutes": "{option} 的分钟数",
+      "minutesShort": "分钟",
+      "serviceSlotsHint": "固定时段的页面没有服务项目：时长由时段决定。",
+      "serviceSetsLengths": "时长由服务项目决定：每个选项有自己的时长（见“问题”）。",
+      "guestsAndConsent": "来宾和同意",
+      "guests": "预约者可添加的来宾数",
+      "guestsHint": "0 表示不允许。预约生效后，来宾与预约者一同收到邀请：在预约者的地址确认或你批准之前绝不会发送。",
+      "consent": "要求接受一项政策",
+      "consentText": "链接文字",
+      "consentTextPlaceholder": "我接受隐私政策",
+      "consentUrl": "地址（https）"
     },
     "owner": {
       "actionFailed": "操作失败：{error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "预约页面",
       "linksTab": "共享链接",
       "menuItem": "预约页面和链接…",
-      "hosts": "主持人：{hosts}"
+      "hosts": "主持人：{hosts}",
+      "guests": "来宾：{guests}"
     },
     "links": {
       "levelBusy": "仅忙碌时段",

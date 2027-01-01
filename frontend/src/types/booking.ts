@@ -13,6 +13,37 @@ export interface WeeklySpan {
   end: string;
 }
 
+/** What kind of answer one of a page's own questions takes (#330). */
+export type QuestionKind = "short" | "long" | "choice";
+
+/** One of a page's own questions. */
+export interface BookingQuestion {
+  /** The form's key for the answer (letters, digits, - and _). */
+  id: string;
+  label: string;
+  kind: QuestionKind;
+  required: boolean;
+  /** A choice's options. */
+  options: string[];
+  /** The page's service (free times): each option's length in minutes, in the options' order; empty otherwise. */
+  lengths: number[];
+}
+
+/** A policy the booker must accept to book. */
+export interface BookingConsent {
+  text: string;
+  /** https://… */
+  url: string;
+}
+
+/** An answer as a booking keeps it: the question's label then and the answer. */
+export interface BookingAnswer {
+  question: string;
+  answer: string;
+  /** The answer to the page's service question. */
+  service?: boolean;
+}
+
 export interface BookingRules {
   time_zone: string;
   weekly: WeeklySpan[];
@@ -29,6 +60,11 @@ export interface BookingRules {
   max_open: number | null;
   approval: boolean;
   team: BookingTeam;
+  /** The page's own questions, in their order. */
+  questions: BookingQuestion[];
+  /** Guests a booker may add (0: none). */
+  max_guests: number;
+  consent: BookingConsent | null;
 }
 
 /** A page as its owner sees it. */
@@ -105,6 +141,11 @@ export interface BookingView {
   durations: number[];
   /** Can still be cancelled or moved. */
   open: boolean;
+  /** The answers to the page's questions and the guests (the booker's own, or the owner's list). */
+  answers: BookingAnswer[];
+  guests: string[];
+  /** When the booker accepted the page's policy (seconds). */
+  consent_at: number | null;
 }
 
 export interface OwnerBooking extends BookingView {
@@ -157,6 +198,9 @@ export interface PublicPageView {
   until: string;
   slots: Slot[];
   mine: BookingView[];
+  questions: BookingQuestion[];
+  max_guests: number;
+  consent: BookingConsent | null;
 }
 
 export interface Booked {

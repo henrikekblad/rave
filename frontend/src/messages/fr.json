@@ -9554,7 +9554,15 @@
       "freeTimes": "{count, plural, one {# créneau libre} other {# créneaux libres}}",
       "noTimes": "aucun créneau libre",
       "timesOn": "Créneaux du {day}",
-      "chooseAnother": "Choisir un autre horaire"
+      "chooseAnother": "Choisir un autre horaire",
+      "guests": "Invités",
+      "guestsHint": "Jusqu'à {n}. Ils reçoivent aussi l'invitation une fois la réservation confirmée.",
+      "guestEmail": "Adresse de l'invité {n}",
+      "addGuest": "Ajouter un invité",
+      "removeGuest": "Retirer l'invité",
+      "fillRequired": "Répondez aux questions marquées d'un *.",
+      "consentMissing": "Cochez la case pour réserver.",
+      "serviceFirst": "Choisissez une prestation pour voir les créneaux libres."
     },
     "status": {
       "unverified": "En attente de votre confirmation",
@@ -9626,7 +9634,35 @@
       "teamNone": "Moi seul",
       "teamCollective": "Une équipe, tous ensemble : les créneaux où tous les hôtes sont libres, réservés dans l'agenda de chacun (un jury d'entretien)",
       "teamRoundRobin": "Une équipe, à tour de rôle : chaque réservation va à un hôte libre à ce moment, celui qui en a le moins",
-      "teamSaveFirst": "Enregistrez la page, puis invitez les hôtes."
+      "teamSaveFirst": "Enregistrez la page, puis invitez les hôtes.",
+      "questions": "Questions",
+      "questionsHint": "Posées dans le formulaire de réservation après le nom et l'adresse, dans cet ordre. Les réponses figurent dans les notes de la réservation et sous Réservations.",
+      "addQuestion": "Ajouter une question",
+      "questionLabel": "Question",
+      "questionKind": "Réponse",
+      "kindShort": "Texte court",
+      "kindLong": "Texte long",
+      "kindChoice": "Choix",
+      "required": "Obligatoire",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "removeQuestion": "Supprimer la question",
+      "option": "Option {n}",
+      "addOption": "Ajouter une option",
+      "removeOption": "Supprimer l'option",
+      "service": "C'est la prestation : chaque option a sa propre durée",
+      "serviceHint": "La personne qui réserve choisit d'abord la prestation ; les créneaux libres correspondent à sa durée.",
+      "serviceMinutes": "Minutes pour {option}",
+      "minutesShort": "min",
+      "serviceSlotsHint": "Les pages à créneaux fixes n'ont pas de prestation : le créneau fixe la durée.",
+      "serviceSetsLengths": "Les durées sont celles de la prestation : chaque option a la sienne (sous Questions).",
+      "guestsAndConsent": "Invités et consentement",
+      "guests": "Invités qu'une personne qui réserve peut ajouter",
+      "guestsHint": "0 : aucun. Les invités reçoivent l'invitation avec la personne qui réserve une fois la réservation valable : jamais avant que son adresse soit confirmée ou que vous l'ayez approuvée.",
+      "consent": "Demander d'accepter une politique",
+      "consentText": "Texte du lien",
+      "consentTextPlaceholder": "J'accepte la politique de confidentialité",
+      "consentUrl": "Adresse (https)"
     },
     "owner": {
       "actionFailed": "Cela n’a pas fonctionné : {error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "Pages de réservation",
       "linksTab": "Liens de partage",
       "menuItem": "Pages de réservation et liens…",
-      "hosts": "Hôtes : {hosts}"
+      "hosts": "Hôtes : {hosts}",
+      "guests": "Invités : {guests}"
     },
     "links": {
       "levelBusy": "Disponibilités seulement",

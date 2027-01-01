@@ -9554,7 +9554,15 @@
       "freeTimes": "{count, plural, one {# hora libre} other {# horas libres}}",
       "noTimes": "sin horas libres",
       "timesOn": "Horas del {day}",
-      "chooseAnother": "Elegir otra hora"
+      "chooseAnother": "Elegir otra hora",
+      "guests": "Invitados",
+      "guestsHint": "Hasta {n}. También reciben la invitación cuando la reserva se confirma.",
+      "guestEmail": "Dirección del invitado {n}",
+      "addGuest": "Añadir invitado",
+      "removeGuest": "Quitar invitado",
+      "fillRequired": "Responde las preguntas marcadas con *.",
+      "consentMissing": "Marca la casilla para reservar.",
+      "serviceFirst": "Elige un servicio para ver los horarios libres."
     },
     "status": {
       "unverified": "Esperando tu confirmación",
@@ -9626,7 +9634,35 @@
       "teamNone": "Solo yo",
       "teamCollective": "Un equipo, todos juntos: horas en que todos los anfitriones están libres, reservadas en el calendario de cada uno (un panel de entrevista)",
       "teamRoundRobin": "Un equipo, por turnos: cada reserva va a un anfitrión libre en ese momento, el que tenga menos reservas",
-      "teamSaveFirst": "Guarda la página y luego invita a los anfitriones."
+      "teamSaveFirst": "Guarda la página y luego invita a los anfitriones.",
+      "questions": "Preguntas",
+      "questionsHint": "Se hacen en el formulario de reserva después del nombre y la dirección, en este orden. Las respuestas aparecen en las notas de la reserva y en Reservas.",
+      "addQuestion": "Añadir pregunta",
+      "questionLabel": "Pregunta",
+      "questionKind": "Respuesta",
+      "kindShort": "Texto corto",
+      "kindLong": "Texto largo",
+      "kindChoice": "Elección",
+      "required": "Obligatoria",
+      "moveUp": "Subir",
+      "moveDown": "Bajar",
+      "removeQuestion": "Quitar pregunta",
+      "option": "Opción {n}",
+      "addOption": "Añadir opción",
+      "removeOption": "Quitar opción",
+      "service": "Este es el servicio: cada opción tiene su propia duración",
+      "serviceHint": "Quien reserva elige primero el servicio, y los horarios libres son para su duración.",
+      "serviceMinutes": "Minutos para {option}",
+      "minutesShort": "min",
+      "serviceSlotsHint": "Las páginas con franjas fijas no tienen servicio: la franja fija la duración.",
+      "serviceSetsLengths": "Las duraciones son las del servicio: cada opción tiene la suya (en Preguntas).",
+      "guestsAndConsent": "Invitados y consentimiento",
+      "guests": "Invitados que quien reserva puede añadir",
+      "guestsHint": "0 es ninguno. Los invitados reciben la invitación con quien reserva cuando la reserva cuenta: nunca antes de que su dirección esté confirmada o de que la apruebes.",
+      "consent": "Pedir que acepten una política",
+      "consentText": "Texto del enlace",
+      "consentTextPlaceholder": "Acepto la política de privacidad",
+      "consentUrl": "Dirección (https)"
     },
     "owner": {
       "actionFailed": "No funcionó: {error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "Páginas de reservas",
       "linksTab": "Enlaces para compartir",
       "menuItem": "Páginas de reservas y enlaces…",
-      "hosts": "Anfitriones: {hosts}"
+      "hosts": "Anfitriones: {hosts}",
+      "guests": "Invitados: {guests}"
     },
     "links": {
       "levelBusy": "Solo horas ocupadas",

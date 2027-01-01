@@ -9554,7 +9554,15 @@
       "freeTimes": "{count, plural, one {# ledig tid} other {# ledige tider}}",
       "noTimes": "ingen ledige tider",
       "timesOn": "Tider {day}",
-      "chooseAnother": "Vælg en anden tid"
+      "chooseAnother": "Vælg en anden tid",
+      "guests": "Gæster",
+      "guestsHint": "Op til {n}. De får også invitationen, når bookingen er bekræftet.",
+      "guestEmail": "Adresse på gæst {n}",
+      "addGuest": "Tilføj gæst",
+      "removeGuest": "Fjern gæst",
+      "fillRequired": "Besvar spørgsmålene markeret med *.",
+      "consentMissing": "Sæt kryds i feltet for at booke.",
+      "serviceFirst": "Vælg en ydelse for at se de ledige tider."
     },
     "status": {
       "unverified": "Venter på din bekræftelse",
@@ -9626,7 +9634,35 @@
       "teamNone": "Kun mig",
       "teamCollective": "Et team, alle sammen: tider hvor alle værter er ledige, booket i alles kalendere (et interviewpanel)",
       "teamRoundRobin": "Et team, på skift: hver booking går til én vært, der er ledig, den med færrest bookinger",
-      "teamSaveFirst": "Gem siden, og inviter derefter værterne."
+      "teamSaveFirst": "Gem siden, og inviter derefter værterne.",
+      "questions": "Spørgsmål",
+      "questionsHint": "Stilles i bookingformularen efter navn og adresse, i denne rækkefølge. Svarene står i bookingens noter og under Bookinger.",
+      "addQuestion": "Tilføj spørgsmål",
+      "questionLabel": "Spørgsmål",
+      "questionKind": "Svar",
+      "kindShort": "Kort tekst",
+      "kindLong": "Lang tekst",
+      "kindChoice": "Valg",
+      "required": "Påkrævet",
+      "moveUp": "Flyt op",
+      "moveDown": "Flyt ned",
+      "removeQuestion": "Fjern spørgsmål",
+      "option": "Mulighed {n}",
+      "addOption": "Tilføj mulighed",
+      "removeOption": "Fjern mulighed",
+      "service": "Dette er ydelsen: hver mulighed har sin egen længde",
+      "serviceHint": "Den, der booker, vælger ydelsen først, og de ledige tider gælder dens længde.",
+      "serviceMinutes": "Minutter for {option}",
+      "minutesShort": "min",
+      "serviceSlotsHint": "Sider med faste tider har ingen ydelse: tiden bestemmer længden.",
+      "serviceSetsLengths": "Længderne er ydelsens: hver mulighed har sin egen (under Spørgsmål).",
+      "guestsAndConsent": "Gæster og samtykke",
+      "guests": "Gæster, den der booker, må tilføje",
+      "guestsHint": "0 betyder ingen. Gæster inviteres sammen med den, der booker, når bookingen gælder: aldrig før dennes adresse er bekræftet, eller du har godkendt den.",
+      "consent": "Bed om accept af en politik",
+      "consentText": "Linktekst",
+      "consentTextPlaceholder": "Jeg accepterer privatlivspolitikken",
+      "consentUrl": "Adresse (https)"
     },
     "owner": {
       "actionFailed": "Det lykkedes ikke: {error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "Bookingsider",
       "linksTab": "Delingslinks",
       "menuItem": "Bookingsider og links…",
-      "hosts": "Værter: {hosts}"
+      "hosts": "Værter: {hosts}",
+      "guests": "Gæster: {guests}"
     },
     "links": {
       "levelBusy": "Kun optaget tid",

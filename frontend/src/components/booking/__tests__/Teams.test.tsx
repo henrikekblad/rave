@@ -205,6 +205,9 @@ describe("a team page as visitors see it", () => {
       until: new Date(Date.now() + 60 * 86_400_000).toISOString(),
       slots: [],
       mine: [],
+      questions: [],
+      max_guests: 0,
+      consent: null,
     };
     stub((method, url) => {
       if (url === "/auth/accounts") return json(200, { accounts: [] });

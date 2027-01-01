@@ -9554,7 +9554,15 @@
       "freeTimes": "{count, plural, one {# ledig tid} other {# lediga tider}}",
       "noTimes": "inga lediga tider",
       "timesOn": "Tider {day}",
-      "chooseAnother": "Välj en annan tid"
+      "chooseAnother": "Välj en annan tid",
+      "guests": "Gäster",
+      "guestsHint": "Upp till {n}. De får också inbjudan när bokningen är bekräftad.",
+      "guestEmail": "Adress till gäst {n}",
+      "addGuest": "Lägg till gäst",
+      "removeGuest": "Ta bort gästen",
+      "fillRequired": "Svara på frågorna som är markerade med *.",
+      "consentMissing": "Kryssa i rutan för att boka.",
+      "serviceFirst": "Välj en tjänst för att se de lediga tiderna."
     },
     "status": {
       "unverified": "Väntar på din bekräftelse",
@@ -9626,7 +9634,35 @@
       "teamNone": "Bara jag",
       "teamCollective": "Ett team, alla tillsammans: tider då alla värdar är lediga, bokade i allas kalendrar (en intervjupanel)",
       "teamRoundRobin": "Ett team, i tur och ordning: varje bokning går till en värd som är ledig då, den med minst antal bokningar",
-      "teamSaveFirst": "Spara sidan och bjud sedan in värdarna."
+      "teamSaveFirst": "Spara sidan och bjud sedan in värdarna.",
+      "questions": "Frågor",
+      "questionsHint": "Ställs i bokningsformuläret efter namn och adress, i den här ordningen. Svaren finns i bokningens anteckningar och under Bokningar.",
+      "addQuestion": "Lägg till fråga",
+      "questionLabel": "Fråga",
+      "questionKind": "Svar",
+      "kindShort": "Kort text",
+      "kindLong": "Lång text",
+      "kindChoice": "Val",
+      "required": "Obligatorisk",
+      "moveUp": "Flytta upp",
+      "moveDown": "Flytta ner",
+      "removeQuestion": "Ta bort frågan",
+      "option": "Alternativ {n}",
+      "addOption": "Lägg till alternativ",
+      "removeOption": "Ta bort alternativet",
+      "service": "Det här är tjänsten: varje alternativ har sin egen längd",
+      "serviceHint": "Den som bokar väljer tjänsten först, och de lediga tiderna gäller dess längd.",
+      "serviceMinutes": "Minuter för {option}",
+      "minutesShort": "min",
+      "serviceSlotsHint": "Sidor med fasta pass har ingen tjänst: passet bestämmer längden.",
+      "serviceSetsLengths": "Längderna är tjänstens: varje alternativ har sin egen (under Frågor).",
+      "guestsAndConsent": "Gäster och samtycke",
+      "guests": "Gäster den som bokar får lägga till",
+      "guestsHint": "0 betyder inga. Gästerna bjuds in tillsammans med den som bokar när bokningen gäller: aldrig innan dennes adress är bekräftad eller du har godkänt den.",
+      "consent": "Be om godkännande av en policy",
+      "consentText": "Länktext",
+      "consentTextPlaceholder": "Jag godkänner integritetspolicyn",
+      "consentUrl": "Adress (https)"
     },
     "owner": {
       "actionFailed": "Det gick inte: {error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "Bokningssidor",
       "linksTab": "Delningslänkar",
       "menuItem": "Bokningssidor och länkar…",
-      "hosts": "Värdar: {hosts}"
+      "hosts": "Värdar: {hosts}",
+      "guests": "Gäster: {guests}"
     },
     "links": {
       "levelBusy": "Bara upptagen tid",

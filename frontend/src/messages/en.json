@@ -9554,7 +9554,15 @@
       "freeTimes": "{count, plural, one {# free time} other {# free times}}",
       "noTimes": "no free times",
       "timesOn": "Times on {day}",
-      "chooseAnother": "Choose another time"
+      "chooseAnother": "Choose another time",
+      "guests": "Guests",
+      "guestsHint": "Up to {n}. They get the invitation too, once the booking is confirmed.",
+      "guestEmail": "Address of guest {n}",
+      "addGuest": "Add guest",
+      "removeGuest": "Remove guest",
+      "fillRequired": "Answer the questions marked with *.",
+      "consentMissing": "Tick the box to book.",
+      "serviceFirst": "Choose a service to see the free times."
     },
     "status": {
       "unverified": "Waiting for your confirmation",
@@ -9626,7 +9634,35 @@
       "teamNone": "Only me",
       "teamCollective": "A team, all together: times when every host is free, booked into every host's calendar (an interview panel)",
       "teamRoundRobin": "A team, in turn: each booking goes to one host who is free then, the one with the fewest bookings",
-      "teamSaveFirst": "Save the page, then invite the hosts."
+      "teamSaveFirst": "Save the page, then invite the hosts.",
+      "questions": "Questions",
+      "questionsHint": "Asked in the booking form after the name and address, in this order. The answers are in the booking's notes and under Bookings.",
+      "addQuestion": "Add question",
+      "questionLabel": "Question",
+      "questionKind": "Answer",
+      "kindShort": "Short text",
+      "kindLong": "Long text",
+      "kindChoice": "Choice",
+      "required": "Required",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "removeQuestion": "Remove question",
+      "option": "Option {n}",
+      "addOption": "Add option",
+      "removeOption": "Remove option",
+      "service": "This is the service: each option has its own length",
+      "serviceHint": "The booker picks the service first, and the free times are for its length.",
+      "serviceMinutes": "Minutes for {option}",
+      "minutesShort": "min",
+      "serviceSlotsHint": "Pages with fixed slots have no service: the slot sets the length.",
+      "serviceSetsLengths": "The lengths are the service's: each option has its own (under Questions).",
+      "guestsAndConsent": "Guests and consent",
+      "guests": "Guests a booker may add",
+      "guestsHint": "0 is none. Guests are invited with the booker once the booking counts: never before the booker's address is confirmed or you approve it.",
+      "consent": "Ask to accept a policy",
+      "consentText": "Link text",
+      "consentTextPlaceholder": "I accept the privacy policy",
+      "consentUrl": "Address (https)"
     },
     "owner": {
       "actionFailed": "That did not work: {error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "Booking pages",
       "linksTab": "Share links",
       "menuItem": "Booking pages and links…",
-      "hosts": "Hosts: {hosts}"
+      "hosts": "Hosts: {hosts}",
+      "guests": "Guests: {guests}"
     },
     "links": {
       "levelBusy": "Busy times only",

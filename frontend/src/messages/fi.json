@@ -9554,7 +9554,15 @@
       "freeTimes": "{count, plural, one {# vapaa aika} other {# vapaata aikaa}}",
       "noTimes": "ei vapaita aikoja",
       "timesOn": "Ajat: {day}",
-      "chooseAnother": "Valitse toinen aika"
+      "chooseAnother": "Valitse toinen aika",
+      "guests": "Vieraat",
+      "guestsHint": "Enintään {n}. He saavat myös kutsun, kun varaus on vahvistettu.",
+      "guestEmail": "Vieraan {n} osoite",
+      "addGuest": "Lisää vieras",
+      "removeGuest": "Poista vieras",
+      "fillRequired": "Vastaa *-merkittyihin kysymyksiin.",
+      "consentMissing": "Rastita ruutu varataksesi.",
+      "serviceFirst": "Valitse palvelu nähdäksesi vapaat ajat."
     },
     "status": {
       "unverified": "Odottaa vahvistustasi",
@@ -9626,7 +9634,35 @@
       "teamNone": "Vain minä",
       "teamCollective": "Tiimi, kaikki yhdessä: ajat, jolloin kaikki isännät ovat vapaina, varataan kaikkien kalentereihin (haastattelupaneeli)",
       "teamRoundRobin": "Tiimi, vuorotellen: jokainen varaus menee yhdelle silloin vapaalle isännälle, sille jolla on vähiten varauksia",
-      "teamSaveFirst": "Tallenna sivu ja kutsu sitten isännät."
+      "teamSaveFirst": "Tallenna sivu ja kutsu sitten isännät.",
+      "questions": "Kysymykset",
+      "questionsHint": "Kysytään varauslomakkeella nimen ja osoitteen jälkeen tässä järjestyksessä. Vastaukset näkyvät varauksen muistiinpanoissa ja kohdassa Varaukset.",
+      "addQuestion": "Lisää kysymys",
+      "questionLabel": "Kysymys",
+      "questionKind": "Vastaus",
+      "kindShort": "Lyhyt teksti",
+      "kindLong": "Pitkä teksti",
+      "kindChoice": "Valinta",
+      "required": "Pakollinen",
+      "moveUp": "Siirrä ylös",
+      "moveDown": "Siirrä alas",
+      "removeQuestion": "Poista kysymys",
+      "option": "Vaihtoehto {n}",
+      "addOption": "Lisää vaihtoehto",
+      "removeOption": "Poista vaihtoehto",
+      "service": "Tämä on palvelu: jokaisella vaihtoehdolla on oma kestonsa",
+      "serviceHint": "Varaaja valitsee ensin palvelun, ja vapaat ajat näytetään sen keston mukaan.",
+      "serviceMinutes": "Minuutit: {option}",
+      "minutesShort": "min",
+      "serviceSlotsHint": "Kiinteiden aikojen sivuilla ei ole palvelua: aika määrää keston.",
+      "serviceSetsLengths": "Kestot tulevat palvelusta: jokaisella vaihtoehdolla on omansa (kohdassa Kysymykset).",
+      "guestsAndConsent": "Vieraat ja suostumus",
+      "guests": "Vieraita, jotka varaaja voi lisätä",
+      "guestsHint": "0 tarkoittaa ei yhtään. Vieraat kutsutaan varaajan kanssa, kun varaus on voimassa: ei koskaan ennen kuin varaajan osoite on vahvistettu tai olet hyväksynyt varauksen.",
+      "consent": "Pyydä hyväksymään käytäntö",
+      "consentText": "Linkin teksti",
+      "consentTextPlaceholder": "Hyväksyn tietosuojakäytännön",
+      "consentUrl": "Osoite (https)"
     },
     "owner": {
       "actionFailed": "Se ei onnistunut: {error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "Varaussivut",
       "linksTab": "Jakolinkit",
       "menuItem": "Varaussivut ja linkit…",
-      "hosts": "Isännät: {hosts}"
+      "hosts": "Isännät: {hosts}",
+      "guests": "Vieraat: {guests}"
     },
     "links": {
       "levelBusy": "Vain varattu aika",

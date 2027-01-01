@@ -74,6 +74,9 @@ function view(p: Partial<PublicPageView> = {}): PublicPageView {
     until: new Date(Date.now() + 60 * 86_400_000).toISOString(),
     slots: [{ start: start.toISOString(), end: end.toISOString(), left: 1 }],
     mine: [],
+    questions: [],
+    max_guests: 0,
+    consent: null,
     ...p,
   };
 }

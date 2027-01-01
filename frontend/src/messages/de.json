@@ -9554,7 +9554,15 @@
       "freeTimes": "{count, plural, one {# freie Zeit} other {# freie Zeiten}}",
       "noTimes": "keine freien Zeiten",
       "timesOn": "Zeiten am {day}",
-      "chooseAnother": "Andere Zeit wählen"
+      "chooseAnother": "Andere Zeit wählen",
+      "guests": "Gäste",
+      "guestsHint": "Bis zu {n}. Sie erhalten die Einladung ebenfalls, sobald die Buchung bestätigt ist.",
+      "guestEmail": "Adresse von Gast {n}",
+      "addGuest": "Gast hinzufügen",
+      "removeGuest": "Gast entfernen",
+      "fillRequired": "Beantworte die mit * markierten Fragen.",
+      "consentMissing": "Setze das Häkchen, um zu buchen.",
+      "serviceFirst": "Wähle eine Leistung, um die freien Zeiten zu sehen."
     },
     "status": {
       "unverified": "Wartet auf deine Bestätigung",
@@ -9626,7 +9634,35 @@
       "teamNone": "Nur ich",
       "teamCollective": "Ein Team, alle zusammen: Zeiten, zu denen alle Gastgeber frei sind, gebucht in alle Kalender (ein Interviewgremium)",
       "teamRoundRobin": "Ein Team, abwechselnd: jede Buchung geht an einen Gastgeber, der dann frei ist, den mit den wenigsten Buchungen",
-      "teamSaveFirst": "Speichere die Seite und lade dann die Gastgeber ein."
+      "teamSaveFirst": "Speichere die Seite und lade dann die Gastgeber ein.",
+      "questions": "Fragen",
+      "questionsHint": "Werden im Buchungsformular nach Name und Adresse in dieser Reihenfolge gestellt. Die Antworten stehen in den Notizen der Buchung und unter Buchungen.",
+      "addQuestion": "Frage hinzufügen",
+      "questionLabel": "Frage",
+      "questionKind": "Antwort",
+      "kindShort": "Kurzer Text",
+      "kindLong": "Langer Text",
+      "kindChoice": "Auswahl",
+      "required": "Pflichtfeld",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "removeQuestion": "Frage entfernen",
+      "option": "Option {n}",
+      "addOption": "Option hinzufügen",
+      "removeOption": "Option entfernen",
+      "service": "Dies ist die Leistung: jede Option hat ihre eigene Dauer",
+      "serviceHint": "Wer bucht, wählt zuerst die Leistung; die freien Zeiten gelten für ihre Dauer.",
+      "serviceMinutes": "Minuten für {option}",
+      "minutesShort": "Min.",
+      "serviceSlotsHint": "Seiten mit festen Zeitfenstern haben keine Leistung: das Zeitfenster bestimmt die Dauer.",
+      "serviceSetsLengths": "Die Dauern kommen von der Leistung: jede Option hat ihre eigene (unter Fragen).",
+      "guestsAndConsent": "Gäste und Einwilligung",
+      "guests": "Gäste, die Buchende hinzufügen dürfen",
+      "guestsHint": "0 heißt keine. Gäste werden mit der buchenden Person eingeladen, sobald die Buchung gilt: nie bevor deren Adresse bestätigt ist oder du sie freigegeben hast.",
+      "consent": "Zustimmung zu einer Richtlinie verlangen",
+      "consentText": "Linktext",
+      "consentTextPlaceholder": "Ich akzeptiere die Datenschutzerklärung",
+      "consentUrl": "Adresse (https)"
     },
     "owner": {
       "actionFailed": "Das hat nicht geklappt: {error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "Buchungsseiten",
       "linksTab": "Freigabelinks",
       "menuItem": "Buchungsseiten und Links…",
-      "hosts": "Gastgeber: {hosts}"
+      "hosts": "Gastgeber: {hosts}",
+      "guests": "Gäste: {guests}"
     },
     "links": {
       "levelBusy": "Nur belegte Zeiten",

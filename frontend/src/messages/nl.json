@@ -9554,7 +9554,15 @@
       "freeTimes": "{count, plural, one {# vrije tijd} other {# vrije tijden}}",
       "noTimes": "geen vrije tijden",
       "timesOn": "Tijden op {day}",
-      "chooseAnother": "Kies een andere tijd"
+      "chooseAnother": "Kies een andere tijd",
+      "guests": "Gasten",
+      "guestsHint": "Tot {n}. Zij krijgen de uitnodiging ook, zodra de boeking is bevestigd.",
+      "guestEmail": "Adres van gast {n}",
+      "addGuest": "Gast toevoegen",
+      "removeGuest": "Gast verwijderen",
+      "fillRequired": "Beantwoord de vragen met een *.",
+      "consentMissing": "Vink het vakje aan om te boeken.",
+      "serviceFirst": "Kies een dienst om de vrije tijden te zien."
     },
     "status": {
       "unverified": "Wacht op je bevestiging",
@@ -9626,7 +9634,35 @@
       "teamNone": "Alleen ik",
       "teamCollective": "Een team, allemaal samen: tijden waarop alle gastheren vrij zijn, geboekt in ieders agenda (een sollicitatiecommissie)",
       "teamRoundRobin": "Een team, om de beurt: elke boeking gaat naar één gastheer die dan vrij is, degene met de minste boekingen",
-      "teamSaveFirst": "Sla de pagina op en nodig daarna de gastheren uit."
+      "teamSaveFirst": "Sla de pagina op en nodig daarna de gastheren uit.",
+      "questions": "Vragen",
+      "questionsHint": "Gesteld in het boekingsformulier na naam en adres, in deze volgorde. De antwoorden staan in de notities van de boeking en onder Boekingen.",
+      "addQuestion": "Vraag toevoegen",
+      "questionLabel": "Vraag",
+      "questionKind": "Antwoord",
+      "kindShort": "Korte tekst",
+      "kindLong": "Lange tekst",
+      "kindChoice": "Keuze",
+      "required": "Verplicht",
+      "moveUp": "Omhoog",
+      "moveDown": "Omlaag",
+      "removeQuestion": "Vraag verwijderen",
+      "option": "Optie {n}",
+      "addOption": "Optie toevoegen",
+      "removeOption": "Optie verwijderen",
+      "service": "Dit is de dienst: elke optie heeft een eigen duur",
+      "serviceHint": "Wie boekt kiest eerst de dienst; de vrije tijden gelden voor de duur ervan.",
+      "serviceMinutes": "Minuten voor {option}",
+      "minutesShort": "min",
+      "serviceSlotsHint": "Pagina's met vaste tijdvakken hebben geen dienst: het tijdvak bepaalt de duur.",
+      "serviceSetsLengths": "De duur komt van de dienst: elke optie heeft een eigen duur (onder Vragen).",
+      "guestsAndConsent": "Gasten en toestemming",
+      "guests": "Gasten die iemand die boekt mag toevoegen",
+      "guestsHint": "0 is geen. Gasten worden samen met wie boekt uitgenodigd zodra de boeking telt: nooit voordat diens adres is bevestigd of jij de boeking hebt goedgekeurd.",
+      "consent": "Vragen om akkoord met een beleid",
+      "consentText": "Linktekst",
+      "consentTextPlaceholder": "Ik ga akkoord met het privacybeleid",
+      "consentUrl": "Adres (https)"
     },
     "owner": {
       "actionFailed": "Dat lukte niet: {error}",
@@ -9662,7 +9698,8 @@
       "pagesTab": "Boekingspagina's",
       "linksTab": "Deellinks",
       "menuItem": "Boekingspagina's en links…",
-      "hosts": "Gastheren: {hosts}"
+      "hosts": "Gastheren: {hosts}",
+      "guests": "Gasten: {guests}"
     },
     "links": {
       "levelBusy": "Alleen bezette tijden",

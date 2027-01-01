@@ -9,10 +9,11 @@ import { Switch } from "@/components/ui/switch";
 import { useQuickCalendarGroups } from "@/hooks/useCalendarQuickList";
 import { useSaveBookingPage, type PageInput } from "@/hooks/useBooking";
 import { errorMessage } from "@/lib/apiErrors";
-import { AUDIENCE_KEY, browserZone, defaultRules, slotGrid, spansValid } from "@/lib/booking";
+import { AUDIENCE_KEY, browserZone, defaultRules, questionsValid, serviceOf, slotGrid, spansValid } from "@/lib/booking";
 import { formatWeekday } from "@/lib/i18n/format";
 import { useTranslations } from "@/lib/i18n";
 import type { BookingAudience, BookingMode, BookingPage, BookingRules, BookingTeam, WeeklySpan } from "@/types/booking";
+import { BookingQuestionsEditor } from "./BookingQuestionsEditor";
 import { TeamHosts } from "./TeamHosts";
 
 const TEAM_KEY: Record<BookingTeam, "teamNone" | "teamCollective" | "teamRoundRobin"> = { none: "teamNone", collective: "teamCollective", round_robin: "teamRoundRobin" };
@@ -143,7 +144,7 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
   const [enabled, setEnabled] = useState(page?.enabled ?? true);
   const [audience, setAudience] = useState<BookingAudience>(page?.audience ?? "both");
   const [allowed, setAllowed] = useState((page?.allowed ?? []).join(", "));
-  const [rules, setRules] = useState<BookingRules>(() => page?.rules ?? defaultRules(mode, browserZone()));
+  const [rules, setRules] = useState<BookingRules>(() => ({ ...defaultRules(mode, browserZone()), ...page?.rules }));
   const [durations, setDurations] = useState((page?.rules.durations ?? [30]).join(", "));
   const set = (patch: Partial<BookingRules>) => setRules((r) => ({ ...r, ...patch }));
   const own = `rave:${calendarId}`;
@@ -155,7 +156,14 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
         .filter((d) => Number.isInteger(d) && d >= 5 && d <= 720),
     [durations],
   );
-  const valid = title.trim() !== "" && spansValid(rules.weekly, mode) && (mode === "slots" || parsedDurations.length > 0);
+  const service = mode === "free" ? serviceOf(rules.questions) : null;
+  const questions = rules.questions.map((q) => ({ ...q, label: q.label.trim(), options: q.options.map((o) => o.trim()), lengths: mode === "free" ? q.lengths : [] }));
+  const consent = rules.consent ? { text: rules.consent.text.trim(), url: rules.consent.url.trim() } : null;
+  const valid =
+    title.trim() !== "" &&
+    spansValid(rules.weekly, mode) &&
+    (mode === "slots" || service !== null || parsedDurations.length > 0) &&
+    questionsValid(questions, mode === "free", rules.max_guests, consent);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -170,7 +178,9 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
       allowed: audience === "listed" ? allowed.split(/[,\s]+/).map((a) => a.trim()).filter(Boolean) : [],
       rules: {
         ...rules,
-        durations: mode === "free" ? parsedDurations.slice(0, 6) : rules.durations,
+        durations: mode === "free" && parsedDurations.length > 0 ? parsedDurations.slice(0, 6) : rules.durations,
+        questions,
+        consent,
         busy_calendars: rules.busy_calendars.filter((k) => k !== own),
         team: mode === "free" ? rules.team : "none",
       },
@@ -252,13 +262,21 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
         <legend className="text-sm font-medium">{t("rules")}</legend>
         {mode === "free" && (
           <>
-            <label className="flex items-center justify-between gap-2 text-sm">
-              <span>{t("durations")}</span>
-              <Input value={durations} onChange={(e) => setDurations(e.target.value)} className="w-40" aria-describedby="booking-durations-hint" data-testid="booking-durations" />
-            </label>
-            <p id="booking-durations-hint" className="text-xs text-muted-foreground">
-              {t("durationsHint")}
-            </p>
+            {service ? (
+              <p className="text-xs text-muted-foreground" data-testid="booking-durations-service">
+                {t("serviceSetsLengths")}
+              </p>
+            ) : (
+              <>
+                <label className="flex items-center justify-between gap-2 text-sm">
+                  <span>{t("durations")}</span>
+                  <Input value={durations} onChange={(e) => setDurations(e.target.value)} className="w-40" aria-describedby="booking-durations-hint" data-testid="booking-durations" />
+                </label>
+                <p id="booking-durations-hint" className="text-xs text-muted-foreground">
+                  {t("durationsHint")}
+                </p>
+              </>
+            )}
             {num(t("step"), rules.step, (v) => set({ step: v ?? 30 }), { min: 5, max: 240 })}
             {num(t("bufferBefore"), rules.buffer_before, (v) => set({ buffer_before: v ?? 0 }), { max: 240 })}
             {num(t("bufferAfter"), rules.buffer_after, (v) => set({ buffer_after: v ?? 0 }), { max: 240 })}
@@ -279,6 +297,16 @@ export function BookingPageForm({ calendarId, page, mode: newMode, onDone }: { c
           <Switch checked={rules.approval} onChange={(approval) => set({ approval })} aria-label={t("approval")} />
         </label>
       </fieldset>
+
+      <BookingQuestionsEditor
+        questions={rules.questions}
+        onChange={(questions) => set({ questions })}
+        free={mode === "free"}
+        maxGuests={rules.max_guests}
+        onMaxGuests={(max_guests) => set({ max_guests })}
+        consent={rules.consent}
+        onConsent={(consent) => set({ consent })}
+      />
 
       <fieldset className="space-y-1.5">
         <legend className="text-sm font-medium">{t("busyCalendars")}</legend>
