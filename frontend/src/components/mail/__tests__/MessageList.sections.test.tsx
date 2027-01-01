@@ -226,6 +226,17 @@ describe("Unread first", () => {
     expect(useUiStore.getState().selectedMessageUids).toEqual([10, 8, 9, 7, 6]);
   });
 
+  it("shows a message once while a section still holds it from before a change", () => {
+    // 10 was read: Everything else has been fetched again, Unread not yet.
+    mockUseMessages.mockImplementation((folder: string, scope: ListScope | null) => {
+      if (!folder) return listQuery([]);
+      if (scope?.section === "unread") return listQuery([INBOX[0], INBOX[2]]);
+      return listQuery(INBOX.filter((m) => m.uid !== 8));
+    });
+    render(<Mail />);
+    expect(rowUids()).toEqual([10, 8, 9, 7, 6]);
+  });
+
   it("shows sections only in the inbox, and only with an inbox type other than Default", () => {
     render(<Mail />);
     expect(heads()).toHaveLength(2);
@@ -234,6 +245,21 @@ describe("Unread first", () => {
     expect(rowUids()).toEqual([10, 9, 8, 7, 6]);
     act(() => useUiStore.setState({ inboxView: { type: "unread", sections: [] }, activeFolder: "Archive" }));
     expect(heads()).toHaveLength(0);
+  });
+});
+
+describe("Opening the inbox with sections", () => {
+  it("opens the newest message of the sections, not the first section's first row", async () => {
+    useUiStore.setState({ readingPane: "right", inboxView: { type: "sections", sections: [{ kind: "tag", id: "t1", name: "" }] } });
+    render(<Mail />);
+    expect(rowUids()).toEqual([9, 10, 8, 7, 6]);
+    await vi.waitFor(() => expect(useUiStore.getState().selectedMessageUid).toBe(10));
+  });
+
+  it("puts the keyboard cursor on the newest message", () => {
+    useUiStore.setState({ listCursorToFirst: true, inboxView: { type: "sections", sections: [{ kind: "tag", id: "t1", name: "" }] } });
+    render(<Mail />);
+    expect(useUiStore.getState().listCursorUid).toBe(10);
   });
 });
 

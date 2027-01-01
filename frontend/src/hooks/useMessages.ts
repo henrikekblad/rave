@@ -29,6 +29,7 @@ import {
   messageListKey,
   type ListScope,
   patchMessageLists,
+  refreshSectionsAfter,
   restoreMessageLists,
   shareListRows,
   shownListMessages,
@@ -282,6 +283,7 @@ export function useUpdateFlags() {
     onSuccess: (_data, { folder, flags }, context) => {
       void queryClient.invalidateQueries({ queryKey: ["tag-messages"] });
       staleSearchesAfterFlags(queryClient, flags);
+      refreshSectionsAfter(queryClient, folder, { flags });
       if (flags.includes("\\Seen")) {
         // The unread counts of the archive's years (if shown) and of the tags.
         void queryClient.invalidateQueries({ queryKey: folderYearsKey(folder) });

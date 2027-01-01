@@ -257,6 +257,16 @@ pub async fn delete_user_data(ctx: &UserServices, user_hash: &str) -> Result<Shu
     if !db::pool::valid_user_hash(user_hash) {
         return Err("Not a user".to_string());
     }
+    // The users holding times of their meeting polls (#328), read while
+    // their database is there; the holds go once the data has.
+    let holders = if ctx.db_pool_manager.has_user_db(user_hash) {
+        db::pool::with_user_db(&ctx.db_pool_manager, user_hash, rave_calendar_app::polls::store::user_holders).await.unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "Could not read who holds a deleted user's poll times");
+            Vec::new()
+        })
+    } else {
+        Vec::new()
+    };
     // Chat first, while its stored sessions are there: logged out of the
     // bridges and homeservers (bounded; a failure does not stop the delete).
     #[cfg(feature = "matrix")]
@@ -311,6 +321,8 @@ pub async fn delete_user_data(ctx: &UserServices, user_hash: &str) -> Result<Shu
     if let Err(e) = db::server::with_server_db(&ctx.server_db, move |c| crate::booking::store::forget_user(c, &hash)).await {
         tracing::warn!(error = %e, "Could not remove a deleted user's booking pages");
     }
+    let holders: Vec<(String, String)> = holders.into_iter().filter(|(_, h)| h != user_hash).collect();
+    rave_calendar_app::polls::flow::forget_holds(&ctx.db_pool_manager, holders).await;
     crate::routes::relay_senders::forget(user_hash);
     tracing::info!("User data deleted");
     Ok(report)

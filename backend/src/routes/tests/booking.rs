@@ -785,6 +785,16 @@ async fn a_collective_page_waits_for_its_hosts_consent_and_books_them_all() {
     let description: String = e.t.db().query_row("SELECT description FROM calendar_events WHERE source = 'booking'", [], |r| r.get(0)).unwrap();
     assert!(description.contains(BOB), "{description}");
     assert!(!e.slots(Some(&e.carol), &slug, 14).await.contains(&at(14, 9)));
+    // A share link with all details names neither the hosts (alice's
+    // calendar) nor the page's owner (bob's copy).
+    let range = format!("from={}&to={}", at(14, 0), at(15, 0));
+    for (who, other) in [(e.t.auth.clone(), BOB), (e.bob.clone(), ALICE)] {
+        let (st, v) = e.call(Some(&who), "POST", "/api/calendar/calendars/1/links", Some(json!({ "level": "full" }))).await;
+        assert_eq!(st, StatusCode::CREATED, "{v}");
+        let (_, shown) = e.call(None, "GET", &format!("/api/public/calendar/{}?{range}", v["token"].as_str().unwrap()), None).await;
+        let text = shown["events"][0]["description"].as_str().unwrap_or_default().to_string();
+        assert!(text.starts_with("Booked by") && !text.contains(other) && !text.contains("Hosts:"), "{shown}");
+    }
 
     // Moved: his copy moves too, and its old time does not block the new one.
     let (st, v) = e.call(Some(&e.carol), "POST", &format!("/api/my-bookings/{id}/move"), Some(json!({ "start": at(14, 12) }))).await;

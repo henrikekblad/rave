@@ -38,16 +38,17 @@ interface Control {
  * server's per-client limit allows and never two requests at once (a change
  * made while one is on its way goes in the next). "Too many requests" is sent
  * again a little later, a few times; other errors wait for the next change
- * or `retry()`. A page being hidden (tab switched, closed) sends at once.
+ * or `retry()`. A page being hidden (tab switched, closed) sends at once,
+ * with `leaving` set so the request can outlive the page (`keepalive`).
  */
-export function useAutosave(save: (changed: () => boolean) => Promise<void>) {
+export function useAutosave(save: (changed: () => boolean, leaving: boolean) => Promise<void>) {
   const saveRef = useRef(save);
   useLayoutEffect(() => {
     saveRef.current = save;
   });
   const [state, setState] = useState<SaveState>({ kind: "idle" });
   const ctl = useRef<Control>({ dirty: false, inFlight: false, lastStart: Number.NEGATIVE_INFINITY, retries: 0, timer: undefined });
-  const runRef = useRef<() => Promise<void>>(async () => {});
+  const runRef = useRef<(leaving?: boolean) => Promise<void>>(async () => {});
 
   const arm = (delay: number) => {
     const c = ctl.current;
@@ -60,7 +61,7 @@ export function useAutosave(save: (changed: () => boolean) => Promise<void>) {
   const gapLeft = () => ctl.current.lastStart + SAVE_MIN_GAP_MS - Date.now();
 
   useLayoutEffect(() => {
-    runRef.current = async () => {
+    runRef.current = async (leaving = false) => {
       const c = ctl.current;
       if (c.inFlight || !c.dirty) return;
       c.dirty = false;
@@ -68,7 +69,7 @@ export function useAutosave(save: (changed: () => boolean) => Promise<void>) {
       c.lastStart = Date.now();
       setState({ kind: "saving" });
       try {
-        await saveRef.current(() => c.dirty);
+        await saveRef.current(() => c.dirty, leaving);
         c.retries = 0;
         c.inFlight = false;
         if (c.dirty) {
@@ -97,15 +98,22 @@ export function useAutosave(save: (changed: () => boolean) => Promise<void>) {
 
   useEffect(() => {
     const c = ctl.current;
-    const onHide = () => {
-      if (document.visibilityState !== "hidden" || !c.dirty || c.inFlight) return;
+    // Closing a tab hides it first; pagehide also covers a page left for
+    // another while still shown (following a link, the back button).
+    const send = () => {
+      if (!c.dirty || c.inFlight) return;
       if (c.timer !== undefined) clearTimeout(c.timer);
       c.timer = undefined;
-      void runRef.current();
+      void runRef.current(true);
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") send();
     };
     document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", send);
     return () => {
       document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", send);
       if (c.timer !== undefined) clearTimeout(c.timer);
     };
   }, []);

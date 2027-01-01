@@ -56,6 +56,7 @@ pub mod mail;
 pub mod questions;
 pub mod slots;
 pub mod store;
+pub mod sweep;
 pub mod team;
 
 #[cfg(test)]

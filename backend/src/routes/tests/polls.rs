@@ -354,6 +354,20 @@ async fn signed_in_users_see_their_own_busy_times_hold_yes_and_get_the_invitatio
 }
 
 #[tokio::test]
+async fn a_deleted_organisers_polls_leave_no_holds_in_voters_calendars() {
+    let e = env().await;
+    let (slug, _, opts) = e.poll(json!({})).await;
+    let (st, v) = e.call(Some(&e.bob), "POST", &format!("/api/my-polls/{slug}/vote"), Some(json!({ "answers": answers(&[(opts[1], "yes")]), "hold": true }))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(e.bob_events().iter().filter(|x| x.3 == "poll").count(), 1);
+    let ctx = crate::users::shutdown::UserServices::from_app(&e.t.services);
+    crate::users::shutdown::delete_user_data(&ctx, &e.t.hash).await.unwrap();
+    assert!(e.bob_events().iter().all(|x| x.3 != "poll"), "the hold went with her poll");
+    let (st, _) = e.call(Some(&e.bob), "GET", &format!("/api/my-polls/{slug}"), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn the_poll_picks_its_time_once_everyone_required_answered() {
     let e = env().await;
     let (slug, id, opts) = e.poll(json!({ "audience": "invited", "auto_pick": true })).await;
@@ -397,6 +411,36 @@ async fn addresses_typed_with_the_link_count_once_confirmed() {
     assert_eq!(e.itip(), [("REQUEST".to_string(), 1)]);
     let ev = Env::events_in(&e.t.db()).into_iter().find(|x| x.3 == "poll").unwrap();
     assert!(ev.2.contains("victim@example.org"), "{ev:?}");
+}
+
+#[tokio::test]
+async fn a_voter_changing_their_address_back_and_forth_gets_no_more_mails_than_the_caps() {
+    let e = env().await;
+    let (slug, _, opts) = e.poll(json!({})).await;
+    let uri = format!("/api/public/poll/{slug}/vote");
+    let vote = |reference: Option<String>, email: &str| {
+        let mut body = json!({ "name": "Dana", "email": email, "answers": answers(&[(opts[0], "yes")]) });
+        if let Some(r) = reference {
+            body["ref"] = json!(r);
+        }
+        e.call(None, "POST", &uri, Some(body))
+    };
+    let (st, v) = vote(None, "a@example.org").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let dana = v["ref"].as_str().unwrap().to_string();
+    // Each change mails the new address, though only one waits at a time.
+    for email in ["b@example.org", "a@example.org", "b@example.org"] {
+        let (st, v) = vote(Some(dana.clone()), email).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+    }
+    let confirmations = || e.outbox().iter().filter(|(_, s, _)| s.starts_with("Confirm your address")).count();
+    assert_eq!(confirmations(), 4);
+    // Two mails to a mailbox a day: a third is refused (within the client's 10 an hour).
+    let (st, v) = vote(Some(dana.clone()), "a@example.org").await;
+    assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "POLL_BUSY"), "{v}");
+    let (st, v) = vote(Some(dana.clone()), "a+x@example.org").await;
+    assert_eq!((st, code(&v)), (StatusCode::TOO_MANY_REQUESTS, "POLL_BUSY"), "the same mailbox: {v}");
+    assert_eq!(confirmations(), 4);
 }
 
 #[tokio::test]

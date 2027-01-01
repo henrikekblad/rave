@@ -357,8 +357,9 @@ user can be on 50 team pages.
 - **All details**: also the place, notes and meeting link. Guests are never shown.
 
 A booking shows by its page's name (*Sauna*) at the first two levels, and with the booker's name
-and message under *All details*; the booker's address and the answers to the page's questions are
-never shown (a team host's copy, or a booking of a page since deleted, shows only who booked). A link shows 30 days back
+and message under *All details*; the booker's address, the answers to the page's questions and
+the logins of a team's hosts and of the page's owner are never shown (a team host's copy, or a
+booking of a page since deleted, shows only who booked). A link shows 30 days back
 and a year ahead at most, as its feed does.
 
 The link opens a page (`/c/<token>`) that lists the events two weeks at a time in the viewer's zone,
@@ -407,7 +408,8 @@ link Rave mails to it, so nobody gets invitations sent to addresses that are not
 carries only the poll's title. Users signed in to this Rave answer as themselves: the page shows
 which times clash with their own calendars (their own events only, never anyone else's), and they
 can tick **Hold my Yes times as tentative** (saved when ticked, like the answers), which puts
-those times in their default calendar as tentative events until the time is picked. Everyone who takes part can comment; you can remove
+those times in their default calendar as tentative events until the time is picked (or the poll,
+or its organiser's account, is deleted). Everyone who takes part can comment; you can remove
 any comment.
 
 **Picking the time.** Under the poll, **Pick** at a time makes it an event in the poll's calendar
@@ -441,9 +443,9 @@ calendar.
   day, as any invitation you send does ([Invitations](#invitations)).
 - Meeting polls: up to 100 times and 100 people per poll (no more than an event can invite), 300
   comments of at most 1,000 characters, and 50 polls per user. People joining with the link: 5 per
-  client address and 60 in all per poll an hour; 20 addresses waiting for their confirmation per
-  poll (2 per mailbox), within the same 10 confirmation mails an hour per client address as
-  booking pages. Answers and comments count against the per-address request limits above, and a
+  client address and 60 in all per poll an hour; 20 confirmation mails a day still waiting for
+  their confirmation per poll (2 per mailbox, however often someone changes their address),
+  within the same 10 confirmation mails an hour per client address as booking pages. Answers and comments count against the per-address request limits above, and a
   poll takes 20 of them a minute from everyone together. A poll
   is deleted 90 days after its last time.
 - The mails to bookers and to the people in a poll are in English; their calendar shows the event

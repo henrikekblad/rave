@@ -524,6 +524,13 @@ pub fn touch_link(conn: &Connection, id: i64, now: i64) -> DbResult<()> {
 // ---------------------------------------------------------------------------
 
 /// The owner of a public address of `kind` ('page' or 'calendar'): (hash, login).
+/// The users who have a booking page (for the sweep).
+pub fn page_owners(conn: &Connection) -> DbResult<Vec<String>> {
+    let mut st = conn.prepare("SELECT DISTINCT owner_hash FROM booking_links WHERE kind = 'page'")?;
+    let rows = st.query_map([], |r| r.get(0))?;
+    rows.collect::<Result<Vec<String>, _>>().map_err(DbError::from)
+}
+
 pub fn owner_of(conn: &Connection, token: &str, kind: &str) -> DbResult<Option<(String, String)>> {
     conn.query_row("SELECT owner_hash, owner_login FROM booking_links WHERE token = ?1 AND kind = ?2", params![token, kind], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()

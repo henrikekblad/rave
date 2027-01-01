@@ -738,6 +738,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     routes::files_external_digest::spawn(services.clone());
     // Meeting polls: reminders, deadlines and old polls' removal (not in demo mode).
     rave_calendar_app::polls::sweep::spawn(services.base());
+    // Booking pages: unconfirmed bookings expire, and their answers and guests go a week later.
+    rave_calendar_app::booking::sweep::spawn(services.base());
     // Shared mailboxes: the owners into memory, the hourly pass over their rights.
     shared_mailbox::start(shared_mailbox::Ctx::from_app(&services)).await;
     if let Some(fetch) = services.fetch.clone() {

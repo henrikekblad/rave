@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useMessages } from "@/hooks/useMessages";
 import { useUiStore } from "@/stores/useUiStore";
 import { listSections, sectionKey, showsSections, type ListSection } from "@/lib/inboxSections";
-import { sectionScope, type ListScope } from "@/lib/messageLists";
+import { firstSectionWins, sectionScope, type ListScope } from "@/lib/messageLists";
 import type { MessageHeader } from "@/types/message";
 
 type ListQuery = ReturnType<typeof useMessages>;
@@ -14,6 +14,8 @@ export interface ShownSection {
   section: ListSection;
   key: string;
   query: ListQuery;
+  /** Its loaded rows (also while folded), without those of a section before it. */
+  messages: MessageHeader[];
   collapsed: boolean;
 }
 
@@ -57,25 +59,32 @@ export function useFolderLists(folder: string, scope: ListScope): FolderLists {
   const queries = [q0, q1, q2, q3, q4];
 
   const datas = queries.map((q) => q.data);
+  // Each message in the first section that has it, folded or not: the
+  // sections are fetched one by one, so after a change one may still hold
+  // a message another has taken (and the rows' keys must be unique).
+  const perSection = useMemo(
+    () => (sections ? firstSectionWins(sections.map((_, i) => datas[i]?.pages.flatMap((p) => p.messages) ?? [])) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the slots' data, each its own dependency
+    [sections, datas[0], datas[1], datas[2], datas[3], datas[4]],
+  );
   const collapsedList = collapsedKeys ?? [];
   const shown: ShownSection[] | null = sections
     ? sections.map((section, i) => ({
         section,
         key: sectionKey(section),
         query: queries[i],
+        messages: perSection?.[i] ?? [],
         collapsed: collapsedList.includes(sectionKey(section)),
       }))
     : null;
   const collapsedSig = shown?.map((s) => (s.collapsed ? "1" : "0")).join("") ?? "";
   const rows = useMemo(
     () => {
-      if (!sections) return datas[0]?.pages.flatMap((p) => p.messages) ?? [];
-      return sections.flatMap((_, i) =>
-        collapsedSig[i] === "1" ? [] : (datas[i]?.pages.flatMap((p) => p.messages) ?? []),
-      );
+      if (!perSection) return datas[0]?.pages.flatMap((p) => p.messages) ?? [];
+      return perSection.flatMap((list, i) => (collapsedSig[i] === "1" ? [] : list));
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the slots' data, each its own dependency
-    [sections, collapsedSig, datas[0], datas[1], datas[2], datas[3], datas[4]],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the first slot's data without sections
+    [perSection, collapsedSig, datas[0]],
   );
   const isPlaceholderData = shown ? shown.some((s) => s.query.isPlaceholderData) : q0.isPlaceholderData;
   return { sections: shown, main: q0, rows, isPlaceholderData };
