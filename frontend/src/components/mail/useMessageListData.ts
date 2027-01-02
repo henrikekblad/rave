@@ -96,7 +96,11 @@ export function useMessageListData(): MessageListData {
   // Rebuilt when a section's rows or state change, not on every render (the
   // list's lines are memoized on them).
   const state = shown?.map((s) => `${s.key}|${s.collapsed}|${s.query.isPending}|${s.query.hasNextPage}|${s.query.isFetching}|${s.query.isFetchingNextPage}`).join("\n") ?? "";
-  const d = (i: number) => shown?.[i]?.query.data;
+  const d0 = shown?.[0]?.query.data;
+  const d1 = shown?.[1]?.query.data;
+  const d2 = shown?.[2]?.query.data;
+  const d3 = shown?.[3]?.query.data;
+  const d4 = shown?.[4]?.query.data;
   const sections = useMemo<SectionState[] | null>(
     () =>
       shown?.map((s) => ({
@@ -112,7 +116,7 @@ export function useMessageListData(): MessageListData {
         fetchNextPage: s.query.fetchNextPage,
       })) ?? null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- see above: the state and each slot's rows
-    [state, d(0), d(1), d(2), d(3), d(4)],
+    [state, d0, d1, d2, d3, d4],
   );
 
   if (shown && sections) {

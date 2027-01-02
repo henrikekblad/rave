@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { messageSelectionKey, type MessageSelectionKey } from "@/lib/messageSelection";
 import { useUiStore } from "@/stores/useUiStore";
@@ -154,18 +154,17 @@ export function useListSelection({
   useEffect(() => {
     openRowRef.current = openRow;
   });
-  const rowClicks = useMemo(() => new WeakMap<MessageHeader, (e: React.MouseEvent) => void>(), []);
-  const rowClick = useCallback(
-    (message: MessageHeader) => {
-      let click = rowClicks.get(message);
-      if (!click) {
-        click = (e: React.MouseEvent) => openRowRef.current(message, e);
-        rowClicks.set(message, click);
-      }
-      return click;
-    },
-    [rowClicks],
-  );
+  // One handler per message, kept in a ref: the list's memoized rows see the same
+  // function as long as the message object is the same.
+  const rowClicks = useRef(new WeakMap<MessageHeader, (e: React.MouseEvent) => void>());
+  const rowClick = useCallback((message: MessageHeader) => {
+    let click = rowClicks.current.get(message);
+    if (!click) {
+      click = (e: React.MouseEvent) => openRowRef.current(message, e);
+      rowClicks.current.set(message, click);
+    }
+    return click;
+  }, []);
 
   const allUids = messages.map((m) => messageSelectionKey(m, isTagView));
   const allSelected =
