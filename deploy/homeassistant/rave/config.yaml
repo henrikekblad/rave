@@ -7,7 +7,7 @@
 # carries (built by .github/workflows/aio.yml from rave-aio:<version>-full);
 # scripts/release.sh after X.Y.Z sets it, here and in the Dockerfile.
 name: Rave
-version: "0.32.0"
+version: "0.33.0"
 slug: rave
 description: Self-hosted webmail with your own mailbox, calendar, contacts, files and chat
 url: https://github.com/henrikekblad/rave/blob/main/docs/homeassistant.md
