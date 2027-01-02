@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Fixed
+
+- **A forwarded message with a wrong label no longer stops the search index.** A message whose attached email said it was plain 8-bit text but held base64 made Rave's mail parser crash every 30 seconds, so the background indexing never got past it. Such a message now opens with its text, and the odd attachment can be downloaded as it came; a message the parser still cannot read is skipped after three tries instead of being retried for ever. ([#207](https://github.com/henrikekblad/rave/issues/207))
+
 ## [0.33.0] – 2027-01-02
 
 Booking pages can be hosted by a team and have questions of their own, services with their own lengths, guests and an option to book without the confirmation mail; meeting polls let people inside and outside Rave pick a time together, and everything sits under *Bookings and polls*. The Inbox can put unread or starred mail first, or sections of your own, as Gmail does, and Sent and Drafts show whom a message is to.
