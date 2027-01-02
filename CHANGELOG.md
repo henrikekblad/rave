@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **Booking and poll mails in the booker's language.** The mails a booking page or meeting poll sends were in English only. Bookers and the people in a poll now get them in the language the page was shown in when they booked or answered, with dates written their way; guests and people who have not opened the poll yet get your own language. See [Calendar](docs/calendar.md#limits-and-the-server).
+
 ## [0.33.0] – 2027-01-02
 
 Booking pages can be hosted by a team and have questions of their own, services with their own lengths, guests and an option to book without the confirmation mail; meeting polls let people inside and outside Rave pick a time together, and everything sits under *Bookings and polls*. The Inbox can put unread or starred mail first, or sections of your own, as Gmail does, and Sent and Drafts show whom a message is to.
