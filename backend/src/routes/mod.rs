@@ -119,6 +119,8 @@ pub mod spam;
 pub mod bulk_jobs;
 pub mod tag_admin;
 pub mod tags;
+/// Translating a message in the reading pane (`crate::translate`).
+pub mod translate;
 /// Responses that carry files someone else made (rave-files), at its old path.
 pub(crate) use rave_files::untrusted;
 pub mod auto_empty;
@@ -215,6 +217,7 @@ fn app_routes(config: &AppConfig) -> Routes {
         .merge(avatars::routes())
         .merge(relay_senders::routes())
         .merge(display_preferences::routes())
+        .merge(translate::routes())
         .merge(remote_images::routes())
         .merge(notification_preferences::routes())
         .merge(filters::routes())

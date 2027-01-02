@@ -431,6 +431,16 @@ pub mod codes {
     pub const CHAT_LINK_CHANGED: &str = "CHAT_LINK_CHANGED";
     // Removing chat messages from Rave, more than one request takes:
     // rave-chat's `routes::actions::CHAT_REMOVE_TOO_MANY`.
+    /// Translating messages is off on this server (`TRANSLATE_ENABLED=false`),
+    /// or the engine asked for is not the one in use.
+    pub const TRANSLATE_DISABLED: &str = "TRANSLATE_DISABLED";
+    /// No language model for the pair asked for (Bergamot), or the
+    /// LibreTranslate server does not know the language.
+    pub const TRANSLATE_NO_MODEL: &str = "TRANSLATE_NO_MODEL";
+    /// Mozilla's model registry or files, or the LibreTranslate server, could
+    /// not be reached or answered with an error; `detail`: what (`registry`,
+    /// `download`, `integrity`, `too_large`, `server`).
+    pub const TRANSLATE_UNAVAILABLE: &str = "TRANSLATE_UNAVAILABLE";
 }
 
 /// The code for a failed IMAP operation: a connection failure or a full

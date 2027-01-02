@@ -9699,6 +9699,8 @@ mod contacts;
 
 mod remote_images;
 
+mod translate;
+
 mod bookings;
 
 mod pgp_cache;

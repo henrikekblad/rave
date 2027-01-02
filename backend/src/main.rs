@@ -67,6 +67,7 @@ mod send;
 mod sender_trust;
 use rave_core::secret_box;
 use rave_text::snippet;
+mod translate;
 mod unsubscribe;
 mod users;
 use rave_search::video_transcode;
@@ -285,6 +286,8 @@ async fn server_main() -> Result<(), Box<dyn std::error::Error>> {
     // The per-sender booking rules: the built-in ones and the administrator's.
     bookings::load_rules(config.booking_rules_dir());
     mcp::oauth::log_at_start(&config);
+    // Which engine translates messages, and a TRANSLATE_URL that cannot be used.
+    translate::log_start(&config);
     // The administrator made on the first-run page, if any (routes::setup).
     routes::setup::load(&config);
     // Calendar invitations: the limits, and the servers whose DMARC results count.
