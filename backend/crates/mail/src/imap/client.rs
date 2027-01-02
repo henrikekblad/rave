@@ -1114,7 +1114,8 @@ impl ImapClient for RealImapClient {
                 ImapError::ProtocolError("BODY[] not returned by server".to_string())
             })?;
 
-            parse_body(uid, raw)?
+            super::mime_guard::guarded(folder, uid, || parse_body(uid, raw))
+                .unwrap_or_else(|| Err(ImapError::ProtocolError("failed to parse RFC822 message".to_string())))?
         };
 
         self.cache.release(creds, session);
