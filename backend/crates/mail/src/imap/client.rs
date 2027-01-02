@@ -3603,3 +3603,34 @@ mod message_id_lookup_tests {
         assert_eq!(count(&seen, "FETCH 1:*"), 0, "{seen:?}");
     }
 }
+
+#[cfg(test)]
+mod nested_message_tests {
+    use super::parse_body;
+
+    /// #207: a forwarded message (message/rfc822) declared 8bit whose body is
+    /// base64, as one came in a user's Sent folder. mail-parser 0.11.3 made
+    /// it a nested message without parts and panicked on its contents.
+    const MISLABELLED: &str = "From: alice@example.com\r\nTo: bob@example.com\r\nSubject: outer\r\nMIME-Version: 1.0\r\n\
+        Content-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n\
+        --b1\r\nContent-Type: text/plain\r\n\r\nsee attached\r\n\
+        --b1\r\nContent-Type: message/rfc822; name=\"x.eml\"\r\nContent-Transfer-Encoding: 8bit\r\n\
+        Content-Disposition: attachment; filename=\"x.eml\"\r\n\r\n\
+        RnJvbTogYUBleGFtcGxlLmNvbQ0KVG86IGJAZXhhbXBsZS5jb20NClN1YmplY3Q6IGlubmVyDQoN\r\n\
+        CmhlbGxvDQo=\r\n--b1--\r\n";
+
+    #[test]
+    fn a_forwarded_message_that_is_not_one_still_reads() {
+        let body = parse_body(1, MISLABELLED.as_bytes()).unwrap();
+        assert_eq!(body.text_plain.as_deref().map(str::trim), Some("see attached"));
+        assert!(body.text_html.is_none());
+        assert!(body.raw_headers.contains("Subject: outer"));
+        // The odd part is offered as it came, to download.
+        let [att] = body.attachments.as_slice() else { panic!("one attachment, got {}", body.attachments.len()) };
+        assert_eq!(att.filename.as_deref(), Some("x.eml"));
+        assert_eq!(att.content_type, "message/rfc822");
+        let data = String::from_utf8_lossy(&att.data);
+        assert!(data.starts_with("RnJvbTog") && data.trim_end().ends_with("CmhlbGxvDQo="), "{data}");
+        assert!(!data.contains("--b1"), "the closing boundary is not part of it");
+    }
+}
