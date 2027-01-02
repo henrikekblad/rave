@@ -182,6 +182,14 @@ const META_KEYBOARD_ADVANCED: &str = "display.keyboard_advanced";
 /// unread message, chat or changed board: off unless switched on (issue #164).
 /// In `user_meta`.
 const META_NAV_NEXT_UNREAD: &str = "display.nav_next_unread";
+/// The reading pane offers to translate a message in another language than
+/// the interface's (default on). In `user_meta`.
+const META_TRANSLATE_OFFER: &str = "display.translate_offer";
+/// Languages the reading pane never offers to translate ("Never for
+/// Swedish"), a comma list of codes (none by default). In `user_meta`.
+const META_TRANSLATE_NEVER: &str = "display.translate_never";
+/// Most languages in the never-translate list.
+pub const MAX_TRANSLATE_NEVER: usize = 50;
 /// The one-time phone hint that a tap on a row's circle selects it (issue
 /// #166) was closed or the user has selected a message: kept per user, so it
 /// does not come back on another device. In `user_meta`.
@@ -323,6 +331,28 @@ fn set_calendar_task_list(conn: &Connection, choice: &CalendarTaskList) -> Resul
     }
     let value = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
     Ok(meta_set(conn, META_CALENDAR_HIDDEN_TASK_LISTS, &value)?)
+}
+
+/// Checks the never-translate list (language codes as `sv` or `zh-Hans`,
+/// "" = none) and returns it sorted, without repeats.
+fn normalize_translate_never(value: &str) -> Result<String, PrefsError> {
+    let mut langs: Vec<&str> = Vec::new();
+    for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let (base, script) = part.split_once('-').map_or((part, None), |(a, b)| (a, Some(b)));
+        let ok = (2..=3).contains(&base.len())
+            && base.bytes().all(|b| b.is_ascii_lowercase())
+            && script.is_none_or(|t| (2..=4).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_alphabetic()));
+        if !ok {
+            return Err(PrefsError::invalid("translate_never", value));
+        }
+        langs.push(part);
+    }
+    langs.sort_unstable();
+    langs.dedup();
+    if langs.len() > MAX_TRANSLATE_NEVER {
+        return Err(PrefsError::invalid("translate_never", value));
+    }
+    Ok(langs.join(","))
 }
 
 /// Checks a sender image source list ("" = none) and returns it in canonical order.
@@ -535,6 +565,10 @@ fn with_meta(conn: &Connection, mut prefs: DisplayPreferences) -> Result<Display
     prefs.calendar_panel_soon = meta_get(conn, META_CALENDAR_PANEL_SOON)?.is_none_or(|v| v != "0");
     prefs.keyboard_advanced = meta_get(conn, META_KEYBOARD_ADVANCED)?.is_none_or(|v| v != "0");
     prefs.nav_next_unread = meta_get(conn, META_NAV_NEXT_UNREAD)?.is_some_and(|v| v == "1");
+    prefs.translate_offer = meta_get(conn, META_TRANSLATE_OFFER)?.is_none_or(|v| v != "0");
+    prefs.translate_never = meta_get(conn, META_TRANSLATE_NEVER)?
+        .and_then(|v| normalize_translate_never(&v).ok())
+        .unwrap_or_default();
     prefs.hint_select_seen = meta_get(conn, META_HINT_SELECT_SEEN)?.is_some_and(|v| v == "1");
     prefs.files_review_tag = meta_get(conn, META_FILES_REVIEW_TAG)?.unwrap_or_default();
     prefs.calendar_hidden_task_lists = calendar_hidden_task_lists(conn)?;
@@ -772,6 +806,10 @@ pub struct DisplayPreferences {
     pub keyboard_advanced: bool,
     /// Clicking Mail, Chat or Tasks again opens the next unread (default off).
     pub nav_next_unread: bool,
+    /// The reading pane offers to translate messages in other languages (default on).
+    pub translate_offer: bool,
+    /// Languages never offered for translation, a sorted comma list ("" = none).
+    pub translate_never: String,
     /// The phone hint "Tap the circle to select" was dismissed (default not yet).
     pub hint_select_seen: bool,
     /// The tag of files to review (a tag id; "" = none, the default). A tag
@@ -920,6 +958,11 @@ pub struct UpdateDisplayPreferences {
     #[serde(default)]
     pub nav_next_unread: Option<bool>,
     #[serde(default)]
+    pub translate_offer: Option<bool>,
+    /// A comma list of language codes ("" = none); replaces the list.
+    #[serde(default)]
+    pub translate_never: Option<String>,
+    #[serde(default)]
     pub hint_select_seen: Option<bool>,
     /// A tag's id, or "" for none.
     #[serde(default)]
@@ -1041,6 +1084,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError>
                 calendar_panel_soon: true,
                 keyboard_advanced: true,
                 nav_next_unread: false,
+                translate_offer: true,
+                translate_never: String::new(),
                 hint_select_seen: false,
                 files_review_tag: String::new(),
                 calendar_hidden_task_lists: Vec::new(),
@@ -1107,6 +1152,8 @@ pub fn get_preferences(conn: &Connection) -> Result<DisplayPreferences, DbError>
             calendar_panel_soon: true,
             keyboard_advanced: true,
             nav_next_unread: false,
+            translate_offer: true,
+            translate_never: String::new(),
             hint_select_seen: false,
             files_review_tag: String::new(),
             calendar_hidden_task_lists: Vec::new(),
@@ -1371,6 +1418,9 @@ pub fn update_preferences(
     if let Some(v) = &sender_images {
         meta_set(conn, META_SENDER_IMAGES, v)?;
     }
+    if let Some(v) = data.translate_never.as_deref() {
+        meta_set(conn, META_TRANSLATE_NEVER, &normalize_translate_never(v)?)?;
+    }
     if let Some(v) = data.files_review_tag.as_deref() {
         if v.is_empty() {
             conn.execute("DELETE FROM user_meta WHERE key = ?1", [META_FILES_REVIEW_TAG])
@@ -1394,6 +1444,7 @@ pub fn update_preferences(
         (META_CALENDAR_PANEL_SOON, data.calendar_panel_soon),
         (META_KEYBOARD_ADVANCED, data.keyboard_advanced),
         (META_NAV_NEXT_UNREAD, data.nav_next_unread),
+        (META_TRANSLATE_OFFER, data.translate_offer),
         (META_HINT_SELECT_SEEN, data.hint_select_seen),
     ] {
         if let Some(on) = value {
@@ -2583,6 +2634,25 @@ mod tests {
         assert!(set(UpdateDisplayPreferences { account_dots: Some(false), ..Default::default() }).unwrap().nav_next_unread, "other changes leave it");
         assert!(!set(UpdateDisplayPreferences { nav_next_unread: Some(false), ..Default::default() }).unwrap().nav_next_unread);
         assert!(!get_preferences(&conn).unwrap().nav_next_unread);
+    }
+
+    #[test]
+    fn translation_is_offered_by_default_and_never_lists_are_checked() {
+        let conn = open_test_db();
+        let prefs = get_preferences(&conn).unwrap();
+        assert!(prefs.translate_offer, "offered by default");
+        assert_eq!(prefs.translate_never, "");
+        let set = |u: UpdateDisplayPreferences| update_preferences(&conn, &u);
+        let p = set(UpdateDisplayPreferences { translate_never: Some("sv, de,sv,zh-Hans".into()), ..Default::default() }).unwrap();
+        assert_eq!(p.translate_never, "de,sv,zh-Hans", "sorted, no repeats");
+        assert!(set(UpdateDisplayPreferences { translate_offer: Some(false), ..Default::default() }).unwrap().translate_never == "de,sv,zh-Hans", "other changes leave it");
+        assert!(!get_preferences(&conn).unwrap().translate_offer);
+        for bad in ["Swedish", "s", "sv;de", "sv-<b>"] {
+            assert!(set(UpdateDisplayPreferences { translate_never: Some(bad.into()), ..Default::default() }).is_err(), "{bad}");
+        }
+        let many = (0..=MAX_TRANSLATE_NEVER).map(|i| format!("a{}{}", (b'a' + (i / 26) as u8) as char, (b'a' + (i % 26) as u8) as char)).collect::<Vec<_>>().join(",");
+        assert!(set(UpdateDisplayPreferences { translate_never: Some(many), ..Default::default() }).is_err());
+        assert_eq!(set(UpdateDisplayPreferences { translate_never: Some(String::new()), ..Default::default() }).unwrap().translate_never, "");
     }
 
     #[test]
