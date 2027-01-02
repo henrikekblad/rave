@@ -66,7 +66,11 @@ The essentials:
 | `SMIME_CRL_FETCH` | `false` | Check whether S/MIME signers' certificates were revoked, from the revocation lists (CRLs) their authorities publish at the addresses the certificates name. Fetching a list tells its authority that this server sees its certificates, so it is off unless you turn it on. Lists are never fetched when a message is opened: opening one notes the lists its certificates name, and a background task fetches a new one after a random delay of up to an hour, then again when it is due (its *next update*, at least daily), whether or not anyone reads mail; a list no certificate has named for 90 days is forgotten. A list is per authority, not per sender. OCSP, which would name the certificate on each check, is never asked. Lists are fetched over http or https (they are signed; a list counts only when signed by the certificate's issuer and current), at most 32 MB each and 500 lists, through the same address checks as calendar subscriptions, and kept in `DATA_DIR/smime-crls`. Until a list is fetched the signature shows *revocation not checked yet*. Lists a signature carries itself are read whatever this says. Always off with `DEMO_MODE`. See [S/MIME](mail.md#smime). |
 | `SMIME_CRL_ALLOWED_PRIVATE_HOSTS` | empty | Private hosts revocation lists may be fetched from (a company's own authority on the LAN), same format as `CALENDAR_ALLOWED_PRIVATE_HOSTS`. Empty: public hosts only. Link-local and cloud metadata addresses stay refused. Only used with `SMIME_CRL_FETCH`. |
 | `AVATARS_ENABLED` | `true` | Sender images from BIMI, Gravatar/Libravatar and website icons, each only when the user turns that source on (Settings → Reading; BIMI is on by default). The server looks them up when new mail arrives (mail from the last `IMAGE_PREFETCH_DAYS`; the sender's own domain may be asked) and, for senders not cached yet, when a row or a contact without a photo of its own is shown (then only the registrable domain, never a subdomain or the domain's own Libravatar server; the Contacts view asks for every address of the contacts it shows, so with Gravatar/Libravatar on, every contact's address hash goes to them), over https on port 443 only, and caches them per user under the image cache (`DATA_DIR/<user>/imgcache/avatars`, pruned with it and kept under 32 MB per user; BIMI logos and site icons once per domain), so the browser contacts no one else; works with or without `IMAGE_PROXY_ENABLED`. At most 6 lookups at a time (2 per user, one per domain) and 2,000 new ones per user and hour (rows, conversations and the Contacts view share them); a row whose lookup cannot start within a few seconds shows the letter and is asked again later. `false`: no lookups, only contacts' photos. Always off with `DEMO_MODE`. See [features.md](privacy-security.md#sender-images). Why a sender got no image is logged at debug level, per source (`bimi`, `gravatar`, `favicon`) with the domain and the reason (DNS failure, no DMARC or BIMI record, DMARC not enforcing, HTTP status, wrong content type, too large, timeout, freemail skipped), never the address (Gravatar lookups show the first 8 characters of its hash): `RUST_LOG=info,rave_images::avatars=debug`. |
-| `CSP_ENABLED` | `true` | Send a Content-Security-Policy with the app's pages: scripts only from this server plus the inline scripts hashed into `csp-hashes.json` by the frontend build (`bun run build`); without that file no policy is sent. `false` turns it off; pages may then be framed (e.g. in a Home Assistant panel), except an app's OAuth consent page, which always sends `X-Frame-Options: DENY`. With it on, every page sends `X-Frame-Options: DENY` too. |
+| `TRANSLATE_ENABLED` | `true` | The reading pane offers to translate messages in another language than the interface's ([mail.md](mail.md#translating-a-message)). `false`: no offer, and the translation routes answer 404. See [Translation](#translation). |
+| `TRANSLATE_URL` | none | A [LibreTranslate](https://libretranslate.com) server of your own (e.g. `http://libretranslate:5000`, on the LAN if you like) that translates instead of the browser; it then gets the text of the messages users translate. Not part of any Rave image. See [Translation](#translation). |
+| `TRANSLATE_API_KEY` | none | The API key the LibreTranslate server asks for, if it asks. |
+| `TRANSLATE_CACHE_MB` | `1024` | Mozilla's language models (and the engine) the server keeps under `DATA_DIR/translate/`, the least recently used removed first. A model is 20 to 60 MB; one larger than this is refused. A cache: not needed in a backup. |
+| `CSP_ENABLED` | `true` | Send a Content-Security-Policy with the app's pages: scripts only from this server plus the inline scripts hashed into `csp-hashes.json` by the frontend build (`bun run build`), and WebAssembly (`'wasm-unsafe-eval'`, which lets a page compile WebAssembly but not run `eval`: the PDF preview's decoders and the [translation](#translation) engine, both from this server); without that file no policy is sent. `false` turns it off; pages may then be framed (e.g. in a Home Assistant panel), except an app's OAuth consent page, which always sends `X-Frame-Options: DENY`. With it on, every page sends `X-Frame-Options: DENY` too. |
 | `IMAGE_PREFETCH_DAYS` | `14` | Prefetch images of messages newer than this when they are synced, only for mail whose images the user's *Remote images* setting shows by themselves. |
 | `SESSION_PERSIST` | `false` | Keep sessions across restarts (encrypted under `DATA_DIR/sessions`). |
 | `BACKGROUND_WATCH` | `true` | Watch mail for push, the vacation responder, webhooks and connected accounts while no Rave window is open. Keeps the IMAP login encrypted under `DATA_DIR` (while a user has an enabled connected account, beyond the session timeout); `false` never stores it. |
@@ -166,6 +170,38 @@ The essentials:
 | `BODY_CACHE_VACUUM_HOURS` | `2-5` | Hours (server local time) in which the one-time `VACUUM` that gives the space of dropped bodies back to the disk may run. |
 
 </details>
+
+## Translation
+
+The reading pane can translate a message ([how it looks](mail.md#translating-a-message)). It is
+on by default (`TRANSLATE_ENABLED=false` turns it off) and needs nothing set up:
+
+- **Bergamot in the browser (the default).** The engine of Firefox's translations (Mozilla,
+  MPL-2.0) runs as WebAssembly in the page, so the message's text stays in the browser. The
+  engine's glue ships with the web app (`frontend/public/translate/`); the engine
+  (bergamot-translator v0.6.0, pinned by its hash) and the language models are downloaded by
+  Rave's server from Mozilla on first use, the way Firefox gets them: from Remote Settings
+  (`https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models-v2`
+  and `translations-wasm-v2`) and its file host (`https://firefox-settings-attachments.cdn.mozilla.net/`).
+  Those two hosts, over https, are the only ones the server contacts for it, through the same
+  guarded client as other outside requests (no proxy, no private addresses, no redirects).
+  Each file is checked against the hashes and sizes Mozilla publishes with it and kept
+  uncompressed in `DATA_DIR/translate/files/` (at most `TRANSLATE_CACHE_MB`, the least recently
+  used removed first), the list of models in `DATA_DIR/translate/registry.json` (read again
+  after a day; when Mozilla cannot be reached, the last copy is used). Browsers keep the files
+  they got too. The models are Mozilla's
+  ([mozilla/translations](https://github.com/mozilla/translations)), distributed under the
+  Mozilla Public License 2.0. Without access to those hosts, pairs nobody used yet cannot be
+  translated. Administration → Users → *Translation* shows the engine and the models kept,
+  and removes them (they are downloaded again when someone translates).
+- **LibreTranslate** (`TRANSLATE_URL`, optional): a server you run yourself translates instead;
+  the browser sends the message's paragraphs to Rave's server, which passes them on (at most 100
+  paragraphs and 50,000 characters a request) and keeps or logs nothing of them. The address is
+  yours, so it may be on the LAN, like `OFFICE_CONVERTER_URL`; no proxy from the environment and
+  no redirects are used. A message decrypted in the browser is never sent to it. The languages
+  offered are the ones it lists.
+
+Cloud translation services are not offered: they would get the text of users' mail.
 
 ## Password changes
 

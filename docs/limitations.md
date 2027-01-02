@@ -31,6 +31,11 @@ listed again in every release's notes. Problems that can be fixed are under *Kno
   default. See [S/MIME revocation lists](privacy-security.md#smime-revocation-lists).
 - **S/MIME certificates and encrypted S/MIME mail need Rave opened over https:** browsers allow
   the crypto they need only there. See [Mail](mail.md#smime).
+- **Messages are not translated by cloud services** (DeepL, Google, Microsoft): they would get
+  the text of users' mail. Translation runs in the browser with Mozilla's models, or on a
+  LibreTranslate server the administrator runs ([Translation](configuration.md#translation)).
+  Mozilla's models translate to and from English, so other pairs go through English, and
+  languages without a model are not offered.
 - **The public demo leaves out** booking pages, meeting polls, CardDAV, WebDAV, and the Paperless-ngx and Immich
   connections, since anyone can use it.
 

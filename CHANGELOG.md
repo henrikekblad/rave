@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Translate a message in the reading pane.** A message in another language than Rave's gets a bar with *Translate from …*; the translation keeps its links and formatting, and *Show original* switches back. It is translated in your browser with Mozilla's language models (the engine of Firefox's translations), which Rave's server downloads once per language pair, so the message's text stays on your device; administrators can have their own LibreTranslate server translate instead, or turn it off. *Never for …* and Settings → Reading → *Translation* choose which languages are offered. See [Translating a message](docs/mail.md#translating-a-message).
+
 ## [0.33.0] – 2027-01-02
 
 Booking pages can be hosted by a team and have questions of their own, services with their own lengths, guests and an option to book without the confirmation mail; meeting polls let people inside and outside Rave pick a time together, and everything sits under *Bookings and polls*. The Inbox can put unread or starred mail first, or sections of your own, as Gmail does, and Sent and Drafts show whom a message is to.

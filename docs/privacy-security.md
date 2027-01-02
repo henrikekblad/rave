@@ -33,6 +33,10 @@
   warning on it and asks before it is opened, downloaded or saved to Files; hovering or
   long-pressing a link shows where it really goes, and a link whose text shows another domain,
   or whose domain imitates a brand, asks before it opens. Never blocks anything.
+- **Translating messages** ([details](#translating-messages)): by default in the browser, with
+  Mozilla's language models that Rave's server downloads from Mozilla; the message's text does
+  not leave your device. Only with a LibreTranslate server the administrator set up does it go
+  to that server.
 - Chat search: Rave holds the keys of your chat accounts on the
   server and decrypts messages there, so its chat search index (`DATA_DIR/<user>/tantivy-chat/`,
   next to the mail index) holds the plain text of encrypted chats and of files posted in them,
@@ -469,6 +473,31 @@ address is not sent to a key server again and again: a key for an hour, "no key"
 minutes, at most 4096 addresses (the least recently used go first; a restart empties it). An
 answer that says nothing (rate limited, a server error, a timeout) is not cached, and is not
 taken as "no key": the next lookup asks again. WKD lookups are not cached.
+
+## Translating messages
+
+*Translate from …* in the reading pane ([mail.md](mail.md#translating-a-message)) works in one
+of two ways, set by the administrator:
+
+- **Bergamot (the default).** The message is translated in the browser, by Mozilla's engine as
+  WebAssembly; its text is not sent anywhere. What leaves Rave's server is a download from
+  Mozilla the first time a language pair is used on the server: the list of models and the
+  pair's files, from `firefox.settings.services.mozilla.com` and
+  `firefox-settings-attachments.cdn.mozilla.net`, over https, from the server's address. Mozilla
+  learns that this server wanted that pair (as it learns from any Firefox), not which user, which
+  message or any of its text. The browser gets the files from Rave's server, never from Mozilla.
+  Which language a message is in is worked out in the browser too. Each file is checked against
+  the hash Mozilla publishes with it (on the server, and again in the browser where it can).
+  The page needs `'wasm-unsafe-eval'` in its Content-Security-Policy for the engine (it lets the
+  page compile WebAssembly, not run `eval`); only scripts from Rave's server may run.
+- **LibreTranslate** (`TRANSLATE_URL`): the paragraphs of the message go from the browser through
+  Rave's server to the administrator's LibreTranslate server, and the translation back. Rave does
+  not keep or log them; what that server does with them is its own. A message decrypted in the
+  browser (PGP) is never sent there; it is not offered for translation then.
+
+Nothing translated is stored on the server; the choice *Never for …* is kept with your other
+reading settings. Cloud translation services (DeepL, Google, Microsoft) are not offered, as they
+would get the text of your mail.
 
 ## S/MIME revocation lists
 
