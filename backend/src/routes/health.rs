@@ -217,6 +217,11 @@ pub fn capabilities(config: &AppConfig, fetch: bool, office_preview: bool) -> Ve
     if config.webhooks_enabled && !config.demo.mode {
         capabilities.push("webhooks");
     }
+    // Translating messages in the reading pane (TRANSLATE_ENABLED, on by
+    // default); which engine is told to signed-in users (GET /api/translate).
+    if crate::translate::engine(config).is_some() {
+        capabilities.push("translate");
+    }
     // DEMO_MODE: the web shows the demo banner, signs in by itself and
     // shows what the demo refuses disabled, with a note on why.
     if config.demo.mode {
@@ -485,7 +490,12 @@ mod tests {
         // Notes, on by default.
         expected.push("notebook");
         expected.extend(["calendar_subscriptions", "calendar_caldav", "mcp", "webhooks"]);
+        // Translating messages, on by default.
+        expected.push("translate");
         assert_eq!(json["capabilities"], serde_json::json!(expected));
+        let mut no_translate = (*config).clone();
+        no_translate.translate_enabled = false;
+        assert!(!super::capabilities(&no_translate, false, false).contains(&"translate"));
         // Not in the demo: subscriptions fetch from other servers.
         let mut demo = (*config).clone();
         demo.demo.mode = true;

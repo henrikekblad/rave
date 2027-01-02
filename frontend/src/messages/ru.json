@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "Разрешённых отправителей пока нет.",
       "allowedSendersInvalid": "Введите адрес (name@example.com) или весь домен (@example.com).",
       "allowedSendersRemove": "Удалить {entry}",
-      "remoteImagesSaveFailed": "Не удалось сохранить: {error}"
+      "remoteImagesSaveFailed": "Не удалось сохранить: {error}",
+      "translation": "Перевод",
+      "translateOffer": "Предлагать перевод писем",
+      "translateOfferBergamot": "Если письмо написано не на языке Rave, панель чтения предлагает его перевести. Письмо переводится в вашем браузере языковыми моделями Mozilla, которые сервер Rave загружает один раз для каждого языка: текст письма не покидает ваше устройство.",
+      "translateOfferLibre": "Если письмо написано не на языке Rave, панель чтения предлагает его перевести. Переводит служба перевода этого сервера (LibreTranslate): текст письма отправляется ей и не сохраняется.",
+      "translateNever": "Никогда не предлагать для",
+      "translateNeverDescription": "Для писем на этих языках перевод не предлагается. «Никогда для …» в письме добавляет сюда его язык.",
+      "translateNeverAdd": "Добавить язык",
+      "translateNeverNone": "Нет языков",
+      "translateNeverRemove": "Удалить: {language}"
     },
     "shortcuts": {
       "title": "Сочетания клавиш",
@@ -2467,6 +2476,21 @@
         "label": "Записи и опросы",
         "description": "Страницы записи, ссылки для просмотра и опросы для встреч всех ваших календарей, на боковой панели календаря",
         "keywords": "страница записи, запись на приём, calendly, опрос для встречи, doodle, найти время, ссылка на календарь, ics-лента"
+      },
+      "translateOffer": {
+        "label": "Предлагать перевод писем",
+        "description": "Переводить письма на других языках в панели чтения",
+        "keywords": "перевести, перевод, язык, иностранный язык, bergamot, libretranslate, показать оригинал"
+      },
+      "translateNever": {
+        "label": "Никогда не предлагать для",
+        "description": "Языки, для которых перевод никогда не предлагается",
+        "keywords": "никогда не переводить, языки, перевод"
+      },
+      "adminTranslate": {
+        "label": "Перевод",
+        "description": "Движок перевода и сохранённые языковые модели",
+        "keywords": "перевод, bergamot, libretranslate, языковые модели, кэш, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "Ни у одной папки нет блокировки хранения.",
       "liftRetention": "Снять",
       "confirmLiftRetention": "Снять блокировку хранения с {path} для {login}? После этого файлы можно будет удалить.",
-      "retentionLiftedToast": "Блокировка хранения с {path} снята"
+      "retentionLiftedToast": "Блокировка хранения с {path} снята",
+      "translation": "Перевод",
+      "translationEngine": "Движок",
+      "translationBergamot": "Bergamot в браузере: письма переводятся на устройстве читателя. Этот сервер загружает языковые модели Mozilla при первом использовании языка и хранит их (TRANSLATE_CACHE_MB).",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "LibreTranslate по адресу {server} (TRANSLATE_URL): ему отправляется текст писем, которые переводят пользователи.",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "Выключен (TRANSLATE_ENABLED=false): панель чтения не предлагает перевод.",
+      "translationBadgeOff": "Выключен",
+      "translationModels": "Языковые модели",
+      "translationModelsDetail": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}, {size} из {limit}. Удалённые модели загружаются снова, когда кто-то переводит.",
+      "translationClear": "Удалить",
+      "translationCleared": "Языковые модели удалены"
     },
     "appTokens": {
       "title": "Токены приложений",
@@ -4909,6 +4945,27 @@
       "savedVersion": "Сохранено как новая версия. Предыдущая — в Версиях.",
       "savedNext": "Сохранено как {name} рядом с оригиналом (этот формат нельзя сохранить обратно).",
       "show": "Показать"
+    },
+    "translate": {
+      "translateFrom": "Перевести с языка: {language}",
+      "never": "Никогда для языка: {language}",
+      "neverSaved": "Перевод с языка «{language}» больше не будет предлагаться. Изменить можно в Настройки → Чтение.",
+      "preparing": "Подготовка перевода…",
+      "downloading": "Загрузка языковой модели… {percent} %",
+      "translating": "Перевод…",
+      "translated": "Переведено с языка: {language}",
+      "original": "Оригинал на языке: {language}",
+      "showOriginal": "Показать оригинал",
+      "showTranslation": "Показать перевод",
+      "retry": "Повторить",
+      "close": "Закрыть",
+      "failed": {
+        "unavailable": "Не удалось загрузить языковую модель. Повторите попытку позже.",
+        "noModel": "Этот язык здесь перевести нельзя.",
+        "engine": "Движок перевода не работает в этом браузере.",
+        "server": "Служба перевода не ответила.",
+        "network": "Не удалось связаться с Rave."
+      }
     }
   },
   "invite": {

@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "Nog geen toegestane afzenders.",
       "allowedSendersInvalid": "Voer een adres (naam@example.com) of een heel domein (@example.com) in.",
       "allowedSendersRemove": "{entry} verwijderen",
-      "remoteImagesSaveFailed": "Opslaan mislukt: {error}"
+      "remoteImagesSaveFailed": "Opslaan mislukt: {error}",
+      "translation": "Vertaling",
+      "translateOffer": "Aanbieden om berichten te vertalen",
+      "translateOfferBergamot": "Als een bericht in een andere taal is dan die van Rave, biedt het leesvenster aan het te vertalen. Het wordt in je browser vertaald met de taalmodellen van Mozilla, die de server van Rave één keer per taal downloadt: de tekst van het bericht verlaat je apparaat niet.",
+      "translateOfferLibre": "Als een bericht in een andere taal is dan die van Rave, biedt het leesvenster aan het te vertalen. De vertaaldienst van deze server (LibreTranslate) vertaalt het: de tekst van het bericht wordt ernaartoe gestuurd en niet bewaard.",
+      "translateNever": "Nooit aanbieden voor",
+      "translateNeverDescription": "Berichten in deze talen worden niet aangeboden om te vertalen. ‘Nooit voor …’ in een bericht voegt de taal hier toe.",
+      "translateNeverAdd": "Taal toevoegen",
+      "translateNeverNone": "Geen talen",
+      "translateNeverRemove": "{language} verwijderen"
     },
     "shortcuts": {
       "title": "Sneltoetsen",
@@ -2467,6 +2476,21 @@
         "label": "Boekingen en peilingen",
         "description": "Boekingspagina's, deellinks en afspraakpeilingen van al je agenda's, in het zijpaneel van de agenda",
         "keywords": "boekingspagina, afspraak boeken, calendly, afspraakpeiling, doodle, datumprikker, tijd vinden, agendalink, ics-feed"
+      },
+      "translateOffer": {
+        "label": "Aanbieden om berichten te vertalen",
+        "description": "Berichten in andere talen vertalen in het leesvenster",
+        "keywords": "vertalen, vertaling, taal, vreemde taal, bergamot, libretranslate, origineel tonen"
+      },
+      "translateNever": {
+        "label": "Nooit aanbieden voor",
+        "description": "Talen die nooit worden aangeboden om te vertalen",
+        "keywords": "nooit vertalen, talen, vertaling"
+      },
+      "adminTranslate": {
+        "label": "Vertaling",
+        "description": "De vertaalmachine en de bewaarde taalmodellen",
+        "keywords": "vertaling, bergamot, libretranslate, taalmodellen, cache, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "Geen enkele map heeft een bewaarslot.",
       "liftRetention": "Opheffen",
       "confirmLiftRetention": "Het bewaarslot op {path} voor {login} opheffen? De bestanden kunnen dan worden verwijderd.",
-      "retentionLiftedToast": "Bewaarslot op {path} opgeheven"
+      "retentionLiftedToast": "Bewaarslot op {path} opgeheven",
+      "translation": "Vertaling",
+      "translationEngine": "Machine",
+      "translationBergamot": "Bergamot in de browser: berichten worden op het apparaat van de lezer vertaald. Deze server downloadt de taalmodellen van Mozilla bij het eerste gebruik van een taal en bewaart ze (TRANSLATE_CACHE_MB).",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "LibreTranslate op {server} (TRANSLATE_URL): de tekst van de berichten die gebruikers vertalen, wordt ernaartoe gestuurd.",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "Uit (TRANSLATE_ENABLED=false): het leesvenster biedt geen vertaling aan.",
+      "translationBadgeOff": "Uit",
+      "translationModels": "Taalmodellen",
+      "translationModelsDetail": "{count, plural, one {# bestand} other {# bestanden}}, {size} van {limit}. Verwijderde modellen worden opnieuw gedownload als iemand vertaalt.",
+      "translationClear": "Verwijderen",
+      "translationCleared": "Taalmodellen verwijderd"
     },
     "appTokens": {
       "title": "App-tokens",
@@ -4909,6 +4945,27 @@
       "savedVersion": "Opgeslagen als nieuwe versie. De vorige staat bij Versies.",
       "savedNext": "Opgeslagen als {name} naast het origineel (dit formaat kan niet terug worden opgeslagen).",
       "show": "Tonen"
+    },
+    "translate": {
+      "translateFrom": "Vertalen uit: {language}",
+      "never": "Nooit voor: {language}",
+      "neverSaved": "{language} wordt niet meer aangeboden om te vertalen. Wijzig dit bij Instellingen → Lezen.",
+      "preparing": "Vertaling voorbereiden…",
+      "downloading": "Taalmodel downloaden… {percent}%",
+      "translating": "Vertalen…",
+      "translated": "Vertaald uit: {language}",
+      "original": "Origineel: {language}",
+      "showOriginal": "Origineel tonen",
+      "showTranslation": "Vertaling tonen",
+      "retry": "Opnieuw proberen",
+      "close": "Sluiten",
+      "failed": {
+        "unavailable": "Het taalmodel kon niet worden gedownload. Probeer het later opnieuw.",
+        "noModel": "Deze taal kan hier niet worden vertaald.",
+        "engine": "De vertaalmachine werkt niet in deze browser.",
+        "server": "De vertaaldienst gaf geen antwoord.",
+        "network": "Rave is niet bereikbaar."
+      }
     }
   },
   "invite": {

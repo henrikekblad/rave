@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "Ingen tillatte avsendere ennå.",
       "allowedSendersInvalid": "Skriv inn en adresse (navn@example.com) eller et helt domene (@example.com).",
       "allowedSendersRemove": "Fjern {entry}",
-      "remoteImagesSaveFailed": "Kunne ikke lagre: {error}"
+      "remoteImagesSaveFailed": "Kunne ikke lagre: {error}",
+      "translation": "Oversettelse",
+      "translateOffer": "Tilby oversettelse av meldinger",
+      "translateOfferBergamot": "Når en melding er på et annet språk enn Raves, tilbyr leseruten å oversette den. Den oversettes i nettleseren din med Mozillas språkmodeller, som Raves server laster ned én gang per språk: meldingens tekst forlater ikke enheten din.",
+      "translateOfferLibre": "Når en melding er på et annet språk enn Raves, tilbyr leseruten å oversette den. Serverens oversettelsestjeneste (LibreTranslate) oversetter den: meldingens tekst sendes dit og lagres ikke.",
+      "translateNever": "Tilby aldri for",
+      "translateNeverDescription": "Meldinger på disse språkene tilbys ikke for oversettelse. «Aldri for …» i en melding legger til språket her.",
+      "translateNeverAdd": "Legg til et språk",
+      "translateNeverNone": "Ingen språk",
+      "translateNeverRemove": "Fjern {language}"
     },
     "shortcuts": {
       "title": "Hurtigtaster",
@@ -2467,6 +2476,21 @@
         "label": "Bookinger og avstemninger",
         "description": "Bookingsider, delingslenker og møteavstemninger for alle kalenderne dine, i kalenderens sidepanel",
         "keywords": "bookingside, timebestilling, booke tid, calendly, møteavstemning, doodle, finn et tidspunkt, kalenderlenke, ics-feed"
+      },
+      "translateOffer": {
+        "label": "Tilby oversettelse av meldinger",
+        "description": "Oversett meldinger på andre språk i leseruten",
+        "keywords": "oversett, oversettelse, språk, fremmedspråk, bergamot, libretranslate, vis original"
+      },
+      "translateNever": {
+        "label": "Tilby aldri for",
+        "description": "Språk som aldri tilbys for oversettelse",
+        "keywords": "oversett aldri, språk, oversettelse"
+      },
+      "adminTranslate": {
+        "label": "Oversettelse",
+        "description": "Oversettelsesmotoren og de lagrede språkmodellene",
+        "keywords": "oversettelse, bergamot, libretranslate, språkmodeller, hurtigbuffer, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "Ingen mappe har en oppbevaringslås.",
       "liftRetention": "Opphev",
       "confirmLiftRetention": "Oppheve oppbevaringslåsen på {path} for {login}? Filene kan da slettes.",
-      "retentionLiftedToast": "Oppbevaringslåsen på {path} er opphevet"
+      "retentionLiftedToast": "Oppbevaringslåsen på {path} er opphevet",
+      "translation": "Oversettelse",
+      "translationEngine": "Motor",
+      "translationBergamot": "Bergamot i nettleseren: meldinger oversettes på leserens enhet. Serveren laster ned Mozillas språkmodeller første gang et språk brukes og lagrer dem (TRANSLATE_CACHE_MB).",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "LibreTranslate på {server} (TRANSLATE_URL): teksten i meldingene brukerne oversetter, sendes dit.",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "Av (TRANSLATE_ENABLED=false): leseruten tilbyr ingen oversettelse.",
+      "translationBadgeOff": "Av",
+      "translationModels": "Språkmodeller",
+      "translationModelsDetail": "{count, plural, one {# fil} other {# filer}}, {size} av {limit}. Fjernede modeller lastes ned igjen når noen oversetter.",
+      "translationClear": "Fjern",
+      "translationCleared": "Språkmodellene er fjernet"
     },
     "appTokens": {
       "title": "App-tokener",
@@ -4909,6 +4945,27 @@
       "savedVersion": "Lagret som en ny versjon. Den forrige ligger under Versjoner.",
       "savedNext": "Lagret som {name} ved siden av originalen (formatet kan ikke lagres tilbake).",
       "show": "Vis"
+    },
+    "translate": {
+      "translateFrom": "Oversett fra {language}",
+      "never": "Aldri for {language}",
+      "neverSaved": "{language} tilbys ikke for oversettelse igjen. Endre det under Innstillinger → Lesing.",
+      "preparing": "Forbereder oversettelsen…",
+      "downloading": "Laster ned språkmodellen… {percent} %",
+      "translating": "Oversetter…",
+      "translated": "Oversatt fra {language}",
+      "original": "Original på {language}",
+      "showOriginal": "Vis original",
+      "showTranslation": "Vis oversettelse",
+      "retry": "Prøv igjen",
+      "close": "Lukk",
+      "failed": {
+        "unavailable": "Språkmodellen kunne ikke lastes ned. Prøv igjen senere.",
+        "noModel": "Dette språket kan ikke oversettes her.",
+        "engine": "Oversettelsesmotoren kunne ikke kjøre i denne nettleseren.",
+        "server": "Oversettelsestjenesten svarte ikke.",
+        "network": "Rave kunne ikke nås."
+      }
     }
   },
   "invite": {

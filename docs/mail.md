@@ -324,6 +324,35 @@ an entry that gathers them, newest first:
   <img src="screenshots/desktop-pdf-preview.webp" alt="A PDF invoice opened in the attachment preview" width="70%">
 </p>
 
+### Translating a message
+
+When a message is in another language than Rave's, a bar above it offers *Translate from …*
+(the language the browser recognised) and *Never for …*. The translation replaces the message
+in place, paragraph by paragraph, keeping its links, lists, tables and formatting; *Show
+original* switches back, and the message itself is not changed. Nothing translated is stored.
+Long messages show their first part translated while the rest is still being done.
+
+- **In your browser (the default).** Rave translates with Bergamot, the engine of Firefox's
+  translations, as WebAssembly in the page (also in the Android app). It needs a language model
+  per pair of languages: the first time a pair is used, Rave's server downloads it from Mozilla
+  (20 to 60 MB, a progress bar shows it) and your browser keeps it, so later translations start
+  at once, offline too. The message's text does not leave your device. Mozilla's models all have
+  English on one side, so other pairs go through English (Swedish to German is Swedish to English
+  to German). Mozilla has models between English and 57 languages (January 2027: Afrikaans to
+  Vietnamese, with Chinese, Japanese, Korean, Arabic, Hindi and the Nordic languages among them);
+  the bar only appears when there is a way from the message's language to yours.
+- **On the server**, when the administrator set up a LibreTranslate server (`TRANSLATE_URL`,
+  see [configuration](configuration.md#translation)): the message's text is sent through Rave's
+  server to it. A message you decrypted in the browser (PGP) is never sent there.
+- Which language a message is in is recognised in the browser from its text (not from the
+  quoted messages below it when there is enough new text). A short message, or one whose
+  language is unclear, gets no bar.
+- *Never for …* leaves that language out from then on; Settings → Reading → *Translation* has
+  the list (with a language to add), and the switch *Offer to translate messages*. The bar's
+  close button hides it for the open message only.
+- Fails are said in the bar (the model could not be downloaded, the engine cannot run in this
+  browser, the translation service did not answer), with *Try again*.
+
 ## PGP
 
 With `PGP_ENABLED` on, Settings → Security → *PGP keys* makes or imports your OpenPGP key; the

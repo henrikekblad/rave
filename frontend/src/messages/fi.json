@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "Ei vielä sallittuja lähettäjiä.",
       "allowedSendersInvalid": "Anna osoite (nimi@example.com) tai koko verkkotunnus (@example.com).",
       "allowedSendersRemove": "Poista {entry}",
-      "remoteImagesSaveFailed": "Tallennus epäonnistui: {error}"
+      "remoteImagesSaveFailed": "Tallennus epäonnistui: {error}",
+      "translation": "Kääntäminen",
+      "translateOffer": "Tarjoa viestien kääntämistä",
+      "translateOfferBergamot": "Kun viesti on eri kielellä kuin Rave, lukuruutu tarjoaa sen kääntämistä. Viesti käännetään selaimessasi Mozillan kielimalleilla, jotka Raven palvelin lataa kerran kieltä kohden: viestin teksti ei poistu laitteeltasi.",
+      "translateOfferLibre": "Kun viesti on eri kielellä kuin Rave, lukuruutu tarjoaa sen kääntämistä. Palvelimen käännöspalvelu (LibreTranslate) kääntää sen: viestin teksti lähetetään sille, eikä sitä tallenneta.",
+      "translateNever": "Älä koskaan tarjoa kielille",
+      "translateNeverDescription": "Näillä kielillä kirjoitettuja viestejä ei tarjota käännettäväksi. ”Ei koskaan” viestissä lisää sen kielen tähän.",
+      "translateNeverAdd": "Lisää kieli",
+      "translateNeverNone": "Ei kieliä",
+      "translateNeverRemove": "Poista {language}"
     },
     "shortcuts": {
       "title": "Pikanäppäimet",
@@ -2467,6 +2476,21 @@
         "label": "Varaukset ja kyselyt",
         "description": "Kaikkien kalenteriesi varaussivut, jakolinkit ja tapaamiskyselyt kalenterin sivupaneelissa",
         "keywords": "varaussivu, ajanvaraus, varaa aika, calendly, tapaamiskysely, doodle, löydä aika, kalenterilinkki, ics-syöte"
+      },
+      "translateOffer": {
+        "label": "Tarjoa viestien kääntämistä",
+        "description": "Käännä muilla kielillä kirjoitettuja viestejä lukuruudussa",
+        "keywords": "käännä, käännös, kieli, vieras kieli, bergamot, libretranslate, näytä alkuperäinen"
+      },
+      "translateNever": {
+        "label": "Älä koskaan tarjoa kielille",
+        "description": "Kielet, joita ei koskaan tarjota käännettäväksi",
+        "keywords": "älä käännä, kielet, käännös"
+      },
+      "adminTranslate": {
+        "label": "Kääntäminen",
+        "description": "Käännösmoottori ja säilytetyt kielimallit",
+        "keywords": "kääntäminen, bergamot, libretranslate, kielimallit, välimuisti, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "Millään kansiolla ei ole säilytyslukkoa.",
       "liftRetention": "Poista",
       "confirmLiftRetention": "Poistetaanko käyttäjän {login} kansion {path} säilytyslukko? Sen tiedostot voi sitten poistaa.",
-      "retentionLiftedToast": "Kansion {path} säilytyslukko poistettu"
+      "retentionLiftedToast": "Kansion {path} säilytyslukko poistettu",
+      "translation": "Kääntäminen",
+      "translationEngine": "Moottori",
+      "translationBergamot": "Bergamot selaimessa: viestit käännetään lukijan laitteella. Tämä palvelin lataa Mozillan kielimallit, kun kieltä käytetään ensimmäisen kerran, ja säilyttää ne (TRANSLATE_CACHE_MB).",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "LibreTranslate osoitteessa {server} (TRANSLATE_URL): käyttäjien kääntämien viestien teksti lähetetään sille.",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "Pois (TRANSLATE_ENABLED=false): lukuruutu ei tarjoa käännöstä.",
+      "translationBadgeOff": "Pois",
+      "translationModels": "Kielimallit",
+      "translationModelsDetail": "{count, plural, one {# tiedosto} other {# tiedostoa}}, {size} / {limit}. Poistetut mallit ladataan uudelleen, kun joku kääntää.",
+      "translationClear": "Poista",
+      "translationCleared": "Kielimallit poistettu"
     },
     "appTokens": {
       "title": "Sovellustunnukset",
@@ -4909,6 +4945,27 @@
       "savedVersion": "Tallennettu uutena versiona. Edellinen on Versioissa.",
       "savedNext": "Tallennettu nimellä {name} alkuperäisen viereen (tätä muotoa ei voi tallentaa takaisin).",
       "show": "Näytä"
+    },
+    "translate": {
+      "translateFrom": "Käännä kielestä {language}",
+      "never": "Ei koskaan: {language}",
+      "neverSaved": "Kieltä {language} ei enää tarjota käännettäväksi. Muuta asetusta kohdassa Asetukset → Lukeminen.",
+      "preparing": "Valmistellaan käännöstä…",
+      "downloading": "Ladataan kielimallia… {percent} %",
+      "translating": "Käännetään…",
+      "translated": "Käännetty kielestä {language}",
+      "original": "Alkuperäinen kielellä {language}",
+      "showOriginal": "Näytä alkuperäinen",
+      "showTranslation": "Näytä käännös",
+      "retry": "Yritä uudelleen",
+      "close": "Sulje",
+      "failed": {
+        "unavailable": "Kielimallia ei voitu ladata. Yritä myöhemmin uudelleen.",
+        "noModel": "Tätä kieltä ei voi kääntää täällä.",
+        "engine": "Käännösmoottori ei toimi tässä selaimessa.",
+        "server": "Käännöspalvelu ei vastannut.",
+        "network": "Raveen ei saatu yhteyttä."
+      }
     }
   },
   "invite": {

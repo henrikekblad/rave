@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "暂无允许的发件人",
       "allowedSendersInvalid": "请输入一个地址（name@example.com）或整个域名（@example.com）",
       "allowedSendersRemove": "移除 {entry}",
-      "remoteImagesSaveFailed": "无法保存：{error}"
+      "remoteImagesSaveFailed": "无法保存：{error}",
+      "translation": "翻译",
+      "translateOffer": "提供邮件翻译",
+      "translateOfferBergamot": "当邮件的语言与 Rave 的界面语言不同时，阅读窗格会提供翻译。翻译在你的浏览器中使用 Mozilla 的语言模型完成，Rave 服务器每种语言只下载一次：邮件文本不会离开你的设备。",
+      "translateOfferLibre": "当邮件的语言与 Rave 的界面语言不同时，阅读窗格会提供翻译。由本服务器的翻译服务（LibreTranslate）翻译：邮件文本会发送给它，且不会被保存。",
+      "translateNever": "从不提供翻译的语言",
+      "translateNeverDescription": "这些语言的邮件不会提供翻译。在邮件中选择“不再翻译…”会将其语言添加到这里。",
+      "translateNeverAdd": "添加语言",
+      "translateNeverNone": "没有语言",
+      "translateNeverRemove": "移除{language}"
     },
     "shortcuts": {
       "title": "键盘快捷键",
@@ -2467,6 +2476,21 @@
         "label": "预约和投票",
         "description": "所有日历的预约页面、共享链接和会议时间投票，在日历侧边栏中",
         "keywords": "预约页面, 预约, 日程安排, calendly, 会议时间投票, doodle, 找时间, 日历链接, ics 订阅"
+      },
+      "translateOffer": {
+        "label": "提供邮件翻译",
+        "description": "在阅读窗格中翻译其他语言的邮件",
+        "keywords": "翻译, 语言, 外语, bergamot, libretranslate, 显示原文"
+      },
+      "translateNever": {
+        "label": "从不提供翻译的语言",
+        "description": "从不提供翻译的语言",
+        "keywords": "不翻译, 语言, 翻译"
+      },
+      "adminTranslate": {
+        "label": "翻译",
+        "description": "翻译引擎和保存的语言模型",
+        "keywords": "翻译, bergamot, libretranslate, 语言模型, 缓存, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "没有文件夹设置了保留锁",
       "liftRetention": "解除",
       "confirmLiftRetention": "解除 {login} 在 {path} 上的保留锁？之后其中的文件可以被删除",
-      "retentionLiftedToast": "已解除 {path} 上的保留锁"
+      "retentionLiftedToast": "已解除 {path} 上的保留锁",
+      "translation": "翻译",
+      "translationEngine": "引擎",
+      "translationBergamot": "浏览器中的 Bergamot：邮件在阅读者的设备上翻译。本服务器在首次使用某种语言时下载 Mozilla 的语言模型并保存（TRANSLATE_CACHE_MB）。",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "位于 {server} 的 LibreTranslate（TRANSLATE_URL）：用户翻译的邮件文本会发送给它。",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "已关闭（TRANSLATE_ENABLED=false）：阅读窗格不提供翻译。",
+      "translationBadgeOff": "已关闭",
+      "translationModels": "语言模型",
+      "translationModelsDetail": "{count, plural, other {# 个文件}}，{size} / {limit}。移除的模型会在有人翻译时重新下载。",
+      "translationClear": "移除",
+      "translationCleared": "已移除语言模型"
     },
     "appTokens": {
       "title": "应用令牌",
@@ -4909,6 +4945,27 @@
       "savedVersion": "已保存为新版本，之前的版本在“版本”里",
       "savedNext": "已保存为 {name}，放在原文件旁边（这种格式无法写回原文件）",
       "show": "显示"
+    },
+    "translate": {
+      "translateFrom": "从{language}翻译",
+      "never": "不再翻译{language}",
+      "neverSaved": "将不再为{language}提供翻译。可在 设置 → 阅读 中更改。",
+      "preparing": "正在准备翻译…",
+      "downloading": "正在下载语言模型… {percent}%",
+      "translating": "正在翻译…",
+      "translated": "已从{language}翻译",
+      "original": "{language}原文",
+      "showOriginal": "显示原文",
+      "showTranslation": "显示译文",
+      "retry": "重试",
+      "close": "关闭",
+      "failed": {
+        "unavailable": "无法下载语言模型，请稍后重试。",
+        "noModel": "此处无法翻译该语言。",
+        "engine": "翻译引擎无法在此浏览器中运行。",
+        "server": "翻译服务没有响应。",
+        "network": "无法连接到 Rave。"
+      }
     }
   },
   "invite": {

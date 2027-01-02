@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "No allowed senders yet.",
       "allowedSendersInvalid": "Enter an address (name@example.com) or a whole domain (@example.com).",
       "allowedSendersRemove": "Remove {entry}",
-      "remoteImagesSaveFailed": "Could not save: {error}"
+      "remoteImagesSaveFailed": "Could not save: {error}",
+      "translation": "Translation",
+      "translateOffer": "Offer to translate messages",
+      "translateOfferBergamot": "When a message is in another language than Rave's, the reading pane offers to translate it. It is translated in your browser with Mozilla's language models, which Rave's server downloads once per language: the message's text does not leave your device.",
+      "translateOfferLibre": "When a message is in another language than Rave's, the reading pane offers to translate it. This server's translation service (LibreTranslate) translates it: the message's text is sent to it, and not kept.",
+      "translateNever": "Never offer for",
+      "translateNeverDescription": "Messages in these languages are not offered for translation. “Never for …” in a message adds its language here.",
+      "translateNeverAdd": "Add a language",
+      "translateNeverNone": "No languages",
+      "translateNeverRemove": "Remove {language}"
     },
     "shortcuts": {
       "title": "Keyboard shortcuts",
@@ -2467,6 +2476,21 @@
         "label": "Bookings and polls",
         "description": "Booking pages, share links and meeting polls of all your calendars, in the calendar's side panel",
         "keywords": "booking page, appointment, scheduling, calendly, meeting poll, doodle, find a time, vote on a time, calendar link, ics feed"
+      },
+      "translateOffer": {
+        "label": "Offer to translate messages",
+        "description": "Translate messages in other languages in the reading pane",
+        "keywords": "translate, translation, language, foreign language, bergamot, libretranslate, show original"
+      },
+      "translateNever": {
+        "label": "Never offer for",
+        "description": "Languages never offered for translation",
+        "keywords": "never translate, languages, translation, do not translate"
+      },
+      "adminTranslate": {
+        "label": "Translation",
+        "description": "The translation engine and the language models kept",
+        "keywords": "translation, bergamot, libretranslate, language models, cache, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "No folder has a retention lock.",
       "liftRetention": "Lift",
       "confirmLiftRetention": "Lift the retention lock on {path} for {login}? Its files can then be deleted.",
-      "retentionLiftedToast": "Retention lock on {path} lifted"
+      "retentionLiftedToast": "Retention lock on {path} lifted",
+      "translation": "Translation",
+      "translationEngine": "Engine",
+      "translationBergamot": "Bergamot in the browser: messages are translated on the reader's device. This server downloads Mozilla's language models on first use of a language and keeps them (TRANSLATE_CACHE_MB).",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "LibreTranslate at {server} (TRANSLATE_URL): the text of the messages users translate is sent to it.",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "Off (TRANSLATE_ENABLED=false): the reading pane offers no translation.",
+      "translationBadgeOff": "Off",
+      "translationModels": "Language models",
+      "translationModelsDetail": "{count, plural, one {# file} other {# files}}, {size} of {limit}. Removed models are downloaded again when someone translates.",
+      "translationClear": "Remove",
+      "translationCleared": "Language models removed"
     },
     "appTokens": {
       "title": "App tokens",
@@ -4909,6 +4945,27 @@
       "savedVersion": "Saved as a new version. The earlier one is in Versions.",
       "savedNext": "Saved as {name} next to the original (this format cannot be saved back).",
       "show": "Show"
+    },
+    "translate": {
+      "translateFrom": "Translate from {language}",
+      "never": "Never for {language}",
+      "neverSaved": "{language} will not be offered for translation again. Change it in Settings → Reading.",
+      "preparing": "Preparing the translation…",
+      "downloading": "Downloading the language model… {percent}%",
+      "translating": "Translating…",
+      "translated": "Translated from {language}",
+      "original": "Original in {language}",
+      "showOriginal": "Show original",
+      "showTranslation": "Show translation",
+      "retry": "Try again",
+      "close": "Close",
+      "failed": {
+        "unavailable": "The language model could not be downloaded. Try again later.",
+        "noModel": "This language cannot be translated here.",
+        "engine": "The translation engine could not run in this browser.",
+        "server": "The translation service did not answer.",
+        "network": "Rave could not be reached."
+      }
     }
   },
   "invite": {

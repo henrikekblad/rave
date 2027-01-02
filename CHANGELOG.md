@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Added
+
+- **Translate a message in the reading pane.** A message in another language than Rave's gets a bar with *Translate from …*; the translation keeps its links and formatting, and *Show original* switches back. It is translated in your browser with Mozilla's language models (the engine of Firefox's translations), which Rave's server downloads once per language pair, so the message's text stays on your device; administrators can have their own LibreTranslate server translate instead, or turn it off. *Never for …* and Settings → Reading → *Translation* choose which languages are offered. See [Translating a message](docs/mail.md#translating-a-message).
+
 ### Changed
 
 - **Booking and poll mails in the booker's language.** The mails a booking page or meeting poll sends were in English only. Bookers and the people in a poll now get them in the language the page was shown in when they booked or answered, with dates written their way; guests and people who have not opened the poll yet get your own language. See [Calendar](docs/calendar.md#limits-and-the-server).

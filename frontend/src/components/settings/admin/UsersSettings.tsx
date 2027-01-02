@@ -33,6 +33,7 @@ import { AddUserDialog, DeleteUserDialog, FilesQuotaDialog, InvitationSentDialog
 import { RetentionLocksDialog } from "./RetentionLocksDialog";
 import { SharedMailboxes } from "./SharedMailboxes";
 import { ExternalUsersAdmin } from "./ExternalUsersAdmin";
+import { TranslationAdmin } from "./TranslationAdmin";
 import { choose, confirmDialog } from "@/components/shared/ConfirmDialog";
 import { PointMenu, type PointMenuItem } from "@/components/shared/PointMenu";
 
@@ -490,6 +491,7 @@ export function UsersSettings() {
       )}
       <SharedMailboxes users={active} graceDays={graceDays} />
       <ExternalUsersAdmin />
+      <TranslationAdmin />
 
       {pending.length > 0 && (
         <SettingsSection id="setting-admin-pending" title={t("pending")} description={t("pendingDescription")}>

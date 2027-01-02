@@ -315,6 +315,25 @@ export async function apiFile(path: string): Promise<File> {
 }
 
 /** A GET resource's bytes and its `ETag` (Files: the version an editor opens). */
+/**
+ * A GET whose body the caller reads itself (as it arrives, for a download's
+ * progress); a failed request throws as the others do.
+ */
+export async function apiResponse(path: string, signal?: AbortSignal): Promise<Response> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: {
+      "X-Requested-With": "XMLHttpRequest",
+      ...getActiveAccountHeader(),
+    },
+    credentials: "same-origin",
+    signal,
+  });
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+  return res;
+}
+
 export async function apiBytes(path: string): Promise<{ bytes: ArrayBuffer; etag: string | null }> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: {

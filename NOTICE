@@ -33,3 +33,14 @@ tickets, from https://github.com/UnionInternationalCheminsdeFer/UIC-barcode
 EUPL-1.2 or the Apache License 2.0 and used here under the Apache License 2.0
 (https://www.apache.org/licenses/LICENSE-2.0); the modules are unchanged, each
 file has a .license file naming its source.
+
+frontend/public/translate/bergamot-translator.js is the JavaScript glue of
+Bergamot, the translation engine of Firefox Translations, as Firefox ships it
+(toolkit/components/translations/bergamot-translator, release v0.6.0, built
+from https://github.com/mozilla/translations), unchanged, under the Mozilla
+Public License 2.0 (https://mozilla.org/MPL/2.0/). The engine itself
+(bergamot-translator.wasm) and the language models are not in this
+repository: the Rave server downloads them from Mozilla (Remote Settings) on
+first use and hands them to the browser unchanged. They are Mozilla's, under
+the Mozilla Public License 2.0; their source is at
+https://github.com/mozilla/translations.

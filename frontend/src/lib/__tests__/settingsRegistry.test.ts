@@ -259,6 +259,18 @@ describe("settings registry", () => {
     expect(searchSettings("doodle", (r) => r !== "calendar_booking").map((e) => e.id)).not.toContain("setting-calendar-bookings");
   });
 
+  it("finds translation on Reading and the models under Administration, where the server translates", () => {
+    for (const q of ["translate", "translation", "foreign language", "bergamot", "show original"]) {
+      expect(searchSettings(q).some((e) => e.id === "setting-translate"), q).toBe(true);
+    }
+    expect(top("never translate")).toBe("Reading › Never offer for");
+    expect(searchSettings("libretranslate").map((e) => e.id)).toContain("setting-admin-translate");
+    expect(searchSettings("language models").map((e) => e.id)).toContain("setting-admin-translate");
+    const noTranslate = (r: SettingsRequirement) => r !== "translate";
+    expect(searchSettings("translate", noTranslate).map((e) => e.id)).not.toContain("setting-translate");
+    expect(searchSettings("translation", (r) => r !== "admin").map((e) => e.id)).not.toContain("setting-admin-translate");
+  });
+
   it("finds the inbox type by Gmail's names for it, next to the split inbox", () => {
     for (const q of ["inbox type", "unread first", "starred first", "priority inbox", "multiple inboxes", "inbox sections"]) {
       expect(searchSettings(q).some((e) => e.id === "setting-inbox-type"), q).toBe(true);

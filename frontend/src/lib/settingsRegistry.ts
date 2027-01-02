@@ -58,6 +58,7 @@ export type SettingsTabId =
 /** "mail_files": mail imported from a file (mbox, .eml, .pst; needs other accounts, not in the demo). */
 /** "takeout": a Google Takeout archive can be imported (its mail, or its Drive into Files). */
 /** "calendar_booking": booking pages, share links and meeting polls (not in the demo). */
+/** "translate": the reading pane can translate messages (TRANSLATE_ENABLED). */
 export type SettingsRequirement =
   | "pgp"
   | "password_change"
@@ -77,7 +78,8 @@ export type SettingsRequirement =
   | "files"
   | "mail_files"
   | "takeout"
-  | "calendar_booking";
+  | "calendar_booking"
+  | "translate";
 
 export type SettingsGroupId =
   | "myAccount"
@@ -303,6 +305,8 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "reading", id: "setting-sender-images", key: "senderImages" },
   { tab: "reading", id: "setting-list-avatars", key: "listAvatars" },
   { tab: "reading", id: "setting-remote-images", key: "remoteImages" },
+  { tab: "reading", id: "setting-translate", key: "translateOffer", requires: "translate" },
+  { tab: "reading", id: "setting-translate-never", key: "translateNever", requires: "translate" },
   { tab: "reading", id: "setting-snooze", key: "snooze" },
   // Composing
   { tab: "composing", id: "setting-compose-format", key: "composeFormat" },
@@ -489,6 +493,7 @@ export const SETTINGS_INDEX: IndexDef[] = [
   { tab: "users", id: "setting-admin-log", key: "adminLog", requires: "admin" },
   { tab: "users", id: "setting-admin-shared", key: "sharedMailboxes", requires: "admin" },
   { tab: "users", id: "setting-admin-external-users", key: "adminExternalUsers", requires: "admin" },
+  { tab: "users", id: "setting-admin-translate", key: "adminTranslate", requires: "admin" },
   { tab: "sso", id: "setting-sso-admin", key: "ssoProviders", requires: "admin" },
   // About
   { tab: "about", id: "setting-about", key: "about" },

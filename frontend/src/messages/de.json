@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "Noch keine erlaubten Absender.",
       "allowedSendersInvalid": "Gib eine Adresse (name@example.com) oder eine ganze Domain (@example.com) ein.",
       "allowedSendersRemove": "{entry} entfernen",
-      "remoteImagesSaveFailed": "Speichern fehlgeschlagen: {error}"
+      "remoteImagesSaveFailed": "Speichern fehlgeschlagen: {error}",
+      "translation": "Übersetzung",
+      "translateOffer": "Übersetzung von Nachrichten anbieten",
+      "translateOfferBergamot": "Ist eine Nachricht in einer anderen Sprache als Rave, bietet die Lesespalte an, sie zu übersetzen. Sie wird in Ihrem Browser mit Mozillas Sprachmodellen übersetzt, die Raves Server einmal pro Sprache lädt: Der Text der Nachricht verlässt Ihr Gerät nicht.",
+      "translateOfferLibre": "Ist eine Nachricht in einer anderen Sprache als Rave, bietet die Lesespalte an, sie zu übersetzen. Der Übersetzungsdienst dieses Servers (LibreTranslate) übersetzt sie: Der Text der Nachricht wird an ihn gesendet und nicht gespeichert.",
+      "translateNever": "Nie anbieten für",
+      "translateNeverDescription": "Nachrichten in diesen Sprachen werden nicht zur Übersetzung angeboten. „Nie für …“ in einer Nachricht fügt ihre Sprache hier hinzu.",
+      "translateNeverAdd": "Sprache hinzufügen",
+      "translateNeverNone": "Keine Sprachen",
+      "translateNeverRemove": "{language} entfernen"
     },
     "shortcuts": {
       "title": "Tastenkombinationen",
@@ -2467,6 +2476,21 @@
         "label": "Buchungen und Umfragen",
         "description": "Buchungsseiten, Freigabelinks und Terminumfragen aller deiner Kalender, in der Seitenleiste des Kalenders",
         "keywords": "buchungsseite, terminbuchung, termin buchen, calendly, terminumfrage, doodle, termin finden, kalenderlink, ics-feed"
+      },
+      "translateOffer": {
+        "label": "Übersetzung von Nachrichten anbieten",
+        "description": "Nachrichten in anderen Sprachen in der Lesespalte übersetzen",
+        "keywords": "übersetzen, Übersetzung, Sprache, Fremdsprache, bergamot, libretranslate, Original anzeigen"
+      },
+      "translateNever": {
+        "label": "Nie anbieten für",
+        "description": "Sprachen, die nie zur Übersetzung angeboten werden",
+        "keywords": "nie übersetzen, Sprachen, Übersetzung"
+      },
+      "adminTranslate": {
+        "label": "Übersetzung",
+        "description": "Die Übersetzungs-Engine und die gespeicherten Sprachmodelle",
+        "keywords": "Übersetzung, bergamot, libretranslate, Sprachmodelle, Cache, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "Kein Ordner hat eine Aufbewahrungssperre.",
       "liftRetention": "Aufheben",
       "confirmLiftRetention": "Aufbewahrungssperre für {path} von {login} aufheben? Die Dateien können dann gelöscht werden.",
-      "retentionLiftedToast": "Aufbewahrungssperre für {path} aufgehoben"
+      "retentionLiftedToast": "Aufbewahrungssperre für {path} aufgehoben",
+      "translation": "Übersetzung",
+      "translationEngine": "Engine",
+      "translationBergamot": "Bergamot im Browser: Nachrichten werden auf dem Gerät des Lesers übersetzt. Dieser Server lädt Mozillas Sprachmodelle bei der ersten Verwendung einer Sprache und behält sie (TRANSLATE_CACHE_MB).",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "LibreTranslate unter {server} (TRANSLATE_URL): Der Text der Nachrichten, die Benutzer übersetzen, wird dorthin gesendet.",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "Aus (TRANSLATE_ENABLED=false): Die Lesespalte bietet keine Übersetzung an.",
+      "translationBadgeOff": "Aus",
+      "translationModels": "Sprachmodelle",
+      "translationModelsDetail": "{count, plural, one {# Datei} other {# Dateien}}, {size} von {limit}. Entfernte Modelle werden erneut geladen, wenn jemand übersetzt.",
+      "translationClear": "Entfernen",
+      "translationCleared": "Sprachmodelle entfernt"
     },
     "appTokens": {
       "title": "App-Tokens",
@@ -4909,6 +4945,27 @@
       "savedVersion": "Als neue Version gespeichert. Die vorherige steht unter Versionen.",
       "savedNext": "Als {name} neben dem Original gespeichert (dieses Format kann nicht zurückgeschrieben werden).",
       "show": "Anzeigen"
+    },
+    "translate": {
+      "translateFrom": "Übersetzen aus: {language}",
+      "never": "Nie für: {language}",
+      "neverSaved": "„{language}“ wird nicht mehr zur Übersetzung angeboten. Ändern unter Einstellungen → Lesen.",
+      "preparing": "Übersetzung wird vorbereitet…",
+      "downloading": "Sprachmodell wird geladen… {percent} %",
+      "translating": "Wird übersetzt…",
+      "translated": "Übersetzt aus: {language}",
+      "original": "Original: {language}",
+      "showOriginal": "Original anzeigen",
+      "showTranslation": "Übersetzung anzeigen",
+      "retry": "Erneut versuchen",
+      "close": "Schließen",
+      "failed": {
+        "unavailable": "Das Sprachmodell konnte nicht geladen werden. Später erneut versuchen.",
+        "noModel": "Diese Sprache kann hier nicht übersetzt werden.",
+        "engine": "Die Übersetzungs-Engine läuft in diesem Browser nicht.",
+        "server": "Der Übersetzungsdienst hat nicht geantwortet.",
+        "network": "Rave ist nicht erreichbar."
+      }
     }
   },
   "invite": {

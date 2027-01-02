@@ -84,6 +84,10 @@ export interface DisplayPreferences {
   keyboard_advanced?: boolean;
   /** Clicking Mail, Chat or Tasks again opens the next unread (off unless switched on, #164). */
   nav_next_unread?: boolean;
+  /** The reading pane offers to translate messages in other languages (on unless switched off). */
+  translate_offer?: boolean;
+  /** Languages never offered for translation: a sorted comma list of codes, "" = none. */
+  translate_never?: string;
   /** Quick filter chips shown above the list (lib/quickFilters.ts): null = all, "" = none, else a comma list. */
   quick_filters?: string | null;
   /** Where sender images come from (lib/senderImages.ts): a comma list, "" = none. */
@@ -204,6 +208,9 @@ interface UpdateDisplayPreferences {
   /** Gmail's advanced keys on or off (the ? list's switch). */
   keyboard_advanced?: boolean;
   nav_next_unread?: boolean;
+  translate_offer?: boolean;
+  /** Replaces the list (a comma list of language codes, "" = none). */
+  translate_never?: string;
   /** null goes back to the default (all chips). */
   quick_filters?: string | null;
   sender_images?: string;

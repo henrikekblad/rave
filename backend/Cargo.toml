@@ -225,6 +225,9 @@ flate2 = { workspace = true }
 # Files: Google Takeout archives (import into Files). Deflate only, through
 # flate2 (already here); no encryption or other codecs.
 zip = { workspace = true }
+# Mozilla's translation models and engine come zstd compressed (crate::translate::models);
+# already in the tree through tantivy.
+zstd = "0.13"
 lettre = { workspace = true }
 uuid = { workspace = true }
 tantivy = "0.26"

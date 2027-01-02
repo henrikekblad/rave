@@ -26,6 +26,7 @@ function useCapabilityRequirements(): Met {
   const files = useServerCapability("files", false);
   const demo = useServerCapability("demo", false);
   const calendarBooking = useServerCapability("calendar_booking", false);
+  const translate = useServerCapability("translate", false);
   const isAdmin = useAuthStore((s) => s.accounts.find((a) => a.id === s.activeAccountId)?.isAdmin ?? false);
   // Mail from a file: part of other accounts, and never in the demo (its routes are hidden there).
   const mailFiles = fetchAccounts && !demo;
@@ -48,6 +49,7 @@ function useCapabilityRequirements(): Met {
     mail_files: mailFiles,
     takeout: mailFiles || files,
     calendar_booking: calendarBooking,
+    translate,
   };
 }
 

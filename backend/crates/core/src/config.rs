@@ -140,6 +140,29 @@ pub struct AppConfig {
     #[serde(default = "default_true")]
     pub csp_enabled: bool,
 
+    /// `TRANSLATE_ENABLED`: the reading pane offers to translate a message
+    /// in another language than the interface's (default on). Off: no
+    /// button, and the translation routes answer 404.
+    #[serde(default = "default_true")]
+    pub translate_enabled: bool,
+
+    /// `TRANSLATE_URL`: a LibreTranslate server of the administrator's
+    /// (`http://libretranslate:5000`; it may be on the LAN). Set: it
+    /// translates instead of Bergamot in the browser, and gets the text of
+    /// the messages users translate. Unset (the default): Bergamot, with
+    /// Mozilla's language models fetched by this server.
+    #[serde(default)]
+    pub translate_url: Option<String>,
+
+    /// `TRANSLATE_API_KEY`: the key LibreTranslate asks for, if it asks.
+    #[serde(default)]
+    pub translate_api_key: Option<String>,
+
+    /// `TRANSLATE_CACHE_MB`: Mozilla's language models (and the engine) kept
+    /// under DATA_DIR/translate, the least recently used removed first.
+    #[serde(default = "default_translate_cache_mb")]
+    pub translate_cache_mb: u64,
+
     /// Keep watching mail (push notifications, vacation responder) while no
     /// Rav window is open. This keeps the user's IMAP login encrypted on disk
     /// (in the user's database, with the key in data_dir/background.key); set
@@ -1149,6 +1172,11 @@ fn default_office_preview_cache_mb() -> u64 {
 
 fn default_video_transcode_cache_mb() -> u64 {
     2000
+}
+
+/// About 25 language pairs (one to two directions per language).
+fn default_translate_cache_mb() -> u64 {
+    1024
 }
 
 fn default_files_quota_mb() -> u64 {

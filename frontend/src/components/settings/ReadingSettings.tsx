@@ -24,6 +24,7 @@ import {
 } from "@/lib/senderImages";
 import { useServerCapability } from "@/hooks/usePgp";
 import { RemoteImagesSection } from "./RemoteImagesSection";
+import { TranslationSection } from "./TranslationSection";
 import { snoozedFolderName } from "@/lib/snoozedFolder";
 import { goToView } from "@/lib/crossView";
 
@@ -70,6 +71,7 @@ export function ReadingSettings() {
     const defaultSources = senderImagesSetting(DEFAULT_SENDER_IMAGES);
     if (prefs?.sender_images != null && prefs.sender_images !== defaultSources) updatePrefs.mutate({ sender_images: defaultSources });
     if (prefs?.nav_next_unread === true) updatePrefs.mutate({ nav_next_unread: false });
+    if (prefs?.translate_offer === false) updatePrefs.mutate({ translate_offer: true });
     if (prefs?.list_avatars_phone === false || prefs?.list_avatars_wide === true) {
       updatePrefs.mutate({ list_avatars_phone: true, list_avatars_wide: false });
     }
@@ -379,6 +381,8 @@ export function ReadingSettings() {
       </SettingsSection>
 
       <RemoteImagesSection />
+
+      <TranslationSection />
 
       {/* The keys have a page of their own (#168): this row leads there. */}
       <SettingsSection title={t("keyboard")}>
