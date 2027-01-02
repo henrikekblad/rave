@@ -3378,6 +3378,21 @@ mod tests {
         .unwrap()
     }
 
+    /// #207: a message whose body cannot be parsed (the fetch answers an
+    /// error, as `fetch_body` does when the MIME parser fails on it) is tried
+    /// on three cycles and then left alone, not fetched on every cycle.
+    #[tokio::test]
+    async fn deep_index_gives_up_on_a_message_that_does_not_parse() {
+        let data_dir = TempDir::new().unwrap();
+        let (user, db) = seed_attachments(data_dir.path(), 1, false).await;
+        let mock = MockImapClient::new().with_error(ImapError::ProtocolError("failed to parse RFC822 message".into()));
+        let engine = SearchEngine::new(data_dir.path().to_path_buf());
+        for _ in 0..5 {
+            deep_index(&user, &mock, &engine, &db, None).await.unwrap();
+        }
+        assert_eq!(mock.fetch_body_calls().len(), 3);
+    }
+
     /// The deep indexer indexes every body, but caches only those the body
     /// cache policy keeps (recent mail); of old mail the preview stays.
     #[tokio::test]
