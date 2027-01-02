@@ -171,7 +171,8 @@ describe("public booking page", () => {
     fireEvent.submit(form);
     expect((await screen.findByTestId("booking-done")).textContent).toMatch(/check your mail/i);
     const post = calls.find((c) => c.method === "POST")!;
-    expect(post.body).toMatchObject({ start: view().slots[0].start, duration: 60, name: "Dana", email: "dana@example.org" });
+    // The page's language goes along: the booker's mails are in it.
+    expect(post.body).toMatchObject({ start: view().slots[0].start, duration: 60, name: "Dana", email: "dana@example.org", language: "en" });
     expect((post.headers as Record<string, string>)["X-Requested-With"]).toBe("XMLHttpRequest");
   });
 
