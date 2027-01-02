@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { browserZone } from "@/lib/booking";
 import { capitalizeFirst, formatCalendarDate, formatClock } from "@/lib/i18n/format";
-import { useTranslations } from "@/lib/i18n";
+import { getLocale, useTranslations } from "@/lib/i18n";
 import { bestSoFar, dropPollFragment, myPollApi, pollIntentFromHash, pollSlugFromPath, publicPollApi, storeRef, storedRef } from "@/lib/poll";
 import { publicCall as call, signedInAccount } from "@/lib/publicApi";
 import { cn } from "@/lib/utils";
@@ -204,8 +204,8 @@ export function PublicPollPage() {
     // Sent as the page goes: a keepalive request, which the browser finishes after the tab is closed.
     const keep = { keepalive: leaving };
     const r = user
-      ? await call<Voted>("POST", myPollApi(s, "vote"), { name: nameNow, answers, hold: holdNow }, acc, keep)
-      : await call<Voted>("POST", publicPollApi(s, "vote"), { ref: refNow ?? undefined, name: nameNow, email: emailNow, answers }, undefined, keep);
+      ? await call<Voted>("POST", myPollApi(s, "vote"), { name: nameNow, answers, hold: holdNow, language: getLocale() }, acc, keep)
+      : await call<Voted>("POST", publicPollApi(s, "vote"), { ref: refNow ?? undefined, name: nameNow, email: emailNow, answers, language: getLocale() }, undefined, keep);
     if (r.ref) {
       storeRef(s, r.ref);
       keepRef(r.ref);

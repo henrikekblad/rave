@@ -188,6 +188,10 @@ pub struct Booking {
     pub consent_at: Option<i64>,
     pub consent_text: Option<String>,
     pub consent_url: Option<String>,
+    /// The interface language the booker booked in (V186): their mails
+    /// are in it (`crate::mail_text`); none, the owner's.
+    #[serde(skip)]
+    pub language: Option<String>,
 }
 
 impl Booking {
@@ -209,7 +213,7 @@ impl Booking {
     }
 }
 
-const BOOKING_COLS: &str = "id, page_id, start_at, end_at, status, name, email, booker_hash, booker_login, time_zone, note, event_id, secret_hash, verify_hash, hold_until, cancelled_by, created_at, answers, guests, consent_at, consent_text, consent_url";
+const BOOKING_COLS: &str = "id, page_id, start_at, end_at, status, name, email, booker_hash, booker_login, time_zone, note, event_id, secret_hash, verify_hash, hold_until, cancelled_by, created_at, answers, guests, consent_at, consent_text, consent_url, language";
 
 fn booking_row(r: &rusqlite::Row) -> rusqlite::Result<Booking> {
     Ok(Booking {
@@ -235,6 +239,7 @@ fn booking_row(r: &rusqlite::Row) -> rusqlite::Result<Booking> {
         consent_at: r.get(19)?,
         consent_text: r.get(20)?,
         consent_url: r.get(21)?,
+        language: r.get(22)?,
     })
 }
 
@@ -375,13 +380,15 @@ pub struct NewBooking<'a> {
     pub guests: &'a [String],
     /// The policy accepted: (text, address), accepted at `now`.
     pub consent: Option<(&'a str, &'a str)>,
+    /// The booker's interface language (`crate::mail_text::given`).
+    pub language: Option<&'a str>,
 }
 
 pub fn insert_booking(conn: &Connection, b: &NewBooking, now: i64) -> DbResult<()> {
     conn.execute(
         "INSERT INTO bookings (id, page_id, start_at, end_at, status, name, email, booker_hash, booker_login, time_zone, note,
-                               secret_hash, verify_hash, hold_until, created_at, updated_at, answers, guests, consent_at, consent_text, consent_url)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16, ?17, ?18, ?19, ?20)",
+                               secret_hash, verify_hash, hold_until, created_at, updated_at, answers, guests, consent_at, consent_text, consent_url, language)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
         params![
             b.id,
             b.page_id,
@@ -403,6 +410,7 @@ pub fn insert_booking(conn: &Connection, b: &NewBooking, now: i64) -> DbResult<(
             b.consent.map(|_| now),
             b.consent.map(|c| c.0),
             b.consent.map(|c| c.1),
+            b.language,
         ],
     )
     .map(|_| ())

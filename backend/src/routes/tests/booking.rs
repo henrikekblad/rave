@@ -869,3 +869,5 @@ async fn a_round_robin_page_shares_bookings_out_among_the_free_hosts() {
 mod form;
 #[path = "booking_at_once.rs"]
 mod at_once;
+#[path = "booking_language.rs"]
+mod language;

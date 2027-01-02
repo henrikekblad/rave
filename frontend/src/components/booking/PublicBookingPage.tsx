@@ -8,7 +8,7 @@ import { ApiRequestError, errorMessage } from "@/lib/apiErrors";
 import { publicCall as call, signedInAccount } from "@/lib/publicApi";
 import { addDays, browserZone, daysWithSlots, intentFromHash, meetingLength, missingAnswers, publicBookingApi, serviceOf, slugFromPath, type PageIntent } from "@/lib/booking";
 import { capitalizeFirst, formatCalendarDate, formatClock } from "@/lib/i18n/format";
-import { useTranslations } from "@/lib/i18n";
+import { getLocale, useTranslations } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { Booked, BookingView, PublicPageView, Slot } from "@/types/booking";
 import { BookingDayPicker } from "./BookingDayPicker";
@@ -136,7 +136,7 @@ export function PublicBookingPage() {
     try {
       const filled = Object.fromEntries(Object.entries(given).filter(([, v]) => v.trim() !== ""));
       const extra = { answers: filled, guests: guests.map((g) => g.trim()).filter(Boolean), consent: consented };
-      const body = { start: chosen.start, duration: page.mode === "free" ? page.duration : undefined, name, email, note, time_zone: browserZone(), ...extra };
+      const body = { start: chosen.start, duration: page.mode === "free" ? page.duration : undefined, name, email, note, time_zone: browserZone(), language: getLocale(), ...extra };
       // A move of a service's booking keeps its length: the server's.
       const moveDuration = service ? undefined : body.duration;
       let r: Booked;
@@ -148,7 +148,7 @@ export function PublicBookingPage() {
         r = { status: b.status, booking: b };
         setManaged(b);
       } else if (page.may_book && account && page.signed_in) {
-        r = await call<Booked>("POST", `${BASE}/api/my-bookings/pages/${slug}`, { start: body.start, duration: body.duration, note, time_zone: body.time_zone, ...extra }, account);
+        r = await call<Booked>("POST", `${BASE}/api/my-bookings/pages/${slug}`, { start: body.start, duration: body.duration, note, time_zone: body.time_zone, language: body.language, ...extra }, account);
       } else {
         r = await call<Booked>("POST", publicBookingApi(slug, "book"), body);
       }

@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+### Changed
+
+- **Booking and poll mails in the booker's language.** The mails a booking page or meeting poll sends were in English only. Bookers and the people in a poll now get them in the language the page was shown in when they booked or answered, with dates written their way; guests and people who have not opened the poll yet get your own language. See [Calendar](docs/calendar.md#limits-and-the-server).
+
 ### Fixed
 
 - **A forwarded message with a wrong label no longer stops the search index.** A message whose attached email said it was plain 8-bit text but held base64 made Rave's mail parser crash every 30 seconds, so the background indexing never got past it. Such a message now opens with its text, and the odd attachment can be downloaded as it came; a message the parser still cannot read is skipped after three tries instead of being retried for ever. ([#207](https://github.com/henrikekblad/rave/issues/207))

@@ -199,10 +199,13 @@ pub struct Participant {
     pub answered_at: Option<i64>,
     pub reminded_at: Option<i64>,
     pub created_at: i64,
+    /// The interface language they last answered in (V186): their mails
+    /// are in it (`crate::mail_text`); none, the organiser's.
+    pub language: Option<String>,
 }
 
 const PARTICIPANT_COLS: &str =
-    "id, poll_id, name, email, email_pending, verify_hash, invited, required, token_hash, user_hash, user_login, hold, answered_at, reminded_at, created_at";
+    "id, poll_id, name, email, email_pending, verify_hash, invited, required, token_hash, user_hash, user_login, hold, answered_at, reminded_at, created_at, language";
 
 fn participant_row(r: &rusqlite::Row) -> rusqlite::Result<Participant> {
     Ok(Participant {
@@ -221,6 +224,7 @@ fn participant_row(r: &rusqlite::Row) -> rusqlite::Result<Participant> {
         answered_at: r.get(12)?,
         reminded_at: r.get(13)?,
         created_at: r.get(14)?,
+        language: r.get(15)?,
     })
 }
 
@@ -311,6 +315,12 @@ pub fn insert_participant(conn: &Connection, p: &NewParticipant, now: i64) -> Db
 
 pub fn set_name(conn: &Connection, id: i64, name: &str) -> DbResult<()> {
     conn.execute("UPDATE poll_participants SET name = ?2 WHERE id = ?1", params![id, name])?;
+    Ok(())
+}
+
+/// The interface language the participant answered in (`crate::mail_text::given`).
+pub fn set_language(conn: &Connection, id: i64, language: &str) -> DbResult<()> {
+    conn.execute("UPDATE poll_participants SET language = ?2 WHERE id = ?1", params![id, language])?;
     Ok(())
 }
 

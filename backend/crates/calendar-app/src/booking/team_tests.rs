@@ -186,6 +186,7 @@ fn book(c: &Connection, page: i64, id: &str, start: &str, created: i64) {
         answers: &[],
         guests: &[],
         consent: None,
+        language: None,
     };
     store::insert_booking(c, &b, created).unwrap();
 }

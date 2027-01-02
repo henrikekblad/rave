@@ -185,7 +185,7 @@ describe("public poll page", () => {
     await until(() => expect(screen.getByTestId("poll-save-state").dataset.state).toBe("saved"));
     expect(screen.getByTestId("poll-save-state").textContent).toMatch(/saved/i);
     const first = votes(calls)[0];
-    expect(first.body).toEqual({ name: "Dana", email: "dana@example.com", answers: [{ option: 1, answer: "yes" }] });
+    expect(first.body).toEqual({ name: "Dana", email: "dana@example.com", answers: [{ option: 1, answer: "yes" }], language: "en" });
     expect((first.headers as Record<string, string>)["X-Requested-With"]).toBe("XMLHttpRequest");
     expect(storedRef(SLUG)).toBe(REF);
 
@@ -193,7 +193,7 @@ describe("public poll page", () => {
     fireEvent.click(screen.getAllByTestId("poll-answer-no")[1]);
     await wait(SAVE_MIN_GAP_MS);
     await until(() => expect(votes(calls)).toHaveLength(2));
-    expect(votes(calls)[1].body).toMatchObject({ ref: REF, email: "", answers: [{ option: 1, answer: "yes" }, { option: 2, answer: "no" }] });
+    expect(votes(calls)[1].body).toMatchObject({ ref: REF, email: "", answers: [{ option: 1, answer: "yes" }, { option: 2, answer: "no" }], language: "en" });
   });
 
   it("coalesces quick clicks into one save and keeps to the server's rate", async () => {
@@ -219,7 +219,7 @@ describe("public poll page", () => {
     expect(votes(calls)).toHaveLength(0);
     await wait(200);
     await until(() => expect(votes(calls)).toHaveLength(1));
-    expect(votes(calls)[0].body).toMatchObject({ answers: [{ option: 1, answer: "yes" }, { option: 2, answer: "maybe" }] });
+    expect(votes(calls)[0].body).toMatchObject({ answers: [{ option: 1, answer: "yes" }, { option: 2, answer: "maybe" }], language: "en" });
     expect(votes(calls)[0].keepalive).toBeUndefined();
     // Another click soon after waits for the gap the server's limit needs.
     fireEvent.click(screen.getAllByTestId("poll-answer-no")[0]);

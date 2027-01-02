@@ -465,10 +465,15 @@ calendar.
   within the same 10 confirmation mails an hour per client address as booking pages. Answers and comments count against the per-address request limits above, and a
   poll takes 20 of them a minute from everyone together. A poll
   is deleted 90 days after its last time.
-- The mails to bookers and to the people in a poll are in English; their calendar shows the event
-  in their own language. A booker's mails come as plain text and as a simple formatted page (the
-  page's title, the time, what they picked and the links as buttons, with no images or anything
-  loaded from elsewhere); the guests' stay plain text.
+- The mails to bookers and to the people in a poll are in the language the page was in when they
+  booked or last answered (the page follows their browser, or their own setting when they use this
+  Rave), with dates written the way that language writes them and the time in the booker's own time
+  zone. Where nobody chose one (a booking's guests, bookings made before Rave kept the language,
+  people you invite who have not opened the poll yet) the mails are in your own language (Settings →
+  Appearance → Language), as are the mails to you and your hosts. Their calendar shows the event
+  in their own language either way. A booker's mails come as plain text and as a simple formatted
+  page (the page's title, the time, what they picked and the links as buttons, with no images or
+  anything loaded from elsewhere); the guests' stay plain text.
 - An account that signs in to another mail server cannot have booking pages, polls or share links;
   it takes part in a poll as someone with the link does.
 

@@ -1,5 +1,6 @@
 //! The layout of the mails Rave sends people about a time (a booking's
-//! booker; meeting polls could use it too): one [`Letter`] gives both the
+//! booker; meeting polls could use it too), in the reader's language
+//! (`crate::mail_text`): one [`Letter`] gives both the
 //! plain text and an HTML part that says the same, sent together as
 //! `multipart/alternative` (the outbox's `html_body`).
 //!
@@ -16,9 +17,12 @@
 /// the links they may follow.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Letter {
+    /// The language it is written in (`mail_text`; `en` when empty), for
+    /// the HTML's `lang`.
+    pub lang: &'static str,
     /// What the mail is about (a booking page's title).
     pub heading: String,
-    /// The time with its zone (`booking::mail::when`), shown large.
+    /// The time with its zone (`mail_text::Texts::when`), shown large.
     pub when: Option<String>,
     /// `Hello,` or `Hello Dana,`.
     pub greeting: String,
@@ -97,7 +101,8 @@ impl Letter {
     /// The HTML part: the same as [`Letter::text`], laid out as a card.
     pub fn html(&self) -> String {
         let mut h = String::new();
-        h.push_str("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">");
+        let lang = if self.lang.is_empty() { "en" } else { self.lang };
+        h.push_str(&format!("<!DOCTYPE html>\n<html lang=\"{}\"><head><meta charset=\"utf-8\">", escape(lang)));
         h.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
         h.push_str("<meta name=\"color-scheme\" content=\"light\"><meta name=\"supported-color-schemes\" content=\"light\">");
         h.push_str(&format!("<title>{}</title></head>\n", escape(&self.heading)));
@@ -168,6 +173,7 @@ mod tests {
 
     fn letter() -> Letter {
         Letter {
+            lang: "",
             heading: "Tea & <script>alert(1)</script>".into(),
             when: Some("Monday 1 March 2027, 09:00–10:00 (Europe/Stockholm)".into()),
             greeting: "Hello,".into(),
@@ -186,6 +192,8 @@ mod tests {
         assert!(h.contains("Cut &amp; &lt;b&gt;dry&lt;/b&gt;") && h.contains("Line one<br>Line two"), "{h}");
         assert!(h.contains("href=\"https://rave.example.com/b/abc#m=1.x&quot;&amp;y\""), "{h}");
         assert!(!h.contains("<img") && !h.contains("<style") && !h.contains("http://"), "nothing fetched from elsewhere: {h}");
+        assert!(h.contains("<html lang=\"en\">"), "{h}");
+        assert!(Letter { lang: "de", ..letter() }.html().contains("<html lang=\"de\">"));
     }
 
     #[test]

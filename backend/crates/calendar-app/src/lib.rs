@@ -26,6 +26,9 @@
 //!   ([`web::booking`]), and of meeting polls ([`web::polls`]).
 //! - [`letter`]: the layout of the mails to people about a time (a
 //!   booking's booker): plain text with an HTML part that says the same.
+//! - [`mail_text`]: the texts of the mails to bookers, their guests and
+//!   the people in a poll, in the language they used on the page (else
+//!   the owner's), one catalog per interface language.
 //! - [`host`]: what the calendar needs of the server ([`host::CalendarHost`]:
 //!   an answer mailed to the organizer). Mail queued in the outbox rings the
 //!   user's outbox worker through `rave_app::Services::outbox`; mail sent
@@ -48,6 +51,7 @@ pub mod caldav_server;
 pub mod calendar;
 pub mod host;
 pub mod letter;
+pub mod mail_text;
 pub mod polls;
 pub mod web;
 

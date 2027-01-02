@@ -134,6 +134,13 @@ Every plural and select needs an `other` case.
    the build also packages the Simplified strings as `b+zh+Hant` (`traditionalChineseFallback` in the
    same file); a Traditional Chinese translation replaces that task.
 
+7. The server's texts: copy `backend/crates/push/src/push_text/en.json` (pushes) and
+   `backend/crates/calendar-app/src/mail_text/en.json` (the mails to bookers and the people in a
+   meeting poll, with the language's weekday and month names and date order under `date.*`) to
+   `<code>.json` next to them, add them to each catalog list (`CATALOGS` in their `mod.rs`) and the
+   code to `LANGS` in `backend/crates/core/src/lang.rs`. Their tests fail on a missing key or a
+   placeholder that differs from English.
+
 The language then appears in Settings → Appearance → Language, and "Automatic" picks it for browsers
 that ask for it.
 
