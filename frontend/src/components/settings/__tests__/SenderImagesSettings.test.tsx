@@ -7,6 +7,7 @@ const { prefs, caps } = vi.hoisted(() => ({
   prefs: { value: {} as Record<string, unknown> },
   caps: { value: ["avatars"] as string[] },
 }));
+vi.mock("@/hooks/useTranslate", () => ({ useTranslateInfo: () => ({ data: undefined }) }));
 vi.mock("@/hooks/useRemoteImages", () => ({
   useRemoteImageSettings: () => ({ data: undefined }),
   useUpdateRemoteImages: () => ({ mutate: vi.fn(), isPending: false }),

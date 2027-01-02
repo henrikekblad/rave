@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "Aucun expéditeur autorisé pour l'instant.",
       "allowedSendersInvalid": "Saisissez une adresse (nom@example.com) ou un domaine entier (@example.com).",
       "allowedSendersRemove": "Retirer {entry}",
-      "remoteImagesSaveFailed": "Enregistrement impossible : {error}"
+      "remoteImagesSaveFailed": "Enregistrement impossible : {error}",
+      "translation": "Traduction",
+      "translateOffer": "Proposer de traduire les messages",
+      "translateOfferBergamot": "Quand un message est dans une autre langue que celle de Rave, le volet de lecture propose de le traduire. Il est traduit dans votre navigateur avec les modèles de langue de Mozilla, que le serveur de Rave télécharge une fois par langue : le texte du message ne quitte pas votre appareil.",
+      "translateOfferLibre": "Quand un message est dans une autre langue que celle de Rave, le volet de lecture propose de le traduire. Le service de traduction de ce serveur (LibreTranslate) le traduit : le texte du message lui est envoyé, sans être conservé.",
+      "translateNever": "Ne jamais proposer pour",
+      "translateNeverDescription": "La traduction n'est pas proposée pour les messages dans ces langues. « Jamais pour … » dans un message ajoute sa langue ici.",
+      "translateNeverAdd": "Ajouter une langue",
+      "translateNeverNone": "Aucune langue",
+      "translateNeverRemove": "Retirer {language}"
     },
     "shortcuts": {
       "title": "Raccourcis clavier",
@@ -2467,6 +2476,21 @@
         "label": "Réservations et sondages",
         "description": "Pages de réservation, liens de partage et sondages de date de tous vos calendriers, dans le panneau latéral du calendrier",
         "keywords": "page de réservation, prise de rendez-vous, calendly, sondage de date, doodle, trouver une date, lien de calendrier, flux ics"
+      },
+      "translateOffer": {
+        "label": "Proposer de traduire les messages",
+        "description": "Traduire les messages dans d'autres langues dans le volet de lecture",
+        "keywords": "traduire, traduction, langue, langue étrangère, bergamot, libretranslate, afficher l'original"
+      },
+      "translateNever": {
+        "label": "Ne jamais proposer pour",
+        "description": "Langues pour lesquelles la traduction n'est jamais proposée",
+        "keywords": "ne jamais traduire, langues, traduction"
+      },
+      "adminTranslate": {
+        "label": "Traduction",
+        "description": "Le moteur de traduction et les modèles de langue conservés",
+        "keywords": "traduction, bergamot, libretranslate, modèles de langue, cache, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "Aucun dossier n’a de verrou de conservation.",
       "liftRetention": "Lever",
       "confirmLiftRetention": "Lever le verrou de conservation sur {path} pour {login} ? Ses fichiers pourront alors être supprimés.",
-      "retentionLiftedToast": "Verrou de conservation sur {path} levé"
+      "retentionLiftedToast": "Verrou de conservation sur {path} levé",
+      "translation": "Traduction",
+      "translationEngine": "Moteur",
+      "translationBergamot": "Bergamot dans le navigateur : les messages sont traduits sur l'appareil du lecteur. Ce serveur télécharge les modèles de langue de Mozilla à la première utilisation d'une langue et les conserve (TRANSLATE_CACHE_MB).",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "LibreTranslate sur {server} (TRANSLATE_URL) : le texte des messages que les utilisateurs traduisent lui est envoyé.",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "Désactivée (TRANSLATE_ENABLED=false) : le volet de lecture ne propose pas de traduction.",
+      "translationBadgeOff": "Désactivée",
+      "translationModels": "Modèles de langue",
+      "translationModelsDetail": "{count, plural, one {# fichier} other {# fichiers}}, {size} sur {limit}. Les modèles retirés sont téléchargés à nouveau quand quelqu'un traduit.",
+      "translationClear": "Retirer",
+      "translationCleared": "Modèles de langue retirés"
     },
     "appTokens": {
       "title": "Jetons d’application",
@@ -4909,6 +4945,27 @@
       "savedVersion": "Enregistré comme nouvelle version. L’ancienne est dans Versions.",
       "savedNext": "Enregistré sous {name} à côté de l’original (ce format ne peut pas être réenregistré).",
       "show": "Afficher"
+    },
+    "translate": {
+      "translateFrom": "Traduire depuis : {language}",
+      "never": "Jamais pour : {language}",
+      "neverSaved": "La traduction ne sera plus proposée pour : {language}. Modifiable dans Paramètres → Lecture.",
+      "preparing": "Préparation de la traduction…",
+      "downloading": "Téléchargement du modèle de langue… {percent} %",
+      "translating": "Traduction…",
+      "translated": "Traduit depuis : {language}",
+      "original": "Original: {language}",
+      "showOriginal": "Afficher l'original",
+      "showTranslation": "Afficher la traduction",
+      "retry": "Réessayer",
+      "close": "Fermer",
+      "failed": {
+        "unavailable": "Le modèle de langue n'a pas pu être téléchargé. Réessayez plus tard.",
+        "noModel": "Cette langue ne peut pas être traduite ici.",
+        "engine": "Le moteur de traduction ne fonctionne pas dans ce navigateur.",
+        "server": "Le service de traduction n'a pas répondu.",
+        "network": "Rave est injoignable."
+      }
     }
   },
   "invite": {

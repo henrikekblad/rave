@@ -43,6 +43,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "public/pdfjs/**", // Third-party assets copied by scripts/copy-pdfjs.mjs.
+    "public/translate/bergamot-translator.js", // Bergamot's glue from Firefox, kept as it is (MPL-2.0).
     "build/**",
     "next-env.d.ts",
   ]),

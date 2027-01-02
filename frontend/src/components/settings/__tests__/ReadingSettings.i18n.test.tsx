@@ -7,6 +7,7 @@ import { useUiStore } from "@/stores/useUiStore";
 
 const updatePrefs = vi.fn();
 const { quickFilters } = vi.hoisted(() => ({ quickFilters: { value: null as string | null } }));
+vi.mock("@/hooks/useTranslate", () => ({ useTranslateInfo: () => ({ data: undefined }) }));
 vi.mock("@/hooks/useRemoteImages", () => ({
   useRemoteImageSettings: () => ({ data: undefined }),
   useUpdateRemoteImages: () => ({ mutate: vi.fn(), isPending: false }),

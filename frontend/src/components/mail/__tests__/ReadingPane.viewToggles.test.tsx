@@ -73,6 +73,11 @@ vi.mock("../ThreadView", () => ({ ThreadView: () => null }));
 vi.mock("../InviteCard", () => ({ InviteCard: () => null }));
 vi.mock("@/hooks/useSenderImage", () => ({ useSenderImage: () => undefined }));
 vi.mock("@/hooks/useDisplayPreferences", () => ({ useDisplayPreferences: () => ({ data: {} }) }));
+// The offer to translate (TranslateBar.test.tsx) is not what is tested here.
+vi.mock("../ReadingPane/TranslateBar", () => ({
+  TranslatableBody: ({ html, text, children }: { html: string | null; text: string | null; children: (b: { html: string | null; text: string | null }) => import("react").ReactNode }) =>
+    children({ html, text }),
+}));
 vi.mock("../ReadingPane/index", () => ({
   AddressChip: ({ address }: { address: string }) => <span>{address}</span>,
   AddressList: () => null,

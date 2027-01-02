@@ -268,7 +268,16 @@
       "allowedSendersEmpty": "Nenhum remetente permitido ainda.",
       "allowedSendersInvalid": "Digite um endereço (nome@example.com) ou um domínio inteiro (@example.com).",
       "allowedSendersRemove": "Remover {entry}",
-      "remoteImagesSaveFailed": "Não foi possível salvar: {error}"
+      "remoteImagesSaveFailed": "Não foi possível salvar: {error}",
+      "translation": "Tradução",
+      "translateOffer": "Oferecer tradução das mensagens",
+      "translateOfferBergamot": "Quando uma mensagem está em outro idioma que o do Rave, o painel de leitura oferece traduzi-la. Ela é traduzida no seu navegador com os modelos de idioma da Mozilla, que o servidor do Rave baixa uma vez por idioma: o texto da mensagem não sai do seu dispositivo.",
+      "translateOfferLibre": "Quando uma mensagem está em outro idioma que o do Rave, o painel de leitura oferece traduzi-la. O serviço de tradução deste servidor (LibreTranslate) a traduz: o texto da mensagem é enviado a ele e não é guardado.",
+      "translateNever": "Nunca oferecer para",
+      "translateNeverDescription": "Não é oferecida a tradução de mensagens nestes idiomas. “Nunca para …” numa mensagem adiciona o idioma dela aqui.",
+      "translateNeverAdd": "Adicionar um idioma",
+      "translateNeverNone": "Nenhum idioma",
+      "translateNeverRemove": "Remover {language}"
     },
     "shortcuts": {
       "title": "Atalhos de teclado",
@@ -2467,6 +2476,21 @@
         "label": "Marcações e sondagens",
         "description": "Páginas de marcações, links de partilha e sondagens de reunião de todos os seus calendários, no painel lateral do calendário",
         "keywords": "página de marcações, marcação, agendamento, calendly, sondagem de reunião, doodle, encontrar uma hora, link de calendário, feed ics"
+      },
+      "translateOffer": {
+        "label": "Oferecer tradução das mensagens",
+        "description": "Traduzir mensagens em outros idiomas no painel de leitura",
+        "keywords": "traduzir, tradução, idioma, língua estrangeira, bergamot, libretranslate, mostrar original"
+      },
+      "translateNever": {
+        "label": "Nunca oferecer para",
+        "description": "Idiomas para os quais a tradução nunca é oferecida",
+        "keywords": "nunca traduzir, idiomas, tradução"
+      },
+      "adminTranslate": {
+        "label": "Tradução",
+        "description": "O mecanismo de tradução e os modelos de idioma guardados",
+        "keywords": "tradução, bergamot, libretranslate, modelos de idioma, cache, mozilla"
       }
     },
     "mailbox": {
@@ -3133,7 +3157,19 @@
       "retentionLocksEmpty": "Nenhuma pasta tem bloqueio de retenção.",
       "liftRetention": "Remover",
       "confirmLiftRetention": "Remover o bloqueio de retenção de {path} para {login}? Os arquivos poderão ser excluídos.",
-      "retentionLiftedToast": "Bloqueio de retenção de {path} removido"
+      "retentionLiftedToast": "Bloqueio de retenção de {path} removido",
+      "translation": "Tradução",
+      "translationEngine": "Mecanismo",
+      "translationBergamot": "Bergamot no navegador: as mensagens são traduzidas no dispositivo de quem lê. Este servidor baixa os modelos de idioma da Mozilla no primeiro uso de um idioma e os guarda (TRANSLATE_CACHE_MB).",
+      "translationBadgeBergamot": "Bergamot",
+      "translationLibre": "LibreTranslate em {server} (TRANSLATE_URL): o texto das mensagens que os usuários traduzem é enviado a ele.",
+      "translationBadgeLibre": "LibreTranslate",
+      "translationOffDetail": "Desativada (TRANSLATE_ENABLED=false): o painel de leitura não oferece tradução.",
+      "translationBadgeOff": "Desativada",
+      "translationModels": "Modelos de idioma",
+      "translationModelsDetail": "{count, plural, one {# arquivo} other {# arquivos}}, {size} de {limit}. Os modelos removidos são baixados de novo quando alguém traduz.",
+      "translationClear": "Remover",
+      "translationCleared": "Modelos de idioma removidos"
     },
     "appTokens": {
       "title": "Tokens de app",
@@ -4909,6 +4945,27 @@
       "savedVersion": "Guardado como nova versão. A anterior está em Versões.",
       "savedNext": "Guardado como {name} junto ao original (este formato não pode ser guardado de volta).",
       "show": "Mostrar"
+    },
+    "translate": {
+      "translateFrom": "Traduzir de: {language}",
+      "never": "Nunca para: {language}",
+      "neverSaved": "A tradução de {language} não será mais oferecida. Altere em Configurações → Leitura.",
+      "preparing": "Preparando a tradução…",
+      "downloading": "Baixando o modelo de idioma… {percent}%",
+      "translating": "Traduzindo…",
+      "translated": "Traduzido de: {language}",
+      "original": "Original: {language}",
+      "showOriginal": "Mostrar original",
+      "showTranslation": "Mostrar tradução",
+      "retry": "Tentar novamente",
+      "close": "Fechar",
+      "failed": {
+        "unavailable": "Não foi possível baixar o modelo de idioma. Tente mais tarde.",
+        "noModel": "Este idioma não pode ser traduzido aqui.",
+        "engine": "O mecanismo de tradução não funciona neste navegador.",
+        "server": "O serviço de tradução não respondeu.",
+        "network": "Não foi possível acessar o Rave."
+      }
     }
   },
   "invite": {

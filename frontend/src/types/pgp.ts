@@ -35,7 +35,8 @@ export type ServerCapability =
   | 'files_external_signin'
   | 'public_links_local'
   | 'files_external_links_local'
-  | 'notebook';
+  | 'notebook'
+  | 'translate';
 
 /** Response shape of `GET /api/health`. */
 export type HealthResponse = {

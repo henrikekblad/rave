@@ -15,6 +15,7 @@ import { PgpKeySourceNote } from "../PgpKeySourceNote";
 import { SmimeBanner } from "./SmimeStatus";
 import { SmimeEncryptedView } from "./SmimeDecrypt";
 import { InlinePgpView, encryptedAttachments, inlinePgpSource } from "./InlinePgp";
+import { TranslatableBody } from "./TranslateBar";
 
 /*
  * The body of a message in the reading pane: as sent, opened here when it is
@@ -141,18 +142,22 @@ export function PgpBodyView({ message, emailTheme, blockRemoteResources, blockPr
   }
 
   const plainBody = (
-    <EmailRenderer
-      html={message.html}
-      text={message.text}
-      blockRemoteResources={blockRemoteResources}
-      blockProxiedImages={blockProxiedImages}
-      shownTrackers={shownTrackers}
-      theme={emailTheme}
-      emailTheme={message.email_theme}
-      lightEmailsDark={lightEmailsDark}
-      imageMessage={{ folder: message.folder_id, uid: message.uid }}
-      linkHosts={message.link_hosts}
-    />
+    <TranslatableBody html={message.html} text={message.text}>
+      {(body) => (
+        <EmailRenderer
+          html={body.html}
+          text={body.text}
+          blockRemoteResources={blockRemoteResources}
+          blockProxiedImages={blockProxiedImages}
+          shownTrackers={shownTrackers}
+          theme={emailTheme}
+          emailTheme={message.email_theme}
+          lightEmailsDark={lightEmailsDark}
+          imageMessage={{ folder: message.folder_id, uid: message.uid }}
+          linkHosts={message.link_hosts}
+        />
+      )}
+    </TranslatableBody>
   );
 
   if (inlineSource !== null || inlineFiles.length > 0) {
@@ -279,15 +284,20 @@ export function PgpBodyView({ message, emailTheme, blockRemoteResources, blockPr
         // Only files (a message forwarded as attachment, its text empty): no
         // "No content" notice under them.
         hasDecryptedBody(pgpDecrypted) || decryptedFiles.length === 0 ? (
-          <EmailRenderer
-            html={pgpDecrypted.html}
-            text={pgpDecrypted.text}
-            blockRemoteResources={true}
-            blockProxiedImages={true}
-            theme={emailTheme}
-            emailTheme={message.email_theme}
-            lightEmailsDark={lightEmailsDark}
-          />
+          // Decrypted here: translated here too (Bergamot), never sent to the server's LibreTranslate.
+          <TranslatableBody html={pgpDecrypted.html} text={pgpDecrypted.text} localOnly>
+            {(body) => (
+              <EmailRenderer
+                html={body.html}
+                text={body.text}
+                blockRemoteResources={true}
+                blockProxiedImages={true}
+                theme={emailTheme}
+                emailTheme={message.email_theme}
+                lightEmailsDark={lightEmailsDark}
+              />
+            )}
+          </TranslatableBody>
         ) : null
       ) : message.pgp_status?.kind === "encrypted" || message.smime_status?.kind === "encrypted" ? null : plainBody}
     </>
