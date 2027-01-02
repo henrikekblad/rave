@@ -216,6 +216,10 @@ pub struct VoteBody {
     pub answers: Vec<AnswerInput>,
     #[serde(default)]
     pub hold: Option<bool>,
+    /// The page's interface language: the participant's mails are in it
+    /// (one Rave has, else the organiser's language).
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 fn who_of_ref(reference: Option<&str>) -> Result<Who, AppError> {
@@ -255,7 +259,7 @@ pub async fn public_vote(ClientIp(ip): ClientIp, services: Services, Path(slug):
     let client = limits::client_of_ip(ip);
     let reached = public_poll(&services, &slug, &client, limits::Kind::Book).await?;
     let who = who_of_ref(body.reference.as_deref())?;
-    let vote = Vote { name: body.name, email: body.email, answers: body.answers, hold: None, client };
+    let vote = Vote { name: body.name, email: body.email, answers: body.answers, hold: None, language: body.language, client };
     Ok(Json(flow::vote(&services, &reached, &who, vote).await.map_err(poll_error)?).into_response())
 }
 
@@ -311,7 +315,7 @@ pub async fn my_vote(Extension(session): Extension<SessionState>, services: Serv
     let who = signed_in(&services, &session).await?;
     let client = limits::client_of_user(&session.user_hash);
     let reached = public_poll(&services, &slug, &client, limits::Kind::Book).await?;
-    let vote = Vote { name: body.name, email: String::new(), answers: body.answers, hold: body.hold, client };
+    let vote = Vote { name: body.name, email: String::new(), answers: body.answers, hold: body.hold, language: body.language, client };
     Ok(Json(flow::vote(&services, &reached, &who, vote).await.map_err(poll_error)?).into_response())
 }
 

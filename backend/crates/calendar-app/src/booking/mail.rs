@@ -17,11 +17,11 @@
 //! else the login Rave keeps for their background work. Without either,
 //! invitations are held for their next sign-in (`scheduling::held`) and
 //! plain mails wait in the outbox, which their next sign-in starts. Mails
-//! are in English (as the invitations Rave sends); the calendar part makes
-//! the booker's calendar show the time in their language and zone.
+//! are in the language the booker booked in, else the owner's
+//! (`crate::mail_text`), with the time on the booker's zone; the calendar
+//! part makes the booker's calendar show it in their own.
 
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use chrono::Utc;
 use rusqlite::Connection;
 
 use rave_app::Services;
@@ -87,14 +87,6 @@ fn session_of(services: &Services, owner_hash: &str, owner_login: &str, creds: O
         local_step_up: None,
         agent: None,
     }
-}
-
-/// `t` as the booker reads it: `Monday 1 March 2027, 09:00 (Europe/Stockholm)`.
-pub fn when(t: DateTime<Utc>, end: DateTime<Utc>, zone: Tz) -> String {
-    let (s, e) = (t.with_timezone(&zone), end.with_timezone(&zone));
-    let same_day = s.date_naive() == e.date_naive();
-    let end = if same_day { e.format("%H:%M").to_string() } else { e.format("%A %-d %B %Y, %H:%M").to_string() };
-    format!("{}–{end} ({})", s.format("%A %-d %B %Y, %H:%M"), zone.name())
 }
 
 /// One plain-text mail into the owner's outbox, due now, from the
@@ -191,45 +183,62 @@ pub struct Words {
     pub html: Option<String>,
 }
 
-/// What a booking's iTIP mail says: its words, and on a booking with guests
-/// (#330) the booker's address and what the guests' mail says, so they get
-/// their own message without the booker's name or manage link.
-pub struct Wording<'a> {
+/// What an iTIP mail of a booking or a poll says: `words` for everyone but
+/// those in `own`, who read their own (lower-case addresses). A booking
+/// with guests (#330) gives its booker their own words, so the guests get
+/// a message without the booker's name or manage link; a poll's people
+/// read the words of the language they answered in.
+pub struct Wording {
     pub words: Words,
-    pub guests: Option<(&'a str, Words)>,
+    pub own: Vec<(Vec<String>, Words)>,
 }
 
-impl From<Words> for Wording<'_> {
+impl From<Words> for Wording {
     fn from(words: Words) -> Self {
-        Wording { words, guests: None }
+        Wording { words, own: Vec::new() }
     }
 }
 
-/// Send iTIP messages of a booking (REQUEST or CANCEL) with the booking's
-/// own words ([`Wording`]), as the calendar's organizer.
-pub async fn send_itip(services: &Services, sending: &Sending, calendar: i64, messages: Vec<Message>, current: Option<Message>, target: &str, wording: Wording<'_>) -> deliver::Outcome {
-    let Wording { words, guests } = wording;
+impl Wording {
+    /// The words everyone in `to` reads, when they all read the same.
+    fn single(&self, to: &[String]) -> Option<&Words> {
+        let mut found: Option<&Words> = None;
+        for a in to {
+            let w = self.own.iter().find(|(who, _)| who.contains(a)).map_or(&self.words, |(_, w)| w);
+            if found.is_some_and(|f| !std::ptr::eq(f, w)) {
+                return None;
+            }
+            found = Some(w);
+        }
+        Some(found.unwrap_or(&self.words))
+    }
+}
+
+/// Send iTIP messages of a booking or a poll (REQUEST or CANCEL) with
+/// their own words ([`Wording`]), as the calendar's organizer: one message
+/// per group of recipients who read the same words.
+pub async fn send_itip(services: &Services, sending: &Sending, calendar: i64, messages: Vec<Message>, current: Option<Message>, target: &str, wording: Wording) -> deliver::Outcome {
     let worded = |m: &Message, to: Vec<String>, w: &Words| Message { to, subject: w.subject.clone(), text: w.text.clone(), html: w.html.clone(), ..m.clone() };
     let mut out = Vec::new();
     for m in &messages {
-        match &guests {
-            Some((booker, theirs)) => {
-                let (mine, others): (Vec<String>, Vec<String>) = m.to.iter().cloned().partition(|a| a == booker);
-                if !mine.is_empty() {
-                    out.push(worded(m, mine, &words));
-                }
-                if !others.is_empty() {
-                    out.push(worded(m, others, theirs));
-                }
+        let mut rest = m.to.clone();
+        for (who, w) in &wording.own {
+            let (mine, others): (Vec<String>, Vec<String>) = rest.into_iter().partition(|a| who.contains(a));
+            rest = others;
+            if !mine.is_empty() {
+                out.push(worded(m, mine, w));
             }
-            None => out.push(worded(m, m.to.clone(), &words)),
+        }
+        if !rest.is_empty() {
+            out.push(worded(m, rest, &wording.words));
         }
     }
     let count = messages.iter().map(|m| m.to.len()).max().unwrap_or(0);
-    // Held invitations are brought up to `current` with its words, which
-    // are the booker's: with guests, none (a later message to the same
-    // people supersedes what waits for them, `held::hold`).
-    let current = if guests.is_some() { None } else { current.map(|c| worded(&c, c.to.clone(), &words)) };
+    // Held invitations are brought up to `current` with its words, when
+    // all its recipients read the same ones (a booking without guests, a
+    // poll whose people share a language); else none (a later message to
+    // the same people supersedes what waits for them, `held::hold`).
+    let current = current.and_then(|c| wording.single(&c.to).map(|w| worded(&c, c.to.clone(), w)));
     deliver::send(services, &sending.session, deliver::SendAs::Calendar(calendar), (out, current), count, target, &sending.mode()).await
 }
 
@@ -246,11 +255,19 @@ pub fn planned(before: Option<&Object>, after: Option<&Object>, me: &[String]) -
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    fn w(subject: &str) -> Words {
+        Words { subject: subject.into(), text: String::new(), html: None }
+    }
+
     #[test]
-    fn times_read_in_the_bookers_zone() {
-        let s = chrono::DateTime::parse_from_rfc3339("2027-03-01T08:00:00Z").unwrap().with_timezone(&chrono::Utc);
-        let e = s + chrono::Duration::minutes(45);
-        assert_eq!(super::when(s, e, chrono_tz::Europe::Stockholm), "Monday 1 March 2027, 09:00–09:45 (Europe/Stockholm)");
-        assert_eq!(super::when(s, e, chrono_tz::America::New_York), "Monday 1 March 2027, 03:00–03:45 (America/New_York)");
+    fn held_invitations_take_words_only_everyone_reads() {
+        let wording = Wording { words: w("en"), own: vec![(vec!["dana@example.com".into()], w("de"))] };
+        let to = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(wording.single(&to(&["dana@example.com"])).map(|w| w.subject.as_str()), Some("de"));
+        assert_eq!(wording.single(&to(&["bob@example.com", "carol@example.com"])).map(|w| w.subject.as_str()), Some("en"));
+        assert!(wording.single(&to(&["dana@example.com", "bob@example.com"])).is_none());
+        assert_eq!(Wording::from(w("en")).single(&to(&["bob@example.com"])).map(|w| w.subject.as_str()), Some("en"));
     }
 }

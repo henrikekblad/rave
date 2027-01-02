@@ -595,6 +595,10 @@ pub struct BookBody {
     /// The page's policy was ticked.
     #[serde(default)]
     pub consent: bool,
+    /// The page's interface language: the booker's mails are in it (one
+    /// Rave has, else the owner's language).
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 /// `POST /api/public/booking/{slug}`: book as someone with the link; the
@@ -613,6 +617,7 @@ pub async fn public_book(ClientIp(ip): ClientIp, services: Services, Path(slug):
         answers: body.answers,
         guests: body.guests,
         consent: body.consent,
+        language: body.language,
         client,
     };
     let booked = flow::book(&services, &visit, &Booker::Anonymous, req).await.map_err(flow_error)?;
@@ -704,6 +709,7 @@ pub async fn signed_in_book(Extension(session): Extension<SessionState>, service
         answers: body.answers,
         guests: body.guests,
         consent: body.consent,
+        language: body.language,
         client,
     };
     let booked = flow::book(&services, &visit, &booker, req).await.map_err(flow_error)?;

@@ -14,6 +14,9 @@
 //! confirmations (with none of the voter's words), and the picked time as
 //! an iTIP invitation to every participant with an address. While Rave
 //! keeps no mail login of the organiser, it waits for their next sign-in.
+//! A participant's mails are in the language they last answered in on the
+//! page, else the organiser's; the organiser's own, in theirs
+//! (`crate::mail_text`).
 
 use std::collections::HashMap;
 
@@ -28,6 +31,7 @@ use crate::booking::flow::FlowError;
 use crate::booking::mail::{self, Sending, Words};
 use crate::booking::{self as bk, limits};
 use crate::db;
+use crate::mail_text::{self, Texts};
 use rave_app::Services;
 
 /// Why something was refused.
@@ -745,24 +749,44 @@ fn zone_of(poll: &Poll) -> chrono_tz::Tz {
     poll.time_zone.parse().unwrap_or(chrono_tz::UTC)
 }
 
-fn deadline_text(poll: &Poll) -> String {
+fn deadline_text(poll: &Poll, tx: &Texts) -> String {
     match poll.deadline {
-        Some(d) => format!("\r\nPlease answer by {}.\r\n", at(d).with_timezone(&zone_of(poll)).format("%A %-d %B %Y, %H:%M (%Z)")),
+        Some(d) => format!("\r\n{}\r\n", tx.get("poll.answerBy", &[("when", &tx.at(at(d), zone_of(poll)))])),
         None => String::new(),
     }
 }
 
-/// The mail with a personal link (`reminder`: again, before the deadline).
-fn invitation_text(poll: &Poll, organizer: &str, name: &str, link: &str, reminder: bool) -> String {
-    let first = if reminder {
-        format!("This is a reminder: {organizer} still needs your answer to when you can meet for \"{}\". This link replaces the one sent before:", poll.title)
-    } else {
-        format!("{organizer} asks when you can meet for \"{}\". Choose the times that suit you here:", poll.title)
-    };
-    format!(
-        "Hello {name},\r\n\r\n{first}\r\n\r\n{link}\r\n{}\r\nThe link is personal: anyone who has it can answer in your name.\r\n",
-        deadline_text(poll)
-    )
+/// The mail with a personal link (`reminder`: again, before the
+/// deadline), in `tx`'s language: (subject, text).
+fn invitation_text(poll: &Poll, organizer: &str, name: &str, link: &str, reminder: bool, tx: &Texts) -> (String, String) {
+    let (subject, first) = if reminder { ("poll.subject.reminder", "poll.reminder") } else { ("poll.subject.invite", "poll.invite") };
+    let first = tx.get(first, &[("organizer", organizer), ("title", &poll.title)]);
+    let text = format!("{}\r\n\r\n{first}\r\n\r\n{link}\r\n{}\r\n{}\r\n", tx.hello(Some(name)), deadline_text(poll, tx), tx.raw("poll.personal"));
+    (tx.titled(subject, &poll.title), text)
+}
+
+/// What the participants' mails about the picked time say, each in their
+/// language (`langs`: their addresses and kept languages), else the
+/// organiser's (`owner_lang`).
+fn wording_by_language(langs: &[(String, Option<String>)], owner_lang: &str, words: impl Fn(&Texts) -> Words) -> mail::Wording {
+    let owner = Texts::new(owner_lang);
+    let mut groups: Vec<(Texts, Vec<String>)> = Vec::new();
+    for (email, lang) in langs {
+        let tx = Texts::kept_or(lang.as_deref(), owner_lang);
+        if tx == owner {
+            continue;
+        }
+        match groups.iter_mut().find(|(g, _)| *g == tx) {
+            Some((_, to)) => to.push(email.clone()),
+            None => groups.push((tx, vec![email.clone()])),
+        }
+    }
+    mail::Wording { words: words(&owner), own: groups.into_iter().map(|(tx, to)| (to, words(&tx))).collect() }
+}
+
+/// The participants' addresses (lower case) with their kept languages.
+fn languages_of(c: &Connection, poll: i64) -> R<Vec<(String, Option<String>)>> {
+    Ok(store::participants(c, poll)?.into_iter().filter_map(|p| p.email.map(|e| (e.to_lowercase(), p.language))).collect())
 }
 
 /// Invite someone by address (a login of this server takes part as that
@@ -798,6 +822,8 @@ pub async fn invite(services: &Services, session: &SessionState, id: i64, input:
     let token = bk::token(32);
     let links = Links::new(services, &reached.poll.slug);
     let (login, poll) = (session.email.clone(), reached.poll.clone());
+    // Nobody invited has opened the page yet: the organiser's language.
+    let tx = Texts::new(mail_text::owner_lang(services, &session.user_hash).await);
     let (pid, mail_id) = owner_db(services, &session.user_hash, move |c| {
         db::write_atomic(c, |c| {
             if store::count_participants(c, poll.id)? >= super::MAX_PARTICIPANTS {
@@ -821,8 +847,8 @@ pub async fn invite(services: &Services, session: &SessionState, id: i64, input:
                 now(),
             )?;
             let organizer = organizer_name(c, &poll, &login);
-            let text = invitation_text(&poll, &organizer, &name, &links.personal(pid, &token), false);
-            let mail = mail::plain(c, poll.calendar_id, &login, &email, &format!("Meeting poll: {}", poll.title), &text)?;
+            let (subject, text) = invitation_text(&poll, &organizer, &name, &links.personal(pid, &token), false, &tx);
+            let mail = mail::plain(c, poll.calendar_id, &login, &email, &subject, &text)?;
             Ok((pid, mail))
         })
     })
@@ -842,6 +868,7 @@ pub async fn resend(services: &Services, session: &SessionState, id: i64, pid: i
     }
     let links = Links::new(services, &reached.poll.slug);
     let (login, poll) = (session.email.clone(), reached.poll.clone());
+    let owner_lang = mail_text::owner_lang(services, &session.user_hash).await;
     let mail_id = owner_db(services, &session.user_hash, move |c| {
         db::write_atomic(c, |c| {
             let p = store::participant(c, poll.id, pid)?.ok_or(PollError::NotFound)?;
@@ -849,8 +876,9 @@ pub async fn resend(services: &Services, session: &SessionState, id: i64, pid: i
             let token = bk::token(32);
             store::set_token(c, p.id, &bk::token_hash(&token))?;
             let organizer = organizer_name(c, &poll, &login);
-            let text = invitation_text(&poll, &organizer, &p.name, &links.personal(p.id, &token), false);
-            Ok(mail::plain(c, poll.calendar_id, &login, &email, &format!("Meeting poll: {}", poll.title), &text)?)
+            let tx = Texts::kept_or(p.language.as_deref(), owner_lang);
+            let (subject, text) = invitation_text(&poll, &organizer, &p.name, &links.personal(p.id, &token), false, &tx);
+            Ok(mail::plain(c, poll.calendar_id, &login, &email, &subject, &text)?)
         })
     })
     .await?;
@@ -945,7 +973,8 @@ pub async fn decide(services: &Services, reached: &Reached, option: i64, sending
     let (poll_id, login) = (reached.poll.id, reached.owner_login.clone());
     let page = Links::new(services, &reached.poll.slug).page();
     let page_in = page.clone();
-    let (event, calendar, guests, poll, opt, mails) = owner_db(services, &reached.owner_hash, move |c| {
+    let owner_lang = mail_text::owner_lang(services, &reached.owner_hash).await;
+    let (event, calendar, guests, langs, poll, opt, mails) = owner_db(services, &reached.owner_hash, move |c| {
         db::write_atomic(c, |c| {
             let poll = store::poll(c, poll_id)?.ok_or(PollError::NotFound)?;
             if poll.status == "decided" {
@@ -994,15 +1023,13 @@ pub async fn decide(services: &Services, reached: &Reached, option: i64, sending
             store::set_status(c, poll.id, "decided", Some(opt.id), Some(&made.id), now())?;
             let mut mails = Vec::new();
             if by == PickedBy::Itself {
-                let text = format!(
-                    "Hello,\r\n\r\nYour meeting poll \"{}\" picked its time by itself: {}. The event is in your calendar and the participants are invited.\r\n\r\n{}\r\n",
-                    poll.title,
-                    mail::when(at(opt.start_at), at(opt.end_at), zone_of(&poll)),
-                    page_in
-                );
-                mails.push(mail::plain(c, poll.calendar_id, &login, &login, &format!("Time picked: {}", poll.title), &text)?);
+                let tx = Texts::new(owner_lang);
+                let when = tx.when(at(opt.start_at), at(opt.end_at), zone_of(&poll));
+                let text = format!("{}\r\n\r\n{}\r\n\r\n{page_in}\r\n", tx.hello(None), tx.get("poll.pickedItself", &[("title", &poll.title), ("when", &when)]));
+                mails.push(mail::plain(c, poll.calendar_id, &login, &login, &tx.titled("poll.subject.pickedItself", &poll.title), &text)?);
             }
-            Ok((made.id, poll.calendar_id, guests, poll, opt, mails))
+            let langs = languages_of(c, poll.id)?;
+            Ok((made.id, poll.calendar_id, guests, langs, poll, opt, mails))
         })
     })
     .await?;
@@ -1015,14 +1042,17 @@ pub async fn decide(services: &Services, reached: &Reached, option: i64, sending
         match owner_db(services, &reached.owner_hash, move |c| Ok(mail::object_of(c, &ev, &login, None)?)).await {
             Ok(Some((obj, me, calendar))) => {
                 if let Some(msg) = mail::request_now(&obj, &me) {
-                    let text = format!(
-                        "Hello,\r\n\r\nThe time for \"{}\" is picked: {}.\r\n\r\nThe poll: {}\r\n",
-                        poll.title,
-                        mail::when(at(opt.start_at), at(opt.end_at), zone_of(&poll)),
-                        page
-                    );
-                    let w = Words { subject: format!("Meeting time picked: {}", poll.title), text, html: None };
-                    let out = mail::send_itip(services, sending, calendar, vec![msg.clone()], Some(msg), &event, w.into()).await;
+                    let w = wording_by_language(&langs, owner_lang, |tx| {
+                        let when = tx.when(at(opt.start_at), at(opt.end_at), zone_of(&poll));
+                        let text = format!(
+                            "{}\r\n\r\n{}\r\n\r\n{}\r\n",
+                            tx.hello(None),
+                            tx.get("poll.picked", &[("title", &poll.title), ("when", &when)]),
+                            tx.get("poll.thePoll", &[("link", &page)])
+                        );
+                        Words { subject: tx.titled("poll.subject.picked", &poll.title), text, html: None }
+                    });
+                    let out = mail::send_itip(services, sending, calendar, vec![msg.clone()], Some(msg), &event, w).await;
                     if out.status != "queued" && out.status != "held" {
                         tracing::warn!(status = out.status, code = ?out.code, "Poll: the invitations were not sent");
                     }
@@ -1049,6 +1079,7 @@ pub async fn pick(services: &Services, session: &SessionState, id: i64, option: 
 pub async fn reopen(services: &Services, session: &SessionState, id: i64) -> R<OwnerPoll> {
     let reached = own(services, session, id).await?;
     let login = session.email.clone();
+    let owner_lang = mail_text::owner_lang(services, &session.user_hash).await;
     let before = owner_db(services, &session.user_hash, move |c| {
         db::write_atomic(c, |c| {
             let poll = store::poll(c, id)?.ok_or(PollError::NotFound)?;
@@ -1067,16 +1098,22 @@ pub async fn reopen(services: &Services, session: &SessionState, id: i64) -> R<O
                 rusqlite::params![id, now],
             )
             .map_err(db::DbError::from)?;
-            Ok(before)
+            Ok((before, languages_of(c, id)?))
         })
     })
     .await?;
+    let (before, langs) = before;
     if let Some(((obj, me, calendar), event)) = before {
         let messages = mail::planned(Some(&obj), None, &me);
         if !messages.is_empty() {
-            let text = format!("Hello,\r\n\r\nThe time picked for \"{}\" is cancelled: the poll is open again.\r\n\r\n{}\r\n", reached.poll.title, Links::new(services, &reached.poll.slug).page());
-            let w = Words { subject: format!("Meeting time cancelled: {}", reached.poll.title), text, html: None };
-            mail::send_itip(services, &Sending { session: session.clone(), now: true }, calendar, messages, None, &event, w.into()).await;
+            let page = Links::new(services, &reached.poll.slug).page();
+            let title = &reached.poll.title;
+            let w = wording_by_language(&langs, owner_lang, |tx| Words {
+                subject: tx.titled("poll.subject.cancelled", title),
+                text: format!("{}\r\n\r\n{}\r\n\r\n{page}\r\n", tx.hello(None), tx.titled("poll.cancelled", title)),
+                html: None,
+            });
+            mail::send_itip(services, &Sending { session: session.clone(), now: true }, calendar, messages, None, &event, w).await;
         }
         crate::calendar::notify(services, &session.user_hash, Some(calendar), None).await;
     }
@@ -1148,6 +1185,9 @@ pub struct Vote {
     pub answers: Vec<AnswerInput>,
     /// A signed-in user holds their Yes times as tentative (`None`: as before).
     pub hold: Option<bool>,
+    /// The page's interface language (their mails are in it, when Rave
+    /// has it: `mail_text::given`; `None`: as before).
+    pub language: Option<String>,
     /// Who sent it, for the per-client limits.
     pub client: String,
 }
@@ -1220,6 +1260,8 @@ pub async fn vote(services: &Services, reached: &Reached, who: &Who, v: Vote) ->
     let verify_token = bk::token(32);
     let edit_token = bk::token(32);
     let links = Links::new(services, &reached.poll.slug);
+    let language = mail_text::given(v.language.as_deref());
+    let owner_lang = mail_text::owner_lang(services, &reached.owner_hash).await;
     let (poll, who_c, login) = (reached.poll.clone(), who.clone(), reached.owner_login.clone());
     let (vt, et) = (verify_token.clone(), edit_token.clone());
     let written = owner_db(services, &reached.owner_hash, move |conn| {
@@ -1265,6 +1307,9 @@ pub async fn vote(services: &Services, reached: &Reached, who: &Who, v: Vote) ->
             if !name.is_empty() && name != p.name {
                 store::set_name(c, p.id, &name)?;
             }
+            if let Some(l) = language.filter(|l| p.language.as_deref() != Some(*l)) {
+                store::set_language(c, p.id, l)?;
+            }
             let hold = match (p.user_hash.is_some(), v.hold) {
                 (true, Some(h)) => {
                     store::set_hold(c, p.id, h)?;
@@ -1291,12 +1336,15 @@ pub async fn vote(services: &Services, reached: &Reached, who: &Who, v: Vote) ->
                 }
                 store::set_pending_email(c, p.id, &email, &bk::token_hash(&vt))?;
                 store::add_confirmation_mail(c, poll.id, p.id, &mailbox, now)?;
+                let tx = Texts::kept_or(language.or(p.language.as_deref()), owner_lang);
                 let text = format!(
-                    "Hello,\r\n\r\nThis address was given in the meeting poll \"{}\", to get the invitation once a time is picked. To confirm it, open this link:\r\n\r\n{}\r\n\r\nIf this was not you, ignore this mail.\r\n",
-                    poll.title,
-                    links.confirm(p.id, &vt)
+                    "{}\r\n\r\n{}\r\n\r\n{}\r\n\r\n{}\r\n",
+                    tx.hello(None),
+                    tx.titled("poll.confirm", &poll.title),
+                    links.confirm(p.id, &vt),
+                    tx.raw("poll.notYou")
                 );
-                mails.push(mail::plain(c, poll.calendar_id, &login, &email, &format!("Confirm your address: {}", poll.title), &text)?);
+                mails.push(mail::plain(c, poll.calendar_id, &login, &email, &tx.titled("poll.subject.confirm", &poll.title), &text)?);
             }
             let yes_options: Vec<PollOption> = options.into_iter().filter(|o| o.start_at > now && answers.iter().any(|(id, a)| *id == o.id && *a == Answer::Yes)).collect();
             Ok((p.id, fresh, mails, p.user_hash.clone().filter(|_| hold).map(|_| yes_options), p.user_hash.clone()))
@@ -1554,9 +1602,10 @@ pub async fn tick(services: &Services, slug: &str, owner_hash: &str, owner_login
 async fn tell_closed(services: &Services, reached: &Reached) {
     let (poll, login) = (reached.poll.clone(), reached.owner_login.clone());
     let links = Links::new(services, &poll.slug);
+    let tx = Texts::new(mail_text::owner_lang(services, &reached.owner_hash).await);
     let mail = owner_db(services, &reached.owner_hash, move |c| {
-        let text = format!("Hello,\r\n\r\nVoting in your meeting poll \"{}\" is over. Pick the time in Rave's calendar (Meeting polls).\r\n\r\n{}\r\n", poll.title, links.page());
-        Ok(mail::plain(c, poll.calendar_id, &login, &login, &format!("Meeting poll closed: {}", poll.title), &text)?)
+        let text = format!("{}\r\n\r\n{}\r\n\r\n{}\r\n", tx.hello(None), tx.titled("poll.closed", &poll.title), links.page());
+        Ok(mail::plain(c, poll.calendar_id, &login, &login, &tx.titled("poll.subject.closed", &poll.title), &text)?)
     })
     .await;
     match mail {
@@ -1570,6 +1619,7 @@ async fn tell_closed(services: &Services, reached: &Reached) {
 async fn remind(services: &Services, reached: &Reached) {
     let (poll, login) = (reached.poll.clone(), reached.owner_login.clone());
     let links = Links::new(services, &poll.slug);
+    let owner_lang = mail_text::owner_lang(services, &reached.owner_hash).await;
     let mails = owner_db(services, &reached.owner_hash, move |c| {
         db::write_atomic(c, |c| {
             let now = now();
@@ -1580,8 +1630,9 @@ async fn remind(services: &Services, reached: &Reached) {
                 let token = bk::token(32);
                 store::set_token(c, p.id, &bk::token_hash(&token))?;
                 store::set_reminded_participant(c, p.id, now)?;
-                let text = invitation_text(&poll, &organizer, &p.name, &links.personal(p.id, &token), true);
-                mails.push(mail::plain(c, poll.calendar_id, &login, &email, &format!("Reminder: meeting poll {}", poll.title), &text)?);
+                let tx = Texts::kept_or(p.language.as_deref(), owner_lang);
+                let (subject, text) = invitation_text(&poll, &organizer, &p.name, &links.personal(p.id, &token), true, &tx);
+                mails.push(mail::plain(c, poll.calendar_id, &login, &email, &subject, &text)?);
             }
             store::set_reminded(c, poll.id, now)?;
             Ok(mails)

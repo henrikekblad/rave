@@ -530,3 +530,54 @@ async fn the_sweep_reminds_closes_and_removes_old_polls() {
     let left = crate::db::server::with_server_db(&e.t.services.server_db, move |c| rave_calendar_app::polls::store::owner_of(c, &s)).await.unwrap();
     assert!(left.is_none());
 }
+
+#[tokio::test]
+async fn each_participant_reads_the_language_they_answered_in() {
+    let e = env().await;
+    let (slug, id, opts) = e.poll(json!({})).await;
+    // Invited, never opened the page: alice's language (English).
+    let finn = e.invite(id, "Finn", "finn@example.net").await;
+    // Dana answers on the page in German and gives her address.
+    let (st, v) = e.call(None, "POST", &format!("/api/public/poll/{slug}/vote"), Some(json!({ "name": "Dana", "email": "dana@example.org", "language": "de", "answers": answers(&[(opts[0], "yes")]) }))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (to, subject, text) = e.outbox().last().unwrap().clone();
+    assert!(to.contains("dana@example.org"), "{to}");
+    assert_eq!(subject, "Bitte bestätige deine Adresse: Planning");
+    assert!(text.starts_with("Hallo,\r\n\r\nDiese Adresse wurde in der Terminumfrage „Planning“ angegeben") && text.contains("Wenn du das nicht warst"), "{text}");
+    let (st, _) = e.call(None, "POST", &format!("/api/public/poll/{slug}/verify"), Some(json!({ "ref": reference(&text, "c") }))).await;
+    assert_eq!(st, StatusCode::OK);
+
+    // The picked time: one invitation per language.
+    let (st, _) = e.alice("POST", &format!("/api/calendar/polls/{id}/pick"), Some(json!({ "option": opts[0] }))).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(e.itip(), [("REQUEST".to_string(), 1), ("REQUEST".to_string(), 1)]);
+    let mails = e.outbox();
+    let to_dana = mails.iter().find(|m| m.0.contains("dana@example.org") && m.1.starts_with("Termin gewählt")).unwrap();
+    assert!(!to_dana.0.contains("finn") && to_dana.2.contains("Der Termin für „Planning“ steht fest: "), "{to_dana:?}");
+    let to_finn = mails.iter().find(|m| m.0.contains("finn@example.net") && m.1 == "Meeting time picked: Planning").unwrap();
+    assert!(to_finn.2.contains("The time for \"Planning\" is picked: "), "{to_finn:?}");
+
+    // Reopened: the cancellations too.
+    let (st, _) = e.alice("POST", &format!("/api/calendar/polls/{id}/reopen"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let mails = e.outbox();
+    assert!(mails.iter().any(|m| m.0.contains("dana@example.org") && m.1 == "Termin abgesagt: Planning"), "{mails:?}");
+    assert!(mails.iter().any(|m| m.0.contains("finn@example.net") && m.1 == "Meeting time cancelled: Planning"), "{mails:?}");
+
+    // Finn answers through his link in French: his link sent again is in French.
+    let (st, v) = e.call(None, "POST", &format!("/api/public/poll/{slug}/vote"), Some(json!({ "ref": finn, "language": "fr", "answers": answers(&[(opts[1], "yes")]) }))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (_, v) = e.alice("GET", &format!("/api/calendar/polls/{id}"), None).await;
+    let pid = v["participants"].as_array().unwrap().iter().find(|p| p["name"] == "Finn").unwrap()["id"].as_i64().unwrap();
+    let (st, _) = e.alice("POST", &format!("/api/calendar/polls/{id}/participants/{pid}/resend"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (to, subject, text) = e.outbox().last().unwrap().clone();
+    assert!(to.contains("finn@example.net") && subject == "Sondage de date : Planning", "{to} {subject}");
+    assert!(text.starts_with("Bonjour Finn,\r\n") && text.contains("Le lien est personnel"), "{text}");
+    // A language Rave lacks changes nothing (the link sent again answers now).
+    let finn = reference(&text, "k");
+    let (st, _) = e.call(None, "POST", &format!("/api/public/poll/{slug}/vote"), Some(json!({ "ref": finn, "language": "tlh", "answers": answers(&[(opts[1], "yes")]) }))).await;
+    assert_eq!(st, StatusCode::OK);
+    let kept: Option<String> = e.t.db().query_row("SELECT language FROM poll_participants WHERE id = ?1", [pid], |r| r.get(0)).unwrap();
+    assert_eq!(kept.as_deref(), Some("fr"));
+}
