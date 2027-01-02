@@ -6,6 +6,10 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.33.0] – 2027-01-02
+
+Booking pages can be hosted by a team and have questions of their own, services with their own lengths, guests and an option to book without the confirmation mail; meeting polls let people inside and outside Rave pick a time together, and everything sits under *Bookings and polls*. The Inbox can put unread or starred mail first, or sections of your own, as Gmail does, and Sent and Drafts show whom a message is to.
+
 ### Added
 
 - **Inbox types: Unread first, Starred first and Sections.** As in Gmail, Settings → Reading → *Inbox type* can show the unread or the starred mail at the top of the Inbox with everything else below it, or up to four sections of your own, each a saved search, a tag or an account, then everything else. Each section has its own heading and count and can be folded; a message shows in the first section it belongs to, and the quick filters apply to every section. The split inbox's tabs are only for the Default type. See [Mail](docs/mail.md#inbox-type). ([#200](https://github.com/henrikekblad/rave/issues/200))
@@ -27,6 +31,15 @@ version may change configuration or behaviour. Details of each change are in
 ### Fixed
 
 - **Newsletters whose images are labelled only "image" show them.** Some senders' servers (Zattoo's, for one) label images only as "image", and Rave's image proxy turned them away; they are now checked like any other download. ([#206](https://github.com/henrikekblad/rave/issues/206))
+
+### Known issues
+
+- **A missed WhatsApp call gives no notification in Rave.** The bridge can't tell a missed call from an answered one; WhatsApp on the phone still shows it. ([#186](https://github.com/henrikekblad/rave/issues/186))
+- **The umbrelOS app has no document editors yet.** ([#188](https://github.com/henrikekblad/rave/issues/188))
+
+What Rave does not do on purpose is listed in [Limitations](docs/limitations.md), not here.
+
+Thanks to @heraldb for showing whom a message is to in Sent and Drafts (#205), @plasmadice for the idea of inbox types (#200), @Lawkss for the Zattoo newsletter that showed the image proxy's gap (#206), and everyone else who opened issues.
 
 ## [0.32.0] – 2026-12-31
 
