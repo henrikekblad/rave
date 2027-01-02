@@ -6,9 +6,15 @@ version may change configuration or behaviour. Details of each change are in
 
 ## [Unreleased]
 
+## [0.33.1] – 2027-01-02
+
+A fix for a message that made Rave's background indexing crash over and over.
+
 ### Fixed
 
 - **A forwarded message with a wrong label no longer stops the search index.** A message whose attached email said it was plain 8-bit text but held base64 made Rave's mail parser crash every 30 seconds, so the background indexing never got past it. Such a message now opens with its text, and the odd attachment can be downloaded as it came; a message the parser still cannot read is skipped after three tries instead of being retried for ever. ([#207](https://github.com/henrikekblad/rave/issues/207))
+
+Thanks to @jtackaberry for the report and the minimal message that reproduced it (#207).
 
 ## [0.33.0] – 2027-01-02
 
